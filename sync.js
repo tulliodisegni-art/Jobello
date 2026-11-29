@@ -12,6 +12,8 @@
   .jb-card input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid #d5e5df;background:#f7fbfa;color:#0e1f2b;width:100%;box-sizing:border-box}
   .jb-card button{font:inherit;font-weight:600;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:#0E7A5A;color:#fff;cursor:pointer}
   .jb-card button.ghost{background:transparent;color:#0E7A5A;border:1px solid #bfe3d4}
+  .jb-pw{position:relative;display:block}.jb-pw input{padding-right:92px}
+  .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.82rem}
   .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
@@ -93,7 +95,7 @@
     return new Promise((res) => {
       const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobello</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
-        <label>Mot de passe<input id="jb-pass" type="password" autocomplete="current-password"></label>
+        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err"></div>
         <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button>`);
       const go = async (up) => {
@@ -105,6 +107,8 @@
         d.remove(); res(r.data.user);
       };
       $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
+      $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
+      $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
     });
   }
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
