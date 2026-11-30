@@ -37,8 +37,8 @@
   { const q = new URLSearchParams(location.search).get("proprio"); if (q) window.jobelloOwnerCode(q).finally(() => { try { history.replaceState(null, "", location.pathname); } catch (e) {} }); }
   /* Verrou simple, dans la page : le verrou du navigateur (navigator.locks) peut rester bloqué sur iPhone quand l'appli
      est mise en veille pendant un renouvellement de session ; la session ne se lisait alors jamais et l'appli chargeait sans fin. */
-  /* Chaque appel à la base abandonne au bout de 20 s (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
-  const fetchDelai = (u, o) => { o = o || {}; const lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || /\/auth\/v1\//.test(String(u)); if (!lecture || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  /* Chaque appel à la base abandonne au bout de 15 s (8 s pour la session : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
+  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if (!lecture || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), auth ? 8000 : 15000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
   const verrous = {};
   const verrou = (nom, _t, fn) => { const p = (verrous[nom] || Promise.resolve()).catch(() => {}).then(() => fn()); verrous[nom] = p.catch(() => {}); return p; };
   if (C.url && C.key && window.supabase) sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, storageKey: "jobello.auth", lock: verrou }, global: { fetch: fetchDelai } });
@@ -53,12 +53,52 @@
     $(d, "#jb-relog").onclick = () => { try { localStorage.removeItem("jobello.auth"); } catch (e) {} location.reload(); };
   }
 
+  /* ---------- Copie du carnet sur le téléphone ----------
+     Chaque lecture réussie est gardée ici. Quand la base ne répond pas (lundi matin après un week-end sans ouvrir l'appli,
+     réseau faible, session à renouveler…), l'appli s'ouvre tout de suite avec cette copie au lieu de bloquer. */
+  const copieDb = new Promise((res) => { try { const r = indexedDB.open("jobello-copie", 1); r.onupgradeneeded = () => r.result.createObjectStore("c"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } });
+  const copie = {
+    async get(k) { const d = await copieDb; if (!d || !user) return undefined; return new Promise((res) => { try { const q = d.transaction("c").objectStore("c").get(user.id + "|" + k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch (e) { res(undefined); } }); },
+    async set(k, v) { const d = await copieDb; if (!d || !user) return; try { d.transaction("c", "readwrite").objectStore("c").put({ v }, user.id + "|" + k); } catch (e) {} },
+  };
+  let sessionOk = false; // la session a été confirmée par le serveur depuis l'ouverture
+  async function viaCopie(cle, lire) {
+    if (!sessionOk) { const c = await copie.get(cle); if (c) return c.v; } // pas encore confirmée : on montre la copie, le vrai carnet suit
+    try { const v = await delai(lire(), 15000); copie.set(cle, v); horsLigne(false); return v; }
+    catch (e) { const c = await copie.get(cle); if (c) { horsLigne(true); return c.v; } throw e; }
+  }
+  const majListe = async (col, id, data) => { const c = await copie.get("l:" + col); if (!c || !Array.isArray(c.v)) return; const l = c.v.filter((x) => x.id !== id); if (data !== undefined) l.push({ id, data }); copie.set("l:" + col, l); };
+
+  /* ---------- Bandeau « hors ligne » (au lieu d'un écran qui bloque) ---------- */
+  let bandeau = null, sonde = null;
+  function horsLigne(on, texte) {
+    if (!on) { if (bandeau) { bandeau.remove(); bandeau = null; } return; }
+    if (!bandeau) {
+      bandeau = document.createElement("div");
+      bandeau.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9997;background:#1b2d35;color:#e6f1ef;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font:14px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)";
+      bandeau.innerHTML = `<span style="flex:1" id="jb-hl-t"></span><button style="font:inherit;font-weight:600;border:0;border-radius:10px;background:#0E7A5A;color:#fff;padding:8px 12px">Réessayer</button>`;
+      bandeau.querySelector("button").onclick = () => { bandeau.querySelector("#jb-hl-t").textContent = "Connexion…"; verifier(true); };
+      (document.body || document.documentElement).appendChild(bandeau);
+    }
+    bandeau.querySelector("#jb-hl-t").textContent = texte || "Hors ligne : tu vois ta dernière copie du carnet. Elle se met à jour toute seule dès que la connexion revient.";
+    if (!texte && !sonde) sonde = setTimeout(diagnostic, 4000);
+  }
+  /* Le réseau marche-t-il vers la base ? Un refus immédiat alors que le téléphone a du réseau = une extension Safari ou un bloqueur qui coupe l'adresse. */
+  async function diagnostic() {
+    sonde = null; if (!bandeau || !navigator.onLine) return;
+    const t0 = Date.now(), ac = typeof AbortController !== "undefined" ? new AbortController() : null, to = ac && setTimeout(() => ac.abort(), 8000);
+    try { await fetch(C.url + "/auth/v1/health", { headers: { apikey: C.key }, cache: "no-store", signal: ac && ac.signal }); }
+    catch (e) {
+      if (bandeau && e && e.name !== "AbortError" && Date.now() - t0 < 2000) horsLigne(true, "Ton téléphone bloque l'adresse de ton carnet. Réglages › Apps › Safari › Extensions : désactive Checkmate, Wanteeed ou tout bloqueur, puis Réessayer.");
+    } finally { if (to) clearTimeout(to); }
+  }
+
   /* ---------- Base en ligne ---------- */
   const remote = {
-    async list(col) { const { data, error } = await sb.from("docs").select("path,data").eq("col", col); if (error) throw error; return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); },
-    async get(path) { const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; },
-    async put(path, v) { const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; },
-    async del(path) { const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; },
+    list(col) { return viaCopie("l:" + col, async () => { const { data, error } = await sb.from("docs").select("path,data").eq("col", col); if (error) throw error; return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); }); },
+    get(path) { return viaCopie("d:" + path, async () => { const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; }); },
+    async put(path, v) { const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
+    async del(path) { const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
     async putBlob(id, blob) { const { error } = await sb.storage.from("fichiers").upload(user.id + "/" + id, blob, { upsert: true, contentType: blob.type || "application/octet-stream" }); if (error) throw error; },
     async getBlob(id) { const { data, error } = await sb.storage.from("fichiers").download(user.id + "/" + id); return error ? null : data; },
   };
@@ -76,18 +116,49 @@
     if (error) throw new Error(error.message || "Erreur"); return data;
   };
 
-  async function start() {
-    if (!sb) { ready(); return; } // pas de base en ligne configurée : tout reste sur ce téléphone
-    let data; window.__jbStep = "session";
-    try { ({ data } = await delai(sb.auth.getSession(), 12000)); }
-    catch (e) { window.__jbStep = "session (délai dépassé)"; lent(start); return; }
-    if (data && data.error) window.__jbErr = data.error.message;
-    user = data.session?.user || null;
-    if (!user) { window.__jbStep = "connexion"; user = await login(); }
+  /* Session gardée sur le téléphone (lue sans réseau) */
+  const sessionGardee = () => { try { const a = JSON.parse(localStorage.getItem("jobello.auth") || "null"); return a && a.user && a.user.id ? a : null; } catch (e) { return null; } };
+  let ouvert = false;
+  function ouvrir() {
+    if (ouvert) return; ouvert = true;
     window.__jbStep = "lecture du carnet"; window.jobelloSetBackend(remote); applyOwner();
     sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); }).subscribe();
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) window.jobelloRefresh(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else window.jobelloRefresh(); });
+    addEventListener("online", () => verifier(true));
     ready();
+  }
+  /* Confirme la session auprès du serveur, en arrière-plan ; réessaie tout seul (5 s, 10 s, 20 s… jusqu'à 1 min) tant que ça ne passe pas */
+  let enCours = null, essai = 0, relance = null;
+  function verifier(maintenant) {
+    if (maintenant) { essai = 0; clearTimeout(relance); }
+    if (enCours) return enCours;
+    enCours = (async () => {
+      let res = null;
+      try { res = await delai(sb.auth.getSession(), 15000); } catch (e) { res = null; }
+      const s = res && res.data && res.data.session;
+      if (s) { user = s.user; sessionOk = true; essai = 0; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
+      if (res && !sessionGardee()) { // le serveur a refusé la session (déconnecté) : on redemande le mot de passe
+        window.__jbStep = "connexion"; user = await login(); sessionOk = true; horsLigne(false); ouvrir(); window.jobelloRefresh(); return;
+      }
+      window.__jbErr = (res && res.error && res.error.message) || "session (délai dépassé)";
+      horsLigne(true);
+      relance = setTimeout(() => verifier(), Math.min(60000, 5000 * Math.pow(2, essai++)));
+    })().finally(() => { enCours = null; });
+    return enCours;
+  }
+
+  async function start() {
+    if (!sb) { ready(); return; } // pas de base en ligne configurée : tout reste sur ce téléphone
+    window.__jbStep = "session";
+    const g = sessionGardee();
+    if (g) { user = g.user; ouvrir(); verifier(); return; } // ouverture immédiate avec la copie, la session se confirme derrière
+    let data;
+    try { ({ data } = await delai(sb.auth.getSession(), 12000)); }
+    catch (e) { window.__jbStep = "session (délai dépassé)"; lent(start); return; }
+    user = data && data.session ? data.session.user : null;
+    if (user) sessionOk = true;
+    if (!user) { window.__jbStep = "connexion"; user = await login(); sessionOk = true; }
+    ouvrir();
   }
   function login() {
     return new Promise((res) => {
