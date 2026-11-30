@@ -40,7 +40,9 @@
   /* Chaque appel à la base abandonne au bout de 15 s (8 s pour la session : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
   const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if (!lecture || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), auth ? 8000 : 15000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
   const verrous = {};
-  const verrou = (nom, _t, fn) => { const p = (verrous[nom] || Promise.resolve()).catch(() => {}).then(() => fn()); verrous[nom] = p.catch(() => {}); return p; };
+  /* Le tour suivant n'attend jamais plus de 10 s : un renouvellement resté coincé (appli mise en veille pendant un appel réseau)
+     ne peut plus bloquer toutes les connexions suivantes jusqu'à ce qu'on ferme l'appli. */
+  const verrou = (nom, _t, fn) => { const avant = (verrous[nom] || Promise.resolve()).catch(() => {}); const p = Promise.race([avant, new Promise((r) => setTimeout(r, 10000))]).then(() => fn()); verrous[nom] = p.catch(() => {}); return p; };
   if (C.url && C.key && window.supabase) sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, storageKey: "jobello.auth", lock: verrou }, global: { fetch: fetchDelai } });
   /* Si la connexion traîne plus de 12 s, on le dit et on propose de réessayer (plus de chargement sans fin) */
   const delai = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("delai")), ms))]);
