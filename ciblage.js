@@ -16,6 +16,11 @@
   .cib .cb-chips .cb-core{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
   .cib .cb-chips i.cb-y,.cb-ats .cb-chips i.cb-y{border-color:color-mix(in srgb,var(--s-offer) 50%,var(--line));color:var(--s-offer)}
   .cib .cb-chips i.cb-n,.cb-ats .cb-chips i.cb-n{border-color:color-mix(in srgb,var(--s-follow) 55%,var(--line));color:var(--s-follow)}
+  .cib .cb-chips button.cb-sk,.cb-ats .cb-chips button.cb-sk{font:inherit;font-size:.82rem;padding:4px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--s-follow) 55%,var(--line));background:var(--surface);color:var(--s-follow);cursor:pointer;min-height:32px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s,background .2s}
+  .cb-chips button.cb-sk:active{transform:scale(.94)}
+  .cb-chips button.cb-sk.cb-on{border-color:color-mix(in srgb,var(--s-offer) 55%,var(--line));color:var(--s-offer);background:color-mix(in srgb,var(--s-offer) 12%,var(--surface))}
+  .cb-chips button.cb-sk.cb-pop{animation:cbPop .35s ease}
+  @keyframes cbPop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
   .cib .cb-xyz{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
   .cib .cb-xyz:first-of-type{border-top:0}
   .cib .cb-xyz .cb-av{font-size:.82rem;color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
@@ -87,7 +92,7 @@
         <div class="cb-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>
         <p class="muted" style="margin:6px 0 0;font-size:.85rem">Les logiciels de tri (ATS) cherchent ces mots exacts dans le CV. En vert, ceux que tes CV contiennent déjà.</p>
         <div class="cb-chips">${pres.map((k) => `<i class="cb-y">${esc(k.mot)}</i>`).join("")}</div>
-        ${abs.length ? `<span class="lbl" style="display:block;margin-top:10px;font-weight:600">Absents de tes CV</span><p class="muted" style="margin:0;font-size:.85rem">À ajouter seulement si tu l'as vraiment pratiqué : ce sera regardé en entretien.</p><div class="cb-chips">${abs.map((k) => `<i class="cb-n">${esc(k.mot)}</i>`).join("")}</div>` : ""}
+        ${abs.length ? `<span class="lbl" style="display:block;margin-top:10px;font-weight:600">Absents de tes CV</span><p class="muted" style="margin:0;font-size:.85rem">Touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil (ce sera regardé en entretien). Touche-la encore pour la retirer.</p><div class="cb-chips">${abs.map((k) => skChip(k.mot)).join("")}</div>` : ""}
       </div></details>
       <details class="sec"><summary>Des phrases plus percutantes <small>formule XYZ · ${xyzOk} sur ${xyz.length} complétées</small></summary><div class="body">
         <p class="muted" style="margin:0;font-size:.85rem">Un recruteur retient un résultat, pas une tâche : « J'ai obtenu X, mesuré par Y, grâce à Z ». Je n'invente aucun chiffre : réponds à la question en une ligne, et tes prochains CV adaptés utiliseront la phrase avec tes vrais chiffres.</p>
@@ -109,6 +114,39 @@
     drawPanel(); toast("C'est envoyé à Claude : la nouvelle analyse arrive ici dans la journée.");
   }
 
+  /* ---------- Compétences absentes du CV : un tap les ajoute au profil (v94) ----------
+     Si la fiche ouverte a la même compétence dans « Ce poste est-il fait pour toi ? », on passe par « Je l'ai »
+     (score recalculé, autres candidatures aussi). Sinon elle rejoint profil/main.competencesDetail, niveau 2. */
+  const profL = () => (state.profil?.competencesDetail || []).filter((x) => x && x.nom);
+  const enProfil = (nom) => { const k = normTxt(nom); return profL().find((x) => normTxt(x.nom) === k && (x.niveau ?? 0) >= 2 && !x.aConfirmer); };
+  function skChip(nom) {
+    const on = !!enProfil(nom);
+    return `<button type="button" class="cb-sk${on ? " cb-on" : ""}" data-cib-sk="${esc(nom)}" aria-pressed="${on}" title="${on ? "Dans ton profil : touche pour retirer" : "Touche pour l'ajouter à ton profil"}">${on ? "✓ " : "+ "}${esc(nom)}</button>`;
+  }
+  let skBusy = false;
+  async function skToggle(btn) {
+    if (skBusy) return; if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    const nom = btn.dataset.cibSk, k = normTxt(nom), c = (typeof editing !== "undefined" && editing) || null, ex = enProfil(nom), ajout = !ex;
+    // Confirmation visuelle immédiate, sur toutes les pastilles du même mot
+    const maj = (on) => document.querySelectorAll("[data-cib-sk]").forEach((b) => { if (normTxt(b.dataset.cibSk) !== k) return; b.classList.toggle("cb-on", on); b.setAttribute("aria-pressed", on); b.textContent = (on ? "✓ " : "+ ") + b.dataset.cibSk; b.classList.remove("cb-pop"); void b.offsetWidth; b.classList.add("cb-pop"); });
+    maj(ajout); skBusy = true;
+    try {
+      const comp = c && c.id && c.analyse?.competences, j = comp ? comp.findIndex((y) => normTxt(y.nom) === k) : -1;
+      if (j >= 0 && (ajout ? comp[j].niveau !== "oui" : comp[j].parToi)) { await skMarquer(j, ajout ? "oui" : "retirer"); return; }
+      const L = profL().map((x) => ({ ...x })), i = L.findIndex((x) => normTxt(x.nom) === k);
+      if (ajout) {
+        const source = `d'après toi (${c && c.entreprise ? "fiche " + c.entreprise : "mots-clés de tri"}, ${fmt(todayISO())})`;
+        if (i >= 0) L[i] = { ...L[i], avantFiche: { niveau: L[i].niveau ?? null, source: L[i].source || "", aConfirmer: !!L[i].aConfirmer }, niveau: Math.max(2, L[i].niveau || 0), aConfirmer: false, source, depuisMotCle: true };
+        else L.push({ nom, niveau: 2, source, categorie: (SK_CATS.find(([re]) => re.test(nom)) || [null, "Autres"])[1], aConfirmer: false, depuisMotCle: true });
+        if (!(await saveProfil({ competencesDetail: L }, `Ajouté à ton profil : ${nom} ✓`))) maj(false);
+      } else {
+        if (i < 0 || !(L[i].depuisMotCle || L[i].depuisFiche)) { maj(true); return toast(`${nom} est déjà dans ton profil. Pour le retirer, passe par Profil > Compétences.`); }
+        if (L[i].avantFiche) { const { avantFiche, depuisFiche, depuisMotCle, ...rest } = L[i]; L[i] = { ...rest, ...avantFiche }; } else L.splice(i, 1);
+        if (!(await saveProfil({ competencesDetail: L }, `Retiré de ton profil : ${nom}`))) maj(true);
+      }
+    } finally { skBusy = false; }
+  }
+
   /* ---------- Contrôle « logiciels de tri » dans une candidature ---------- */
   function atsHTML(c) {
     const kws = (c.motsCles || []).filter(Boolean); if (!kws.length) return "";
@@ -121,7 +159,7 @@
       ${f.ko.length ? `<span class="muted" style="font-size:.84rem">À revoir : ${f.ko.map(esc).join(" ; ")}.</span>` : `<span class="muted" style="font-size:.84rem">Rubriques, coordonnées, dates et mise en forme passent les logiciels de tri.</span>`}
       <span class="lbl" style="margin-top:6px">Correspondance avec le poste : <b class="cb-st ${cls}">${pct} %</b></span>
       <span class="muted" style="font-size:.84rem">${ok.length} mot${ok.length > 1 ? "s" : ""}-clé${ok.length > 1 ? "s" : ""} de l'offre sur ${kws.length} dans ${doc.adapte ? "ton CV adapté" : "ton CV"}. Ce chiffre reste honnête : on n'ajoute jamais ce que tu n'as pas fait, et 50 à 70 % suffit souvent pour postuler.</span>
-      ${no.length ? `<span class="muted" style="font-size:.84rem">Pas dans le CV : à glisser tel quel seulement si tu l'as vraiment fait.</span><div class="cb-chips">${no.map((k) => `<i class="cb-n">${esc(k)}</i>`).join("")}</div>` : ""}</div>`;
+      ${no.length ? `<span class="muted" style="font-size:.84rem">Pas dans le CV : touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil. Touche-la encore pour la retirer.</span><div class="cb-chips">${no.map((k) => skChip(k)).join("")}</div>` : ""}</div>`;
   }
 
   /* Format du CV pour les logiciels de tri (ATS), indépendant du poste */
@@ -206,8 +244,9 @@
   };
 
   document.addEventListener("click", (e) => {
-    const t = e.target.closest && e.target.closest("[data-cib],[data-cib-q],[data-cib-r],[data-cib-a],[data-ovue],[data-osept],[data-otop],[data-open-cand]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-cib-sk],[data-cib],[data-cib-q],[data-cib-r],[data-cib-a],[data-ovue],[data-osept],[data-otop],[data-open-cand]"); if (!t) return;
     e.preventDefault(); e.stopPropagation();
+    if (t.dataset.cibSk) return skToggle(t);
     if (t.dataset.cib === "refaire") return refaire();
     if (t.dataset.cibQ) {
       location.hash = "#plateformes";
