@@ -3604,11 +3604,12 @@ function candInvite(c) {
   const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ingénieur mécanique (CNAM, 5 ans en conception et essais) et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
   return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(" (CNAM, 5 ans en conception et essais)", "").slice(0, 300);
 }
+const pMail0 = (p) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p?.email || "") && !isRelay(p.email);
 function relanceRoutes(c) {
   const msg = c.messageRelance || relanceText(c), r = [];
   const p = viaContact(c);
-  if (p) r.push({ k: "contact", p, label: `Relancer via ${firstName(p.nom) || p.nom} (LinkedIn)`, hint: `${p.nom} est ton contact pour cette candidature : j'ouvre sa fiche avec le message prêt.` });
-  const mail = recruiterOf(c).email ? [recruiterOf(c).email] : null;
+  if (p) r.push({ k: "contact", p, label: `Relancer via ${firstName(p.nom) || p.nom} (LinkedIn)`, hint: `${p.nom}${p.role ? " (" + p.role + ")" : ""} est la personne à qui écrire pour cette candidature : j'ouvre sa fiche avec son profil LinkedIn et le message prêt.${pMail0(p) ? " Pas en relation sur LinkedIn ? Choisis « Relancer par e-mail »." : ""}` });
+  const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
   const subj = `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   if (mail) r.push({ k: "mail", href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le mail à ${mail[0]} s'ouvre déjà rempli : tu n'as plus qu'à appuyer sur Envoyer.` });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
