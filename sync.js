@@ -168,7 +168,7 @@
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
         <label>Mot de passe<input id="jb-pass" type="password" autocomplete="current-password"></label>
         <div class="err" id="jb-err"></div>
-        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button>`);
+        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><p style="font-size:.8rem">En créant un compte, tu acceptes la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
       const go = async (up) => {
         const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; $(d, "#jb-err").textContent = "";
         if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
@@ -196,12 +196,19 @@
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a></p>
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
     $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
     if (user) $(d, "#jb-out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    if (user) $(d, "#jb-del").onclick = async () => {
+      if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobello et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
+      const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
+      try { await deleteAccount(); }
+      catch (x) { err.style.color = "#c0392b"; err.textContent = "La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."; }
+    };
     $(d, "#jb-notif").onclick = () => { d.remove(); window.jobelloNotifs && window.jobelloNotifs(); };
     if ($(d, "#jb-shr")) $(d, "#jb-shr").onclick = () => window.jobelloShare();
     if ($(d, "#jb-own") && window.Gate) $(d, "#jb-own").onclick = async () => { if (await window.Gate.ownerLogin()) { applyOwner(); d.remove(); window.jobelloSettings(); } };
@@ -214,6 +221,31 @@
     };
     $(d, "#jb-exp").onclick = async () => { const data = await exportData(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-sauvegarde.json"; a.click(); };
   };
+  /* ---------- Suppression du compte (RGPD) ----------
+     Le compte est commun à toutes les applis : on efface d'abord tous les fichiers de la personne (dossier « fichiers »,
+     sous-dossiers compris), puis delete_my_account supprime le compte et, en cascade, toutes ses lignes en base. */
+  async function wipeDir(bucket, prefix) {
+    const st = sb.storage.from(bucket);
+    for (let guard = 0; guard < 50; guard++) {
+      const { data, error } = await st.list(prefix, { limit: 1000 });
+      if (error || !data || !data.length) return;
+      const files = data.filter((f) => f.id).map((f) => prefix + "/" + f.name);
+      for (const dir of data.filter((f) => !f.id)) await wipeDir(bucket, prefix + "/" + dir.name);
+      if (!files.length) return;
+      const { error: rmErr } = await st.remove(files);
+      if (rmErr) return;
+    }
+  }
+  async function deleteAccount() {
+    if (!sb || !user) throw new Error("pas connecté");
+    await wipeDir("fichiers", user.id);
+    const { error } = await sb.rpc("delete_my_account");
+    if (error) throw new Error(error.message);
+    try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    location.reload();
+  }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
   async function importData(j, say) {
     const db = await window.claude.use("db"), docs = Object.entries(j.docs || {}), blobs = Object.entries(j.blobs || {});
