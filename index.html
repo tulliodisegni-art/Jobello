@@ -22,7 +22,7 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.85rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobello",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#E9B949",isOwner:function(){try{if(localStorage.getItem("jb_owner")==="1")return true;var a=JSON.parse(localStorage.getItem("jobello.auth")||"null");return !!(a&&a.user&&String(a.user.email).toLowerCase()==="tulliodisegni@icloud.com")}catch(e){return false}}};</script><script src="gate.js"></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobello",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0e7a5a",isOwner:function(){try{if(localStorage.getItem("jb_owner")==="1")return true;var a=JSON.parse(localStorage.getItem("jobello.auth")||"null");return !!(a&&a.user&&String(a.user.email).toLowerCase()==="tulliodisegni@icloud.com")}catch(e){return false}}};</script><script src="gate.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
@@ -44,6 +44,7 @@ setTimeout(montrer,15000);})();</script>
   --muted: #56697a;
   --accent: #0e7a5a;
   --accent-ink: #ffffff;
+  --gt-bg: #f4f8f7;
   --accent-soft: #dff3ea;
   --hero: #0d3a63;
   --hero-fg: #ffffff;
@@ -55,6 +56,13 @@ setTimeout(montrer,15000);})();</script>
   --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }
+/* écran d'invitation clair, aux couleurs de Jobello */
+.gt-ov:not(.light){color:#0e1f2b;--gt-on:#fff}
+.gt-ov:not(.light) .gt-card h1{color:#0e1f2b}
+.gt-ov:not(.light) .gt-card p{color:#56697a;opacity:1}
+.gt-ov:not(.light) .gt-card input{border-color:#d5e5df}
+.gt-ov:not(.light) .gt-err{color:#c0392b}
+.gt-card img{box-shadow:0 8px 22px rgba(14,31,43,.15)!important}
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0e191e; --surface: #15232a; --surface-2: #1b2d35; --line: #29414a; --fg: #e6f1ef; --muted: #9db4b1;
   --accent: #3fcf9b; --accent-ink: #04231a; --accent-soft: #15382f; --hero: #0b2f52; --hero-fg: #f2fbf8; --hero-muted: #bcd9e4; --sun: #b8f28a;
@@ -571,7 +579,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .focus-go { align-self: stretch; margin-top: 8px; min-height: 48px; font-size: 1rem; }
 .home-block { display: flex; flex-direction: column; gap: 8px; }
 .home-h { font-size: 1rem; color: var(--muted); font-weight: 600; font-family: var(--body); }
-.home-more { font-size: .88rem; font-weight: 600; text-decoration: none; }
+.home-more { font-size: .88rem; font-weight: 600; text-decoration: none; padding: 12px 0 12px 12px; margin: -12px 0 -12px -12px; }
 .tasks { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .task { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 16px; gap: 10px; align-items: center; padding: 13px 14px; border-bottom: 1px solid var(--line); min-height: 56px; }
 .tasks > .task:last-child, .task-more > .task:last-child { border-bottom: 0; }
