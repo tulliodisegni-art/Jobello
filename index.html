@@ -13,7 +13,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>body{margin:0}[hidden]{display:none!important}</style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
-(function(){var V="v96";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
+(function(){var V="v99";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
 addEventListener("error",function(e){window.__jbErr=String((e&&e.message)||e)+(e&&e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")});
 addEventListener("unhandledrejection",function(e){var r=e&&e.reason;window.__jbErr=String((r&&r.message)||r)});
 window.jbToutRecharger=function(){var p=[];try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!=="jobello-meta"}).map(function(k){return caches.delete(k)}))}))}catch(e){}Promise.all(p).catch(function(){}).then(function(){location.replace(location.pathname+"?r="+Date.now())})};
@@ -168,6 +168,7 @@ html, body { overflow-x: clip; max-width: 100%; }
 .pj-tip { margin: 0; padding: 6px 14px; color: #cfe; font-size: .8rem; text-align: center; }
 .join-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .join-wrap .muted { font-size: .8rem; }
+.join-ids { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ghost-join { background: transparent; border: 1px dashed currentColor; }
 .prep summary { cursor: pointer; } .prep ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
 .tip { padding: 6px 10px; font-size: .88rem; background: color-mix(in srgb, var(--s-follow) 8%, transparent); border-radius: 8px; }
@@ -1084,11 +1085,18 @@ const mondayOf = (d) => { const n = (new Date(d + "T12:00:00").getDay() + 6) % 7
 let plWeek = null, focusDay = "";
 const fmt = (iso, o = { day: "numeric", month: "short" }) => iso ? new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", o) : "";
 const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
-/* Teams : msteams: ouvre directement l'appli sur iPhone / ordinateur ; le lien https reste en secours */
+/* Teams : on garde TOUJOURS le lien d'origine (https). Le réécrire en msteams:/ cassait les nouveaux liens courts
+   teams.microsoft.com/meet/<id>?p=… : Teams s'ouvrait sur le compte puis échouait et proposait « rejoindre sans compte ».
+   Sur iPhone, le lien https ouvre de lui-même l'appli Teams. En secours : ID de réunion + code secret à copier. */
 const extractUrl = (t) => { const m = String(t || "").match(/https?:\/\/[^\s<>"')]+/i); return m ? m[0] : String(t || "").trim(); };
-const teamsApp = (u) => /^https:\/\/teams\.microsoft\.com\//i.test(u) ? u.replace(/^https:\/\/teams\.microsoft\.com\//i, "msteams:/") : "";
-const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const app = teamsApp(u); const isT = /teams\./i.test(u);
-  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(app || u)}" ${app ? "" : 'target="_blank" rel="noopener"'}>${ICON.video} ${esc(label || (isT ? "Ouvrir dans Teams" : "Rejoindre la visio"))}</a>${app ? `<a class="small muted" href="${esc(u)}" target="_blank" rel="noopener">ou dans le navigateur</a>` : ""}</span>`; };
+const teamsIds = (c, u) => { const txt = JSON.stringify(c || {}).replace(/\\n/g, " ");
+  const id = ((String(u).match(/\/meet\/(\d{9,})/) || [])[1]) || ((txt.match(/(?:Meeting ID|ID de (?:la )?r[ée]union|Num[ée]ro de (?:la )?r[ée]union)\s*:?\s*((?:\d[\s\u00a0]?){9,}\d)/i) || [])[1] || "").replace(/\D/g, "");
+  const code = (txt.match(/(?:Passcode|Code secret|Code d['’]acc[èe]s|Secret code|Mot de passe)\s*:?\s*([A-Za-z0-9]{5,12})\b/i) || [])[1] || "";
+  return { id, code }; };
+const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const isT = /teams\.(microsoft|live)\.com/i.test(u);
+  const T = isT ? teamsIds(c, u) : null, idf = T && T.id ? T.id.replace(/(\d{3})(?=\d)/g, "$1 ") : "";
+  const ids = T && T.id ? `<span class="small muted join-ids">Si Teams te fait rejoindre « sans compte » : dans Teams, Calendrier › Rejoindre avec un ID. ID <b>${esc(idf)}</b> <button type="button" class="small" data-copy="${esc(T.id)}">Copier l'ID</button>${T.code ? ` code <b>${esc(T.code)}</b> <button type="button" class="small" data-copy="${esc(T.code)}">Copier le code</button>` : ""}</span>` : "";
+  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (isT ? "Rejoindre sur Teams" : "Rejoindre la visio"))}</a>${!small ? ids : ""}</span>`; };
 /* Pièces jointes des mails d'entretien (plans d'accès, convocations…) : rangées dans Jobello (fichiers/doc-pj-…), ouvertes d'un toucher, sans chercher dans les mails */
 const piecesOf = (c) => (c && Array.isArray(c.pieces) ? c.pieces.filter((p) => p && p.id) : []);
 const pjName = (p) => String(p.titre || p.nom || "Document").replace(/\.(pdf|png|jpe?g)$/i, "");
