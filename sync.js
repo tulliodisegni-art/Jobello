@@ -168,11 +168,11 @@
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
         <label>Mot de passe<input id="jb-pass" type="password" autocomplete="current-password"></label>
         <div class="err" id="jb-err"></div>
-        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><p style="font-size:.8rem">En créant un compte, tu acceptes la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
+        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
       const go = async (up) => {
         const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; $(d, "#jb-err").textContent = "";
         if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
-        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password });
+        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { app: "jobello", cgu: "2026-12-04", consentLe: new Date().toISOString() } } }) : await sb.auth.signInWithPassword({ email, password });
         if (r.error) { $(d, "#jb-err").textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le mail reçu" : r.error.message; return; }
         if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }
         d.remove(); res(r.data.user);
@@ -192,17 +192,17 @@
       <h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
       <h2>Claude</h2><p style="text-align:left">Facultatif. Sans clé, Claude fait ce travail depuis ton projet et le range ici. Avec une clé Anthropic (payante), les boutons Claude marchent aussi dans l'appli.</p>
       <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">
-      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils." : "Tes données sont rangées sur cet appareil."}</p>
+      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tout ce que Jobello garde sur toi, fiches et fichiers, en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
-      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
     $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
-    if (user) $(d, "#jb-out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobello et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
       const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
@@ -219,7 +219,14 @@
       try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} éléments importés.`; window.jobelloRefresh(); }
       catch (x) { err.style.color = "#c0392b"; err.textContent = "Import impossible : " + (x.message || x); }
     };
-    $(d, "#jb-exp").onclick = async () => { const data = await exportData(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-sauvegarde.json"; a.click(); };
+    $(d, "#jb-exp").onclick = async () => {
+      const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Export en cours…";
+      try {
+        const data = await exportData((m) => (err.textContent = m));
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+        err.textContent = `C'est prêt : ${Object.keys(data.docs || {}).length} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
+      } catch (x) { err.style.color = "#c0392b"; err.textContent = "Export impossible : " + (x.message || x); }
+    };
   };
   /* ---------- Suppression du compte (RGPD) ----------
      Le compte est commun à toutes les applis : on efface d'abord tous les fichiers de la personne (dossier « fichiers »,
@@ -242,9 +249,14 @@
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error(error.message);
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
-    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
-    try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    nettoyerAppareil();
     location.reload();
+  }
+  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte)
+  function nettoyerAppareil() {
+    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
   async function importData(j, say) {
@@ -254,9 +266,42 @@
     for (const [id, b] of blobs) { const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; say(`Import : ${n} / ${docs.length + blobs.length}`); }
     return n;
   }
-  async function exportData() {
-    const cols = ["candidatures", "contacts", "documents", "societes", "cibles", "alertes", "profil", "mails"], db = await window.claude.use("db"), out = { docs: {} };
-    for (const c of cols) { const s = await db.collection(c).get(); s.docs.forEach((d) => (out.docs[c + "/" + d.id] = d.data())); }
+  /* Export complet (droit à la portabilité) : toutes les données Jobello du compte, fichiers PDF et images compris.
+     Les données des autres applis qui partagent le compte (Mijonote, Repz, Good Food…) ne sont pas incluses. */
+  const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf)\//;
+  const enB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(blob); });
+  async function listeFichiers(prefix, rel) {
+    const out = [];
+    for (let page = 0; page < 50; page++) {
+      const { data, error } = await sb.storage.from("fichiers").list(prefix, { limit: 1000, offset: page * 1000 });
+      if (error || !data || !data.length) break;
+      for (const f of data) { if (f.id) out.push(rel + f.name); else out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/"))); }
+      if (data.length < 1000) break;
+    }
+    return out;
+  }
+  async function exportData(say) {
+    say = say || (() => {});
+    if (!sb || !user) {
+      const cols = ["candidatures", "contacts", "documents", "societes", "cibles", "alertes", "profil", "mails", "demandes", "direct", "entrainement", "accueil", "reseau", "fichiers"], db = await window.claude.use("db"), out = { docs: {} };
+      for (const c of cols) { const s = await db.collection(c).get(); s.docs.forEach((d) => (out.docs[c + "/" + d.id] = d.data())); }
+      return out;
+    }
+    const out = { exporteLe: new Date().toISOString(), compte: user.email || "", docs: {}, blobs: {} };
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await sb.from("docs").select("path,col,data").eq("owner", user.id).order("path").range(from, from + 499);
+      if (error) throw error;
+      (data || []).filter((r) => !AUTRES_APPLIS.test(r.col || r.path)).forEach((r) => (out.docs[r.path] = r.data));
+      say(`Export : ${Object.keys(out.docs).length} éléments…`);
+      if (!data || data.length < 500) break;
+    }
+    const fichiers = await listeFichiers(user.id, "");
+    let n = 0;
+    for (const id of fichiers) {
+      const { data: blob, error } = await sb.storage.from("fichiers").download(user.id + "/" + id);
+      if (!error && blob) out.blobs[id] = { type: blob.type || "application/octet-stream", b64: await enB64(blob) };
+      say(`Export des fichiers : ${++n} / ${fichiers.length}`);
+    }
     return out;
   }
   window.jobelloRemote = () => (user ? remote : null);

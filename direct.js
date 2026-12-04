@@ -235,7 +235,7 @@
   const ARROW = (c) => `<svg viewBox="0 0 24 24"><path d="M4 2l6.5 19 2.6-7.6L21 11z" fill="${c}" stroke="#fff" stroke-width="1.8"/></svg>`;
   const curHTML = (a, lab, cls) => `<div class="bu-cur ${cls || ""}" data-cur><div style="display:flex">${ARROW(a.c)}<span style="background:${a.c}">Agent ${a.n} · ${lab}</span></div></div>`;
   const dureeTxt = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min ${String(s % 60).padStart(2, "0")} s`; };
-  const profilChamps = () => { const p = (typeof state !== "undefined" && state.profil) || {}, [pr, ...no] = String(p.nom || "Tullio DISEGNI").split(" "); return [["Prénom", pr], ["Nom", no.join(" ")], ["E-mail", p.email || ""], ["Téléphone", p.telephone || ""], ["Ville", p.ville || "Vincennes"]]; };
+  const profilChamps = () => { const p = (typeof state !== "undefined" && state.profil) || {}, [pr, ...no] = String(p.nom || "").split(" "); return [["Prénom", pr], ["Nom", no.join(" ")], ["E-mail", p.email || ""], ["Téléphone", p.telephone || ""], ["Ville", p.ville || p.mobilite || ""]]; };
   /* Ce que montre la fenêtre du navigateur : l'étape réelle de l'agent (journal), les champs vraiment remplis */
   function brState(x) {
     const J = (x.d.journal || []).filter((j) => j.qui === "postuleur" || j.qui === "connexion"), e = x.e, last = J[J.length - 1] || {};
@@ -271,7 +271,7 @@
     if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ Candidature envoyée</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">Candidature annulée<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
-    else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">tulliodisegni@…</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
+    else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
     else if (etat !== "run") body = `<div class="vide">${x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
     else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || "Ouvre l'annonce")}</span><span class="btn" data-tg>Postuler</span></div>`; cur = curHTML(a, lab); }
     else {

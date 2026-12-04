@@ -47,8 +47,9 @@
     toast("Clé Adzuna enregistrée : la recherche automatique est active"); etat = null; lireEtat();
   }
   async function lireEtat() {
-    const s = supa(); if (!s || !owner()) return;
+    const s = supa(); if (!s) return;
     try { const { data } = await s.sb.rpc("offres_etat"); etat = data || {}; } catch { etat = {}; }
+    window.jobelloOffresActives = !!(etat && etat.cle);
     draw();
   }
 
@@ -62,10 +63,10 @@
         <div class="row"><button type="button" class="small primary" data-oa="cle">Enregistrer la clé</button></div></div>`;
     }
     const p = state.profil || {}, f = p.fiche, a = state.alertes || {}, auto = a.auto;
-    const sous = auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "chaque matin";
+    const sous = etat && !etat.cle ? "bientôt" : auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "chaque matin";
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
-      <p class="muted" style="margin:0;font-size:.86rem">${f && (p.postes || []).length ? `Chaque matin vers 7 h, Jobello cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Swipe et ça part », avec une notification si tu les as activées. Pour préparer CV et lettre, Claude utilise ton propre compte Claude (gratuit).` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobello te trouve des offres chaque matin, sans rien faire."}</p>
-      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.84rem"></span></div>
+      <p class="muted" style="margin:0;font-size:.86rem">${etat && !etat.cle ? "La recherche automatique des offres n'est pas encore ouverte à tous pendant la bêta. En attendant, ajoute les offres qui t'intéressent avec « Ajouter une candidature » ou le favori « Remplir avec Jobello »." : f && (p.postes || []).length ? `Chaque matin vers 7 h, Jobello cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Swipe et ça part », avec une notification si tu les as activées. Pour préparer CV et lettre, Claude utilise ton propre compte Claude (gratuit).` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobello te trouve des offres chaque matin, sans rien faire."}</p>
+      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f || (etat && !etat.cle) ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.84rem"></span></div>
       <p class="muted" style="margin:6px 0 0;font-size:.76rem">Offres trouvées grâce à <a href="https://www.adzuna.fr" target="_blank" rel="noopener">Jobs by Adzuna</a>.</p></div>`;
   }
   function draw() {
