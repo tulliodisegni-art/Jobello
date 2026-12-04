@@ -3608,8 +3608,10 @@ function relanceRoutes(c) {
   const subj = `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   if (mail) r.push({ k: "mail", href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le mail à ${mail[0]} s'ouvre déjà rempli : tu n'as plus qu'à appuyer sur Envoyer.` });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
-  if (!p) r.push({ k: "li", href: liPeople(q), label: "Relancer via LinkedIn (recruteur)", msg: candInvite(c), copy: true,
-    hint: "J'ouvre LinkedIn sur les recruteurs et responsables de cette société, et je copie l'invitation. Choisis une personne, « Se connecter », « Ajouter une note », colle et envoie. Ajoute-la ensuite à tes contacts pour suivre la relance." });
+  const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
+  if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: (la && la.message) || candInvite(c), copy: true,
+    hint: cib ? `${cib.nom}${cib.titre ? " (" + cib.titre + ")" : ""} est la meilleure personne à qui écrire chez ${c.entreprise || "eux"}. Son profil s'ouvre directement et le message est copié : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.`
+      : "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études), j'ouvre son profil dans ton Chrome et je lui envoie ce message tout seul. Tu n'as rien à faire." });
   const pl = platOf(c);
   if (pl?.id === "indeed") r.push({ k: "plat", href: "https://messages.indeed.com/", label: "Messagerie Indeed", msg, copy: true, hint: "Si le recruteur t'a écrit sur Indeed, réponds dans la conversation : le message est copié, colle-le puis envoie. Sinon, Indeed ne permet pas de relancer." });
   else if (pl?.mine) r.push({ k: "plat", href: pl.mine, label: "Mon espace " + pl.nom, msg, copy: true, hint: `Si ${pl.nom} propose une messagerie pour cette offre, colle le message copié et envoie.` });
@@ -3653,7 +3655,8 @@ function drawCandSum() {
       <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
-      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser avec Claude</button>` : ""}<a class="btn primary" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.label)}</a>
+      ${rt.k === "li" ? liAutoBox(c, rt) : ""}
+      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser avec Claude</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
   openSheet(`
@@ -3665,7 +3668,7 @@ function drawCandSum() {
       <div class="row brief-offre"><button type="button" class="small" data-act="go-soc"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg> Qui sont-ils ?</button>${c.statut !== "a_envoyer" ? `${c.description ? `<button type="button" class="small" data-act="sum-annonce">Relire l'annonce</button>` : ""}${offerLinks(c, false)}` : ""}</div>
       ${md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.85rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : ""}</div>
     ${replyBoxHTML(c)}
-    ${mailAutoHTML(c)}
+    ${mailAutoHTML(c)}${liAutoDoneHTML(c)}
     ${archivedCand(c) && c.statut !== "refus" ? "" : rrHTML(c)}
     ${applyBoxHTML(c)}
     ${offreHTML(c)}
@@ -4135,6 +4138,25 @@ function suiviHTML(c) {
 /* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobello ») sauf si Tullio a dit non, adresse relais ou autre créneau */
 const repAuto = (R) => !!(R && !R.envoye && R.type === "entretien" && R.dateProp && R.auto !== false && R.mode !== "autre" && (R.auto === true || (R.date || "") >= "2026-11-27") && R.a && !isRelay(R.a));
 const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut));
+/* Relance LinkedIn automatique : la tâche « LinkedIn Jobello » choisit la personne dans le Chrome de Tullio et envoie le message (c.liAuto) */
+const LI_AUTO_ON = (c) => c.liAuto && ["a_faire", "en_cours"].includes(c.liAuto.statut);
+function liNextRun() {
+  const d = new Date(), h = d.getHours(), m = d.getMinutes();
+  if (h < 9) return "vers 9 h 30"; if (h > 20 || (h === 20 && m >= 27)) return "demain vers 9 h 30";
+  return `vers ${m < 27 ? h : h + 1} h 30`;
+}
+function liAutoBox(c, rt) {
+  const a = c.liAuto;
+  if (LI_AUTO_ON(c)) return `<div class="tip">🤝 <b>${a.statut === "en_cours" ? "Je suis en train de choisir la bonne personne sur LinkedIn" : "C'est parti : je m'en occupe tout seul"}</b>. Je choisis chez ${esc(c.entreprise || "eux")} la personne la mieux placée, j'ouvre son profil dans ton Chrome et je lui envoie ton message${a.statut === "en_cours" ? "" : ", " + liNextRun()}. Il faut seulement que ton ordinateur soit allumé avec Chrome.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="li-cancel">Ne pas l'envoyer</button></div></div>`;
+  const ko = a && ["introuvable", "erreur", "bloque"].includes(a.statut) ? `<p class="muted" style="margin:0;font-size:.88rem">⚠️ ${esc(a.raison || "Je n'ai pas pu envoyer le message")}.</p>` : "";
+  return `${ko}<div class="row"><button type="button" class="primary" data-act="li-auto">${rt.cible ? `Envoie-le à ${esc(firstName(rt.cible.nom) || rt.cible.nom)} pour moi` : "Choisis la personne et envoie pour moi"}</button></div>`;
+}
+function liAutoDoneHTML(c) {
+  const a = c.liAuto; if (!a || !["envoye", "invite"].includes(a.statut) || !a.cible) return "";
+  const qui = `<a href="${esc(safeUrl(a.cible.url))}" target="_blank" rel="noopener">${esc(a.cible.nom)}</a>${a.cible.titre ? " (" + esc(a.cible.titre) + ")" : ""}`;
+  const quand = a.envoyeLe ? " le " + esc(fmt(a.envoyeLe.slice(0, 10))) : "";
+  return `<div class="tip ok-tip">🤝 <b>${a.statut === "invite" ? "Invitation LinkedIn envoyée toute seule" : "Message LinkedIn envoyé tout seul"}</b> à ${qui}${quand}.${a.statut === "invite" ? " Dès qu'elle accepte, je lui envoie ton message." : ""}${a.pourquoi ? `<br><span class="muted" style="font-size:.85rem">Pourquoi cette personne : ${esc(a.pourquoi)}</span>` : ""}${a.texte ? `<details style="margin-top:6px"><summary>Relire le message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(a.texte)}</p></details>` : ""}</div>`;
+}
 function mailAutoHTML(c) {
   const m = c.mailAuto; if (!m || m.statut === "annule") return "";
   const qui = m.a ? ` à ${esc(m.a)}` : "";
@@ -4886,6 +4908,18 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ap-msg-ai") return apMsgAI(t);
     if (act === "q-ai") return qPosteAI(t);
     if (act === "hc-open" || act === "hc-cancel") { hadCallOpen = act === "hc-open"; drawCandSum(); if (hadCallOpen) $("#hc-box")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (act === "li-auto" || act === "li-cancel") {
+      const c = editing;
+      if (act === "li-cancel") { if (!c.liAuto) return; c.liAuto = { ...c.liAuto, statut: "annule" }; c.historique.push({ date: todayISO(), texte: "Relance LinkedIn automatique annulée" }); }
+      else {
+        const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message");
+        const old = c.liAuto || {};
+        c.liAuto = { statut: "a_faire", message: msg, demandeLe: new Date().toISOString(), cible: old.cible && old.cible.url ? old.cible : null, essais: 0 };
+        c.historique.push({ date: todayISO(), texte: "Relance LinkedIn demandée : Jobello choisit la personne et envoie le message" });
+      }
+      if (await saveCand(c)) { toast(act === "li-cancel" ? "D'accord, rien ne partira" : `C'est noté : le message part tout seul ${liNextRun()}`); drawCandSum(); }
+      return;
+    }
     if (act === "ma-cancel" || act === "ma-retry") {
       const c = editing; if (!c.mailAuto) return;
       if (act === "ma-cancel") { c.mailAuto = { ...c.mailAuto, statut: "annule" }; c.historique.push({ date: todayISO(), texte: "Mail de remerciement automatique annulé" }); }
