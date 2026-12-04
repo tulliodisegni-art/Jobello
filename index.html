@@ -1301,7 +1301,7 @@ const entretienAVenir = (c) => !!(c && c.dateEntretien && c.dateEntretien >= tod
 
 /* ---------- Rendu : accueil ---------- */
 /* Accueil : une seule liste de choses à faire, la plus urgente mise en avant. Le reste vit dans les onglets. */
-const TASK_BTN = { rep: "Voir ma réponse", offre: "Voir l'offre", ent: "Préparer l'entretien", merci: "Écrire le remerciement", rel: "Relancer", send: "Postuler", li: "Trouver la personne", net: "Ouvrir mon réseau", suite: "Voir la suite" };
+const TASK_BTN = { rep: "Voir ma réponse", offre: "Voir l'offre", sn: "Décider", ent: "Préparer l'entretien", merci: "Écrire le remerciement", rel: "Relancer", send: "Postuler", li: "Trouver la personne", net: "Ouvrir mon réseau", suite: "Voir la suite" };
 function homeTasks() {
   const today = todayISO(), T = [], late = (d) => daysBetween(d, today);
   state.cands.filter((c) => !archivedCand(c)).forEach((c) => {
@@ -1317,6 +1317,7 @@ function homeTasks() {
     if (needThanks(c)) return T.push({ ...base, p: 1, k: "merci", t: `Remercier ${ent} après l'entretien` });
     if (afterInterview(c) && (!c.prochaineRelance || relanceAncienne(c))) return T.push({ ...base, p: 1, k: "suite", t: `Ton entretien chez ${ent} : et ensuite ?`, s: c.notesEntretien ? "Tes notes sont là : dis-moi juste la suite" : "Note comment ça s'est passé et ce qui suit" });
     if (c.statut === "entretien" && !c.dateEntretien && !isDue(c) && c.decision !== "pause") return T.push({ ...base, p: 2, k: "ent", t: `Entretien chez ${ent} : date à fixer`, s: "Note la date, ou dis-moi si tu l'as déjà passé", w: "à fixer" });
+    if (refusProposeDu(c)) return T.push({ ...base, p: 2, k: "sn", t: `${ent} : toujours rien, on continue ?`, s: "Pas de nouvelles depuis 3 semaines : j'attends, refus ou j'abandonne", w: `${sansNouvellesJ(c)} j sans nouvelles` });
     if (isDue(c)) { const n = late(c.prochaineRelance); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n }); }
     if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
     if (c.statut === "a_envoyer" && c.envoi && c.envoi.auto !== false && ["a_valider", "valide", "en_cours", "bloquee"].includes(c.envoi.statut)) return; // les agents s'en occupent : suivie dans « Mes agents » (postuler.js)
@@ -1332,7 +1333,7 @@ function homeTasks() {
 const homeUpcoming = () => { const today = todayISO(); return state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c) && c.dateEntretien > today && c.dateEntretien <= addDays(today, 14))
   .sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))); };
 const taskAttrs = (x) => x.href ? `href="${x.href}"` : x.contact ? `data-contact="${esc(x.contact)}"` : `data-open="${esc(x.c.id)}"${x.task ? ` data-task="${x.task}"` : ""}`;
-const TASK_ST = { suite: "entretien", rep: "entretien", offre: "offre", ent: "entretien", merci: "entretien", rel: "relancee", send: "a_envoyer", li: "envoyee", net: "envoyee" };
+const TASK_ST = { suite: "entretien", rep: "entretien", offre: "offre", ent: "entretien", merci: "entretien", rel: "relancee", sn: "refus", send: "a_envoyer", li: "envoyee", net: "envoyee" };
 let homeDay = "";
 function renderHomeDay(evs) {
   const today = todayISO(); if (!homeDay || homeDay < today || homeDay > addDays(today, 6)) homeDay = today;
@@ -1622,17 +1623,28 @@ const archivedCand = (c) => c.decision === "stop" || ["refus", "abandon"].includ
 /* A-t-il déjà eu un entretien ou un appel pour cette candidature, même si elle s'est finie par un refus ? (27/11) */
 const ENT_HIST = /entretien (n°|t[ée]l[ée]phonique|pass[ée]|fix[ée]|visio|technique|sur place)|refus apr[èe]s (l'|un )?entretien|[ée]change t[ée]l[ée]phonique|appel (le|t[ée]l[ée]phonique|du|avec)|j'ai eu un appel|remerciement envoy[ée] apr[èe]s/i;
 const eueEntretien = (c) => ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
-/* Refus automatique : envoyée ou relancée, et rien de la société depuis 30 jours (envoi, relance, mail, réponse, entretien) */
-const REFUS_AUTO_J = 30;
+/* Sans nouvelles (04/12) : envoyée ou relancée, et rien de la société depuis 3 semaines (envoi, relance, mail, réponse, entretien)
+   → Jobello demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.
+   Sans réponse 2 semaines de plus (35 j), elle passe seule en refus auto comme avant. */
+const REFUS_PROPOSE_J = 21, REFUS_AUTO_J = 35;
 const ISO_D = (x) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : "");
 function derniereNouvelle(c) {
   const d = [c.dateEnvoi, c.dateReponse, c.dateEntretien, c.refusAutoRepris, ...(c.mails || []).map((m) => m.date), ...(c.entretiens || []).map((e) => e.date),
     ...(c.historique || []).filter((h) => /relanc|appel|réponse|mail|entretien|statut : (envoy|relanc)/i.test(h.texte || "")).map((h) => h.date)].map(ISO_D).filter(Boolean).sort();
   return d.pop() || "";
 }
-function refusAutoDu(c) {
-  if (!ACTIVE.includes(c.statut) || c.decision === "stop" || c.offre || c.dateEntretien > todayISO()) return false;
-  const d = derniereNouvelle(c); return !!d && daysBetween(d, todayISO()) >= REFUS_AUTO_J;
+const sansNouvellesJ = (c) => {
+  if (!ACTIVE.includes(c.statut) || c.decision === "stop" || c.offre || c.dateEntretien > todayISO()) return 0;
+  const d = derniereNouvelle(c); return d ? daysBetween(d, todayISO()) : 0;
+};
+const refusAutoDu = (c) => sansNouvellesJ(c) >= REFUS_AUTO_J;
+const refusProposeDu = (c) => sansNouvellesJ(c) >= REFUS_PROPOSE_J;
+function sansNouvellesBox(c) {
+  if (!refusProposeDu(c)) return "";
+  const n = sansNouvellesJ(c), sem = Math.floor(n / 7);
+  return `<div class="tip"><b>Pas de nouvelles depuis ${sem >= 3 && n % 7 === 0 ? sem + " semaines" : n + " jours"}</b>. Souvent, ce silence veut dire non. Qu'est-ce qu'on en fait ?
+    <div class="row" style="margin-top:6px"><button type="button" class="small" data-act="sn-continue">J'attends encore</button><button type="button" class="small" data-act="sn-refus">C'est un refus</button><button type="button" class="small ghost danger" data-act="sn-abandon">J'abandonne</button></div>
+    <p class="muted" style="margin:6px 0 0;font-size:.82rem">« J'attends encore » : je te redemande dans 3 semaines. Sans réponse de ta part, je la classe en refus dans ${Math.max(1, REFUS_AUTO_J - n)} jour${REFUS_AUTO_J - n > 1 ? "s" : ""}.</p></div>`;
 }
 let refusAutoFait = false;
 async function refusAutoPasse() {
@@ -2362,6 +2374,7 @@ function visioBox(c) {
 }
 function refusAutoBox(c) {
   if (!c.refusAuto || c.statut !== "refus") return "";
+  if (c.refusAuto.choisi) return `<div class="tip"><b>Classée en refus</b> le ${fmt(c.refusAuto.le, { day: "numeric", month: "long" })}, sans nouvelles de la société depuis le ${fmt(c.refusAuto.depuis, { day: "numeric", month: "long" })}. Si un mail montre le contraire, je la remets toute seule.<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="refus-auto-non">Ce n'est pas un refus, la remettre en cours</button></div></div>`;
   return `<div class="tip"><b>Refus automatique</b> : pas de nouvelles de la société depuis le ${fmt(c.refusAuto.depuis, { day: "numeric", month: "long" })}, alors je l'ai classée le ${fmt(c.refusAuto.le, { day: "numeric", month: "long" })}. Si un mail montre le contraire, je la remets toute seule.<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="refus-auto-non">Ce n'est pas un refus, la remettre en cours</button></div></div>`;
 }
 function briefHTML(c) {
@@ -3681,7 +3694,7 @@ function drawCandSum() {
     </div>` : "";
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + "% adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? " · " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-    ${refusAutoBox(c)}<div class="brief"><div class="meta">${chips.map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
+    ${refusAutoBox(c)}${sansNouvellesBox(c)}<div class="brief"><div class="meta">${chips.map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
       ${next ? `<p style="margin:0"><b>${esc(next)}</b>${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}
       ${c.contact ? `<p class="muted" style="margin:0;font-size:.88rem">Contact : ${esc(c.contact)}</p>` : ""}
       ${afterInterview(c) ? `<div class="row"><button type="button" class="primary" data-act="go-suite"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> Entretien fait, et ensuite ?</button></div>` : hadCallHTML(c)}
@@ -4832,9 +4845,22 @@ $("#overlay").addEventListener("click", async (e) => {
   const act = t.dataset.act;
   if (act === "close") return closeSheet();
   if (act === "ai-stop") return aiCtl?.abort();
+  if ((act === "sn-continue" || act === "sn-refus" || act === "sn-abandon") && editing?.id) {
+    const c = editing, today = todayISO(), d = derniereNouvelle(c), n = sansNouvellesJ(c);
+    if (act === "sn-continue") { c.refusAutoRepris = today; c.historique.push({ date: today, texte: `Sans nouvelles depuis ${n} jours : j'attends encore` }); }
+    if (act === "sn-refus") { Object.assign(c, { statut: "refus", prochaineRelance: "", refusAuto: { le: today, depuis: d, avant: c.statut, choisi: true }, refusAutoRepris: "" }); c.historique.push({ date: today, texte: `Sans nouvelles depuis ${n} jours : classée en refus` }); }
+    if (act === "sn-abandon") { Object.assign(c, { statut: "abandon", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: `Sans nouvelles depuis ${n} jours : j'abandonne ce poste` }); }
+    t.disabled = true;
+    const pc = act !== "sn-continue" && viaContact(c);
+    if (await saveCand(c)) {
+      if (pc && state.db && !FINAL.includes(pc.etape)) state.db.collection("contacts").doc(pc.id).update({ etape: "sans_suite", prochaineAction: "", updatedAt: new Date().toISOString() }).catch(() => {});
+      toast(act === "sn-continue" ? "D'accord, j'attends. Je te redemande dans 3 semaines." : "Candidature classée dans l'historique"); closeSheet();
+    } else t.disabled = false;
+    return;
+  }
   if (act === "refus-auto-non" && editing?.refusAuto) {
     refusAutoSortir(editing, "", "Remise en cours (pas un refus)"); t.disabled = true;
-    if (await saveCand(editing)) { toast("Candidature remise en cours. Je compte de nouveau un mois à partir d'aujourd'hui."); closeSheet(); } return;
+    if (await saveCand(editing)) { toast("Candidature remise en cours. Je te redemande dans 3 semaines s'il n'y a pas de nouvelles."); closeSheet(); } return;
   }
   if (sheetKind === "dossier") {
     if (t.dataset.statut) { readDossier(); setStatut(t.dataset.statut); return drawDossier(!editing.id); }
