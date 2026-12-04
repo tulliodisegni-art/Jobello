@@ -1288,6 +1288,8 @@ const cibleOf = (c) => state.cibles.find((x) => x.id === c.cible) || state.cible
 const modeOf = (c) => c.mode || societeOf(c)?.mode || cibleOf(c)?.mode || guessMode(c.entreprise, c.groupe, c.resume, c.description) || "direct";
 const MODEL = { direct: "En direct", prestataire: "Prestataire" };
 const modeTag = (m) => `<span class="mode-tag m-${m === "prestataire" ? "presta" : "direct"}">${MODEL[m] || MODEL.direct}</span>`;
+/* Réglage « Offres de sociétés de prestation » : "non" = on ne les propose plus du tout (Tullio, 04/12/2026) */
+const sansPresta = () => (state.profil?.prestataires || (state.profil?.fiche?.typeEntreprise === "jamais" ? "non" : "")) === "non";
 const prestaLast = (x, y) => (modeOf(x) === "prestataire") - (modeOf(y) === "prestataire");
 const CANAUX = [["site", "Site carrière de l'entreprise"], ["plateforme", "Plateforme d'emploi"], ["recruteur", "Via un recruteur (LinkedIn)"], ["spontanee", "Candidature spontanée"]];
 const canalLabel = (c) => c.canal === "plateforme" ? "Plateforme · " + (c.source || "non précisée") : (CANAUX.find(([k]) => k === c.canal)?.[1] || "Canal non précisé");
@@ -1330,6 +1332,7 @@ function homeTasks() {
     if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
     if (c.statut === "a_envoyer" && c.envoi && c.envoi.auto !== false && ["a_valider", "valide", "en_cours", "bloquee"].includes(c.envoi.statut)) return; // les agents s'en occupent : suivie dans « Mes agents » (postuler.js)
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: `Candidature ${ent} : elle est partie ?`, s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
+    if (c.statut === "a_envoyer" && sansPresta() && modeOf(c) === "prestataire") return; // offres de prestataires refusées dans le profil : on ne les propose plus
     if (c.statut === "a_envoyer" && c.decision !== "stop") return T.push({ ...base, p: 3, k: "send", t: `Postuler chez ${ent}`, w: c.analyse ? `${c.analyse.score} %` : "", score: c.analyse?.score ?? 50, presta: modeOf(c) === "prestataire" });
     if (needsRecruiter(c)) return T.push({ ...base, p: 5, k: "li", t: `Trouver un contact chez ${ent}`, s: "Un message à la bonne personne double tes chances", task: "li" });
   });
@@ -2596,6 +2599,7 @@ function openProfil() {
       <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="ex. 45 k€ brut / an"></div>
       <div class="field"><label for="p-mob">Mobilité</label><input id="p-mob" value="${esc(p.mobilite)}" placeholder="ex. Mobile en France"></div>
     </div>
+    <div class="field"><label for="p-presta">Offres de sociétés de prestation (ESN, conseil, bureaux d'études en mission chez un client)</label><select id="p-presta"><option value="oui"${sansPresta() ? "" : " selected"}>Oui, en deuxième choix après l'embauche en direct</option><option value="non"${sansPresta() ? " selected" : ""}>Non, ne m'en propose plus</option></select></div>
     <div class="field"><label for="p-li">Mon profil LinkedIn</label><input id="p-li" value="${esc(p.linkedin)}" placeholder="linkedin.com/in/…"></div>
     <div class="field"><label for="p-pitch">Présentation en une phrase (pour LinkedIn)</label><textarea id="p-pitch" rows="2">${esc(p.pitch)}</textarea></div>
     <div class="field"><label for="p-postes">Postes visés (un par ligne)</label><textarea id="p-postes">${esc((p.postes || []).join("\n"))}</textarea></div>
@@ -4368,6 +4372,7 @@ function openOffers() {
   const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
     if (!o.url || horsMetier(o) || tooOld(o)) return false; const k = offerKey(o);
+    if (sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
     if (vus.has(o.url) || vus.has(k) || seen.has(k) || mine.has(k) || state.cands.some((c) => c.lien === o.url)) return false;
     seen.add(k); return true;
   });
@@ -5053,7 +5058,7 @@ $("#overlay").addEventListener("click", async (e) => {
     const p0 = state.profil || {};
     const { id: _pid, ...prevP } = state.profil || {};
     const data = { ...prevP, disponibilite: $("#p-dispo").value.trim(), nom: $("#p-nom").value.trim(), titre: $("#p-titre").value.trim(), email: $("#p-email").value.trim(), telephone: $("#p-tel").value.trim(), adresse: $("#p-adr").value.trim(), codePostal: $("#p-cp").value.trim(), ville: $("#p-ville").value.trim(), salaire: $("#p-salaire").value.trim(), mobilite: $("#p-mob").value.trim(),
-      pitch: $("#p-pitch").value.trim(), linkedin: $("#p-li").value.trim(), postes: $("#p-postes").value.split("\n").map((x) => x.trim()).filter(Boolean), updatedAt: new Date().toISOString() };
+      pitch: $("#p-pitch").value.trim(), linkedin: $("#p-li").value.trim(), prestataires: $("#p-presta").value === "non" ? "non" : "oui", postes: $("#p-postes").value.split("\n").map((x) => x.trim()).filter(Boolean), updatedAt: new Date().toISOString() };
     try { await state.db.doc("profil/main").set(data); toast("Profil enregistré"); closeSheet(); } catch { toast("Enregistrement refusé, réessaie."); }
   }
 });
