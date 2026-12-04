@@ -11,7 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
-<style>body{margin:0}[hidden]{display:none!important}</style>
+<style>body{margin:0}[hidden]{display:none!important}.mail-warn{margin:4px 0 0;font-size:.84rem;color:#b45309;background:rgba(245,158,11,.12);border-radius:8px;padding:6px 8px}
+</style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
 (function(){var V="v99";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
 addEventListener("error",function(e){window.__jbErr=String((e&&e.message)||e)+(e&&e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")});
@@ -1786,7 +1787,7 @@ function drawContact() {
     </div></details>` : `<p class="muted">Enregistre la personne : l'appli te proposera ensuite le message LinkedIn à envoyer et te rappellera de relancer.</p>`}
     ${p && (e.telephone || e.email) ? `<div class="contact-actions">
       ${e.telephone ? `<div class="contact-line"><span class="k">Téléphone</span><span class="v">${esc(e.telephone)}</span><button type="button" class="small" data-copy="${esc(e.telephone)}">Copier</button><a class="btn small" href="tel:${esc(tel)}">Appeler</a></div>` : ""}
-      ${e.email ? `<div class="contact-line"><span class="k">E-mail</span><span class="v">${esc(e.email)}</span><button type="button" class="small" data-copy="${esc(e.email)}">Copier</button><a class="btn small" href="mailto:${esc(e.email)}">E-mail</a><a class="btn small" href="https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(e.email)}" target="_blank" rel="noopener">Teams</a></div>` : ""}
+      ${e.email ? `<div class="contact-line"><span class="k">E-mail</span><span class="v">${esc(e.email)}</span><button type="button" class="small" data-copy="${esc(e.email)}">Copier</button><a class="btn small" href="mailto:${esc(e.email)}">E-mail</a><a class="btn small" href="https://teams.microsoft.com/l/chat/0/0?users=${encodeURIComponent(e.email)}" target="_blank" rel="noopener">Teams</a></div>${emailWarn(e)}` : ""}
     </div>` : ""}
     <details class="sec" ${p ? "" : "open"}><summary>Fiche <small>${esc([e.type, e.priorite === "haute" ? "prioritaire" : ""].filter(Boolean).join(" · "))}</small></summary><div class="body">
       <div class="grid2">
@@ -3604,6 +3605,8 @@ function candInvite(c) {
   const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ingénieur mécanique (CNAM, 5 ans en conception et essais) et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
   return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(" (CNAM, 5 ans en conception et essais)", "").slice(0, 300);
 }
+/* Adresse trouvée par Jobello mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
+const emailWarn = (p) => p && p.email && p.emailFiable === false ? `<p class="mail-warn">⚠️ Attention : adresse pas sûre${p.emailSource ? " (" + esc(p.emailSource) + ")" : ""}. Tu peux quand même envoyer : si elle n'existe pas, Gmail te prévient en quelques minutes et on essaiera autrement.</p>` : "";
 const pMail0 = (p) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p?.email || "") && !isRelay(p.email);
 function relanceRoutes(c) {
   const msg = c.messageRelance || relanceText(c), r = [];
@@ -3611,7 +3614,7 @@ function relanceRoutes(c) {
   if (p) r.push({ k: "contact", p, label: `Relancer via ${firstName(p.nom) || p.nom} (LinkedIn)`, hint: `${p.nom}${p.role ? " (" + p.role + ")" : ""} est la personne à qui écrire pour cette candidature : j'ouvre sa fiche avec son profil LinkedIn et le message prêt.${pMail0(p) ? " Pas en relation sur LinkedIn ? Choisis « Relancer par e-mail »." : ""}` });
   const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
   const subj = `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
-  if (mail) r.push({ k: "mail", href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le mail à ${mail[0]} s'ouvre déjà rempli : tu n'as plus qu'à appuyer sur Envoyer.` });
+  if (mail) r.push({ k: "mail", href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le mail à ${mail[0]} s'ouvre déjà rempli : tu n'as plus qu'à appuyer sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
   if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: (la && la.message) || candInvite(c), copy: true,
@@ -3657,7 +3660,7 @@ function drawCandSum() {
   const stopRow = `<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span><button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button><button type="button" class="small" data-act="rel-pause">En pause</button><button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div>`;
   const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${stopRow}
       ${routes.length > 1 ? `<div class="seg" role="group" aria-label="Comment relancer">${routes.map((x, i) => `<button type="button" data-route="${i}" aria-pressed="${x === rt}">${esc(x.label)}</button>`).join("")}</div>` : ""}
-      <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>
+      <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
       ${rt.k === "li" ? liAutoBox(c, rt) : ""}
