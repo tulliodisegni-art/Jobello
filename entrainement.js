@@ -1,4 +1,4 @@
-/* Jobello : onglet « Prépa entretien technique » (#entrainement), sur le modèle de l'entretien Kickmaker.
+/* Jobello : onglet « Prépa entretien technique » (#entrainement), sur le modèle d'un vrai entretien technique en bureau d'études.
    1. Questions par domaine (usinage, tôlerie, plasturgie…), niveaux 1 à 3, réponse cachée puis « Je savais / À revoir ».
    2. Plans à corriger : on touche les erreurs sur le plan (dessinés ici en SVG, rien à télécharger).
    3. Lire une cotation géométrique (ISO GPS) et l'expliquer, plus un quiz des symboles.
@@ -483,16 +483,16 @@
 
   /* ---------- 5. STAR ---------- */
   const STAR = [
-    { id: "s1", q: "Parle-moi d'un problème technique difficile que tu as résolu.", piste: "Un essai qui ne passait pas chez Plastic Omnium, ou une pièce qui ne fonctionnait pas chez IDI ou EssilorLuxottica : comment tu as trouvé la cause." },
-    { id: "s2", q: "Raconte une contrainte de conception que tu as dû concilier (coût, encombrement, masse, fabrication).", piste: "Une pièce injectée ou surmoulée chez EssilorLuxottica : ce que voulait le cahier des charges, ce que permettait le procédé, le compromis trouvé." },
-    { id: "s3", q: "Parle-moi d'un essai de validation que tu as mené de A à Z.", piste: "Un plan de validation chez Plastic Omnium (fatigue, pression, température, étanchéité) ou les essais de fatigue et de stérilisation chez IDI." },
-    { id: "s4", q: "As-tu déjà fait une rétroconception ? Comment t'y es-tu pris ?", piste: "EssilorLuxottica : mesure, remodélisation dans SolidWorks, validation." },
-    { id: "s5", q: "Raconte une non-conformité que tu as traitée.", piste: "IDI (ISO 13485) : comment tu as contenu, trouvé la cause, corrigé." },
+    { id: "s1", q: "Parle-moi d'un problème technique difficile que tu as résolu.", piste: "Un essai qui ne passait pas, ou une pièce qui ne fonctionnait pas : comment tu as trouvé la cause, puis ce que tu as changé." },
+    { id: "s2", q: "Raconte une contrainte de conception que tu as dû concilier (coût, encombrement, masse, fabrication).", piste: "Une pièce de ton parcours : ce que voulait le cahier des charges, ce que permettait le procédé, le compromis trouvé." },
+    { id: "s3", q: "Parle-moi d'un essai de validation que tu as mené de A à Z.", piste: "Un plan de validation que tu as suivi (fatigue, pression, température, étanchéité…) : la préparation, les résultats, la décision." },
+    { id: "s4", q: "As-tu déjà fait une rétroconception ? Comment t'y es-tu pris ?", piste: "Mesure de la pièce existante, remodélisation en CAO, puis validation." },
+    { id: "s5", q: "Raconte une non-conformité que tu as traitée.", piste: "Comment tu as contenu le problème, trouvé la cause, corrigé, puis évité qu'il revienne." },
     { id: "s6", q: "Parle-moi d'une erreur que tu as faite et de ce que tu en as tiré.", piste: "Une cote oubliée, une tolérance mal choisie, un essai mal préparé : l'important est ce que tu as changé ensuite." },
     { id: "s7", q: "Un désaccord technique avec un collègue ou un fournisseur : comment l'as-tu géré ?", piste: "Un échange avec un mouliste ou un fournisseur sur la faisabilité d'une pièce." },
-    { id: "s8", q: "Raconte une situation où les délais étaient très courts.", piste: "Un prototype à sortir vite (impression 3D chez Lyra Dental ou GK Concept), un essai à boucler avant une revue." },
+    { id: "s8", q: "Raconte une situation où les délais étaient très courts.", piste: "Un prototype à sortir vite, un essai à boucler avant une revue : comment tu as priorisé." },
     { id: "s9", q: "Une amélioration que tu as proposée de ta propre initiative.", piste: "Un gain de temps, de coût ou de fiabilité que tu as amené sans qu'on te le demande." },
-    { id: "s10", q: "Comment as-tu appris rapidement un outil ou un domaine nouveau ?", piste: "La fabrication additive (FDM, SLA, DLP) chez Lyra Dental et GK Concept, ou les normes médicales chez IDI." },
+    { id: "s10", q: "Comment as-tu appris rapidement un outil ou un domaine nouveau ?", piste: "Un logiciel, un procédé ou une norme que tu as dû maîtriser vite : comment tu t'y es pris." },
   ];
   const STAR_F = [["s", "Situation", "Le contexte, en 2 phrases."], ["t", "Tâche", "Ce qu'on attendait de toi."], ["a", "Action", "Ce que TU as fait (dis « je »). La partie la plus longue."], ["r", "Résultat", "Ce que ça a donné, chiffré si possible."], ["chiffre", "Le chiffre à retenir", "Ex. : 2 semaines gagnées."], ["appris", "Ce que j'en ai appris", "Une phrase positive pour finir."]];
 
@@ -540,12 +540,12 @@
   }
   function renderHero() {
     const cs = candsEntretien();
-    // tant que Tullio n'a rien choisi : le prochain entretien, et ses domaines devinés d'après l'annonce
+    // tant que l'utilisateur n'a rien choisi : le prochain entretien, et ses domaines devinés d'après l'annonce
     if (ui.candAuto && (cs[0]?.id || "") !== ui.simuCand) { ui.simuCand = cs[0]?.id || ""; ui.domsAuto = true; }
     if (ui.domsAuto || ui.simuDoms == null) ui.simuDoms = domsPour(candOf(ui.simuCand));
     const last = P.simus[P.simus.length - 1];
     e$("#en-hero").innerHTML = `<h2>Entretien blanc</h2>
-      <p>Comme chez Kickmaker : niveau 1 → 3 par domaine, puis un plan, une cote, une chaîne de cotes et une expérience. Environ 25 min.</p>
+      <p>Comme un vrai entretien technique : niveau 1 → 3 par domaine, puis un plan, une cote, une chaîne de cotes et une expérience. Environ 25 min.</p>
       ${cs.length ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:600">Pour quel entretien ?<select id="en-cand"><option value="">Aucun en particulier</option>${cs.map((c) => `<option value="${h(c.id)}"${c.id === ui.simuCand ? " selected" : ""}>${h(c.entreprise || "?")} · ${h(c.poste || "")}${c.dateEntretien ? " · " + h(c.dateEntretien.split("-").reverse().slice(0, 2).join("/")) : ""}</option>`).join("")}</select></label>` : ""}
       ${socHTML()}
       <div class="en-pick"><span>Domaines${ui.simuCand && ui.domsAuto ? " (d'après l'annonce)" : ""} : <b>${ui.simuDoms.map(domNom).join(", ") || "aucun"}</b></span><button type="button" data-en-domsopen>${ui.domsOpen ? "OK" : "Changer"}</button></div>
