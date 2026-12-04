@@ -13,7 +13,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <style>body{margin:0}[hidden]{display:none!important}</style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
-(function(){var V="v94";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
+(function(){var V="v95";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
 addEventListener("error",function(e){window.__jbErr=String((e&&e.message)||e)+(e&&e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")});
 addEventListener("unhandledrejection",function(e){var r=e&&e.reason;window.__jbErr=String((r&&r.message)||r)});
 window.jbToutRecharger=function(){var p=[];try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!=="jobello-meta"}).map(function(k){return caches.delete(k)}))}))}catch(e){}Promise.all(p).catch(function(){}).then(function(){location.replace(location.pathname+"?r="+Date.now())})};
@@ -654,7 +654,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 
 .annonce-t.ann{white-space:normal;max-height:none;overflow:visible}.ann h4{margin:12px 0 4px;font-size:.92rem;color:var(--accent)}.ann h4:first-child{margin-top:4px}.ann p{margin:0 0 6px}.ann ul{margin:0 0 6px;padding-left:18px;display:grid;gap:3px}
 .skills.sk-edit li{grid-template-columns:22px 1fr auto}.sk-b{margin-left:0;align-self:center;white-space:nowrap}.ia-wait{display:grid;gap:6px}
-.annonce{border-top:1px solid var(--line);padding-top:8px}.annonce summary{cursor:pointer;font-weight:600;font-size:.9rem}.annonce-t{white-space:pre-wrap;font-size:.88rem;line-height:1.5;max-height:60vh;overflow:auto;margin-top:6px}.brief-offre:empty{display:none}.rr-box .body{display:grid;gap:10px}.rr-who{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:520px){.rr-who{grid-template-columns:1fr}}.rr-mail summary{cursor:pointer;font-weight:600;font-size:.9rem}.rr-mail[open]{display:grid;gap:8px}.rr-dt input{flex:1;min-width:0}.rr-slots input[list]{flex:1.3}.rp-alts{display:grid;gap:6px}.rp-alts .row{flex-wrap:nowrap;gap:6px}.rp-alts input{flex:1;min-width:0}.rp-alts span{font-size:.85rem}
+.annonce{border-top:1px solid var(--line);padding-top:8px}.annonce summary{cursor:pointer;font-weight:600;font-size:.9rem}.annonce-t{white-space:pre-wrap;font-size:.88rem;line-height:1.5;max-height:60vh;overflow:auto;margin-top:6px}.brief-offre:empty{display:none}.rr-box .body{display:grid;gap:10px}.rr-who{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media (max-width:520px){.rr-who{grid-template-columns:1fr}}.rr-mail summary{cursor:pointer;font-weight:600;font-size:.9rem}.rr-mail[open]{display:grid;gap:8px}.rr-dt input{flex:1;min-width:0}.rr-slots input[list]{flex:1.3}.rp-slots{display:grid;gap:4px}.rp-slot{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;padding:4px 0;cursor:pointer}.rp-slot input{margin-top:3px;width:18px;height:18px}.rp-busy{color:var(--hot,#c0392b);font-size:.8rem}.rp-rule summary{cursor:pointer;font-size:.82rem;color:var(--muted,#667)}.rp-rule .row{gap:6px;align-items:center;flex-wrap:wrap;font-size:.85rem}.rp-tt{display:inline-flex;gap:3px;align-items:center}.rp-alts{display:grid;gap:6px}.rp-alts .row{flex-wrap:nowrap;gap:6px}.rp-alts input{flex:1;min-width:0}.rp-alts span{font-size:.85rem}
 .soc-more{border-top:1px solid var(--line);padding-top:6px}.soc-more summary{cursor:pointer;font-weight:600;font-size:.9rem}.soc-more[open]{display:grid;gap:6px}.soc-more[open] summary{margin-bottom:2px}
 .stop-row{gap:6px;align-items:center;font-size:.85rem}.stop-row+.stop-row{margin-top:-4px}
 .ag-sec { display: flex; flex-direction: column; gap: 8px; }
@@ -3276,33 +3276,78 @@ async function applyMail() {
 /* ---------- Répondre à un mail reçu ---------- */
 const hFr = (h) => h ? String(h).replace(/^0(\d)/, "$1").replace(":", " h ").replace(/ h 00$/, " h") : "";
 const dayFr = (d) => d ? fmt(d, { weekday: "long", day: "numeric", month: "long" }) : "";
+/* Créneaux à cocher : profil.dispos = { soir: "17:00", teletravail: [5] }.
+   Jours au bureau (lun-ven hors télétravail) : libre à partir de « soir » ; jours de télétravail : toute la journée (9 h-18 h). */
+const dispoRule = () => { const d = state.profil?.dispos || {}; return { soir: d.soir || "17:00", tt: Array.isArray(d.teletravail) ? d.teletravail.map(Number) : [5] }; };
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const rpEn = (R) => /^(dear|hello|hi)\b/i.test(R.salut || "") || /\b(thank you|available|interview|please)\b/i.test(R.texte || "");
+const hEn = (h) => { const [H, M] = String(h).split(":").map(Number), h12 = H % 12 || 12; return `${h12}${M ? ":" + String(M).padStart(2, "0") : ""} ${H < 12 ? "am" : "pm"}`; };
+const rpBusy = (d, c) => state.cands.filter((x) => x.id !== c?.id && x.dateEntretien === d && !archivedCand(x)).map((x) => `${x.entreprise || "entretien"}${x.heureEntretien ? " à " + hFr(x.heureEntretien) : ""}`);
+/* Les ~9 prochains jours ouvrés ; les 3 premiers sans autre entretien sont cochés */
+function rpCreneaux(c) {
+  const { tt } = dispoRule(), out = []; let d = todayISO(), n = 0;
+  while (out.length < 9 && n++ < 30) { d = addDays(d, 1); const wd = new Date(d + "T12:00:00").getDay();
+    if (wd >= 1 && wd <= 5) out.push({ d, p: tt.includes(wd) ? "journee" : "soir", on: false }); }
+  let k = 0; out.forEach((x) => { if (k < 3 && !rpBusy(x.d, c).length) { x.on = true; k++; } });
+  return out;
+}
+const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || (R.type === "entretien" && !R.dateProp)));
+function rpSlotLabel(x, en) {
+  const { soir } = dispoRule();
+  if (en) { const day = new Date(x.d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    return `on ${day} ${x.p === "journee" ? "between 9 am and 6 pm" : "from " + hEn(soir)}`; }
+  return `le ${dayFr(x.d)} ${x.p === "journee" ? "entre 9 h et 18 h" : "à partir de " + hFr(soir)}`;
+}
+const rpJoin = (a, en) => a.length > 1 ? a.slice(0, -1).join(", ") + (en ? " or " : " ou ") + a[a.length - 1] : a[0] || "";
 function replyText(c) {
-  const R = c.reponseMail, sig = [state.profil?.nom || "", state.profil?.telephone].filter(Boolean).join("\n");
+  const R = c.reponseMail, sig = [state.profil?.nom || "", state.profil?.telephone].filter(Boolean).join("\n"), en = rpEn(R);
   let body = R.texte;
-  if (R.mode === "autre") {
-    const alt = (R.alts || []).filter((x) => x.d).map((x) => `le ${dayFr(x.d)}${x.h ? " à " + hFr(x.h) : ""}`);
-    const prop = R.dateProp ? ` le ${dayFr(R.dateProp)}${R.heureProp ? " à " + hFr(R.heureProp) : ""}` : " au moment proposé";
-    body = `Merci beaucoup pour votre message, je suis ravi de pouvoir échanger avec vous. Je ne suis malheureusement pas disponible${prop}.`
-      + (alt.length ? ` Je pourrais en revanche ${alt.length > 1 ? "me libérer " + alt.slice(0, -1).join(", ") + " ou " + alt[alt.length - 1] : "me libérer " + alt[0]}.` : " Pourriez-vous me proposer un autre moment ?")
-      + (alt.length ? " Si cela ne vous convient pas, je m'organiserai selon vos disponibilités." : "");
+  if (rpNeedsSlots(R)) {
+    const list = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, en)), dispo = rpJoin(list, en);
+    const t = c.typeEntretien || "", via = /teams/i.test(t) ? (en ? " on Teams" : " sur Teams") : /zoom/i.test(t) ? (en ? " on Zoom" : " sur Zoom") : /meet/i.test(t) ? (en ? " on Google Meet" : " sur Google Meet") : /phone|t.l.phone/i.test(t) ? (en ? " by phone" : " par téléphone") : "";
+    if (R.mode === "autre") {
+      const prop = R.dateProp ? (en ? ` on ${new Date(R.dateProp + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${R.heureProp ? " at " + hEn(R.heureProp) : ""}` : ` le ${dayFr(R.dateProp)}${R.heureProp ? " à " + hFr(R.heureProp) : ""}`) : (en ? " at the proposed time" : " au moment proposé");
+      body = en ? `Thank you very much for your message, I would be glad to talk with you. Unfortunately I am not available${prop}.` + (dispo ? ` I could however make myself available ${dispo}.` : " Could you suggest another time?")
+        : `Merci beaucoup pour votre message, je suis ravi de pouvoir échanger avec vous. Je ne suis malheureusement pas disponible${prop}.` + (dispo ? ` Je pourrais en revanche me libérer ${dispo}.` : " Pourriez-vous me proposer un autre moment ?");
+    } else body = en ? `Thank you for your message, I would be glad to talk with you${via}. ` + (dispo ? `I am available ${dispo}. Please let me know which slot suits you best.` : "Could you suggest a few slots that suit you?")
+      : `Merci beaucoup pour votre message, je serais ravi d'échanger avec vous${via}. ` + (dispo ? `Je suis disponible ${dispo}. Dites-moi le moment qui vous convient le mieux.` : "Pourriez-vous me proposer quelques créneaux ?");
   }
-  return `${R.salut || "Bonjour,"}\n\n${body}\n\nBien cordialement,\n${sig}`;
+  return `${R.salut || "Bonjour,"}\n\n${body}\n\n${en ? "Best regards" : "Bien cordialement"},\n${sig}`;
+}
+function rpSlotsHTML(c) {
+  const R = c.reponseMail; if (!R.creneaux || !R.creneaux.length) R.creneaux = rpCreneaux(c);
+  const { soir, tt } = dispoRule(), ttTxt = tt.length ? tt.map((i) => JOURS[i]).join(" et ") : "";
+  return `<div class="rp-slots"><span class="muted" style="font-size:.85rem">Coche les moments où tu es libre, le mail se met à jour tout seul :</span>
+    ${R.creneaux.map((x, i) => { const b = rpBusy(x.d, c); return `<label class="rp-slot"><input type="checkbox" data-cr="${i}" ${x.on ? "checked" : ""}> <span>${esc(dayFr(x.d))} <span class="muted">${x.p === "journee" ? "toute la journée" : "à partir de " + esc(hFr(soir))}</span>${b.length ? ` <span class="rp-busy">déjà : ${esc(b.join(", "))}</span>` : ""}</span></label>`; }).join("")}
+    <details class="rp-rule"><summary>Mes horaires : en semaine à partir de ${esc(hFr(soir))}${ttTxt ? `, le ${esc(ttTxt)} toute la journée (télétravail)` : ""}</summary>
+      <div class="row" style="margin-top:6px"><span class="muted">Libre en semaine à partir de</span><input type="time" data-dsp="soir" value="${esc(soir)}" step="900"></div>
+      <div class="row"><span class="muted">Télétravail :</span>${[1, 2, 3, 4, 5].map((i) => `<label class="rp-tt"><input type="checkbox" data-dsp="tt" value="${i}" ${tt.includes(i) ? "checked" : ""}> ${JOURS[i].slice(0, 3)}</label>`).join("")}</div></details></div>`;
 }
 function replyBoxHTML(c) {
   const R = c.reponseMail;
   if (R && R.envoye && R.envoyeAuto) return `<div class="tip ok-tip">✉️ <b>J'ai répondu pour toi</b> le ${esc(fmt(R.envoye))}${R.a ? " à " + esc(R.a) : ""}${R.type === "entretien" && R.dateProp ? ` : entretien confirmé le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}` : ""}.${R.draft || R.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details>` : ""}</div>`;
   if (!R || R.envoye) return "";
   if (repAuto(R)) return `<div class="tip">✉️ <b>Ta réponse part toute seule</b>${R.a ? " à " + esc(R.a) : ""}, depuis ton Gmail, dans l'heure : ${esc(R.type === "entretien" && R.dateProp ? "tu confirmes l'entretien du " + dayFr(R.dateProp) + (R.heureProp ? " à " + hFr(R.heureProp) : "") : "réponse au mail du " + fmt(R.date))}.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-manual">Non, je réponds moi-même</button></div></div>`;
-  const ent = R.type === "entretien" && R.dateProp, alts = R.alts && R.alts.length ? R.alts : [{}, {}];
+  const ent = R.type === "entretien" && R.dateProp;
   const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}`);
+  if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c); R.draft = ""; }
   const txt = R.draft || replyText(c), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   return `<div class="relance-box reply-box"><span class="lbl" style="font-weight:600">Répondre au mail du ${esc(fmt(R.date))}</span>
     ${ent ? `<p class="muted" style="margin:0;font-size:.88rem">Ils proposent le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}. C'est déjà dans ton agenda.</p>
     <div class="seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "autre"}">J'accepte</button><button type="button" data-act="rp-mode" data-m="autre" aria-pressed="${R.mode === "autre"}">Autre jour ou horaire</button></div>
-    ${R.mode === "autre" ? `<div class="rp-alts">${alts.map((x, i) => `<div class="row"><span class="muted" style="min-width:5.5em">Proposition ${i + 1}</span><input type="date" data-alt="${i}" data-f="d" value="${esc(x.d || "")}"><input type="time" data-alt="${i}" data-f="h" value="${esc(x.h || "")}" step="900"></div>`).join("")}</div>` : ""}` : ""}
+` : ""}
+    ${rpNeedsSlots(R) ? rpSlotsHTML(c) : ""}
     <textarea id="rp-msg" rows="9">${esc(txt)}</textarea>
     <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn primary" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">C'est envoyé</button></div>
     <p class="muted" style="margin:0;font-size:.8rem">${dest ? `Le mail s'ouvre adressé à ${esc(dest)}, avec l'objet et le texte. Tu relis puis tu appuies sur Envoyer.` : "Je n'ai pas l'adresse directe de la personne (le mail vient d'une plateforme) : copie le texte et réponds directement depuis le mail reçu."}</p></div>`;
+}
+let rpRuleT = 0;
+function rpRuleChange() {
+  clearTimeout(rpRuleT); rpRuleT = setTimeout(async () => {
+    const soir = $('[data-dsp="soir"]')?.value || "17:00", tt = [...document.querySelectorAll('[data-dsp="tt"]:checked')].map((x) => +x.value);
+    if (!(await saveProfil({ dispos: { soir, teletravail: tt } }, "Horaires enregistrés"))) return;
+    const R = editing?.reponseMail; if (!R) return; const on = new Set((R.creneaux || []).filter((x) => x.on).map((x) => x.d));
+    R.creneaux = rpCreneaux(editing); if (on.size) R.creneaux.forEach((x) => { x.on = on.has(x.d); }); R.draft = ""; drawCandSum(); }, 600);
 }
 function replyRefresh() {
   const c = editing, R = c?.reponseMail; if (!R) return;
@@ -3315,13 +3360,14 @@ function replyLink() {
 async function replySent(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
   btn.disabled = true;
-  const alts = (R.alts || []).filter((x) => x.d);
+  const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, draft: $("#rp-msg")?.value || R.draft || "", envoye: todayISO() };
   if (R.mode === "autre") {
-    c.historique.push({ date: todayISO(), texte: `Réponse envoyée : autre créneau proposé${alts.length ? " (" + alts.map((x) => fmt(x.d) + (x.h ? " " + x.h : "")).join(", ") + ")" : ""}` });
+    c.historique.push({ date: todayISO(), texte: `Réponse envoyée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` });
     if (c.dateEntretien === R.dateProp) { c.dateEntretien = ""; c.heureEntretien = ""; }
     c.entretienAConfirmer = true;
-  } else c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? `Réponse envoyée : entretien confirmé le ${fmt(R.dateProp)}${R.heureProp ? " à " + R.heureProp : ""}` : "Réponse envoyée" });
+  } else if (rpNeedsSlots(R)) { c.historique.push({ date: todayISO(), texte: `Réponse envoyée : disponibilités proposées${slots.length ? " (" + slots.join(", ") + ")" : ""}` }); c.entretienAConfirmer = true; }
+  else c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? `Réponse envoyée : entretien confirmé le ${fmt(R.dateProp)}${R.heureProp ? " à " + R.heureProp : ""}` : "Réponse envoyée" });
   if (await saveCand(c)) { toast("Réponse notée"); drawCandSum(); } else btn.disabled = false;
 }
 
@@ -4066,7 +4112,7 @@ function suiviHTML(c) {
    c.mailAuto = { type: "merci", statut: a_envoyer | envoye | annule | sans_adresse | erreur, a, appelLe, notes, demandeLe, envoyeLe, objet, texte, raison }
    c.reponseMail.auto = true : réponse à une invitation, envoyée toute seule par la tâche mails (ou la tâche d'envoi). */
 /* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobello ») sauf si Tullio a dit non, adresse relais ou autre créneau */
-const repAuto = (R) => !!(R && !R.envoye && R.type === "entretien" && R.auto !== false && R.mode !== "autre" && (R.auto === true || (R.date || "") >= "2026-11-27") && R.a && !isRelay(R.a));
+const repAuto = (R) => !!(R && !R.envoye && R.type === "entretien" && R.dateProp && R.auto !== false && R.mode !== "autre" && (R.auto === true || (R.date || "") >= "2026-11-27") && R.a && !isRelay(R.a));
 const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut));
 function mailAutoHTML(c) {
   const m = c.mailAuto; if (!m || m.statut === "annule") return "";
@@ -4765,7 +4811,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.kind) { liKind = t.dataset.kind; document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === liKind)); return; }
   }
   if (sheetKind === "candsum" && editing?.reponseMail) {
-    if (act === "rp-mode") { editing.reponseMail.mode = t.dataset.m; editing.reponseMail.draft = ""; if (t.dataset.m === "autre" && !editing.reponseMail.alts) editing.reponseMail.alts = [{}, {}]; return drawCandSum(); }
+    if (act === "rp-mode") { editing.reponseMail.mode = t.dataset.m; editing.reponseMail.draft = ""; return drawCandSum(); }
     if (act === "rp-sent") return replySent(t);
     if (act === "rp-manual") { editing.reponseMail = { ...editing.reponseMail, auto: false }; if (await saveCand(editing)) drawCandSum(); return; }
   }
@@ -4943,6 +4989,12 @@ $("#overlay").addEventListener("click", async (e) => {
     try { await state.db.doc("profil/main").set(data); toast("Profil enregistré"); closeSheet(); } catch { toast("Enregistrement refusé, réessaie."); }
   }
 });
+/* Cases des créneaux : « change » en plus de « input » pour les anciens Safari (sans effet si déjà traité) */
+$("#overlay").addEventListener("change", (e) => {
+  if (e.target.type !== "checkbox") return;
+  if (e.target.dataset.cr != null && editing?.reponseMail?.creneaux) { const x = editing.reponseMail.creneaux[+e.target.dataset.cr]; if (x && x.on !== e.target.checked) { x.on = e.target.checked; replyRefresh(); } }
+  if (e.target.dataset.dsp && editing?.reponseMail) rpRuleChange();
+});
 $("#overlay").addEventListener("input", (e) => {
   if (e.target.id === "li-text") updateCounter();
   if (e.target.id === "rp-msg") replyLink();
@@ -4950,6 +5002,8 @@ $("#overlay").addEventListener("input", (e) => {
   if (e.target.id === "rr-msg" && rr) { rr.draft = e.target.value; rrRefresh(true); }
   if (e.target.dataset.rr && rr) { rr[e.target.dataset.rr] = e.target.value; rrRefresh(); }
   if (e.target.dataset.slot != null && rr) { const sl = rr.slots[+e.target.dataset.slot]; sl[e.target.dataset.f] = e.target.value; if (e.target.dataset.f === "d") { if (sl.d && !sl.p) sl.p = "entre 12 h et 14 h"; rr.draft = ""; return rrRedraw(); } if (e.target.dataset.f === "p") try { localStorage.setItem("jb-plages", JSON.stringify(rr.slots.map((x) => x.p || ""))); } catch {} rrRefresh(); }
+  if (e.target.dataset.cr != null && editing?.reponseMail?.creneaux) { const x = editing.reponseMail.creneaux[+e.target.dataset.cr]; if (x && x.on !== e.target.checked) { x.on = e.target.checked; replyRefresh(); } }
+  if (e.target.dataset.dsp && editing?.reponseMail) rpRuleChange();
   if (e.target.dataset.alt != null && editing?.reponseMail) { const R = editing.reponseMail; R.alts = R.alts || [{}, {}]; R.alts[+e.target.dataset.alt][e.target.dataset.f] = e.target.value; replyRefresh(); }
   if (e.target.id === "rl-msg" && $("#rl-count")) { const n = e.target.value.length; $("#rl-count").textContent = `${n} / 300 caractères`; $("#rl-count").classList.toggle("over", n > 300); }
   if (e.target.id === "bulk-text") { const n = parseBulk(e.target.value).length; $("#bulk-preview").textContent = `${n} personne${n > 1 ? "s" : ""} détectée${n > 1 ? "s" : ""}`; }
