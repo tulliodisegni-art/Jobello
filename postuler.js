@@ -103,6 +103,12 @@
     const liste = (cur.liste || []).filter((d) => !((d.url === o.url || d.cle === offerKey(o)) && d.statut === "en_attente" && d.auto));
     const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
+  /* Retirer une offre swipée de la file (« Mes agents » > Retirer), même si elle est déjà en préparation */
+  const retirerDemande = (url) => queue(async () => {
+    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const liste = (cur.liste || []).filter((d) => !(d.url === url && !(d.candidature && cand(d.candidature))));
+    const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
+  });
   const marquerVu = (o, retirer) => queue(async () => {
     const a = (await reread("alertes/jour")) || state.alertes || { offres: [], vus: [] }, k = [o.url, offerKey(o)];
     a.vus = retirer ? (a.vus || []).filter((x) => !k.includes(x)) : [...(a.vus || []), ...k].slice(-400);
@@ -239,8 +245,9 @@
     (state.demandes?.liste || []).filter((d) => d.auto).forEach((d) => {
       const c = d.candidature && cand(d.candidature);
       if (c) return; // la candidature existe : on la suit plus bas
+      if (["fait", "annule"].includes(d.statut)) return; // fiche supprimée ou demande annulée : plus rien en file
       if (d.statut === "erreur") return L.push({ k: "ko", t: d.offre?.entreprise, s: d.offre?.titre, st: "Échec", d: d.raison || "Dossier non préparé", url: d.url });
-      L.push({ k: "wait", t: d.offre?.entreprise, s: d.offre?.titre, st: d.statut === "en_preparation" ? "CV et lettre…" : "En file", d: d.statut === "en_preparation" ? "Claude écrit ta lettre et adapte ton CV" : relie() ? "Les agents démarrent sur ton ordinateur" : lancerMode() ? (occupe() ? "Tes agents la prennent pendant ce passage" : "Touche ⚡ pour lancer tes agents") : `Prochain passage des agents vers ${nextSlot()}`, url: d.url, at: d.demandeLe });
+      L.push({ k: "wait", t: d.offre?.entreprise, s: d.offre?.titre, st: d.statut === "en_preparation" ? "CV et lettre…" : "En file", d: d.statut === "en_preparation" ? "Claude écrit ta lettre et adapte ton CV" : relie() ? "Les agents démarrent sur ton ordinateur" : lancerMode() ? (occupe() ? "Tes agents la prennent pendant ce passage" : "Touche ⚡ pour lancer tes agents") : `Prochain passage des agents vers ${nextSlot()}`, url: d.url, retirer: d.url, at: d.demandeLe });
     });
     state.cands.filter((c) => c.envoi && c.envoi.auto !== false).forEach((c) => {
       if (seen.has(c.id)) return; seen.add(c.id); const e = c.envoi;
@@ -264,7 +271,7 @@
     if (!L.length) return go + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
     const pc = cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
     return go + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
-      <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span></div>`).join("")}</div>
+      <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.retirer ? `<button type="button" class="small ghost" data-sw="retirer" data-url="${esc(x.retirer)}">Retirer</button>` : ""}</div>`).join("")}</div>
       ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
       <label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
   }
@@ -439,6 +446,7 @@
     if (a === "direct") { closeDeck(); if (window.jobelloDirect) window.jobelloDirect(); return; }
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "preparer") return preparerGardees();
+    if (a === "retirer") { const u = s.dataset.url; s.disabled = true; return retirerDemande(u).then(() => { toast("Retirée : les agents n'y toucheront pas"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "yes") return decide(true);
     if (a === "no") return decide(false);
     if (a === "undo") return undo();
