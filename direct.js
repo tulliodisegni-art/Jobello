@@ -123,6 +123,7 @@
   let open = false, sel = null, vue = "bureau";
 
   /* Étapes de l'agent Candidature (n = numéro écrit par l'agent) */
+  const ETAPES_DC = ["Ouvre le lien du dossier", "Dépose ton CV adapté", "Lance l'analyse du CV", "Corrige et complète chaque section", "Enregistre le dossier", "Répond au recruteur"];
   const ETAPES = ["Ouvre l'annonce", "Clique sur « Postuler »", "Remplit tes informations", "Télécharge ton CV et ta lettre", "Importe les documents dans le formulaire", "Répond aux questions", "Envoie la candidature"];
 
   /* ---------- Ce qu'on montre ---------- */
@@ -131,6 +132,18 @@
     const L = [];
     state.cands.forEach((c) => {
       const e = c.envoi || {}, d = directs[c.id];
+      // Dossier de compétences d'un prestataire, rempli par Claude (tâche « Dossiers de compétences ») : montré comme un envoi en cours,
+      // même si la candidature est déjà en entretien (sinon l'écran la cache).
+      const dc = c.dossierCompetences || {};
+      if (d && dc.statut && /^dossier/i.test(d.poste || "")) {
+        const fait = dc.statut === "fait", bloque = ["bloque", "cv_a_deposer"].includes(dc.statut);
+        const vivantDC = fait ? ago(dc.reponseEnvoyeeLe || d.fin || d.majLe) < FINI_MS : ago(d.majLe) < 3 * 3600e3;
+        if (vivantDC) {
+          const e2 = { statut: fait ? "envoyee" : bloque ? "bloquee" : "en_cours", debut: dc.enCoursLe || (d.journal && d.journal[0] && d.journal[0].le) || d.majLe, fin: fait ? dc.reponseEnvoyeeLe || d.fin || d.majLe : "", via: dc.plateforme || "", raison: dc.raison || (dc.statut === "cv_a_deposer" ? "Dépose ton CV dans la case d'import" : ""), page: dc.pageAFinir || dc.lien };
+          L.push({ id: c.id, dc: true, c: { ...c, statut: fait ? c.statut : "a_envoyer", poste: d.poste || c.poste, lien: dc.lien || c.lien, lettre: null, cvAdapte: null, canal: "dossier", contact: dc.a || c.contact, messageCandidature: (d.lettre && d.lettre.texte) || "" }, e: e2, d });
+        }
+        return;
+      }
       // En cours : seulement si les agents écrivent encore (ou attendent leur départ). Fini : visible 30 min, puis l'écran se vide.
       const enAttente = e.auto !== false && ["en_cours", "valide", "a_valider"].includes(e.statut) && c.statut === "a_envoyer" && !fige({ c, e, d: d || {} });
       const vivant = enAttente || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
@@ -151,7 +164,7 @@
   const fige = (x) => {
     if (x.e.statut !== "en_cours") return false;
     const bouge = Math.min(ago(x.d.majLe), ago(x.e.debut));
-    if (passage && /termin/i.test(passage.texte || "") && passage.le && x.e.debut && new Date(passage.le) > new Date(x.d.majLe || x.e.debut)) return true;
+    if (!x.dc && passage && /termin/i.test(passage.texte || "") && passage.le && x.e.debut && new Date(passage.le) > new Date(x.d.majLe || x.e.debut)) return true;
     return bouge > 45 * 60e3;
   };
   const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
@@ -196,9 +209,9 @@
   /* ---------- Dessin ---------- */
   function laneDoc(x, kind) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), last = J[J.length - 1];
-    const nom = kind === "lettre" ? "Agent Lettre" : "Agent CV", ic = kind === "lettre" ? "✍️" : "📄";
+    const nom = kind === "lettre" ? (x.dc ? "Agent Mail" : "Agent Lettre") : "Agent CV", ic = kind === "lettre" ? "✍️" : "📄";
     const etat = t.fini ? "ok" : t.texte || (last && x.e.statut === "en_cours") ? "run" : etatOf(x) === "ko" && !t.texte ? "ko" : etatOf(x) === "stop" ? "stop" : "wait";
-    const sous = etat === "stop" ? "Rien à écrire : candidature annulée" : t.fini ? (kind === "lettre" ? "Lettre de motivation terminée" : "CV adapté à l'offre terminé") : last ? last.t : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? "Lit l'annonce et relève les mots-clés" : "Choisit le CV de base") : "En attente";
+    const sous = etat === "stop" ? "Rien à écrire : candidature annulée" : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Choisit le CV de base") : "En attente";
     const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: "Annulée" }[etat];
     if (t.texte) {
       const old = cible[k];
@@ -217,12 +230,12 @@
     const lis = J.map((j, i) => { const cur = i === J.length - 1 && etat === "run"; return `<li class="${cur ? "run" : "ok"}"><span class="m">${cur ? "…" : "✓"}</span><span>${E(j.t)}${j.pj ? `<div class="pj">${[].concat(j.pj).map((f) => `<span>📎 ${E(f)}</span>`).join("")}</div>` : ""}</span><span class="h">${hm(j.le)}</span></li>`; });
     if (!J.length && (e.fichiers || []).length) lis.push(`<li class="ok"><span class="m">✓</span><span>PDF prêts à joindre<div class="pj">${e.fichiers.map((f) => `<span>📎 ${E(f.nom || f.type)}</span>`).join("")}</div></span></li>`);
     if (!J.length && e.etape && etat === "run") lis.push(`<li class="run"><span class="m">…</span><span>${E(e.etape)}</span></li>`);
-    if (etat === "run" || etat === "wait") ETAPES.forEach((t, i) => { if (i + 1 > maxN && (J.length || !e.etape || i > 0)) lis.push(`<li class="nx"><span class="m">${i + 1}</span><span>${E(t)}</span></li>`); });
+    if (etat === "run" || etat === "wait") (x.dc ? ETAPES_DC : ETAPES).forEach((t, i) => { if (i + 1 > maxN && (J.length || !e.etape || i > 0)) lis.push(`<li class="nx"><span class="m">${i + 1}</span><span>${E(t)}</span></li>`); });
     const last = J[J.length - 1];
-    const sous = etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? "Candidature envoyée" + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
-    const st = { ok: "Envoyée ✓", run: "Postule…", ko: "À toi", wait: "En attente", stop: "Annulée" }[etat];
-    const fin = etat === "ok" ? `<div class="dv-end ok">🎉 Candidature envoyée${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}. Ouvre la fiche pour finir.</div>` : "";
-    return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">🤖</span><span class="tx"><b>Agent Candidature</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
+    const sous = etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? (x.dc ? "Dossier de compétences enregistré" : "Candidature envoyée") + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
+    const st = { ok: x.dc ? "Enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit…" : "Postule…", ko: "À toi", wait: "En attente", stop: "Annulée" }[etat];
+    const fin = etat === "ok" ? `<div class="dv-end ok">🎉 ${x.dc ? "Dossier enregistré et recruteur prévenu" : "Candidature envoyée"}${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}. Ouvre la fiche pour finir.</div>` : "";
+    return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">🤖</span><span class="tx"><b>${x.dc ? "Agent Dossier" : "Agent Candidature"}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
   }
   /* ---------- Bureau : chaque agent a son curseur, sa couleur et sa vraie tâche ---------- */
   const COUL = ["#2f6fde", "#12a37a", "#e0781f", "#b04fd6", "#d6455d", "#0f8fa6", "#c2410c", "#4f46e5"];
@@ -252,7 +265,7 @@
   const isMail = (x, b) => /mail\.google/.test(b.site || "") || x.c.canal === "email" || /^e-mail/i.test(x.e.via || "");
   function gmailHTML(x, ag, etat, b) {
     const a = ag.postuleur, J = (x.d.journal || []).filter((j) => j.qui === "postuleur"), m = [...J].reverse().find((j) => j.mail)?.mail || {};
-    const a_ = m.a || x.c.contact || "adresse de l'annonce", objet = m.objet || `Candidature au poste de ${x.c.poste || ""}`;
+    const a_ = m.a || x.c.contact || "adresse de l'annonce", objet = m.objet || (x.dc ? "Re : dossier de compétences" : `Candidature au poste de ${x.c.poste || ""}`);
     const k = x.id + ":mail", texte = String(x.c.messageCandidature || ""), ok = etat === "ok", ecrit = ok || b.n >= 3;
     if (ecrit && texte) { cible[k] = { texte, type: "lettre", fini: ok || b.n >= 5 }; if (ok && !(k in shown) && ago(x.e.fin) > 10 * 60e3) shown[k] = texte.length; }
     const pj = ok || b.n >= 4 ? (x.e.fichiers || []).map((f) => `<span class="gm-pj">📎 ${E(f.nom || f.type)}</span>`).join("") : "";
@@ -268,12 +281,12 @@
     if (isMail(x, b)) return gmailHTML(x, ag, etat, b);
     let body = "", cur = "";
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
-    if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ Candidature envoyée</div></div>`;
+    if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">Candidature annulée<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
     else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">tulliodisegni@…</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
     else if (etat !== "run") body = `<div class="vide">${x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
-    else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || "Ouvre l'annonce")}</span><span class="btn" data-tg>Postuler</span></div>`; cur = curHTML(a, lab); }
+    else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || (x.dc ? "Ouvre le dossier" : "Ouvre l'annonce"))}</span><span class="btn" data-tg>${x.dc ? "Importer le CV" : "Postuler"}</span></div>`; cur = curHTML(a, lab); }
     else {
       const ch = b.champs.slice(0, 7), i = Math.min(anim.i, ch.length - 1);
       body = `<div class="bu-f"><div class="t">${E(b.last.t || "Formulaire")}</div>${ch.map(([l, v], j) => `<label>${E(l)}<span class="in${j === i ? " on" : ""}" ${j === i ? "data-tg" : ""} style="--cc:${a.c}">${E(j < i ? v : j === i ? String(v || "").slice(0, anim.c) : "")}</span></label>`).join("")}</div>`;
@@ -287,9 +300,9 @@
     if (t.texte && t.fini && (etat !== "run" || (!(k in shown) && ago(t.le) > 15 * 60e3))) shown[k] = t.texte.length; // fini : affiché d'un coup, sans « réécrire » sous tes yeux
     const writing = t.texte && !(t.fini && (shown[k] ?? 0) >= t.texte.length);
     const run = writing || (!t.texte && etat === "run" && !x.file);
-    const titre = kind === "lettre" ? "Lettre de motivation" : "CV adapté";
-    const inner = t.texte ? `<div class="pg${kind === "cv" ? " cv" : ""} dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="vide">${run ? (J.length ? E(J[J.length - 1].t) : "Lit l'annonce…") : x.file ? "S'écrira ici" : "—"}</div>`;
-    return `<div class="bu-w" data-mk="${E(k)}"><div class="bar"><i></i><i></i><i></i><span>${titre}${t.fini && !writing ? " ✓" : ""}</span></div>${inner}${run || writing ? curHTML(a, kind === "cv" ? "CV" : "Lettre") : ""}</div>`;
+    const titre = kind === "lettre" ? (x.dc ? "Mail au recruteur" : "Lettre de motivation") : x.dc ? "Mis en avant" : "CV adapté";
+    const inner = t.texte ? `<div class="pg${kind === "cv" ? " cv" : ""} dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="vide">${run ? (J.length ? E(J[J.length - 1].t) : x.dc ? "Lit le mail du recruteur…" : "Lit l'annonce…") : x.file ? "S'écrira ici" : "—"}</div>`;
+    return `<div class="bu-w" data-mk="${E(k)}"><div class="bar"><i></i><i></i><i></i><span>${titre}${t.fini && !writing ? " ✓" : ""}</span></div>${inner}${run || writing ? curHTML(a, kind === "cv" ? "CV" : x.dc ? "Mail" : "Lettre") : ""}</div>`;
   }
   const fetes = new Set(JSON.parse(sessionStorage.getItem("bu-fetes") || "[]"));
   function bureauHTML(L) {
@@ -301,7 +314,7 @@
     const rows = L.map((x, i) => {
       const etat = etatOf(x), ag = agentsOf(x, i), t0 = x.e.debut, t1 = etat === "ok" || etat === "ko" ? x.e.fin : null;
       const tm = t0 ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
-      const st = { ok: "Envoyée ✓", run: "En cours", ko: "À toi", wait: x.file ? "En file" : "En attente", stop: "Annulée" }[etat];
+      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.file ? "En file" : "En attente", stop: "Annulée" }[etat];
       const conf = etat === "ok" && ago(x.e.fin) < 10 * 60e3 && !fetes.has(x.id) ? (fetes.add(x.id), sessionStorage.setItem("bu-fetes", JSON.stringify([...fetes])), `<div class="bu-confetti">${Array.from({ length: 28 }, (_, k) => `<i style="left:${(k * 37) % 100}%;background:${COUL[k % COUL.length]};animation-delay:${(k % 7) * 0.08}s"></i>`).join("")}</div>`) : "";
       return `<div class="bu-row ${etat}" data-dv="sel" data-id="${E(x.id)}"><div class="bu-rh"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")} · ${st}</small>${tm}</div>
         <div class="bu-win">${miniPaper(x, "lettre", ag, etat)}${miniPaper(x, "cv", ag, etat)}${browserHTML(x, ag, etat)}</div>${conf}</div>`;
