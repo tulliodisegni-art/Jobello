@@ -14,7 +14,7 @@
 <style>body{margin:0}[hidden]{display:none!important}.mail-warn{margin:4px 0 0;font-size:.84rem;color:#b45309;background:rgba(245,158,11,.12);border-radius:8px;padding:6px 8px}
 </style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
-(function(){var V="v109";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
+(function(){var V="v110";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
 addEventListener("error",function(e){window.__jbErr=String((e&&e.message)||e)+(e&&e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")});
 addEventListener("unhandledrejection",function(e){var r=e&&e.reason;window.__jbErr=String((r&&r.message)||r)});
 window.jbToutRecharger=function(){var p=[];try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!=="jobello-meta"}).map(function(k){return caches.delete(k)}))}))}catch(e){}Promise.all(p).catch(function(){}).then(function(){location.replace(location.pathname+"?r="+Date.now())})};
@@ -3642,13 +3642,13 @@ function thanksTextEn(c, who) {
   const poste = String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
   const sign = `Best regards,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
   const and = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
-  if (who.length) return `${salut}\n\nThank you again for arranging my interview ${quand}${poste ? " for the " + poste + " position" : ""}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for the time and the conversation we shared.\n\nThis meeting strengthened my wish to join ${soc}. I remain very motivated by this role, curious to learn more, and available for the next steps.\n\n${sign}`;
+  if (who.length) return `${salut}\n\nThank you again for arranging my interview ${quand}${poste ? " for the " + poste + " position" : ""}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for the time and the conversation we shared.\n\nThis conversation gave me a clearer picture of the role, which genuinely interests me, and it made me even more eager to join ${soc}. I remain available for the next steps.\n\n${sign}`;
   return `${salut}\n\nThank you for our conversation ${quand}${poste ? " about the " + poste + " position" : ""}. I really appreciated learning more about your projects and the way the team works, and it confirms my motivation to join ${soc}.\n\nI remain available for any further information and for the next steps.\n\n${sign}`;
 }
 /* Corps du remerciement passé par la RH : remercie d'avoir organisé, demande de transmettre aux personnes rencontrées, redit la motivation */
 function merciViaRH(c, who, quand) {
   const soc = c.entreprise || "", plur = who.length > 1, poste = String(c.poste || "").replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
-  return `Merci encore d'avoir organisé mon entretien ${quand}${poste ? " pour le poste " + dePoste(poste) : ""}. J'ai été très heureux de rencontrer ${listFr(who)}, et je vous serais reconnaissant de ${plur ? "leur" : "lui"} transmettre mes sincères remerciements pour le temps accordé et pour la qualité de notre échange.\n\nCette rencontre a renforcé mon envie de rejoindre ${soc ? soc : "votre équipe"}. Je reste très motivé par ce poste, curieux d'en découvrir davantage, et à votre disposition pour la suite du processus.`;
+  return `Merci encore d'avoir organisé mon entretien ${quand}${poste ? " pour le poste " + dePoste(poste) : ""}. J'ai été très heureux de rencontrer ${listFr(who)}, et je vous serais reconnaissant de ${plur ? "leur" : "lui"} transmettre mes sincères remerciements pour le temps accordé et pour la qualité de notre échange.\n\nCet échange m'a permis de mieux comprendre la mission, qui m'intéresse vraiment, et il a encore renforcé mon envie de rejoindre ${soc ? soc : "votre équipe"}. Je reste à votre disposition pour la suite du processus.`;
 }
 const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCase()) || norm(c.source).includes(p.id));
 function candInvite(c) {
