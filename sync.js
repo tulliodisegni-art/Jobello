@@ -3,8 +3,8 @@
 (function () {
   const ls = window.jobelloStore, C = window.JOBELLO_CONFIG || {};
   const css = `
-  .jb-ov{position:fixed;inset:0;z-index:9999;background:#0d3a63;display:flex;align-items:center;justify-content:center;padding:24px;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
-  .jb-card{background:#fff;border-radius:20px;padding:24px 20px;width:100%;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px}
+  .jb-ov{position:fixed;inset:0;z-index:9999;background:#0d3a63;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
+  .jb-card{background:#fff;border-radius:20px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px}
   .jb-card img{width:72px;height:72px;border-radius:16px;align-self:center}
   .jb-card h1{margin:0;text-align:center;font-size:1.5rem;font-weight:600}
   .jb-card p{margin:0;color:#56697a;font-size:.92rem;text-align:center}
