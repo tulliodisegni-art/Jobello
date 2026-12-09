@@ -14,7 +14,7 @@
 <style>body{margin:0}[hidden]{display:none!important}.mail-warn{margin:4px 0 0;font-size:.84rem;color:#b45309;background:rgba(245,158,11,.12);border-radius:8px;padding:6px 8px}
 </style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
-(function(){var V="v99";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
+(function(){var V="v108";window.JB_VERSION=V;window.__jbStep="page";window.__jbErr="";
 addEventListener("error",function(e){window.__jbErr=String((e&&e.message)||e)+(e&&e.filename?" ("+e.filename.split("/").pop()+":"+e.lineno+")":"")});
 addEventListener("unhandledrejection",function(e){var r=e&&e.reason;window.__jbErr=String((r&&r.message)||r)});
 window.jbToutRecharger=function(){var p=[];try{if(navigator.serviceWorker)p.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}try{if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!=="jobello-meta"}).map(function(k){return caches.delete(k)}))}))}catch(e){}Promise.all(p).catch(function(){}).then(function(){location.replace(location.pathname+"?r="+Date.now())})};
@@ -3509,7 +3509,8 @@ function rrText(c) {
       body = `Merci pour votre message. Je vous confirme avec plaisir ma disponibilité pour ${what} ${quand}.${after ? "\n\n" + after : ""}`; fin = "Au plaisir d'échanger avec vous,\nBien cordialement,"; break; }
     case "decaler": body = `Merci beaucoup pour votre proposition. Je suis sincèrement désolé, mais je ne pourrai pas me libérer ${quand}.\n\nSerait-il possible de décaler notre rendez-vous ? ${slots ? `Je suis disponible ${slots}, et je reste bien sûr ouvert à tout autre moment qui vous conviendrait mieux.` : "Je reste ouvert au moment qui vous conviendra le mieux."}\n\nJe vous prie de m'excuser pour ce contretemps et vous remercie de votre compréhension.`; break;
     case "infos": body = `Merci pour votre retour et pour l'intérêt porté à ma candidature ${poste}${chez}.\n\nVous trouverez ci-joint mon CV à jour.${pr.disponibilite ? ` Côté disponibilité, ${String(pr.disponibilite).replace(/^\w/, (x) => x.toLowerCase()).replace(/\.$/, "")}.` : ""}${pr.salaire ? ` Mes prétentions salariales se situent autour de ${String(pr.salaire).replace(/\.$/, "")}.` : ""}\n\nJe reste à votre disposition pour toute autre information et serais ravi d'en parler de vive voix.`; break;
-    case "merci": body = `Je tenais à vous remercier pour le temps que vous m'avez accordé lors de notre échange. Il m'a permis de mieux comprendre le poste${c.poste ? " " + dePoste(c.poste) : ""} et les projets${soc ? " de " + soc : " de votre équipe"}, et il a encore renforcé mon envie de vous rejoindre.\n\nLes sujets de conception mécanique dont nous avons parlé m'ont particulièrement intéressé, et je serais très heureux de pouvoir y apporter ma contribution.\n\nJe reste à votre disposition pour toute information complémentaire.`; break;
+    case "merci": { const who = interviewersOf(c).filter((n) => !rr.nom || !normTxt(n).includes(normTxt(rrLastName(rr.nom)))); if (who.length) { body = merciViaRH(c, who, c.dateEntretien ? (c.dateEntretien === todayISO() ? "d'aujourd'hui" : "du " + fmt(c.dateEntretien, { day: "numeric", month: "long" })) : ""); break; } }
+      body = `Je tenais à vous remercier pour le temps que vous m'avez accordé lors de notre échange. Il m'a permis de mieux comprendre le poste${c.poste ? " " + dePoste(c.poste) : ""} et les projets${soc ? " de " + soc : " de votre équipe"}, et il a encore renforcé mon envie de vous rejoindre.\n\nLes sujets de conception mécanique dont nous avons parlé m'ont particulièrement intéressé, et je serais très heureux de pouvoir y apporter ma contribution.\n\nJe reste à votre disposition pour toute information complémentaire.`; break;
     case "relance": body = `Je me permets de revenir vers vous au sujet de ma candidature ${poste}${chez}${c.dateEnvoi ? `, envoyée le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : ""}. Ce poste m'intéresse toujours beaucoup, et je serais heureux de savoir où en est votre recrutement.\n\nJe reste bien sûr disponible pour un échange, par téléphone ou en visio, au moment qui vous conviendra.`; break;
     case "offre": body = `Merci beaucoup pour votre proposition, je suis très touché de la confiance que vous m'accordez. Le poste${c.poste ? " " + dePoste(c.poste) : ""}${chez} me tient particulièrement à cœur.\n\nAfin de vous donner une réponse réfléchie, pourriez-vous me transmettre la proposition écrite, avec le détail de la rémunération et la date de démarrage envisagée ? Je reviendrai vers vous très rapidement.`; break;
     case "refus": body = `Merci d'avoir pris le temps de me répondre. Je regrette bien sûr que ma candidature ${poste} n'ait pas été retenue, mais je comprends votre décision.\n\nSi vous en avez la possibilité, un bref retour sur ce qui a orienté votre choix m'aiderait beaucoup. Et si une autre opportunité en conception mécanique venait à s'ouvrir${chez}, je serais très heureux que vous pensiez à moi.`; break;
@@ -3603,6 +3604,49 @@ function recruiterOf(c) {
   const via = !email && viaM ? viaM.email : "";
   return { nom, email, tel, via, plat: via ? relayPlat(via) || via.split("@")[1] : "" };
 }
+/* Les personnes qui ont fait passer l'entretien (pas la RH qui l'a organisé), tirées de « Avec qui » :
+   quand il y en a, le remerciement est écrit à la RH et lui demande de LEUR transmettre les remerciements. */
+const nameCase = (n) => n.split(/\s+/).map((w) => w.split("-").map((x) => /^[\p{Lu}']{2,}$/u.test(x) ? x.charAt(0) + x.slice(1).toLowerCase() : x).join("-")).join(" ");
+function interviewersOf(c, qui) {
+  const src = String(qui != null ? qui : c.avecQui || "");
+  const R = recruiterOf(c), rec = normTxt(rrLastName(R.nom || c.recruteur?.nom || ""));
+  const out = [];
+  src.split(/[,;&+\n/]|\set\s|\sand\s/i).forEach((part) => {
+    const n = part.replace(EMAIL_RE, "").split(/[0-9:(|·@]/)[0].replace(/\b(M\.|Mme|Mlle|Mr|Madame|Monsieur)(?=\s|$)/gi, "").replace(/[<>"]/g, "").replace(/\s+/g, " ").trim();
+    if (!/^[\p{L}' .-]{3,40}$/u.test(n) || !/\s/.test(n) || NOT_PERSON.test(n)) return;
+    if (rec && normTxt(n).split(" ").includes(rec)) return;
+    const nc = nameCase(n);
+    if (!out.some((x) => normTxt(x) === normTxt(nc))) out.push(nc);
+  });
+  return out;
+}
+const listFr = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " et " + a[a.length - 1] : a[0] || "";
+/* Langue du remerciement : choix fait sur la fiche, sinon celle de la candidature (postuler en anglais, dossier en anglais) ou du dernier mail du recruteur */
+function merciLang(c) {
+  if (c.langueMerci === "en" || c.langueMerci === "fr") return c.langueMerci;
+  if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr")) return "en";
+  if (c.langue === "fr") return "fr";
+  const m = [...(c.mails || [])].reverse().find((x) => x.texte && !isRelay(x.email || ""));
+  const t = " " + normTxt(m?.texte || "") + " ";
+  const en = (t.match(/ (the|and|your|you|we|our|interview|thank|regards|would|with) /g) || []).length, fr = (t.match(/ (le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour) /g) || []).length;
+  return en > fr + 2 ? "en" : "fr";
+}
+const civEn = (civ) => /^madame|^mme/i.test(civ || "") ? "Ms" : /^monsieur|^m\.?$/i.test(civ || "") ? "Mr" : "";
+const dateEn = (d) => d === todayISO() ? "today" : d ? "on " + new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "";
+function thanksTextEn(c, who) {
+  const R = recruiterOf(c), civ = civEn(c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : ""));
+  const salut = R.nom && civ ? `Dear ${civ} ${nameCase(rrLastName(R.nom))},` : "Hello,";
+  const poste = String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
+  const sign = `Best regards,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
+  const and = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
+  if (who.length) return `${salut}\n\nThank you again for arranging my interview ${quand}${poste ? " for the " + poste + " position" : ""}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for the time and the conversation we shared.\n\nThis meeting strengthened my wish to join ${soc}. I remain very motivated by this role, curious to learn more, and available for the next steps.\n\n${sign}`;
+  return `${salut}\n\nThank you for our conversation ${quand}${poste ? " about the " + poste + " position" : ""}. I really appreciated learning more about your projects and the way the team works, and it confirms my motivation to join ${soc}.\n\nI remain available for any further information and for the next steps.\n\n${sign}`;
+}
+/* Corps du remerciement passé par la RH : remercie d'avoir organisé, demande de transmettre aux personnes rencontrées, redit la motivation */
+function merciViaRH(c, who, quand) {
+  const soc = c.entreprise || "", plur = who.length > 1, poste = String(c.poste || "").replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
+  return `Merci encore d'avoir organisé mon entretien ${quand}${poste ? " pour le poste " + dePoste(poste) : ""}. J'ai été très heureux de rencontrer ${listFr(who)}, et je vous serais reconnaissant de ${plur ? "leur" : "lui"} transmettre mes sincères remerciements pour le temps accordé et pour la qualité de notre échange.\n\nCette rencontre a renforcé mon envie de rejoindre ${soc ? soc : "votre équipe"}. Je reste très motivé par ce poste, curieux d'en découvrir davantage, et à votre disposition pour la suite du processus.`;
+}
 const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCase()) || norm(c.source).includes(p.id));
 function candInvite(c) {
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
@@ -3648,6 +3692,7 @@ function openDoc(id, type) { const d = id && state.docs.find((x) => x.id === id)
 function openCand(id, task, obj) {
   const c = obj || state.cands.find((x) => x.id === id); if (!c) return;
   editing = structuredClone(c); editing.historique = editing.historique || [];
+  if (rangeAncienEntretien(editing)) saveCand(editing);
   const rs = relanceRoutes(editing), li = rs.findIndex((r) => r.k === "li");
   sumRoute = (task === "li" || (needsRecruiter(editing) && !isDue(editing))) && li >= 0 ? li : 0;
   drawCandSum();
@@ -4135,8 +4180,13 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false, modelTier: "complex" })
 const afterInterview = (c) => c.dateEntretien && c.dateEntretien <= todayISO() && c.statut === "entretien";
 const needThanks = (c) => afterInterview(c) && !c.remerciement && !mailAutoActif(c) && c.dateEntretien >= addDays(todayISO(), -2);
 function thanksText(c) {
-  const who = c.contact && !/@/.test(c.contact.split("·")[0]) ? `Bonjour ${c.contact.split(/[,·]/)[0].trim().split(" ")[0]},` : "Bonjour,";
-  return `${who}\n\nMerci pour notre échange ${c.dateEntretien === todayISO() ? "d'aujourd'hui" : "du " + fmt(c.dateEntretien, { day: "numeric", month: "long" })} au sujet du poste de ${c.poste || "…"}. J'ai beaucoup apprécié ${c.notesEntretien ? "la présentation de vos projets" : "de mieux comprendre vos projets et le fonctionnement de l'équipe"}, et cela confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\nBien cordialement,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
+  const R = recruiterOf(c), civ = c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : "");
+  const salut = R.nom && civ ? `Bonjour ${civ} ${rrLastName(R.nom)},` : "Bonjour,";
+  const quand = c.dateEntretien === todayISO() ? "d'aujourd'hui" : "du " + fmt(c.dateEntretien, { day: "numeric", month: "long" });
+  if (merciLang(c) === "en") return thanksTextEn(c, interviewersOf(c));
+  const who = interviewersOf(c), sign = `Bien cordialement,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
+  if (who.length) return `${salut}\n\n${merciViaRH(c, who, quand)}\n\n${sign}`;
+  return `${salut}\n\nMerci pour notre échange ${quand} au sujet du poste ${dePoste(c.poste || "…")}. J'ai beaucoup apprécié ${c.notesEntretien ? "la présentation de vos projets" : "de mieux comprendre vos projets et le fonctionnement de l'équipe"}, et cela confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\n${sign}`;
 }
 function suiviHTML(c) {
   if (!afterInterview(c)) return "";
@@ -4145,10 +4195,12 @@ function suiviHTML(c) {
   return `<div class="relance-box" id="apres-entretien"><span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> Entretien fait : et ensuite ?</span>
     ${suiteHTML(c, true)}
     <details class="sec"${c.notesEntretien || needThanks(c) ? " open" : ""}><summary>Mes notes et le remerciement <small>${c.remerciement ? "remerciement envoyé" : c.notesEntretien ? "notes prises" : ""}</small></summary><div class="body">
+    <div class="field"><label for="ni-qui">Qui t'a fait passer l'entretien ? <small class="muted">(prénom nom, séparés par « et » : le remerciement part à la RH, qui le leur transmet)</small></label><input id="ni-qui" value="${esc(c.avecQui || "")}" placeholder="ex. Cédric Martin et Sophie Leroy"></div>
     <div class="field"><label for="ni-notes">Ce qui s'est dit (questions posées, prochaines étapes, noms)</label><textarea id="ni-notes" rows="4">${esc(c.notesEntretien || "")}</textarea></div>
-    ${c.remerciement ? `<p class="muted" style="margin:0">Remerciement envoyé le ${fmt(c.remerciement)}.</p>` : mailAutoActif(c) ? `<p class="muted" style="margin:0">Le remerciement part tout seul (voir en haut de la fiche).</p>` : `<span class="lbl">Message de remerciement, à envoyer le jour même</span>
+    ${c.remerciement ? `<p class="muted" style="margin:0">Remerciement envoyé le ${fmt(c.remerciement)}.</p>` : mailAutoActif(c) ? `<p class="muted" style="margin:0">Le remerciement part tout seul (voir en haut de la fiche).</p>` : `<span class="lbl">Message de remerciement, à envoyer le jour même</span><p class="muted" style="margin:0;font-size:.84rem">Si tu ne l'envoies pas toi-même, il part tout seul depuis ton Gmail dès que tu me dis la suite (« Et ensuite ? »).</p>
+    <div class="row" style="gap:6px;align-items:center"><span class="muted" style="font-size:.84rem">Langue :</span><button type="button" class="small${merciLang(c) === "fr" ? " primary" : " ghost"}" data-act="ni-lang" data-v="fr">🇫🇷 Français</button><button type="button" class="small${merciLang(c) === "en" ? " primary" : " ghost"}" data-act="ni-lang" data-v="en">🇬🇧 English</button></div>
     <textarea id="ni-msg" rows="7">${esc(msg)}</textarea>
-    <div class="row">${copyBtn("ni-msg")}${mail ? `<a class="btn primary" data-relance="mail" href="mailto:${esc(mail[0])}?subject=${enc("Merci pour notre échange – " + (c.poste || ""))}&body=${enc(msg)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}
+    <div class="row">${copyBtn("ni-msg")}${mail ? `<a class="btn primary" data-relance="mail" href="mailto:${esc(mail[0])}?subject=${enc((merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (c.poste || ""))}&body=${enc(msg)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}
       <button type="button" class="small" data-act="ni-ai">Personnaliser avec mes notes</button><button type="button" data-act="ni-sent">C'est envoyé</button></div>`}
     <div class="row"><button type="button" class="small" data-act="ni-save">Enregistrer mes notes</button></div></div></details></div>`;
 }
@@ -4157,7 +4209,7 @@ function suiviHTML(c) {
    c.reponseMail.auto = true : réponse à une invitation, envoyée toute seule par la tâche mails (ou la tâche d'envoi). */
 /* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobello ») sauf si Tullio a dit non, adresse relais ou autre créneau */
 const repAuto = (R) => !!(R && !R.envoye && R.type === "entretien" && R.dateProp && R.auto !== false && R.mode !== "autre" && (R.auto === true || (R.date || "") >= "2026-11-27") && R.a && !isRelay(R.a));
-const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut));
+const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
 /* Relance LinkedIn automatique : la tâche « LinkedIn Jobello » choisit la personne dans le Chrome de Tullio et envoie le message (c.liAuto) */
 const LI_AUTO_ON = (c) => c.liAuto && ["a_faire", "en_cours"].includes(c.liAuto.statut);
 function liNextRun() {
@@ -4191,7 +4243,7 @@ function liAutoDoneHTML(c) {
   return `<div class="tip ok-tip">🤝 <b>${a.statut === "invite" ? "Invitation LinkedIn envoyée toute seule" : "Message LinkedIn envoyé tout seul"}</b> à ${qui}${quand}.${a.statut === "invite" ? " Dès qu'elle accepte, je lui envoie ton message." : ""}${a.pourquoi ? `<br><span class="muted" style="font-size:.85rem">Pourquoi cette personne : ${esc(a.pourquoi)}</span>` : ""}${a.texte ? `<details style="margin-top:6px"><summary>Relire le message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(a.texte)}</p></details>` : ""}</div>`;
 }
 function mailAutoHTML(c) {
-  const m = c.mailAuto; if (!m || m.statut === "annule") return "";
+  const m = c.mailAuto; if (!m || m.statut === "annule" || (m.appelLe && c.dateEntretien && m.appelLe < c.dateEntretien)) return "";
   const qui = m.a ? ` à ${esc(m.a)}` : "";
   if (m.statut === "envoye") return `<div class="tip ok-tip">✉️ <b>Mail de remerciement envoyé tout seul</b>${qui}${m.envoyeLe ? " le " + esc(fmt(m.envoyeLe.slice(0, 10))) + " à " + esc(new Date(m.envoyeLe).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) : ""}.${m.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(m.texte)}</p></details>` : ""}</div>`;
   if (m.statut === "a_envoyer") return `<div class="tip">✉️ <b>Ton mail de remerciement part tout seul</b>${qui}, depuis ton Gmail, dans l'heure (entre 8 h et 21 h). Rien à faire.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="ma-cancel">Ne pas l'envoyer</button></div></div>`;
@@ -4222,6 +4274,25 @@ function archiveRound(c) {
   Object.assign(c, { dateEntretien: "", heureEntretien: "", typeEntretien: "", lienVisio: "", lieuEntretien: "", notesEntretien: "", remerciement: "", messageMerci: "", prepa: null });
   return n;
 }
+/* Un nouvel entretien a été inscrit (par la lecture des mails ou à la main) sans que le précédent soit rangé :
+   son remerciement, son « j'attends » et ses notes restaient collés au nouveau et bloquaient notes, « Et ensuite ? » et remerciement.
+   On range le précédent dans « Mes entretiens passés » (avec ses notes et son remerciement) et on repart de zéro pour le nouveau. */
+function rangeAncienEntretien(c) {
+  const d = c && c.statut === "entretien" && c.dateEntretien; if (!d) return false;
+  const avant = [c.remerciement, c.attente].filter((x) => x && x < d).sort().pop();
+  if (!avant) return false;
+  const deja = (c.entretiens || []).some((r) => r.date && r.date >= avant);
+  if (!deja) {
+    const h = (c.historique || []).filter((x) => x.date <= avant && /entretien n° ?\d+ pr[ée]vu|entretien fix[ée]/i.test(x.texte || "")).pop();
+    const m = h && /:\s*([^,(]+?)\s+le\s/i.exec(h.texte);
+    c.entretiens = [...(c.entretiens || []), { n: (c.entretiens || []).length + 1, date: avant, heure: "", type: m ? m[1].trim() : "", lieu: "", notes: c.notesEntretien || "", merci: c.remerciement && c.remerciement < d ? c.remerciement : "" }];
+  }
+  Object.assign(c, { notesEntretien: "", messageMerci: "" });
+  if (c.remerciement && c.remerciement < d) c.remerciement = "";
+  if (c.attente && c.attente < d) c.attente = "";
+  return true;
+}
+const enAttente = (c) => !!(c.attente && c.dateEntretien && c.attente >= c.dateEntretien);
 function suiteHTML(c, top) {
   const opt = [["next", "Un autre entretien"], ["wait", "J'attends leur réponse"], ["offre", "J'ai une offre"], ["refus", "C'est un refus"]];
   const form = {
@@ -4239,8 +4310,9 @@ function suiteHTML(c, top) {
       <div class="row"><button type="button" class="primary" data-act="suite-offre">Enregistrer l'offre</button></div>`,
     refus: `<div class="field"><label for="su-why">Ce qu'ils ont dit (pour t'améliorer)</label><textarea id="su-why" rows="3"></textarea></div><div class="row"><button type="button" class="primary" data-act="suite-refus">Clôturer la candidature</button></div>`
   };
-  return `<div class="suite${top ? " top" : ""}" id="suite"><span class="muted" style="font-size:.86rem">Dis-moi ce qui se passe maintenant : je range cet entretien et je prépare la suite.</span>
-    <div class="seg" role="group" aria-label="Suite">${opt.map(([k, l]) => `<button type="button" data-act="suite-mode" data-mode="${k}" aria-pressed="${suiteMode === k}">${l}</button>`).join("")}</div>
+  const att = enAttente(c);
+  return `<div class="suite${top ? " top" : ""}" id="suite">${att ? `<div class="tip ok-tip" style="margin:0">⏳ <b>Noté : tu attends leur réponse</b> depuis le ${esc(fmt(c.attente))}${c.etapeSuivante ? ", si c'est bon : " + esc(c.etapeSuivante.toLowerCase()) : ""}. Je te rappelle de relancer le ${esc(fmt(c.prochaineRelance || addDays(c.attente, 7)))}. Dès qu'ils répondent, choisis ci-dessous.</div>` : `<span class="muted" style="font-size:.86rem">Dis-moi ce qui se passe maintenant : je range cet entretien et je prépare la suite.</span>`}
+    <div class="seg" role="group" aria-label="Suite">${opt.map(([k, l]) => `<button type="button" data-act="suite-mode" data-mode="${k}" aria-pressed="${suiteMode === k || (!suiteMode && att && k === "wait")}">${att && k === "wait" ? "✓ " : ""}${l}</button>`).join("")}</div>
     ${suiteMode ? form[suiteMode] : ""}</div>`;
 }
 /* Prochain entretien sans date : on la fixe ici */
@@ -4271,9 +4343,11 @@ function offreHTML(c) {
 }
 async function aiThanks(btn) {
   if (!state.sample) return toast("Demande-le à Claude dans ton projet Jobello");
-  const c = editing, out = $("#rl-msg"); c.notesEntretien = $("#ni-notes").value; btn.disabled = true;
+  const c = editing, out = $("#ni-msg"); c.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) c.avecQui = $("#ni-qui").value.trim(); btn.disabled = true;
+  const R = recruiterOf(c), who = interviewersOf(c);
+  const pour = who.length ? `Le mail part à ${R.nom || "la personne des RH"}, qui a organisé l'entretien, mais l'entretien a été mené par ${listFr(who)}. Ne remercie PAS ${R.nom || "la RH"} pour l'entretien lui-même : remercie-la d'avoir organisé la rencontre et prie-la de transmettre les remerciements du candidat à ${listFr(who)}, nommés. Redis ensuite qu'il reste très motivé par le poste et disponible pour la suite. Salutation « Bonjour Madame/Monsieur NOM, ».` : `Interlocuteur : ${c.contact || "inconnu"}.`;
   try {
-    const { text } = await state.sample(`Rédige un court message de remerciement après un entretien d'embauche (80 à 120 mots, vouvoiement, sobre, sans flatterie). Reprends un ou deux points précis des notes, sans rien inventer. Réponds uniquement avec le message, signé ${state.profil?.nom || ""}.\n${HUMAN_STYLE}\nPoste : ${c.poste} chez ${c.entreprise}. Interlocuteur : ${c.contact || "inconnu"}.\nNotes de l'entretien : ${c.notesEntretien || "(aucune)"}`, { cache: false, onText: ({ text }) => { out.value = text; } });
+    const { text } = await state.sample(`Rédige un court message de remerciement après un entretien d'embauche (80 à 120 mots, ${merciLang(c) === "en" ? "EN ANGLAIS (la candidature est en anglais), ton professionnel, « Dear Ms/Mr NOM, » et « Best regards, »" : "en français, vouvoiement"}, sobre, sans flatterie). Reprends un ou deux points précis des notes, sans rien inventer. Réponds uniquement avec le message, signé ${state.profil?.nom || ""}.\n${HUMAN_STYLE}\nPoste : ${c.poste} chez ${c.entreprise}. ${pour}\nNotes de l'entretien : ${c.notesEntretien || "(aucune)"}`, { cache: false, onText: ({ text }) => { out.value = text; } });
     out.value = text; c.messageMerci = text;
   } catch (e) { toast(aiError(e)); }
   btn.disabled = false;
@@ -4978,7 +5052,7 @@ $("#overlay").addEventListener("click", async (e) => {
       const quoi = type === "Téléphone" ? "Appel" : "Entretien " + type.toLowerCase();
       if ($("#hc-mail")?.checked) {
         const a = ($("#hc-a")?.value || "").trim();
-        c.mailAuto = { type: "merci", statut: "a_envoyer", a: a && !isRelay(a) ? a : "", qui, appelLe: d, typeAppel: type, notes, demandeLe: new Date().toISOString() };
+        c.mailAuto = { type: "merci", statut: "a_envoyer", a: a && !isRelay(a) ? a : "", qui, appelLe: d, typeAppel: type, notes, langue: merciLang(c), demandeLe: new Date().toISOString() };
         c.historique.push({ date: today, texte: "Mail de remerciement demandé : il part tout seul" });
       }
       if (c.statut === "entretien" && c.dateEntretien && c.dateEntretien > d) {
@@ -4999,7 +5073,10 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "go-suite") { const el = $("#apres-entretien"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (act === "suite-mode") { const sc = $("#overlay .sheet")?.scrollTop; editing.notesEntretien = $("#ni-notes")?.value ?? editing.notesEntretien; suiteMode = suiteMode === t.dataset.mode ? "" : t.dataset.mode; drawCandSum(); const sh = $("#overlay .sheet"); if (sh && sc != null) sh.scrollTop = sc; return; }
     if (act.startsWith("suite-") || act === "nr-save" || act === "nr-done" || act === "offre-ok" || act === "offre-non") {
-      const c = editing, today = todayISO(); if ($("#ni-notes")) c.notesEntretien = $("#ni-notes").value; let msg = "Enregistré";
+      const c = editing, today = todayISO(); if ($("#ni-notes")) c.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) c.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); let msg = "Enregistré";
+      // Remerciement automatique : l'entretien a eu lieu (il dit la suite) et rien n'est parti → il part tout seul depuis Gmail (tâche « Envois auto »)
+      const merciAuto = (act === "suite-wait" || act === "suite-next") && afterInterview(c) && !c.remerciement && !mailAutoActif(c) && !(c.mailAuto && c.mailAuto.statut === "annule" && c.mailAuto.appelLe === c.dateEntretien) && c.dateEntretien >= addDays(today, -3)
+        ? { type: "merci", statut: "a_envoyer", a: recruiterOf(c).email || "", qui: c.avecQui || "", appelLe: c.dateEntretien, typeAppel: c.typeEntretien || "", notes: c.notesEntretien || "", langue: merciLang(c), texteVoulu: c.messageMerci || "", demandeLe: new Date().toISOString() } : null;
       if (act === "suite-next") {
         const n = archiveRound(c) + 1, lieu = $("#su-lieu").value.trim(), url = /^(https?:\/\/|www\.|teams\.|zoom\.|meet\.)/i.test(lieu) ? extractUrl(lieu) : "";
         Object.assign(c, { statut: "entretien", typeEntretien: $("#su-type").value, dateEntretien: $("#su-date").value, heureEntretien: $("#su-heure").value, lienVisio: url, lieuEntretien: url ? "" : lieu, avecQui: $("#su-qui").value.trim(), prochaineRelance: $("#su-date").value ? "" : addDays(today, 4) });
@@ -5012,6 +5089,7 @@ $("#overlay").addEventListener("click", async (e) => {
       } else if (act === "offre-ok") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer : j'accepte"; return; } Object.assign(c, { issue: "acceptee", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Poste accepté 🎉" }); msg = "Félicitations !";
       } else if (act === "offre-non") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer : je décline"; return; } Object.assign(c, { statut: "abandon", issue: "declinee", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Offre déclinée" }); msg = "Offre déclinée, candidature clôturée"; }
       if (act !== "suite-wait") c.attente = "";
+      if (merciAuto) { c.mailAuto = merciAuto; c.historique.push({ date: today, texte: "Mail de remerciement demandé : il part tout seul" }); msg += ". Le remerciement part tout seul dans l'heure"; }
       suiteMode = ""; if (await saveCand(c)) { toast(msg); drawCandSum(); } return;
     }
     if (act === "chrome-copy" || act === "chrome-see") { const txt = chromePrompt(editing, $("#ch-stop")?.checked !== false), ta = $("#ch-prompt"); ta.value = txt; if (act === "chrome-see") { ta.hidden = !ta.hidden; return; } markLancee(editing); return copyText(txt, ta, t, "Consigne copiée : colle-la dans Claude, dans Chrome"); }
@@ -5024,7 +5102,8 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "one-click") return oneClick(t);
     if (act === "ni-copy") return copyText($("#ni-msg").value, $("#ni-msg"), t);
     if (act === "ni-ai") return aiThanks(t);
-    if (act === "ni-save" || act === "ni-sent") { editing.notesEntretien = $("#ni-notes").value; if ($("#ni-msg")) editing.messageMerci = $("#ni-msg").value; if (act === "ni-sent") { editing.remerciement = todayISO(); editing.historique.push({ date: todayISO(), texte: "Remerciement envoyé après l'entretien" }); } if (await saveCand(editing)) { toast(act === "ni-sent" ? "Remerciement noté" : "Notes enregistrées. Dis-moi la suite dans « Et ensuite ? »"); drawCandSum(); } return; }
+    if (act === "ni-lang") { editing.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) editing.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); editing.langueMerci = t.dataset.v; editing.messageMerci = ""; if (await saveCand(editing)) { drawCandSum(); $("#apres-entretien")?.scrollIntoView({ block: "start" }); } return; }
+    if (act === "ni-save" || act === "ni-sent") { const before = thanksText(editing); editing.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) editing.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); if ($("#ni-msg")) editing.messageMerci = $("#ni-msg").value === before ? "" : $("#ni-msg").value; if (act === "ni-sent") { editing.remerciement = todayISO(); editing.historique.push({ date: todayISO(), texte: "Remerciement envoyé après l'entretien" }); } if (await saveCand(editing)) { toast(act === "ni-sent" ? "Remerciement noté" : "Notes enregistrées. Dis-moi la suite dans « Et ensuite ? »"); drawCandSum(); } return; }
     if (act === "sum-skip") { editing.recruteurSkip = true; if (await saveCand(editing)) { toast("D'accord, je ne te le propose plus pour cette candidature."); drawCandSum(); } return; }
     if (act === "sum-addcontact") { const c = editing; closeSheet(); return openContact(null, { entreprise: c.groupe && /thales|safran/i.test(c.groupe) ? c.groupe : c.entreprise, type: "Recruteur / RH", canal: "LinkedIn", etape: "a_contacter", inviteTexte: candInvite(c), _forCand: c.id, notes: `Pour ma candidature « ${c.poste || ""} » (${c.source || canalLabel(c)}${c.dateEnvoi ? ", envoyée le " + fmt(c.dateEnvoi) : ""}).` }); }
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
