@@ -62,6 +62,8 @@
       const fin = () => { fini = true; window.removeEventListener("message", surMessage); el.remove(); if (opts.signal) opts.signal.removeEventListener("abort", surAbort); enCours = null; };
       const reussi = (text, truncated) => {
         if (fini) return; fin();
+        // tout aller-retour réussi prouve que son Claude est connecté
+        try { const st = window.jobelloStore; if (st && !st.get("claudeConnecte", "")) { st.set("claudeConnecte", new Date().toISOString()); document.dispatchEvent(new CustomEvent("jobello:claude-connecte")); } } catch (e) {}
         try { if (fen && !fen.closed) fen.close(); } catch (e) {}
         if (opts.onText) { try { opts.onText({ text, delta: text }); } catch (e) {} }
         resolve({ text: String(text || ""), truncated: !!truncated });
