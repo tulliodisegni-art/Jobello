@@ -446,7 +446,8 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-fi-open]")) return ouvrir(fiche() ? 1 : 0);
-    if (e.target.closest("[data-cl-connect]")) return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then(() => { try { panneaux(); } catch {} });
+    // Une fois Claude connecté : la suite tout de suite (sa fiche si elle n'est pas faite, sinon la visite « Comment marche Jobello »)
+    if (e.target.closest("[data-cl-connect]")) return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then((ok) => { try { panneaux(); } catch {} if (!ok) return; const f = fiche(); setTimeout(() => { if (f && (f.postes || state.profil?.postes || []).length !== 0) visite(f.claude || "gratuit"); else ouvrir(f ? 1 : 0); }, 600); });
     if (e.target.closest("[data-vi-open]")) return visite(fiche()?.claude || (owner() ? "chrome" : ""));
     const r = e.target.closest("[data-fi-cv]"); if (r) return refaireCV(r);
   });
