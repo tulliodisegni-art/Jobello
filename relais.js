@@ -11,6 +11,7 @@
   const enDataURL = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(""); r.readAsDataURL(b); });
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let enCours = null; // une seule demande à la fois
 
   function style() {
@@ -50,6 +51,7 @@
 <button data-a="copier">1. Copier la demande</button>
 <textarea data-z="dem" readonly hidden style="font-size:.75rem;height:70px"></textarea>
 <button class="jr-p" data-a="ouvrir">2. Ouvrir Claude</button>
+${IOS ? `<p class="jr-m" style="background:var(--accent-soft,#e6f4ee);border-radius:10px;padding:8px 10px">Sur iPhone, la 1<sup>re</sup> fois : si la page Claude dit « Claude n'est pas disponible », touche <b>•••</b> en haut à droite puis <b>« Ouvrir dans Safari »</b>, connecte-toi avec ton compte Claude (même adresse que dans l'appli Claude), puis colle. Ensuite, c'est réglé. <a href="x-safari-${PAGE}" style="color:inherit">Ouvrir directement dans Safari</a></p>` : ""}
 <div class="jr-w" data-z="attente" hidden><div class="jr-s"></div><div>Claude s'en occupe dans l'autre onglet…</div></div>
 <p class="jr-e" data-z="err" hidden></p>
 <button data-a="coller">Coller la réponse de Claude</button>
