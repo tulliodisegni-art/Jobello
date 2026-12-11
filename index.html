@@ -4046,7 +4046,7 @@ N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas 
    à ses passages (8h27, 12h27, 18h27) ou tout de suite si tu touches « Exécuter maintenant » sur sa page,
    et range le résultat dans la candidature (prepa, questionsEntretien). */
 const IA_SLOTS = [8 * 60 + 27, 12 * 60 + 27, 18 * 60 + 27];
-const iaTache = () => { const t = state.ia && state.ia.tache; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : ""; };
+const iaTache = () => { const t = state.ia && state.ia.tache; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : window.jobelloParRelais && window.jobelloParRelais() ? "trig_invites" : ""; };
 const iaURL = () => "https://claude.ai/code/routines/" + iaTache();
 const iaParClaude = () => sansCle() && !!iaTache();
 const iaDemande = (cand, type) => (state.ia?.liste || []).filter((d) => d.cand === cand && d.type === type && (d.statut === "en_attente" || d.statut === "en_cours")).pop();
@@ -4671,7 +4671,8 @@ function renderPicks() {
 let prepBusy = false;
 /* Sans clé Anthropic (cas de Tullio), « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
-const sansCle = () => !!window.jobelloStore && !window.jobelloStore.get("aiKey", "") && !(window.jobelloParRelais && window.jobelloParRelais());
+// 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobello » fait le travail, sans copier-coller
+const sansCle = () => !!window.jobelloStore && !window.jobelloStore.get("aiKey", "");
 const demandeOf = (o) => (state.demandes?.liste || []).find((d) => d.url === o.url || d.cle === offerKey(o));
 /* Passages de la tâche planifiée qui prépare les dossiers : toutes les heures à h47, de 8h47 à 20h47 (heure de Paris). */
 const PREP_SLOTS = Array.from({ length: 13 }, (_, i) => (8 + i) * 60 + 47), PREP_DUREE = 20;
