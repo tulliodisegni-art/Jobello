@@ -41,3 +41,9 @@ select cron.schedule('offres-auto', '5 6 * * *', $cron$
   where exists (select 1 from public.offres_config where id = 1 and adzuna_key is not null);
 $cron$);
 notify pgrst, 'reload schema';
+
+-- 11/12/2026 : Adzuna exige désormais une carte bancaire. La fonction « offres » lit HelloWork et France Travail
+-- (pages de résultats publiques, sans clé) : la recherche auto est toujours active.
+create or replace function public.offres_etat() returns jsonb language sql security definer set search_path to 'public' as $$
+  select jsonb_build_object('cle', true, 'source', 'HelloWork, France Travail', 'maj', '2026-12-11'::text)
+$$;
