@@ -44,10 +44,12 @@
       el.innerHTML = `<div class="jr-box" role="dialog" aria-modal="true" aria-label="Claude avec ton compte">
 <h3>${esc(opts.entete || "Claude va le faire avec ton compte")}</h3>
 <p class="jr-m">Ça passe par ton propre compte Claude (gratuit), sur claude.ai. Rien à payer.</p>
-<ol><li>Touche « Ouvrir Claude ». Si on te le demande, connecte-toi à Claude et autorise la page.</li>
-<li>Claude prépare ta réponse. Elle revient ici toute seule, sinon touche « Copier la réponse » sur sa page.</li>
-<li>Reviens ici et touche « Coller la réponse de Claude ».</li></ol>
-<button class="jr-p" data-a="ouvrir">Ouvrir Claude</button>
+<ol><li>Touche « Copier la demande », puis « Ouvrir Claude ». Si on te le demande, connecte-toi à Claude et autorise la page.</li>
+<li>Sur la page Claude, appuie longuement dans le cadre vert puis « Coller ». Claude démarre tout seul.</li>
+<li>Touche « Copier la réponse » sur sa page, reviens ici et touche « Coller la réponse de Claude ». Sur ordinateur, la réponse revient souvent toute seule.</li></ol>
+<button data-a="copier">1. Copier la demande</button>
+<textarea data-z="dem" readonly hidden style="font-size:.75rem;height:70px"></textarea>
+<button class="jr-p" data-a="ouvrir">2. Ouvrir Claude</button>
 <div class="jr-w" data-z="attente" hidden><div class="jr-s"></div><div>Claude s'en occupe dans l'autre onglet…</div></div>
 <p class="jr-e" data-z="err" hidden></p>
 <button data-a="coller">Coller la réponse de Claude</button>
@@ -83,12 +85,24 @@
         try { const r = JSON.parse(t.slice(i + PRE_R.length)); if (r.id && r.id !== id) { err("C'est la réponse d'une autre demande. Touche à nouveau « Ouvrir Claude »."); return false; } reussi(r.text, r.truncated); return true; }
         catch (x) { err("La réponse est incomplète : copie-la à nouveau sur la page Claude."); return false; }
       };
+      // Copie fiable, y compris sur iPhone (appli installée) : d'abord la méthode synchrone, puis l'API presse-papiers
+      let copie = false;
+      const copier = () => {
+        const dz = q('[data-z="dem"]'); dz.value = texte;
+        let ok = false;
+        try { dz.hidden = false; dz.removeAttribute("readonly"); dz.focus(); dz.select(); dz.setSelectionRange(0, texte.length); ok = document.execCommand("copy"); dz.setAttribute("readonly", ""); dz.blur(); } catch (x) {}
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(texte).then(() => { marquer(); }).catch(() => {}); } catch (x) {}
+        if (ok) marquer(); else dz.hidden = false;
+        return ok;
+      };
+      const marquer = () => { copie = true; const b = q('[data-a="copier"]'); b.textContent = "Demande copiée ✓"; q('[data-z="dem"]').hidden = true; };
+      q('[data-a="copier"]').onclick = () => { err(""); if (!copier()) setTimeout(() => { if (!copie) err("La copie automatique n'a pas marché : appuie longuement dans le cadre ci-dessus, « Tout sélectionner » puis « Copier »."); }, 400); };
       q('[data-a="ouvrir"]').onclick = () => {
         err("");
-        try { navigator.clipboard.writeText(texte).catch(() => {}); } catch (x) {}
+        if (!copie) copier();
         try { fen = window.open(PAGE, "jobello-claude"); } catch (x) { fen = null; }
         if (!fen) location.assign(PAGE);
-        q('[data-a="ouvrir"]').textContent = "Rouvrir Claude";
+        q('[data-a="ouvrir"]').textContent = "2. Rouvrir Claude";
       };
       q('[data-a="coller"]').onclick = async () => {
         err("");
