@@ -189,9 +189,10 @@
     const d = ov(`<h1 style="font-size:1.3rem">Réglages</h1>
       <h2>Apparence</h2><div class="row jb-theme">${[["auto","Auto"],["light","Clair"],["dark","Sombre"]].map(([v,l])=>`<button class="${ls.get("theme","auto")===v?"":"ghost"}" data-theme-set="${v}">${l}</button>`).join("")}</div>
       ${window.jobelloIsOwner() ? `<h2>Partager Jobello</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
+      <h2>Langue</h2><div id="jb-lang-slot"></div>
       <h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
       ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Facultatif. Sans clé, Claude fait ce travail depuis ton projet et le range ici. Avec une clé Anthropic (payante), les boutons Claude marchent aussi dans l'appli.</p>
-      <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Mon Claude</h2><p style="text-align:left">${ls.get("claudeConnecte", "") ? "Ton Claude est connecté ✓. " : ""}Jobello utilise ton propre compte Claude (gratuit ou payant) : une page claude.ai s'ouvre, tu t'y connectes avec ton compte, et Claude fait le travail.</p><div class="row"><button class="ghost" id="jb-cl">${ls.get("claudeConnecte", "") ? "Refaire l'essai" : "Connecter mon Claude"}</button></div>
+      <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est déjà branché pour toi : il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul. Tu n'as rien à connecter.</p>
       <details style="text-align:left"><summary style="cursor:pointer;font-size:.85rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}
       <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils." : "Tes données sont rangées sur cet appareil."}</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
@@ -202,6 +203,7 @@
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
+    try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
     $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
     if (user) $(d, "#jb-out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
