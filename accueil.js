@@ -434,7 +434,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
     // Sur l'accueil, tant que son Claude n'est pas connecté : une carte bien visible
     const home = document.getElementById("kpis");
     if (home) { let c = document.getElementById("cl-home"); const voir = !owner() && !aiKey() && !connecteLe();
-      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Jobello écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button></div></section>`); }
+      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Jobello écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button><button type="button" class="ghost" data-cl-deja>C'est déjà fait</button></div></section>`); }
       else if (!voir && c) c.remove(); }
     const off = document.getElementById("v-plateformes"); if (!off) return;
     let s = document.getElementById("fi-offres");
@@ -447,6 +447,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-fi-open]")) return ouvrir(fiche() ? 1 : 0);
     // Une fois Claude connecté : la suite tout de suite (sa fiche si elle n'est pas faite, sinon la visite « Comment marche Jobello »)
+    if (e.target.closest("[data-cl-deja]")) { ls.set("claudeConnecte", new Date().toISOString()); try { panneaux(); } catch {} return toast("C'est noté : ton Claude est connecté"); }
     if (e.target.closest("[data-cl-connect]")) return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then((ok) => { try { panneaux(); } catch {} if (!ok) return; const f = fiche(); setTimeout(() => { if (f && (f.postes || state.profil?.postes || []).length !== 0) visite(f.claude || "gratuit"); else ouvrir(f ? 1 : 0); }, 600); });
     if (e.target.closest("[data-vi-open]")) return visite(fiche()?.claude || (owner() ? "chrome" : ""));
     const r = e.target.closest("[data-fi-cv]"); if (r) return refaireCV(r);
@@ -493,6 +494,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
     });
   }
   window.jobelloVisite = visite;
+  document.addEventListener("jobello:claude-connecte", () => { try { panneaux(); } catch {} });
 
   /* ---------- Première ouverture : la fiche s'ouvre seule si le profil est vide ---------- */
   const _render = render;
