@@ -489,7 +489,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
     viEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vi]"); if (!b) return;
       const v = b.dataset.vi;
-      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); if (v === "go") location.hash = "#plateformes"; return; }
+      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(guideClaude, 400); if (v === "go") location.hash = "#plateformes"; return; }
       viStep = Math.max(0, Math.min(viSlides.length - 1, viStep + Number(v))); viDraw();
     });
   }
@@ -500,10 +500,32 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
   const _render = render;
   render = function () { _render.apply(this, arguments); try { panneaux(); } catch {} auto(); };
   let vu = false;
+  /* Parcours guidé des nouveaux comptes : 1. la fiche, 2. « Connecter mon Claude » (proposé tout seul, une fois par jour, tant que ce n'est pas fait) */
+  let guideEl = null;
+  function guideClaude() {
+    if (guideEl || ovEl || viEl || owner() || aiKey() || connecteLe()) return;
+    if (ls.get("claude.plusTard", "") === todayISO()) return;
+    guideEl = document.createElement("div"); guideEl.className = "overlay fi-ov"; document.body.appendChild(guideEl); lockScroll();
+    guideEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Connecter mon Claude">
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Dernière étape</span><h2>Connecte ton Claude</h2></div></div>
+      <p class="fi-lead">C'est Claude, avec ton propre compte, qui écrit tes lettres, adapte ton CV et prépare tes entretiens. On le relie à Jobello en une minute, une seule fois.</p>
+      <ol style="line-height:1.5;padding-left:20px;margin:0 0 10px"><li>Touche « Connecter mon Claude », puis « 1. Copier la demande » et « 2. Ouvrir Claude ».</li><li>Sur la page Claude, appuie longuement dans le cadre vert puis « Coller ».</li><li>Touche « Copier la réponse », reviens ici et « Coller la réponse de Claude ».</li></ol>
+      ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="fi-found">Sur iPhone, la 1re fois : si la page dit « Claude n'est pas disponible », touche ••• puis « Ouvrir dans Safari » et connecte-toi à ton compte Claude.</p>` : ""}
+      <div class="sheet-foot"><div class="row"><button type="button" class="ghost" data-g="tard">Plus tard</button><button type="button" class="ghost" data-g="deja">C'est déjà fait</button><button type="button" class="primary" data-g="go">Connecter mon Claude</button></div></div></div>`;
+    const fermerG = () => { if (!guideEl) return; guideEl.remove(); guideEl = null; unlockScroll(); };
+    guideEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-g]"); if (!b) return; const g = b.dataset.g;
+      if (g === "tard") { ls.set("claude.plusTard", todayISO()); fermerG(); return; }
+      if (g === "deja") { ls.set("claudeConnecte", new Date().toISOString()); fermerG(); try { panneaux(); } catch {} return toast("C'est noté : ton Claude est connecté"); }
+      fermerG(); document.querySelector("#cl-home [data-cl-connect]")?.click() || (window.jobelloConnecterClaude && window.jobelloConnecterClaude());
+    });
+  }
+  window.jobelloGuideClaude = guideClaude;
   function auto() {
     if (vu || ovEl || !state.db || !state.profilVu || !state.loaded) return;
     vu = true;
     const p = state.profil;
+    if (!owner() && fiche()) { setTimeout(() => { if (!document.querySelector(".gt-ov,.jb-ov")) guideClaude(); }, 1500); return; }
     if (owner() || fiche() || !vide(p) || state.cands.length > 3) return;
     if (ls.get("fiche.plusTard", "") === todayISO()) return;
     // attendre que les écrans d'invitation et de connexion soient fermés
