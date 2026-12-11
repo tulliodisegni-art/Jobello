@@ -42,7 +42,7 @@
       style();
       const el = document.createElement("div"); el.id = "jr";
       el.innerHTML = `<div class="jr-box" role="dialog" aria-modal="true" aria-label="Claude avec ton compte">
-<h3>Claude va le faire avec ton compte</h3>
+<h3>${esc(opts.entete || "Claude va le faire avec ton compte")}</h3>
 <p class="jr-m">Ça passe par ton propre compte Claude (gratuit), sur claude.ai. Rien à payer.</p>
 <ol><li>Touche « Ouvrir Claude ». Si on te le demande, connecte-toi à Claude et autorise la page.</li>
 <li>Claude prépare ta réponse. Elle revient ici toute seule, sinon touche « Copier la réponse » sur sa page.</li>
@@ -108,4 +108,22 @@
   // Vrai quand l'IA de cet utilisateur passe par son propre compte Claude
   window.jobelloParRelais = () => !aCle() && !estProprio();
   window.JOBELLO_CLAUDE_PAGE = PAGE;
+
+  /* « Connecter mon Claude » : un premier aller-retour avec la page Claude, qui sert de test.
+     La personne s'y connecte une fois avec son compte claude.ai ; ensuite chaque travail d'IA passe par là. */
+  const store = () => window.jobelloStore || { get: (k, d) => { try { const v = localStorage.getItem("jb." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("jb." + k, JSON.stringify(v)); } catch (e) {} } };
+  window.jobelloClaudeConnecte = () => store().get("claudeConnecte", "") || "";
+  window.jobelloConnecterClaude = async () => {
+    try {
+      const r = await relais("Ceci est un test de connexion envoyé par l'appli Jobello. Réponds seulement, en une phrase courte et chaleureuse en français : « Ton Claude est bien connecté à Jobello. »", { titre: "Connecter mon Claude à Jobello", entete: "Connecter mon Claude", modelTier: "quick" });
+      if (!r || !String(r.text || "").trim()) throw { code: "vide" };
+      store().set("claudeConnecte", new Date().toISOString());
+      try { document.dispatchEvent(new CustomEvent("jobello:claude-connecte")); } catch (e) {}
+      try { window.toast && window.toast("Ton Claude est connecté ✓"); } catch (e) {}
+      return true;
+    } catch (e) {
+      if (e && e.code !== "cancelled") { try { window.toast && window.toast("La connexion n'a pas abouti. Réessaie, et connecte-toi bien à claude.ai sur la page qui s'ouvre."); } catch (x) {} }
+      return false;
+    }
+  };
 })();
