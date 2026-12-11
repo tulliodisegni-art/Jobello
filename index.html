@@ -1744,6 +1744,15 @@ function liTemplates(p) {
   const sig = firstName(pr.nom) || pr.nom || "";
   const lastSent = [...(p.historique || [])].reverse().find((h) => /message|relance|invitation/i.test(h.texte));
   const recruteur = /recrut|rh|talent|cabinet/i.test((p.type || "") + " " + (p.role || ""));
+  if (contactLang(p) === "en") {
+    const hiEn = fn ? `Hello ${fn},` : "Hello,", own = (t) => t && txtLang(t) === "en" ? t.replace(/^Hello,/, hiEn) : "";
+    const lc = p.id && state.cands.find((c) => c.relancePar === p.id && !archivedCand(c));
+    return {
+      invitation: own(p.inviteTexte) || (lc ? candInvite(lc).replace(/^Hello,/, hiEn) : `${hiEn} I am a mechanical R&D engineer (CNAM, 5 years in design and qualification testing) and I am very interested in ${soc}${p.detail ? " and " + p.detail : ""}. I would be glad to connect with you ${recruteur ? "about your engineering recruitment" : "about your work and projects"}. Best regards`),
+      message: own(p.messageTexte) || (lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nThank you for accepting my invitation. I am a mechanical engineer looking for a design position, and ${soc} is one of the companies that interest me most. ${recruteur ? "Would you have any current or upcoming openings that could match my profile? I can send you my CV." : "Would you be open to a short 15 minute conversation about your work and your projects?"}\n\nBest regards,\n${pr.nom || ""}`),
+      relance: lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nI am following up on my message${lastSent ? " of " + dateEnL(lastSent.date) : ""}. I imagine you are very busy. If you have fifteen minutes in the coming days to talk about ${recruteur ? "your engineering recruitment" : "your team"}, it would help me a lot.\n\nHave a nice day,\n${pr.nom || ""}`
+    };
+  }
   return {
     invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ingénieur R&D mécanique (CNAM, 5 ans en conception et essais de qualification), je m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ravi d'échanger avec vous ${recruteur ? "sur vos recrutements en ingénierie" : "sur votre métier et vos projets"}. Cordialement`,
     message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\nJe recherche un poste d'${poste.replace(/^ingénieur/i, "ingénieur")} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
@@ -1782,7 +1791,7 @@ function drawContact() {
     <div class="sheet-head"><div style="min-width:0"><span class="label">${p ? "Contact" : "Nouvelle personne"}</span><h2>${esc(e.nom || "Contact")}${e.entreprise ? " · " + esc(e.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <div class="status-chips" role="group" aria-label="Étape">${ETAPES.map(([k, l]) => `<button type="button" class="et-${k}" data-etape="${k}" aria-pressed="${et === k}">${l}</button>`).join("")}</div>
     ${p ? `<details class="sec" open><summary>LinkedIn <small>${esc(contactDue(e) ? "À faire : " + nextActionLabel(e) : e.prochaineAction && !FINAL.includes(et) ? "Prochaine action le " + fmt(e.prochaineAction) : ELABEL[et])}</small></summary><div class="body">
-      ${!FINAL.includes(et) ? `<div class="seg" role="group" aria-label="Modèle de message">${[["invitation", "Invitation"], ["message", "Message"], ["relance", "Relance"]].map(([k, l]) => `<button type="button" data-tpl="${k}" aria-pressed="${liTpl === k}">${l}</button>`).join("")}</div>
+      ${!FINAL.includes(et) ? `${langBtns(contactLang(e), "cl-lang")}<div class="seg" role="group" aria-label="Modèle de message">${[["invitation", "Invitation"], ["message", "Message"], ["relance", "Relance"]].map(([k, l]) => `<button type="button" data-tpl="${k}" aria-pressed="${liTpl === k}">${l}</button>`).join("")}</div>
       <textarea id="li-text" rows="7">${esc(tpls[liTpl])}</textarea>
       <div class="row between"><span class="counter" id="li-count"></span><div class="row"><button type="button" class="small" data-act="li-ai">Personnaliser avec Claude</button><button type="button" class="small" data-act="li-copy">Copier</button>${e.linkedin ? `<a class="btn small primary" href="${esc(safeUrl(e.linkedin))}" target="_blank" rel="noopener">Ouvrir son profil</a>` : `<a class="btn small" href="${esc(liPeople([e.nom, e.entreprise].filter(Boolean).join(" ")))}" target="_blank" rel="noopener">Trouver sur LinkedIn</a>`}</div></div>` : ""}
       <span class="muted" style="font-size:.8rem">Aujourd'hui : ${sentToday()} / ${LI_LIMIT} messages envoyés${sentToday() >= LI_LIMIT ? " · limite atteinte" : ""}</span>
@@ -1860,7 +1869,7 @@ async function liPersonalize() {
   const btn = document.querySelector("[data-act=li-ai]"); btn.disabled = true; const before = out.value; out.value = "Claude personnalise ton message…";
   aiCtl = new AbortController();
   try {
-    const { text } = await state.sample(`Réécris ce message LinkedIn en français pour qu'il soit naturel, personnel et efficace. ${liTpl === "invitation" ? "C'est une note d'invitation : 280 caractères maximum, impératif." : "Court : 80 à 130 mots."} N'invente aucun fait sur le candidat ni sur la personne. Si le message contient "[détail personnalisé]", remplace-le par une accroche plausible et générale liée à la société et au poste du destinataire, sans inventer de fait précis. Garde le ton et la structure du modèle. Réponds uniquement avec le message.\n\n${HUMAN_STYLE}\n\nDESTINATAIRE : ${editing.nom} · ${editing.role || ""} · ${editing.type || ""} · société ${editing.entreprise || ""}. Notes : ${(editing.notes || "").slice(0, 800)}\n\n${profileText().slice(0, 3500)}\n\nMESSAGE ACTUEL :\n${before}`, { signal: aiCtl.signal, cache: false, onText: ({ text }) => { out.value = text; updateCounter(); } });
+    const { text } = await state.sample(`Réécris ce message LinkedIn ${contactLang(editing) === "en" ? "EN ANGLAIS (la société travaille en anglais)" : "en français"} pour qu'il soit naturel, personnel et efficace. ${liTpl === "invitation" ? "C'est une note d'invitation : 280 caractères maximum, impératif." : "Court : 80 à 130 mots."} N'invente aucun fait sur le candidat ni sur la personne. Si le message contient "[détail personnalisé]", remplace-le par une accroche plausible et générale liée à la société et au poste du destinataire, sans inventer de fait précis. Garde le ton et la structure du modèle. Réponds uniquement avec le message.\n\n${HUMAN_STYLE}\n\nDESTINATAIRE : ${editing.nom} · ${editing.role || ""} · ${editing.type || ""} · société ${editing.entreprise || ""}. Notes : ${(editing.notes || "").slice(0, 800)}\n\n${profileText().slice(0, 3500)}\n\nMESSAGE ACTUEL :\n${before}`, { signal: aiCtl.signal, cache: false, onText: ({ text }) => { out.value = text; updateCounter(); } });
     out.value = text;
   } catch (err) { out.value = before; if (err.code !== "cancelled") toast(aiError(err)); }
   btn.disabled = false; updateCounter();
@@ -2357,12 +2366,21 @@ const KW_KEEP = /^(Matlab|Catia|Creo|Python|Ansys|Abaqus|Excel|Inventor|Nastran|
 const kwLow = (k) => { const w = String(k).trim(), f = w.split(/\s+/)[0]; return !KW_KEEP.test(w) && /^[A-ZÀ-Ý][a-zà-ÿ'’-]*$/.test(f) ? w[0].toLowerCase() + w.slice(1) : w; };
 const andList = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " et " + a[a.length - 1];
 function relanceText(c) {
+  if (relLang(c) === "en") return relanceTextEn(c);
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
   const sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
   const poste = c.poste || "…", soc = c.entreprise || "votre société", ref = c.refOffre ? ` (réf. ${c.refOffre})` : "";
   const kw = (c.motsCles || []).filter((k) => String(k).length < 40).slice(0, 3).map(kwLow);
   const deja = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+  if (apresEntretien(c)) return `${qui}
+
+Je reviens vers vous après notre entretien du ${fmt(c.dateEntretien, { day: "numeric", month: "long" })} pour le poste ${dePoste(posteNet(c))}. J'aimerais savoir où en est la suite du processus.
+
+Ce poste m'intéresse toujours beaucoup et je reste disponible pour la prochaine étape, au moment qui vous arrange.
+
+Bien cordialement,
+${sig}`;
   if (deja >= 1) return `${qui}
 
 Je reviens une dernière fois vers vous au sujet de ma candidature au poste ${dePoste(poste)} chez ${soc}${ref}.
@@ -2380,6 +2398,82 @@ Le poste m'intéresse toujours beaucoup${kw.length ? `, en particulier pour la p
 Bien cordialement,
 ${sig}`;
 }
+/* Relances en anglais (candidatures en anglais, ex. GE HealthCare) */
+const posteNet = (c) => String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim();
+const apresEntretien = (c) => c.statut === "entretien" && !!c.dateEntretien && c.dateEntretien < todayISO();
+const dateEnL = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long" }) : "";
+const dayEn = (d) => d ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }) : "";
+function salutEn(c) {
+  const R = recruiterOf(c), civ = civEn(c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : ""));
+  if (R.nom && civ) return `Dear ${civ} ${nameCase(rrLastName(R.nom))},`;
+  return c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Hello,";
+}
+function relanceTextEn(c) {
+  const salut = salutEn(c), sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
+  const poste = posteNet(c) || "engineering", soc = c.entreprise || "your company", ref = c.refOffre ? ` (ref. ${c.refOffre})` : "";
+  const quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
+  const deja = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+  if (apresEntretien(c)) return `${salut}
+
+I am following up after our interview on ${dateEnL(c.dateEntretien)} for the ${poste} position. I would be glad to hear how the process is moving forward.
+
+The role still interests me very much, and I remain available for the next step whenever it suits you.
+
+Best regards,
+${sig}`;
+  if (deja >= 1) return `${salut}
+
+I am getting back to you one last time about my application for the ${poste} position at ${soc}${ref}.
+
+If the position has already been filled, a short reply would be enough. Otherwise, I am still very interested and happy to talk whenever it suits you.
+
+Best regards,
+${sig}`;
+  return `${salut}
+
+I applied${quand} for the ${poste} position at ${soc}${ref}, and I wanted to ask where the recruitment process stands.
+
+The role still interests me very much. If it helps, I would be happy to have a call or a video meeting.
+
+Best regards,
+${sig}`;
+}
+/* Langue d'un texte déjà écrit : petits mots anglais contre petits mots français */
+function txtLang(s) {
+  const t = " " + normTxt(s || "") + " ";
+  const en = (t.match(/ (?:the|and|your|you|we|our|interview|thank|thanks|regards|would|with|dear|hello|position|application|i|am|my|is)(?= )/g) || []).length;
+  const fr = (t.match(/ (?:le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour|bonjour|poste|candidature|je|suis|ma|mon|est)(?= )/g) || []).length;
+  return en > fr ? "en" : fr > en ? "fr" : "";
+}
+/* Langue des mails reçus pour cette candidature (d'abord ceux des vraies personnes, sinon ceux des plateformes) */
+function mailLang(c, plateformes) {
+  const ms = [...(c.mails || [])].reverse().filter((x) => x.texte);
+  const m = ms.find((x) => !isRelay(x.email || "")) || (plateformes ? ms[0] : null);
+  const t = " " + normTxt(m?.texte || "") + " ";
+  const en = (t.match(/ (?:the|and|your|you|we|our|interview|thank|regards|would|with)(?= )/g) || []).length, fr = (t.match(/ (?:le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour)(?= )/g) || []).length;
+  return en > fr + 2 ? "en" : "fr";
+}
+/* Une autre candidature chez la même société est en anglais : la société travaille en anglais */
+function socLang(ent, sauf) {
+  const k = normTxt(ent); if (!k) return "";
+  return (state.cands || []).some((x) => x.id !== sauf && normTxt(x.entreprise) === k && (x.langueRelance === "en" || x.langueMerci === "en" || x.langue === "en" || (x.langueDocs === "en" && x.langue !== "fr"))) ? "en" : "";
+}
+/* Langue des relances : choix fait sur la fiche, sinon celle de la candidature, de la société, ou des mails reçus */
+function relLang(c) {
+  if (c.langueRelance === "en" || c.langueRelance === "fr") return c.langueRelance;
+  if (c.langueMerci === "en" || c.langueMerci === "fr") return c.langueMerci;
+  if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr")) return "en";
+  if (c.langue === "fr") return "fr";
+  return socLang(c.entreprise, c.id) || mailLang(c, true);
+}
+/* Message de relance : celui déjà écrit s'il est dans la bonne langue, sinon le modèle */
+const relMsg = (c) => c.messageRelance && (txtLang(c.messageRelance) || "fr") === relLang(c) ? c.messageRelance : relanceText(c);
+function contactLang(p) {
+  if (p.langue === "en" || p.langue === "fr") return p.langue;
+  const lc = p.id && (state.cands || []).find((c) => c.relancePar === p.id);
+  return lc ? relLang(lc) : socLang(p.entreprise) || "fr";
+}
+const langBtns = (L, act) => `<div class="row lang-row" style="gap:6px;align-items:center"><span class="muted" style="font-size:.84rem">Langue :</span><button type="button" class="small${L === "fr" ? " primary" : " ghost"}" data-act="${act}" data-v="fr">🇫🇷 Français</button><button type="button" class="small${L === "en" ? " primary" : " ghost"}" data-act="${act}" data-v="en">🇬🇧 English</button></div>`;
 function visioBox(c) {
   const isVisio = /visio/i.test(c.typeEntretien || "") || !!c.lienVisio;
   if (!c.dateEntretien) return "";
@@ -2449,7 +2543,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-visio">Lien de la visio ou adresse</label><input id="f-visio" value="${esc(c.lienVisio || c.lieuEntretien || "")}" placeholder="Colle le lien Teams reçu par e-mail"></div>
       </div>
       ${c.lienVisio ? joinHTML(c) : ""}
-      ${canRelance ? `<div class="field"><div class="row between"><span class="lbl">Message de relance</span><button type="button" class="small" data-act="copy-relance">Copier</button></div><div class="msg" id="relance-msg">${esc(c.messageRelance || relanceText(c))}</div>${c.messageTel ? `<div class="row between" style="margin-top:6px"><span class="lbl">Au téléphone</span><button type="button" class="small" data-copy="tel-msg">Copier</button></div><div class="msg" id="tel-msg">${esc(c.messageTel)}</div>` : ""}
+      ${canRelance ? `<div class="field"><div class="row between"><span class="lbl">Message de relance</span><button type="button" class="small" data-act="copy-relance">Copier</button></div><div class="msg" id="relance-msg">${esc(relMsg(c))}</div>${c.messageTel ? `<div class="row between" style="margin-top:6px"><span class="lbl">Au téléphone</span><button type="button" class="small" data-copy="tel-msg">Copier</button></div><div class="msg" id="tel-msg">${esc(c.messageTel)}</div>` : ""}
         <button type="button" class="primary" data-act="relanced">J'ai relancé aujourd'hui</button></div>` : ""}
     </div></details>
     <details class="sec" ${isNew ? "" : "open"}><summary>CV et lettre envoyés <small>${esc([state.docs.find((d) => d.id === c.cv)?.nom, state.docs.find((d) => d.id === c.lettre)?.nom].filter(Boolean).join(" · "))}</small></summary><div class="body">
@@ -3443,7 +3537,7 @@ function rrInit(c) {
   if (rr && rr.id === (c.id || "new")) return rr;
   const k = rrContact(c), pl = rrPlages(), defType = c.statut === "entretien" ? (c.dateEntretien && c.dateEntretien < todayISO() ? "merci" : "confirmer") : ACTIVE.includes(c.statut) ? "tel" : c.statut === "refus" ? "refus" : c.statut === "offre" ? "offre" : "tel";
   const mode = /t[ée]l[ée]phone/i.test(c.typeEntretien || "") ? "tel" : /visio/i.test(c.typeEntretien || "") || c.lienVisio ? "visio" : /place/i.test(c.typeEntretien || "") ? "physique" : "tel";
-  rr = { id: c.id || "new", type: defType, mail: "", nom: k.nom, email: k.email, via: k.via, plat: k.plat, tel: k.tel, slots: [{ d: nextWorkDays(1)[0], p: pl[0] || "entre 12 h et 14 h" }, { d: "", p: "" }, { d: "", p: "" }], civ: c.recruteur?.civ || rrGuessCiv(k.nom), date: c.dateEntretien || "", heure: c.heureEntretien || "", mode, draft: "", open: false, info: "" };
+  rr = { id: c.id || "new", lang: relLang(c), type: defType, mail: "", nom: k.nom, email: k.email, via: k.via, plat: k.plat, tel: k.tel, slots: [{ d: nextWorkDays(1)[0], p: pl[0] || "entre 12 h et 14 h" }, { d: "", p: "" }, { d: "", p: "" }], civ: c.recruteur?.civ || rrGuessCiv(k.nom), date: c.dateEntretien || "", heure: c.heureEntretien || "", mode, draft: "", open: false, info: "" };
   return rr;
 }
 // Lit le mail collé, sans IA : expéditeur, adresse, type de demande, date et heure proposées
@@ -3495,6 +3589,7 @@ function rrFromMail(c) {
 const rrSlotsTxt = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayFr(x.d)}${x.p ? " " + x.p.trim() : ""}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " ou " + s[s.length - 1] : s[0] || ""; };
 const rrN = () => rr.slots.filter((x) => x.d).length;
 function rrText(c) {
+  if (rr.lang === "en") return rrTextEn(c);
   const pr = state.profil || {}, tel = pr.telephone || "", poste = c.poste ? `au poste ${dePoste(c.poste)}` : "", soc = c.entreprise || "";
   const chez = soc ? ` chez ${soc}` : "", slots = rrSlotsTxt(rr.slots), dispo = slots ? `Je suis disponible ${slots}.` : "Je suis assez disponible dans les prochains jours.";
   const quand = rr.date ? `le ${dayFr(rr.date)}${rr.heure ? " à " + hFr(rr.heure) : ""}` : "au moment que vous m'avez proposé";
@@ -3522,8 +3617,50 @@ function rrText(c) {
   return `${salut}\n\n${body}\n\n${fin}\n${[pr.nom || "", tel && !body.includes(tel) ? tel : ""].filter(Boolean).join("\n")}`.trim();
 }
 function rrSubject(c) {
+  if (rr.lang === "en") {
+    const k = { merci: "Thank you for our conversation", confirmer: "Confirmation of our meeting", decaler: "Rescheduling our meeting" }[rr.type];
+    return k ? `${k}${c.poste ? ": " + posteNet(c) : ""}` : `Re: Application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`;
+  }
   const base = `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   return { merci: "Merci pour notre échange", confirmer: "Confirmation de notre rendez-vous", decaler: "Report de notre rendez-vous" }[rr.type] ? `${{ merci: "Merci pour notre échange", confirmer: "Confirmation de notre rendez-vous", decaler: "Report de notre rendez-vous" }[rr.type]}${c.poste ? " : " + c.poste : ""}` : "Re: " + base;
+}
+const hTok = (H, M) => hEn(H + ":" + (M || "00"));
+const plageEn = (p) => String(p || "").trim()
+  .replace(/^entre (\d{1,2}) h(?: (\d{2}))? et (\d{1,2}) h(?: (\d{2}))?$/i, (_, a, b, c2, d) => `between ${hTok(a, b)} and ${hTok(c2, d)}`)
+  .replace(/^à partir de (\d{1,2}) h(?: (\d{2}))?$/i, (_, a, b) => `from ${hTok(a, b)}`)
+  .replace(/^à (\d{1,2}) h(?: (\d{2}))?$/i, (_, a, b) => `at ${hTok(a, b)}`)
+  .replace(/^dans la matinée$/i, "in the morning").replace(/^dans l'après-midi$/i, "in the afternoon").replace(/^toute la journée$/i, "all day");
+const rrSlotsTxtEn = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayEn(x.d)}${x.p ? " " + plageEn(x.p) : ""}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " or " + s[s.length - 1] : s[0] || ""; };
+function rrTextEn(c) {
+  const pr = state.profil || {}, tel = pr.telephone || "", pn = posteNet(c), soc = c.entreprise || "";
+  const P = pn ? ` for the ${pn} position` : "", at = soc ? ` at ${soc}` : "", the = pn ? `the ${pn} position` : "the position";
+  const slots = rrSlotsTxtEn(rr.slots), dispo = slots ? `I am available ${slots}.` : "I am quite available over the coming days.";
+  const quand = rr.date ? `on ${dayEn(rr.date)}${rr.heure ? " at " + hEn(rr.heure) : ""}` : "at the time you suggested";
+  const joindre = tel ? `You can reach me on ${tel}.` : "";
+  const civ = civEn(rr.civ), salut = rr.nom && civ ? `Dear ${civ} ${nameCase(rrLastName(rr.nom))},` : "Dear Sir or Madam,";
+  const plus = rrN() > 1, look = "I look forward to speaking with you.\nBest regards,";
+  let body = "", fin = "Best regards,";
+  switch (rr.type) {
+    case "tel": body = `Thank you very much for getting back to me about my application${P}${at}. I would be very glad to have a phone call with you.\n\n${dispo} If ${plus ? "none of these times suits" : "this time does not suit"} you, I will gladly adapt to your schedule.${joindre ? "\n\n" + joindre : ""}`; fin = look; break;
+    case "visio": body = `Thank you very much for your message and for your interest in my application${P}${at}. I would be delighted to talk with you by video call.\n\n${dispo} If ${plus ? "these slots do" : "this slot does"} not suit you, please suggest others and I will organise myself accordingly.`; fin = look; break;
+    case "physique": body = `Thank you very much for getting back to me. I am very happy to have the opportunity to meet you at your offices to discuss ${the}${at}.\n\n${slots ? `I could come ${slots}.` : "I am quite available over the coming days."} If this does not suit you, I will gladly adapt to your schedule.\n\nCould you simply confirm the exact address and the name of the person to ask for at reception?`; fin = "I look forward to meeting you.\nBest regards,"; break;
+    case "confirmer": {
+      const what = { tel: "our phone call", visio: "our video interview", physique: "our interview at your offices" }[rr.mode] || "our interview";
+      const after = { tel: joindre, visio: "I will join a few minutes early using the link you sent me.", physique: "I will arrive a few minutes early." }[rr.mode] || "";
+      body = `Thank you for your message. I am pleased to confirm my availability for ${what} ${quand}.${after ? "\n\n" + after : ""}`; fin = look; break; }
+    case "decaler": body = `Thank you very much for your proposal. I am sincerely sorry, but I will not be able to make it ${quand}.\n\nWould it be possible to reschedule our meeting? ${slots ? `I am available ${slots}, and I remain open to any other time that suits you better.` : "I remain open to whatever time suits you best."}\n\nPlease accept my apologies for this change, and thank you for your understanding.`; break;
+    case "infos": body = `Thank you for getting back to me and for your interest in my application${P}${at}.\n\nPlease find attached my updated CV.\n\nI remain at your disposal for any further information and would be glad to discuss it with you.`; break;
+    case "merci": { const who = interviewersOf(c).filter((n) => !rr.nom || !normTxt(n).includes(normTxt(rrLastName(rr.nom))));
+      const and = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
+      if (who.length) { body = `Thank you again for arranging my interview${c.dateEntretien ? " " + dateEn(c.dateEntretien) : ""}${P}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for their time and for our conversation.\n\nThis conversation helped me better understand the role, which really interests me, and it strengthened my wish to join ${soc || "your team"}. I remain available for the next steps.`; break; }
+      body = `Thank you for the time you gave me during our conversation. It helped me better understand ${the} and the projects ${soc ? "at " + soc : "of your team"}, and it strengthened my wish to join you.\n\nI remain at your disposal for any further information.`; break; }
+    case "relance": body = apresEntretien(c) ? `I am following up after our interview on ${dateEnL(c.dateEntretien)}${P}. The role still interests me very much, and I would be glad to hear how the process is moving forward.\n\nI remain available for the next step whenever it suits you.`
+      : `I am following up on my application${P}${at}${c.dateEnvoi ? `, sent on ${dateEnL(c.dateEnvoi)}` : ""}. The role still interests me very much, and I would be glad to know where your recruitment process stands.\n\nI remain available for a call or a video meeting whenever it suits you.`; break;
+    case "offre": body = `Thank you very much for your offer, I truly appreciate the trust you are placing in me. ${the.replace(/^t/, "T")}${at} means a lot to me.\n\nSo that I can give you a considered answer, could you send me the written offer, with the details of the salary and the proposed start date? I will get back to you very quickly.`; break;
+    case "refus": body = `Thank you for taking the time to reply. I am of course sorry that my application${P} was not selected, but I understand your decision.\n\nIf possible, brief feedback on what guided your choice would help me a lot. And if another mechanical design opportunity opens up${at}, I would be very happy if you thought of me.`; break;
+    case "decliner": body = `Thank you very much for your message and for your interest in my profile. After careful thought, I have decided not to continue the process for ${the}, as my plans have taken a different direction.\n\nI really enjoyed our conversations and I keep a very good memory of ${soc || "your team"}. I wish you every success with this recruitment.`; break;
+  }
+  return `${salut}\n\n${body}\n\n${fin}\n${[pr.nom || "", tel && !body.includes(tel) ? tel : ""].filter(Boolean).join("\n")}`.trim();
 }
 function rrRedraw() {
   const o = $("#overlay"), sh = o.querySelector(".sheet"), a = o.scrollTop, b = sh ? sh.scrollTop : 0;
@@ -3541,6 +3678,7 @@ function rrHTML(c) {
     </details>
     ${rr.info ? `<p class="tip" style="margin:0">${esc(rr.info)}</p>` : ""}
     <div class="field"><label for="rr-type">Type de réponse</label><select id="rr-type">${RR_TYPES.map(([k, l]) => `<option value="${k}"${k === rr.type ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
+    ${langBtns(rr.lang, "rr-lang")}
     <div class="rr-who"><div class="field"><label for="rr-civ">Civilité</label><select id="rr-civ" data-rr="civ">${["Madame", "Monsieur"].map((x) => `<option${rr.civ === x ? " selected" : ""}>${x}</option>`).join("")}</select></div><div class="field"><label for="rr-nom">À qui (prénom et nom)</label><input id="rr-nom" data-rr="nom" value="${esc(rr.nom)}" placeholder="Prénom Nom"></div><div class="field"><label for="rr-email">Son adresse mail</label><input id="rr-email" data-rr="email" type="email" value="${esc(rr.email)}" placeholder="adresse@societe.fr"></div></div>
     ${rr.type === "confirmer" ? `<div class="field"><label>Comment</label><div class="seg" role="group" aria-label="Comment">${RR_MODES.map(([k, l]) => `<button type="button" data-act="rr-mode" data-m="${k}" aria-pressed="${rr.mode === k}">${l}</button>`).join("")}</div></div>` : ""}
     ${dateOn ? `<div class="field"><label>${rr.type === "decaler" ? "Le rendez-vous qu'ils proposaient" : "Le rendez-vous proposé"}</label><div class="row rr-dt"><input type="date" data-rr="date" value="${esc(rr.date)}" aria-label="Date"><input type="time" data-rr="heure" value="${esc(rr.heure)}" step="900" aria-label="Heure"></div></div>` : ""}
@@ -3629,10 +3767,7 @@ function merciLang(c) {
   if (c.langueMerci === "en" || c.langueMerci === "fr") return c.langueMerci;
   if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr")) return "en";
   if (c.langue === "fr") return "fr";
-  const m = [...(c.mails || [])].reverse().find((x) => x.texte && !isRelay(x.email || ""));
-  const t = " " + normTxt(m?.texte || "") + " ";
-  const en = (t.match(/ (the|and|your|you|we|our|interview|thank|regards|would|with) /g) || []).length, fr = (t.match(/ (le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour) /g) || []).length;
-  return en > fr + 2 ? "en" : "fr";
+  return mailLang(c, false);
 }
 const civEn = (civ) => /^madame|^mme/i.test(civ || "") ? "Ms" : /^monsieur|^m\.?$/i.test(civ || "") ? "Mr" : "";
 const dateEn = (d) => d === todayISO() ? "today" : d ? "on " + new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) : "";
@@ -3652,6 +3787,12 @@ function merciViaRH(c, who, quand) {
 }
 const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCase()) || norm(c.source).includes(p.id));
 function candInvite(c) {
+  if (relLang(c) === "en") {
+    const pr = state.profil || {}, quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
+    const t = apresEntretien(c) ? `Hello, I recently had an interview for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}. I am a mechanical engineer (CNAM, 5 years in design and testing) and the role still interests me very much. Thank you and have a nice day, ${pr.nom || ""}`.trim()
+      : `Hello, I applied${quand} for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}. I am a mechanical engineer (CNAM, 5 years in design and testing) and I would be glad to talk with you about it. Thank you and have a nice day, ${pr.nom || ""}`.trim();
+    return t.length <= 300 ? t : t.replace(/ \(ref\. [^)]*\)/, "").replace(" (CNAM, 5 years in design and testing)", "").slice(0, 300);
+  }
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
   const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ingénieur mécanique (CNAM, 5 ans en conception et essais) et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
   return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(" (CNAM, 5 ans en conception et essais)", "").slice(0, 300);
@@ -3668,15 +3809,16 @@ function emailRechercheHTML(e) {
 }
 const pMail0 = (p) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p?.email || "") && !isRelay(p.email);
 function relanceRoutes(c) {
-  const msg = c.messageRelance || relanceText(c), r = [];
+  const msg = relMsg(c), r = [], en = relLang(c) === "en";
   const p = viaContact(c);
   if (p) r.push({ k: "contact", p, label: `Relancer via ${firstName(p.nom) || p.nom} (LinkedIn)`, hint: `${p.nom}${p.role ? " (" + p.role + ")" : ""} est la personne à qui écrire pour cette candidature : j'ouvre sa fiche avec son profil LinkedIn et le message prêt.${pMail0(p) ? " Pas en relation sur LinkedIn ? Choisis « Relancer par e-mail »." : ""}` });
   const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
-  const subj = `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
+  const subj = en ? (apresEntretien(c) ? `Following our interview: ${posteNet(c)}` : `My application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`)
+    : `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
-  if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: (la && la.message) || candInvite(c), copy: true,
+  if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: la && la.message && (txtLang(la.message) || "fr") === relLang(c) ? la.message : candInvite(c), copy: true,
     hint: cib ? `${cib.nom}${cib.titre ? " (" + cib.titre + ")" : ""} est la meilleure personne à qui écrire chez ${c.entreprise || "eux"}. Son profil s'ouvre directement et le message est copié : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.`
       : "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire." });
   const pl = platOf(c);
@@ -3718,7 +3860,7 @@ function drawCandSum() {
     + `<details class="annonce" id="annonce"><summary>${c.description || c.annonce ? "Lire l'annonce complète" : "Annonce non gardée"}</summary>${c.description || c.annonce ? annonceHTML(c) : `<p class="muted" style="margin:0;font-size:.88rem">Ouvre l'offre tant qu'elle est en ligne, copie son texte et colle-le dans « Modifier les infos » (Texte de l'offre) : tu pourras la relire ici même quand l'annonce aura disparu.</p>`}</details>`
     + `<div class="row">${offerLinks(c, false)}</div>`;
   const stopRow = `<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span><button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button><button type="button" class="small" data-act="rel-pause">En pause</button><button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div>`;
-  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${stopRow}
+  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${stopRow}${rt.k !== "contact" ? langBtns(relLang(c), "rl-lang") : ""}
       ${routes.length > 1 ? `<div class="seg" role="group" aria-label="Comment relancer">${routes.map((x, i) => `<button type="button" data-route="${i}" aria-pressed="${x === rt}">${esc(x.label)}</button>`).join("")}</div>` : ""}
       <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
@@ -3819,7 +3961,7 @@ function openContactSum(id) {
     ${e.notes ? `<p class="muted" style="margin:0;font-size:.85rem">${esc(e.notes)}</p>` : ""}
     ${!fin ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${esc(nextActionLabel(e))}</span>
       <p class="muted" style="margin:0;font-size:.88rem">LinkedIn ne laisse pas une appli écrire dans une conversation. Je copie ${verb} au moment où tu appuies : ${liTpl === "invitation" ? (e.linkedin ? "son profil s'ouvre : « Se connecter », « Ajouter une note », colle et envoie." : "trouve son profil, puis « Se connecter », « Ajouter une note », colle et envoie.") : e.conversation ? "la conversation s'ouvre, colle et envoie." : e.linkedin ? "son profil s'ouvre, appuie sur « Message », colle et envoie." : "trouve son profil, appuie sur « Message », colle et envoie."}</p>
-      <textarea id="li-text" rows="6">${esc(msg)}</textarea><span class="counter" id="li-count"></span>
+      ${langBtns(contactLang(e), "cl-lang")}<textarea id="li-text" rows="6">${esc(msg)}</textarea><span class="counter" id="li-count"></span>
       <div class="row">${copyBtn("li-text")}<a class="btn primary" data-relance="li" href="${esc(url)}" target="_blank" rel="noopener">${where}</a><button type="button" data-li="${{ invitation: "sent-invitation", message: "sent-message", relance: "sent-relance" }[liTpl]}">C'est envoyé</button></div>
       ${cvj && liTpl !== "invitation" ? `<p style="margin:0;font-size:.9rem">Joins ton CV à ce message : <a href="/_blob/${esc(cvj.assetId)}" target="_blank" rel="noopener">${esc(cvj.nom)} (PDF)</a>. Sur l'appli LinkedIn, le trombone permet d'ajouter le fichier.</p>` : ""}
       ${liTpl === "invitation" ? `<p class="muted" style="margin:0;font-size:.82rem">Une invitation ne peut pas contenir de fichier : ton CV partira dans le message suivant, une fois l'invitation acceptée.</p>` : ""}
@@ -4769,7 +4911,8 @@ async function relanceAI(btn) {
   const n = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
   btn.disabled = true; btn.textContent = "Claude écrit…";
   try {
-    const { text } = await state.sample(`Écris en français un ${n ? "dernier " : ""}message de relance pour cette candidature. 60 à 110 mots, vouvoiement, texte brut. Réponds uniquement avec le message, signé ${[state.profil?.nom, state.profil?.telephone, state.profil?.email].filter(Boolean).join(", ")} (une info par ligne).
+    const en = relLang(c) === "en";
+    const { text } = await state.sample(`Écris ${en ? "EN ANGLAIS (la candidature est en anglais : « Dear Ms/Mr NAME, » ou « Hello, », et « Best regards, »)" : "en français"} un ${n ? "dernier " : ""}message de relance pour cette candidature. 60 à 110 mots, ${en ? "ton professionnel" : "vouvoiement"}, texte brut.${apresEntretien(c) ? " Un entretien a eu lieu le " + fmt(c.dateEntretien, { day: "numeric", month: "long" }) + " : la relance demande où en est la suite." : ""} Réponds uniquement avec le message, signé ${[state.profil?.nom, state.profil?.telephone, state.profil?.email].filter(Boolean).join(", ")} (une info par ligne).
 But : savoir où en est le recrutement et rappeler en une phrase concrète ce qu'il apporterait à ce poste précis. Pas de reproche, pas d'insistance, pas d'excuse. ${n ? "C'est la dernière relance : laisse une porte ouverte." : ""}
 ${HUMAN_STYLE}
 ${socText(c)}
@@ -5101,6 +5244,20 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "soc-ai") return aiSociete(t);
     if (act === "cv-adapt") return adaptCV(t);
     if (act === "rl-ai") return relanceAI(t);
+    if (act === "rl-lang") {
+      const c = editing; c.langueRelance = t.dataset.v;
+      const rt = relanceRoutes(c).find((x) => x.k === "mail");
+      if (RM_ON(c) && c.relanceMail.statut === "a_envoyer") c.relanceMail = { ...c.relanceMail, texte: relMsg(c), objet: rt ? rt.subj : c.relanceMail.objet };
+      if (LI_AUTO_ON(c) && c.liAuto.statut === "a_faire") c.liAuto = { ...c.liAuto, message: candInvite(c) };
+      if (c.id) await saveCand(c); drawCandSum(); $(".relance-box .lang-row")?.scrollIntoView({ block: "center" }); return;
+    }
+    if (act === "rr-lang") { rr.lang = t.dataset.v; rr.draft = ""; return rrRedraw(); }
+    if (act === "cl-lang") {
+      const v = t.dataset.v, inEdit = !!$("#k-nom"); if (inEdit) readContact(); editing.langue = v;
+      const s0 = state.contacts.find((x) => x.id === editing.id); if (s0) s0.langue = v;
+      if (editing.id && state.db) state.db.collection("contacts").doc(editing.id).update({ langue: v, updatedAt: new Date().toISOString() }).catch(() => {});
+      return inEdit ? drawContact() : openContactSum(editing.id);
+    }
     if (act === "prepa-ai") return aiPrepa(t);
     if (act === "one-click") return oneClick(t);
     if (act === "ni-copy") return copyText($("#ni-msg").value, $("#ni-msg"), t);
