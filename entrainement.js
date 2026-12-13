@@ -505,7 +505,7 @@
   /* ---------- Rendu ---------- */
   const sec = document.createElement("section"); sec.className = "view"; sec.id = "v-entrainement"; sec.hidden = true;
   const FOLDS = [["q", "Questions par domaine"], ["plans", "Plans à corriger"], ["gdt", "Cotation géométrique"], ["ch", "Chaînes de cotes"], ["star", "Mes expériences (STAR)"]];
-  sec.innerHTML = `<header class="en-head"><h1>Prépa entretien technique</h1><p>Questions du niveau 1 au niveau 3, plans à corriger, cotes à lire, chaînes de cotes et tes expériences.</p></header>
+  sec.innerHTML = `<header class="en-head"><h1>Prépa entretien</h1><p>Le jour J (posture, questions pièges, questions à poser) et la technique : questions du niveau 1 au niveau 3, plans à corriger, cotes, chaînes de cotes et tes expériences.</p></header>
     <div class="en-hero" id="en-hero"></div>
     ${FOLDS.map(([k, t], i) => `<details class="fold" id="en-f-${k}"><summary><span class="fold-t">${i + 1}. ${t}</span><span class="fold-s" id="en-s-${k}"></span></summary><div class="fold-b" id="en-${k}"></div></details>`).join("")}
     <p class="en-link">Questions RH (parcours, motivation, salaire) : <a href="#documents" data-en-rh>CV &amp; lettres → S'entraîner à l'entretien</a>.</p>`;
