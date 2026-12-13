@@ -4318,6 +4318,7 @@ function prepaHTML(c) {
     ${iaBoutonHTML(c, "prepa", p ? "Refaire la préparation" : "Préparer avec Claude", `<button type="button" class="small${p ? "" : " primary"}" data-act="prepa-ai" id="prepa-btn">${p ? "Refaire la préparation" : "Préparer avec Claude"}</button>`, !p)}
     ${window.jobelloCombine && window.jobelloCombine.estCombine(c) ? `<a class="btn small primary" href="#entrainement" data-entr-cand="${esc(c.id)}" data-pc-cand="${esc(c.id)}">🧩 Entretien combiné : parcours, plan, cotation ISO, chaînes de cotes</a>` : ""}
     ${estMecanique() ? `<a class="btn small" href="#entrainement" data-entr-cand="${esc(c.id)}">🎯 S'entraîner à l'entretien technique</a>` : ""}
+    ${window.jobelloJourJ ? window.jobelloJourJ.ficheHTML(c) : ""}
   </div></details>`;
 }
 async function aiPrepa(btn) {
@@ -5561,6 +5562,8 @@ render();
 <script src="entrainement.js"></script>
 <script src="prepa-combinee-data.js"></script>
 <script src="prepa-combinee.js"></script>
+<script src="jourj-data.js"></script>
+<script src="jourj.js"></script>
 <script src="atouts.js"></script>
 <script src="contacts-auto.js"></script>
 <script src="toucher.js"></script>
