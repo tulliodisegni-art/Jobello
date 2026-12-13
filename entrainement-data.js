@@ -1,4 +1,4 @@
-/* Jobello : contenu de l'onglet « Prépa entretien technique » (questions par domaine, niveaux 1 à 3).
+/* Jobolino : contenu de l'onglet « Prépa entretien technique » (questions par domaine, niveaux 1 à 3).
    Écrit une fois pour toutes dans l'appli : pas besoin de clé ni de Claude pour s'entraîner.
    q = question, r = réponse attendue, k = mots que le recruteur veut entendre, p = piège classique. */
 window.JB_ENTR = window.JB_ENTR || {};

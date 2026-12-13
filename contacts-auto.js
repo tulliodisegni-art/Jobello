@@ -1,4 +1,4 @@
-/* Jobello : les recruteurs, RH et managers rencontrés par mail, par téléphone ou en entretien
+/* Jobolino : les recruteurs, RH et managers rencontrés par mail, par téléphone ou en entretien
    entrent tout seuls dans « Réseau » (27/11).
    Sources lues sur chaque candidature :
      - c.recruteur { nom, role, email, tel }      (mail lu par Claude, « Répondre au recruteur »)
@@ -66,7 +66,7 @@
   function plan(cands, contacts, opts) {
     opts = opts || {};
     const today = opts.today || new Date().toISOString().slice(0, 10);
-    const me = String(opts.myEmail || "").toLowerCase();
+    const me = String(opts.myEmail || "").toLowerCase(), meLocal = me.split("@")[0];
     const exclus = new Set((opts.myPhones || []).map(digits).filter(Boolean));
     const vus = new Set(opts.dejaAjoutes || []);
     const parCle = new Map(), parMail = new Map();
@@ -75,7 +75,7 @@
     const ajoute = (c, x, src, quand, quoi) => {
       if (!x || !x.nom) return;
       const k = keyOf(x.nom); if (!k || k.split(" ").length < 1) return;
-      const email = x.email && !relay(x.email) && x.email.toLowerCase() !== me && !/tulliodisegni/i.test(x.email) ? x.email.trim() : "";
+      const email = x.email && !relay(x.email) && x.email.toLowerCase() !== me && !(meLocal && x.email.toLowerCase().split("@")[0] === meLocal) ? x.email.trim() : ""; // pas une autre adresse à soi (même nom avant @)
       let tel = x.tel && !exclus.has(digits(x.tel)) ? x.tel.trim() : "";
       if (!tel) tel = telDans(c, x.nom, exclus);
       const cur = trouves.get(k) || { cle: k, nom: x.nom, entreprise: c.entreprise || "", candidature: c.id, role: "", email: "", telephone: "", src, quand: quand || "", quoi: quoi || "", civ: x.civ || "" };
@@ -134,7 +134,7 @@
       let vus = [];
       try { const sn = await st.db.doc("reseau/auto").get(); if (sn.exists) vus = sn.data().cles || []; } catch { return; }
       const prof = st.profil || {};
-      const { creer, completer, cles } = plan(st.cands, st.contacts, { dejaAjoutes: vus, myEmail: prof.email, myPhones: [prof.telephone, prof.tel, prof.fiche?.telephone, "06 51 75 37 77"] });
+      const { creer, completer, cles } = plan(st.cands, st.contacts, { dejaAjoutes: vus, myEmail: prof.email, myPhones: [prof.telephone, prof.tel, prof.fiche?.telephone] });
       if (!creer.length && !completer.length) return;
       const now = new Date().toISOString();
       for (const x of completer) await st.db.collection("contacts").doc(x.id).set({ ...x.patch, updatedAt: now }, { merge: true });

@@ -1,10 +1,10 @@
-/* Jobello : compte, base en ligne (Supabase), réglages et import.
+/* Jobolino : compte, base en ligne (Supabase), réglages et import.
    La configuration du projet Supabase est dans config.js (adresse + clé publique). */
 (function () {
   const ls = window.jobelloStore, C = window.JOBELLO_CONFIG || {};
   const css = `
-  .jb-ov{position:fixed;inset:0;z-index:9999;background:#0d3a63;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
-  .jb-card{background:#fff;border-radius:20px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px}
+  .jb-ov{position:fixed;inset:0;z-index:9999;background:#e6f2ee;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
+  .jb-card{background:#fff;border-radius:20px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(14,58,50,.12);display:flex;flex-direction:column;gap:12px}
   .jb-card img{width:72px;height:72px;border-radius:16px;align-self:center}
   .jb-card h1{margin:0;text-align:center;font-size:1.5rem;font-weight:600}
   .jb-card p{margin:0;color:#56697a;font-size:.92rem;text-align:center}
@@ -12,10 +12,14 @@
   .jb-card input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid #d5e5df;background:#f7fbfa;color:#0e1f2b;width:100%;box-sizing:border-box}
   .jb-card button{font:inherit;font-weight:600;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:#0E7A5A;color:#fff;cursor:pointer}
   .jb-card button.ghost{background:transparent;color:#0E7A5A;border:1px solid #bfe3d4}
+  .jb-pw{position:relative;display:block}.jb-pw input{padding-right:92px}
+  .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.82rem}
+  .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
+  .jb-card .err.ok{color:#0E7A5A}
   .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
-  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card{background:#15232a;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1b2d35;border-color:#29414a;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-card{background:#15232a;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1b2d35;border-color:#29414a;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0e191e}:root:not([data-theme=light]) .jb-card{background:#15232a;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1b2d35;border-color:#29414a;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0e191e}:root[data-theme=dark] .jb-card{background:#15232a;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1b2d35;border-color:#29414a;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
   .jb-gear{position:absolute;right:12px;bottom:10px;z-index:2;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.6);display:grid;place-items:center;cursor:pointer}.jb-gear:hover{color:#fff;background:rgba(255,255,255,.15)}
 `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -25,9 +29,19 @@
   let sb = null, user = null;
   /* ---------- Partage réservé au propriétaire ----------
      Seul Tullio voit « Partager l'appli » : reconnu par son compte, ou par le code propriétaire (empreinte ci-dessous). */
-  const OWNER_MAIL = "tulliodisegni@icloud.com", OWNER_H = "63fda2eab9893320e9e13b672e032351a66650386c54f3f430a19d37165aaffd";
+  // Son compte est reconnu par l'empreinte de son e-mail : l'adresse n'est pas écrite dans le code public.
+  const OWNER_MAIL_H = "a309116c72e4bae21a0a23be76453f3cb1f3f3bdcc4a7fc7517a92f8a438a85d", OWNER_H = "63fda2eab9893320e9e13b672e032351a66650386c54f3f430a19d37165aaffd";
   const ownerFlag = () => { try { return localStorage.getItem("jb_owner") === "1"; } catch (e) { return false; } };
-  window.jobelloIsOwner = () => ownerFlag() || !!(window.Gate && window.Gate.isOwner()) || (!!user && (user.email || "").toLowerCase() === OWNER_MAIL);
+  const mailVu = {};
+  const mailOwner = (m) => {
+    m = String(m || "").trim().toLowerCase(); if (!m) return false;
+    if (!(m in mailVu)) {
+      mailVu[m] = false;
+      try { crypto.subtle.digest("SHA-256", new TextEncoder().encode(m)).then((b) => { mailVu[m] = Array.from(new Uint8Array(b)).map((c) => c.toString(16).padStart(2, "0")).join("") === OWNER_MAIL_H; try { if (mailVu[m]) localStorage.setItem("jb_owner_mail", "1"); else localStorage.removeItem("jb_owner_mail"); } catch (e) {} if (mailVu[m]) applyOwner(); }).catch(() => {}); } catch (e) { /* navigateur sans crypto */ }
+    }
+    return mailVu[m];
+  };
+  window.jobelloIsOwner = () => ownerFlag() || !!(window.Gate && window.Gate.isOwner()) || (!!user && mailOwner(user.email));
   window.jobelloOwnerCode = async (code) => {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("owner:" + String(code || "").trim()));
     const h = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -48,7 +62,7 @@
   const delai = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("delai")), ms))]);
   function lent(reessayer) {
     if (document.querySelector(".jb-ov.jb-lent")) return;
-    const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Connexion lente</h1><p>Jobello n'arrive pas à joindre ton carnet en ligne. Vérifie ta connexion (Wi-Fi ou 4G), puis réessaie.</p>
+    const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Connexion lente</h1><p>Jobolino n'arrive pas à joindre ton carnet en ligne. Vérifie ta connexion (Wi-Fi ou 4G), puis réessaie.</p>
       <button id="jb-re">Réessayer</button><button class="ghost" id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-lent");
     $(d, "#jb-re").onclick = () => { d.remove(); reessayer(); };
@@ -113,7 +127,7 @@
   };
   /* Fonctions de la base (départ immédiat des agents : agents_status, agents_set_token, agents_reveil…) */
   window.jobelloRpc = async (fn, args) => {
-    if (!sb || !user) throw new Error("Connecte-toi à Jobello");
+    if (!sb || !user) throw new Error("Connecte-toi à Jobolino");
     const { data, error } = await sb.rpc(fn, args || {});
     if (error) throw new Error(error.message || "Erreur"); return data;
   };
@@ -165,23 +179,53 @@
   function login() {
     return new Promise((res) => {
       try { window.mesure && mesure("ecran_connexion"); } catch (e) {} 
-      const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobello</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
+      const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
-        <label>Mot de passe<input id="jb-pass" type="password" autocomplete="current-password"></label>
-        <div class="err" id="jb-err"></div>
-        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><p style="font-size:.8rem">En créant un compte, tu acceptes la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
+        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
+        <div class="err" id="jb-err" role="alert"></div>
+        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
       const go = async (up) => {
         const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; $(d, "#jb-err").textContent = "";
         if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
-        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password });
+        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() } } }) : await sb.auth.signInWithPassword({ email, password });
         if (r.error) { $(d, "#jb-err").textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le mail reçu" : r.error.message; return; }
         try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
         if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }
         d.remove(); res(r.data.user);
       };
       $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
+      $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
+      $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
+      // Mot de passe oublié : un lien arrive par e-mail ; en le suivant, l'appli demande le nouveau mot de passe (PASSWORD_RECOVERY plus bas).
+      $(d, "#jb-fg").onclick = async () => {
+        const email = $(d, "#jb-mail").value.trim(), err = $(d, "#jb-err"); err.className = "err";
+        if (!/.+@.+\..+/.test(email)) { err.textContent = "Entre d'abord ton adresse e-mail."; $(d, "#jb-mail").focus(); return; }
+        err.textContent = "Envoi…";
+        const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" });
+        err.className = r.error ? "err" : "err ok";
+        err.textContent = r.error ? "Envoi impossible, réessaie dans un moment." : "E-mail envoyé : suis le lien pour choisir un nouveau mot de passe.";
+      };
     });
   }
+  // Lien « nouveau mot de passe » reçu par e-mail : on demande le nouveau mot de passe dans l'appli.
+  function nouveauMotDePasse() {
+    if (document.getElementById("jb-np")) return;
+    const d = ov(`<h1>Nouveau mot de passe</h1><p>Choisis un mot de passe d'au moins 8 caractères.</p>
+      <label>Nouveau mot de passe<input id="jb-np" type="password" autocomplete="new-password"></label>
+      <div class="err" id="jb-nerr" role="alert"></div><button id="jb-nok">Enregistrer</button><button class="ghost" id="jb-nx">Plus tard</button>`);
+    const inp = $(d, "#jb-np"), err = $(d, "#jb-nerr"); setTimeout(() => inp.focus(), 100);
+    $(d, "#jb-nx").onclick = () => d.remove();
+    const ok = async () => {
+      err.className = "err";
+      if (inp.value.length < 8) { err.textContent = "8 caractères minimum."; return; }
+      err.textContent = "Un instant…";
+      const r = await sb.auth.updateUser({ password: inp.value });
+      if (r.error) { err.textContent = "Impossible de changer le mot de passe. Réessaie."; return; }
+      err.className = "err ok"; err.textContent = "Mot de passe changé ✓"; setTimeout(() => d.remove(), 1200);
+    };
+    $(d, "#jb-nok").onclick = ok; inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };
+  }
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") setTimeout(nouveauMotDePasse, 300); });
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
 
   /* ---------- Réglages ---------- */
@@ -190,26 +234,28 @@
     const k = ls.get("aiKey", "");
     const d = ov(`<h1 style="font-size:1.3rem">Réglages</h1>
       <h2>Apparence</h2><div class="row jb-theme">${[["auto","Auto"],["light","Clair"],["dark","Sombre"]].map(([v,l])=>`<button class="${ls.get("theme","auto")===v?"":"ghost"}" data-theme-set="${v}">${l}</button>`).join("")}</div>
-      ${window.jobelloIsOwner() ? `<h2>Partager Jobello</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
+      ${window.jobelloIsOwner() ? `<h2>Partager Jobolino</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
       <h2>Langue</h2><div id="jb-lang-slot"></div>
       <h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
       ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Facultatif. Sans clé, Claude fait ce travail depuis ton projet et le range ici. Avec une clé Anthropic (payante), les boutons Claude marchent aussi dans l'appli.</p>
       <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est déjà branché pour toi : il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul. Tu n'as rien à connecter.</p>
       <details style="text-align:left"><summary style="cursor:pointer;font-size:.85rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}
-      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils." : "Tes données sont rangées sur cet appareil."}</p>
+      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.88rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude.</label>
+      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tout ce que Jobolino garde sur toi, fiches et fichiers, en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
-      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
     $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
-    if (user) $(d, "#jb-out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+    if ($(d, "#jb-ia")) $(d, "#jb-ia").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
+    if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
-      if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobello et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
+      if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobolino et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
       const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
       try { await deleteAccount(); }
       catch (x) { err.style.color = "#c0392b"; err.textContent = "La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."; }
@@ -225,7 +271,14 @@
       try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} éléments importés.`; window.jobelloRefresh(); }
       catch (x) { err.style.color = "#c0392b"; err.textContent = "Import impossible : " + (x.message || x); }
     };
-    $(d, "#jb-exp").onclick = async () => { const data = await exportData(); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-sauvegarde.json"; a.click(); };
+    $(d, "#jb-exp").onclick = async () => {
+      const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Export en cours…";
+      try {
+        const data = await exportData((m) => (err.textContent = m));
+        const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+        err.textContent = `C'est prêt : ${Object.keys(data.docs || {}).length} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
+      } catch (x) { err.style.color = "#c0392b"; err.textContent = "Export impossible : " + (x.message || x); }
+    };
   };
   /* ---------- Suppression du compte (RGPD) ----------
      Le compte est commun à toutes les applis : on efface d'abord tous les fichiers de la personne (dossier « fichiers »,
@@ -248,9 +301,14 @@
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error(error.message);
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
-    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
-    try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    nettoyerAppareil();
     location.reload();
+  }
+  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte)
+  function nettoyerAppareil() {
+    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { sessionStorage.clear(); } catch (e) {}
+    try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
   async function importData(j, say) {
@@ -260,9 +318,42 @@
     for (const [id, b] of blobs) { const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; say(`Import : ${n} / ${docs.length + blobs.length}`); }
     return n;
   }
-  async function exportData() {
-    const cols = ["candidatures", "contacts", "documents", "societes", "cibles", "alertes", "profil", "mails"], db = await window.claude.use("db"), out = { docs: {} };
-    for (const c of cols) { const s = await db.collection(c).get(); s.docs.forEach((d) => (out.docs[c + "/" + d.id] = d.data())); }
+  /* Export complet (droit à la portabilité) : toutes les données Jobolino du compte, fichiers PDF et images compris.
+     Les données des autres applis qui partagent le compte (Mijonote, Repz, Good Food…) ne sont pas incluses. */
+  const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf)\//;
+  const enB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(blob); });
+  async function listeFichiers(prefix, rel) {
+    const out = [];
+    for (let page = 0; page < 50; page++) {
+      const { data, error } = await sb.storage.from("fichiers").list(prefix, { limit: 1000, offset: page * 1000 });
+      if (error || !data || !data.length) break;
+      for (const f of data) { if (f.id) out.push(rel + f.name); else out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/"))); }
+      if (data.length < 1000) break;
+    }
+    return out;
+  }
+  async function exportData(say) {
+    say = say || (() => {});
+    if (!sb || !user) {
+      const cols = ["candidatures", "contacts", "documents", "societes", "cibles", "alertes", "profil", "mails", "demandes", "direct", "entrainement", "accueil", "reseau", "fichiers"], db = await window.claude.use("db"), out = { docs: {} };
+      for (const c of cols) { const s = await db.collection(c).get(); s.docs.forEach((d) => (out.docs[c + "/" + d.id] = d.data())); }
+      return out;
+    }
+    const out = { exporteLe: new Date().toISOString(), compte: user.email || "", docs: {}, blobs: {} };
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await sb.from("docs").select("path,col,data").eq("owner", user.id).order("path").range(from, from + 499);
+      if (error) throw error;
+      (data || []).filter((r) => !AUTRES_APPLIS.test(r.col || r.path)).forEach((r) => (out.docs[r.path] = r.data));
+      say(`Export : ${Object.keys(out.docs).length} éléments…`);
+      if (!data || data.length < 500) break;
+    }
+    const fichiers = await listeFichiers(user.id, "");
+    let n = 0;
+    for (const id of fichiers) {
+      const { data: blob, error } = await sb.storage.from("fichiers").download(user.id + "/" + id);
+      if (!error && blob) out.blobs[id] = { type: blob.type || "application/octet-stream", b64: await enB64(blob) };
+      say(`Export des fichiers : ${++n} / ${fichiers.length}`);
+    }
     return out;
   }
   window.jobelloRemote = () => (user ? remote : null);
@@ -270,10 +361,10 @@
   window.jobelloShare = async () => {
     if (!window.jobelloIsOwner()) return;
     if (window.Gate) { window.Gate.invite(); return; } // une invitation à usage unique par personne
-    const url = "https://tulliodisegni-art.github.io/Jobello/", data = { title: "Jobello", text: "Jobello, l'appli pour suivre ses candidatures. Ouvre le lien, puis Partager > Sur l'écran d'accueil pour l'installer.", url };
+    const url = "https://tulliodisegni-art.github.io/Jobello/", data = { title: "Jobolino", text: "Jobolino, l'appli pour suivre ses candidatures. Ouvre le lien, puis Partager > Sur l'écran d'accueil pour l'installer.", url };
     try { if (navigator.share) { await navigator.share(data); return; } } catch (e) { if (e && e.name === "AbortError") return; }
     try { await navigator.clipboard.writeText(url); } catch (e) { const t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
-    const el = document.getElementById("toast"); if (el) { el.textContent = "Lien de Jobello copié"; el.hidden = false; setTimeout(() => el.hidden = true, 2400); } else alert("Lien copié : " + url);
+    const el = document.getElementById("toast"); if (el) { el.textContent = "Lien de Jobolino copié"; el.hidden = false; setTimeout(() => el.hidden = true, 2400); } else alert("Lien copié : " + url);
   };
   addEventListener("DOMContentLoaded", () => { const a = document.querySelector(".home-head .home-acts"); if (!a) return; const b = document.createElement("button"); b.type = "button"; b.id = "jb-share-btn"; b.hidden = !window.jobelloIsOwner(); b.className = "icon-btn"; b.setAttribute("aria-label", "Partager l'appli"); b.title = "Partager l'appli"; b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>'; b.onclick = () => window.jobelloShare(); a.prepend(b); });
   addEventListener("DOMContentLoaded", () => { const h = document.querySelector(".home-head"); const g = document.createElement("button"); g.type = "button"; g.className = "jb-gear"; g.setAttribute("aria-label", "Réglages"); g.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'; g.onclick = () => window.jobelloSettings(); (h || document.body).appendChild(g); });

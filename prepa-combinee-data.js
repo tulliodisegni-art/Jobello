@@ -1,4 +1,4 @@
-/* Jobello : exercices de l'entretien COMBINÉ (Safran) : lecture de plan, cotation ISO GPS, chaînes de cotes.
+/* Jobolino : exercices de l'entretien COMBINÉ (Safran) : lecture de plan, cotation ISO GPS, chaînes de cotes.
    Pensés pour les outillages de montage moteur. Niveaux 1 → 3.
    a = atelier (plan | gps | ch), n = niveau, t = titre court, q = la consigne (une ou deux phrases),
    fig = dessin (voir prepa-combinee.js), in = réponses chiffrées à vérifier { l, v, tol },

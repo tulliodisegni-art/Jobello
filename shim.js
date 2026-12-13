@@ -1,4 +1,4 @@
-/* Jobello hors claude.ai : remplace window.claude par des équivalents
+/* Jobolino hors claude.ai : remplace window.claude par des équivalents
    - db : base de données (sur ce téléphone, ou en ligne si configurée)
    - sample : Claude via la clé Anthropic enregistrée sur ce téléphone
    - assets : fichiers (PDF de CV, lettres) rangés sur ce téléphone
@@ -88,10 +88,50 @@
   const origFetch = window.fetch.bind(window);
   window.fetch = async (u, o) => { const s = typeof u === "string" ? u : u?.url || ""; const m = s.match(/\/_blob\/([\w-]+)/); if (m) { const b = await getBlob(m[1]); return b ? new Response(b, { headers: { "content-type": b.type || "application/pdf" } }) : new Response("", { status: 404 }); } return origFetch(u, o); };
 
+  /* ---------- Accord avant le premier envoi à Claude (App Store 5.1.2(i), RGPD) ----------
+     Rien ne part vers Claude (Anthropic) sans un « J'accepte » : la question est posée une fois, au premier bouton Claude.
+     Révocable dans Réglages › Claude. Après un « Pas maintenant », on ne redemande pas avant 30 s (pas de boucle de questions). */
+  const iaYes = () => ls.get("iaOk", false) === true;
+  const iaSet = (v) => { ls.set("iaOk", !!v); try { dispatchEvent(new Event("jobello-ia")); } catch (e) {} };
+  let iaEnCours = null, iaNonJusqua = 0;
+  function iaDemander() {
+    if (iaYes()) return Promise.resolve(true);
+    if (Date.now() < iaNonJusqua) return Promise.resolve(false);
+    if (iaEnCours) return iaEnCours;
+    iaEnCours = new Promise((res) => {
+      if (!document.getElementById("jb-ia-st")) {
+        const st = document.createElement("style"); st.id = "jb-ia-st";
+        st.textContent = `#jb-ia{position:fixed;inset:0;z-index:10001;background:rgba(14,31,43,.45);display:flex;align-items:flex-end;justify-content:center}
+#jb-ia .b{background:var(--surface,#fff);color:var(--fg,#0e1f2b);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(14,31,43,.18);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+@media(min-width:640px){#jb-ia{align-items:center}#jb-ia .b{border-radius:20px}}
+#jb-ia h3{margin:0 0 8px;font-size:1.15rem}#jb-ia p{margin:6px 0;color:var(--muted,#56697a);font-size:.93rem}#jb-ia ul{margin:8px 0;padding-left:20px;font-size:.93rem}
+#jb-ia a{color:var(--accent,#0e7a5a)}#jb-ia .r{display:flex;gap:10px;margin-top:14px}#jb-ia button{flex:1;font:inherit;font-weight:600;min-height:48px;border-radius:12px;cursor:pointer;border:1px solid var(--line,#d5e5df);background:var(--surface,#fff);color:var(--fg,#0e1f2b)}
+#jb-ia button.ok{background:var(--accent,#0e7a5a);border-color:var(--accent,#0e7a5a);color:var(--accent-ink,#fff)}`;
+        document.head.appendChild(st);
+      }
+      const d = document.createElement("div"); d.id = "jb-ia"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "jb-ia-t");
+      d.innerHTML = `<div class="b"><h3 id="jb-ia-t">Utiliser Claude pour t'aider ?</h3>
+        <p>Pour écrire tes lettres, adapter ton CV ou préparer tes entretiens, Jobolino envoie à <b>Claude</b> (Anthropic, États-Unis) ce dont il a besoin :</p>
+        <ul><li>ton CV et ta fiche (métier, compétences, ville) ;</li><li>l'annonce ou les notes concernées.</li></ul>
+        <p>Rien ne part sans ton accord. Tu peux le retirer à tout moment dans Réglages › Claude. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p>
+        <div class="r"><button type="button" class="no">Pas maintenant</button><button type="button" class="ok">J'accepte</button></div></div>`;
+      const fin = (v) => { d.remove(); removeEventListener("keydown", esc); iaEnCours = null; if (v) iaSet(true); else iaNonJusqua = Date.now() + 30000; res(v); };
+      const esc = (e) => { if (e.key === "Escape") fin(false); };
+      d.querySelector(".no").onclick = () => fin(false); d.querySelector(".ok").onclick = () => fin(true);
+      d.addEventListener("click", (e) => { if (e.target === d) fin(false); });
+      addEventListener("keydown", esc);
+      (document.body || document.documentElement).appendChild(d); setTimeout(() => d.querySelector(".ok").focus(), 50);
+    });
+    return iaEnCours;
+  }
+  async function iaAccord() { if (!(await iaDemander())) throw { code: "ai_refused", message: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }; }
+  window.jobelloIA = { ok: iaYes, set: iaSet, demander: iaDemander };
+
   /* ---------- Claude (clé Anthropic de ce téléphone) ---------- */
   const MODEL = "claude-opus-5-5";
   const toB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
   async function call(input, opts = {}) {
+    await iaAccord();
     const key = ls.get("aiKey", "");
     if (!key && window.jobelloParRelais && window.jobelloParRelais()) return window.jobelloRelais(input, opts);
     if (!key) { throw { code: "not_granted", message: "Demande-le à Claude dans ton projet Jobello" }; }
