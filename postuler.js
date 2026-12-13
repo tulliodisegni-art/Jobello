@@ -135,6 +135,12 @@
   /* Prépare un par un les dossiers des offres gardées, avec le Claude de la personne */
   async function preparerGardees() {
     const liste = deck ? deck.garde.slice() : []; closeDeck();
+    // 11/12 : sans clé, chaque offre part dans la file ; Claude (tâche des invités) prépare les dossiers tout seul
+    if (typeof sansCle === "function" && sansCle() && typeof demanderDossier === "function") {
+      for (const o of liste) { if (state.cands.some((c) => c.lien === o.url)) continue; try { await demanderDossier(o); } catch {} }
+      if (liste.length) toast(`C'est envoyé à Claude : ${liste.length > 1 ? "tes dossiers arriveront" : "ton dossier arrivera"} dans Suivi d'ici une heure environ, rien d'autre à faire.`);
+      return;
+    }
     for (let k = 0; k < liste.length; k++) {
       const o = liste[k], btn = document.createElement("button");
       if (typeof prepDossier !== "function") break;

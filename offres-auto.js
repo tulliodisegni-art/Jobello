@@ -1,8 +1,8 @@
 /* Jobello : recherche automatique des offres pour les utilisateurs autres que le propriétaire.
-   Chaque matin, la fonction Supabase « offres » cherche des offres d'après la fiche (Adzuna, gratuit)
+   Chaque matin, la fonction Supabase « offres » cherche des offres d'après la fiche (HelloWork et France Travail, gratuit et sans clé depuis le 11/12/2026 ; Adzuna exige désormais une carte)
    et les range dans alertes/jour : elles apparaissent dans Offres et dans « Swipe et ça part ».
    - Utilisateur : panneau « Mes offres automatiques » + « Chercher maintenant » (une fois par heure).
-   - Propriétaire : panneau pour coller la clé Adzuna (jamais affichée ensuite).
+   - Propriétaire : panneau d'état (plus rien à brancher).
    Chargé après accueil.js ; utilise state, esc, toast, $ d'index.html. */
 (() => {
   const FN = "https://vvxkkqcmjrwytagbxdfg.supabase.co/functions/v1/offres";
@@ -22,7 +22,7 @@
       const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data?.session?.access_token || "") }, body: "{}" });
       const j = await r.json().catch(() => ({}));
       if (j.attendre) { msg("Déjà cherché il y a moins d'une heure."); toast("Recherche déjà faite il y a moins d'une heure : réessaie plus tard"); }
-      else if (j.erreur && /cle_adzuna/.test(j.erreur)) { msg("La recherche automatique n'est pas encore branchée."); toast("La recherche automatique n'est pas encore active : réessaie demain"); }
+      else if (j.erreur && /cle_adzuna|configuration/.test(j.erreur)) { msg("La recherche automatique n'est pas encore branchée."); toast("La recherche automatique n'est pas encore active : réessaie demain"); }
       else if (!r.ok || j.erreur) { msg("La recherche n'a pas abouti."); toast("La recherche n'a pas abouti, réessaie plus tard"); }
       else {
         const n = (j.resultats || [])[0]?.trouvees || 0;
@@ -54,19 +54,15 @@
 
   function html() {
     if (owner()) {
-      const ok = etat && etat.cle;
-      return `<summary><span class="fold-t">Recherche auto pour tes utilisateurs</span><span class="fold-s">${etat ? (ok ? "active" : "à brancher") : ""}</span></summary><div class="fold-b">
-        <p class="muted" style="margin:0;font-size:.86rem">${ok ? `C'est branché${etat.maj ? " depuis le " + esc(new Date(etat.maj).toLocaleDateString("fr-FR")) : ""} : chaque matin vers 7 h, Jobello cherche des offres pour chaque personne qui a rempli sa fiche, gratuitement (Adzuna). Ta propre veille ne change pas. Pour changer de clé, colle la nouvelle ci-dessous.` : "Colle ici l'App ID et l'App Key de ton compte gratuit Adzuna (developer.adzuna.com, rubrique « Dashboard » ou « API Access Details »). Elles restent sur le serveur et ne s'affichent plus ensuite."}</p>
-        <div class="grid2" style="margin-top:8px"><div class="field"><label for="oa-id">App ID</label><input id="oa-id" autocomplete="off" spellcheck="false"></div>
-        <div class="field"><label for="oa-key">App Key</label><input id="oa-key" type="password" autocomplete="off" spellcheck="false"></div></div>
-        <div class="row"><button type="button" class="small primary" data-oa="cle">Enregistrer la clé</button></div></div>`;
+      return `<summary><span class="fold-t">Recherche auto pour tes utilisateurs</span><span class="fold-s">active</span></summary><div class="fold-b">
+        <p class="muted" style="margin:0;font-size:.86rem">C'est branché, sans clé et sans frais : chaque matin vers 7 h, Jobello cherche sur HelloWork et France Travail les offres des 7 derniers jours pour chaque personne qui a rempli sa fiche. Tu n'as rien à faire. Ta propre veille ne change pas.</p></div>`;
     }
     const p = state.profil || {}, f = p.fiche, a = state.alertes || {}, auto = a.auto;
     const sous = auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "chaque matin";
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
       <p class="muted" style="margin:0;font-size:.86rem">${f && (p.postes || []).length ? `Chaque matin vers 7 h, Jobello cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Swipe et ça part », avec une notification si tu les as activées. Pour préparer CV et lettre, Claude utilise ton propre compte Claude (gratuit).` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobello te trouve des offres chaque matin, sans rien faire."}</p>
       <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.84rem"></span></div>
-      <p class="muted" style="margin:6px 0 0;font-size:.76rem">Offres trouvées grâce à <a href="https://www.adzuna.fr" target="_blank" rel="noopener">Jobs by Adzuna</a>.</p></div>`;
+      <p class="muted" style="margin:6px 0 0;font-size:.76rem">Offres trouvées sur <a href="https://www.hellowork.com" target="_blank" rel="noopener">HelloWork</a> et <a href="https://candidat.francetravail.fr" target="_blank" rel="noopener">France Travail</a>.</p></div>`;
   }
   function draw() {
     const off = document.getElementById("v-plateformes"); if (!off || typeof state === "undefined" || !state.db) return;

@@ -242,7 +242,7 @@
       + Object.entries(M).map(([k, r]) => `<div class="rs-who"><span class="rs-t">${esc(r.t)}</span><p class="rs-s">${esc(r.s)}</p>
         <textarea class="rs-ta" id="rs-${k}" rows="3" data-max="${MAXI}">${esc(r.inv)}</textarea><span class="rs-cnt">${r.inv.length} / ${MAXI} caractères</span>
         <div class="row">${copyBtn("rs-" + k, "Copier l'invitation")}<a class="btn small primary" href="${esc(liPeople(r.q))}" target="_blank" rel="noopener">Chercher sur LinkedIn</a><button type="button" class="small" data-rs-found="${k}">J'ai trouvé la personne</button></div></div>`).join("")
-      + `<p class="ch-note">Jobello n'envoie rien à ta place : choisis la personne, « Se connecter », « Ajouter une note », colle et envoie. Le message de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
+      + `<p class="ch-note">Choisis la personne et touche « J'ai trouvé la personne » : Jobello cherche aussi son adresse e-mail (plus simple qu'un message LinkedIn) et le mail de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
   }
   function trouve(k) {
     const x = cible; if (!x) return;
