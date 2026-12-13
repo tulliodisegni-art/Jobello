@@ -402,6 +402,14 @@ details.sec > .body { padding: 0 14px 14px; display: flex; flex-direction: colum
 .live.done .live-dot { animation: none; background: var(--s-offer); } .live.err .live-dot { animation: none; background: var(--s-refused); }
 @keyframes livepulse { 50% { opacity: .3; transform: scale(.8); } }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+/* Squelettes : lignes grises à la forme des tâches pendant l'ouverture du carnet (paraît plus rapide qu'un « Chargement… ») */
+.skel-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 10px; align-items: center; padding: 13px 14px; border-bottom: 1px solid var(--line); min-height: 56px; box-sizing: border-box; }
+.skel-b { display: block; border-radius: 7px; background: linear-gradient(90deg, var(--line) 0%, color-mix(in srgb, var(--line) 40%, transparent) 50%, var(--line) 100%); background-size: 200% 100%; animation: skel 1.3s ease-in-out infinite; }
+.skel-dot { width: 10px; height: 10px; border-radius: 50%; }
+.skel-t { height: 12px; width: 64%; margin-bottom: 7px; } .skel-s { height: 10px; width: 40%; }
+.skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skel-b { animation: none; } }
 .live-body { overflow-y: auto; padding: 8px 12px 12px; }
 .live.min .live-body { display: none; }
 .live-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -907,7 +915,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
   <!-- ACCUEIL -->
   <section class="view" id="v-accueil">
     <header class="home-head">
-      <div style="min-width:0"><span class="date" id="today"></span><h1 id="hello">Bonjour</h1><p class="home-sum" id="hero-summary">Chargement de ton carnet…</p></div>
+      <div style="min-width:0"><span class="date" id="today"></span><h1 id="hello">Bonjour</h1><p class="home-sum" id="hero-summary">On ouvre ton carnet…</p></div>
       <div class="home-acts"><button type="button" class="icon-btn" data-action="import-mail" aria-label="Importer un mail" title="Importer un mail"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button><button type="button" class="icon-btn primary" data-action="new-cand" aria-label="Ajouter une candidature" title="Ajouter une candidature"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
     </header>
     <div class="row" id="hero-join" hidden></div>
@@ -1365,11 +1373,13 @@ function renderHomeDay(evs) {
   const shown = list.slice(0, 5), more = list.slice(5);
   box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? `<details class="task-more"><summary>Voir les ${more.length} autres</summary>${more.map(it).join("")}</details>` : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
 }
+// Lignes grises à la forme des tâches, le temps que le carnet s'ouvre.
+function skelRows(n) { return `<div role="status"><span class="skel-sr">On ouvre ton carnet…</span>${Array.from({ length: n }, () => `<div class="skel-row" aria-hidden="true"><span class="skel-b skel-dot"></span><span><span class="skel-b skel-t"></span><span class="skel-b skel-s"></span></span></div>`).join("")}</div>`; }
 function renderHome() {
   const all = state.cands, today = todayISO();
   $("#hello").textContent = ((d) => d[0].toUpperCase() + d.slice(1))(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })); if ($("#hm-hello")) $("#hm-hello").textContent = $("#hello").textContent;
   const T = homeTasks(), urgent = T.filter((x) => x.p <= 2).length;
-  $("#hero-summary").textContent = !state.loaded ? "Chargement de ton carnet…" : !all.length ? "Ton carnet est prêt. Ajoute une candidature ou trouve une offre dans l'onglet Offres."
+  $("#hero-summary").textContent = !state.loaded ? "On ouvre ton carnet…" : !all.length ? "Ton carnet est prêt. Ajoute une candidature ou trouve une offre dans l'onglet Offres."
     : !T.length ? "Tout est à jour. Rien à faire aujourd'hui." : urgent ? `${urgent} chose${urgent > 1 ? "s" : ""} urgente${urgent > 1 ? "s" : ""} aujourd'hui.` : "Rien d'urgent. Tu peux avancer tes candidatures.";
 
   const joinable = all.filter((c) => c.lienVisio && entretienAVenir(c) && c.dateEntretien <= addDays(today, 1)).sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || "")));
@@ -1390,7 +1400,7 @@ function renderHome() {
   $("#todo-panel").hidden = false;
   if (!rest.length && state.loaded) $("#todo").innerHTML = `<div class="empty" style="padding:18px">Tout est à jour. Profites-en pour regarder les offres du jour.</div>`;
   if (rest.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? `<details class="task-more"><summary>Voir les ${more.length} autres</summary>${more.map(row).join("")}</details>` : "");
-  if (!state.loaded) $("#todo").innerHTML = `<div class="empty">Chargement…</div>`;
+  if (!state.loaded) $("#todo").innerHTML = skelRows(3);
 
   const sentN = all.filter((c) => c.statut !== "a_envoyer").length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
   const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => ["entretien", "offre"].includes(c.statut)).length;
