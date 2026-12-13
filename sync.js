@@ -187,7 +187,7 @@
       const go = async (up) => {
         const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; $(d, "#jb-err").textContent = "";
         if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
-        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() } } }) : await sb.auth.signInWithPassword({ email, password });
+        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname, data: { app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() } } }) : await sb.auth.signInWithPassword({ email, password });
         if (r.error) { $(d, "#jb-err").textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le mail reçu" : r.error.message; return; }
         try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
         if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }

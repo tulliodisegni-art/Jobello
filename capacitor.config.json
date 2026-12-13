@@ -1,0 +1,21 @@
+{
+  "appId": "fr.officinadisegni.jobolino",
+  "appName": "Jobolino",
+  "webDir": "www",
+  "backgroundColor": "#f4f8f7",
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 600,
+      "launchAutoHide": true,
+      "backgroundColor": "#f4f8f7",
+      "showSpinner": false
+    }
+  }
+}

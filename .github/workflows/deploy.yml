@@ -25,6 +25,8 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Garder seulement le site (les fichiers de l'appli mobile ne sont pas mis en ligne)
+        run: rm -rf ios android assets scripts native.js package.json package-lock.json capacitor.config.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

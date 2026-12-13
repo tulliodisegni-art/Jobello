@@ -1,0 +1,25 @@
+{
+  "name": "jobolino-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Appli iPhone et Android de Jobolino (Capacitor autour de l'appli web)",
+  "scripts": {
+    "www": "node scripts/build_www.mjs",
+    "sync": "node scripts/build_www.mjs && cap sync",
+    "icones": "node scripts/make_app_assets.mjs && capacitor-assets generate --ios --android --assetPath assets --iconBackgroundColor \"#105179\" --iconBackgroundColorDark \"#105179\" --splashBackgroundColor \"#f4f8f7\" --splashBackgroundColorDark \"#0e191e\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.7.1"
+  }
+}
