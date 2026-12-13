@@ -1,7 +1,7 @@
 /* Langue de l'appli (11/12/2026, demandé par Tullio pour une amie danoise).
    Réglages > Langue : « Français » ou « Ajouter une langue » (on tape la langue voulue, n'importe laquelle).
    Rien de lourd n'est chargé : l'appli note les textes français qu'elle affiche (demandes/langue.manquants),
-   Claude les traduit à ses passages (tâche « Traduction de Jobello ») dans un petit dictionnaire (langue/ui.dict),
+   Claude les traduit à ses passages (tâche « Traduction de Jobolino ») dans un petit dictionnaire (langue/ui.dict),
    et ce fichier remplace les textes à l'écran au fur et à mesure. Ce qui n'est pas encore traduit reste en français.
    Ne touche pas aux contenus de l'utilisateur (CV, lettres, annonces, champs de saisie). */
 (function () {

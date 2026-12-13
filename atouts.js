@@ -1,4 +1,4 @@
-/* Jobello : les atouts qui le distinguent des autres carnets de candidatures.
+/* Jobolino : les atouts qui le distinguent des autres carnets de candidatures.
    1. Mes chances, honnêtement : pour chaque offre, trois repères lisibles (le profil colle-t-il ? l'offre est-elle fraîche ?
       as-tu un accès direct à quelqu'un chez eux ?) plutôt qu'un simple « 80 % de match ». Calculé dans l'appli, sans IA,
       à partir de la note de l'offre, de sa date, de tes contacts et de tes propres résultats passés.
@@ -193,7 +193,7 @@
       <p class="ch-tip">${esc(ch.conseil)}</p>
       ${ch.enCours.length && !ch.sent ? `<p class="ch-note">Déjà en cours chez eux : ${ch.enCours.slice(0, 3).map((c) => esc(c.poste || "candidature")).join(", ")}. Cite-le dans ta lettre, ça montre ta motivation pour la société.</p>` : ""}
       ${chiffresHTML(x)}
-      <p class="ch-note">Calculé dans Jobello à partir de la note de l'offre, de sa date de publication, de tes contacts et de tes résultats passés. Aucune donnée n'est envoyée ailleurs.</p>`;
+      <p class="ch-note">Calculé dans Jobolino à partir de la note de l'offre, de sa date de publication, de tes contacts et de tes résultats passés. Aucune donnée n'est envoyée ailleurs.</p>`;
   }
   // Pastille dans les listes d'offres ; un toucher ouvre le détail
   window.jobelloChancesPill = (o) => { try { if (!ready()) return ""; const ch = chances(o); return `<button type="button" class="ch-pill n${ch.n}" data-chances="${esc(o.url || "")}" title="Voir le détail de mes chances"><i></i>${esc(ch.label)}</button>`; } catch (e) { return ""; } };
@@ -242,7 +242,7 @@
       + Object.entries(M).map(([k, r]) => `<div class="rs-who"><span class="rs-t">${esc(r.t)}</span><p class="rs-s">${esc(r.s)}</p>
         <textarea class="rs-ta" id="rs-${k}" rows="3" data-max="${MAXI}">${esc(r.inv)}</textarea><span class="rs-cnt">${r.inv.length} / ${MAXI} caractères</span>
         <div class="row">${copyBtn("rs-" + k, "Copier l'invitation")}<a class="btn small primary" href="${esc(liPeople(r.q))}" target="_blank" rel="noopener">Chercher sur LinkedIn</a><button type="button" class="small" data-rs-found="${k}">J'ai trouvé la personne</button></div></div>`).join("")
-      + `<p class="ch-note">Choisis la personne et touche « J'ai trouvé la personne » : Jobello cherche aussi son adresse e-mail (plus simple qu'un message LinkedIn) et le mail de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
+      + `<p class="ch-note">Choisis la personne et touche « J'ai trouvé la personne » : Jobolino cherche aussi son adresse e-mail (plus simple qu'un message LinkedIn) et le mail de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
   }
   function trouve(k) {
     const x = cible; if (!x) return;

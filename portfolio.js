@@ -1,5 +1,5 @@
-/* Jobello : « Mon portfolio » (métiers créatifs : stylisme, design, archi, graphisme… mais aussi un ingénieur qui veut montrer ses projets).
-   - Panneau en haut de « CV & lettres » (lien direct : #portfolio) : on ajoute des PDF et des images (rangés dans le stockage Jobello),
+/* Jobolino : « Mon portfolio » (métiers créatifs : stylisme, design, archi, graphisme… mais aussi un ingénieur qui veut montrer ses projets).
+   - Panneau en haut de « CV & lettres » (lien direct : #portfolio) : on ajoute des PDF et des images (rangés dans le stockage Jobolino),
      et/ou un lien (site, Behance, Instagram, Canva…). Le premier fichier sert de couverture ; ‹ › pour changer l'ordre.
    - Visionneuse plein écran (images en galerie, PDF lisible), « Envoyer mon portfolio » : partage natif (fichiers sur iPhone),
      sinon les liens copiés ; « Créer un lien à envoyer » = un lien sécurisé vers chaque fichier, valable 1 an.
@@ -49,7 +49,7 @@
   let occupe = false;
   async function ajouter(files) {
     files = [...(files || [])]; if (!files.length || occupe) return;
-    if (!state.db || !state.assets) return toast("Connecte-toi à Jobello pour ajouter ton portfolio");
+    if (!state.db || !state.assets) return toast("Connecte-toi à Jobolino pour ajouter ton portfolio");
     const bons = files.filter((f) => /^(image\/|application\/pdf)/.test(f.type || "") || /\.pdf$/i.test(f.name));
     if (bons.length < files.length) toast("Seuls les PDF et les images sont acceptés");
     const trop = bons.filter((f) => f.size > MAX); if (trop.length) toast(`Trop gros (45 Mo maximum) : ${trop.map((f) => f.name).join(", ")}`);

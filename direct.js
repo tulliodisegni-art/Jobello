@@ -1,4 +1,4 @@
-/* Jobello : « En direct ». On regarde les agents travailler, comme dans un film :
+/* Jobolino : « En direct ». On regarde les agents travailler, comme dans un film :
    - l'agent Lettre écrit la lettre de motivation sous tes yeux,
    - l'agent CV adapte le CV, section par section,
    - l'agent Candidature ouvre l'offre, télécharge les PDF, les importe dans le formulaire et postule.

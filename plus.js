@@ -1,6 +1,6 @@
-/* Jobello : petits plus qui ne prennent pas de place à l'écran.
+/* Jobolino : petits plus qui ne prennent pas de place à l'écran.
    - « Envoyer mes dossiers à la suite » : les candidatures prêtes s'enchaînent une par une.
-   - « Ajouter à Jobello » : une offre envoyée par le favori depuis Safari devient une candidature.
+   - « Ajouter à Jobolino » : une offre envoyée par le favori depuis Safari devient une candidature.
    - Pastille sur l'icône : le nombre de choses urgentes, comme pour les messages.
    - Antisèche d'entretien : l'essentiel à relire en deux minutes avant d'y aller.
    Ce fichier se charge après la page de l'appli et notifs.js : il utilise leurs données (state) et leurs outils. */
@@ -150,7 +150,7 @@
       poste: String(o.t || "").slice(0, 160), entreprise: String(o.e || "").slice(0, 120), ville: String(o.v || "").slice(0, 80), lien,
       canal: pf ? "plateforme" : "site", source: pf ? pf[1] : "Site carrière", description: String(o.d || "").slice(0, 6000),
       datePublication: /^\d{4}-\d{2}-\d{2}/.test(o.dp || "") ? o.dp.slice(0, 10) : "",
-      mode: guessMode(o.e, o.d), historique: [{ date: todayISO(), texte: "Offre ajoutée depuis le favori « Jobello »" }],
+      mode: guessMode(o.e, o.d), historique: [{ date: todayISO(), texte: "Offre ajoutée depuis le favori « Jobolino »" }],
     });
     const id = await saveCand(c);
     if (id) { toast("Offre ajoutée à tes candidatures"); openCand(id, null, c); }

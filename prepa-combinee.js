@@ -1,4 +1,4 @@
-/* Jobello : « Entretien combiné » dans l'onglet Prépa (d'abord pour Safran, règle du 27/11/2026).
+/* Jobolino : « Entretien combiné » dans l'onglet Prépa (d'abord pour Safran, règle du 27/11/2026).
    Format annoncé par la RH Safran : 1) motivation et présentation de tous ses postes, 2) technique centrée sur
    la lecture de plan, la cotation ISO (GPS) et les chaînes de cotes, là où les candidats échouent le plus.
    - Bloc en haut de l'onglet Prépa pour chaque entretien à venir qui a c.combine (ou une société Safran).

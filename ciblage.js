@@ -1,4 +1,4 @@
-/* Jobello : « Mon CV vu par un recruteur » (idées du tri de CV).
+/* Jobolino : « Mon CV vu par un recruteur » (idées du tri de CV).
    - Les 20 intitulés de poste pour lesquels tu es le plus qualifié (la veille cherche aussi avec eux).
    - Les mots-clés exacts que cherchent les logiciels de tri (ATS), avec ceux que ton CV contient déjà.
    - Des phrases plus percutantes (formule XYZ de Google : résultat, mesuré par, grâce à), à compléter par tes chiffres.
@@ -55,7 +55,7 @@
   const baseCVs = () => state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
   const cvTxt = () => nt(baseCVs().map((d) => d.contenu).join("\n"));
   const save = async (patch, msg) => {
-    if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     cib = { ...(cib || {}), ...patch, updatedAt: new Date().toISOString() };
     try { await state.db.doc(OWN).set(cib); if (msg) toast(msg); } catch { toast("Pas enregistré. Réessaie."); }
     drawPanel();
@@ -108,7 +108,7 @@
       </div></details>`;
   }
   async function refaire() {
-    if (!state.db) return toast("Connecte-toi à Jobello pour l'envoyer à Claude");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour l'envoyer à Claude");
     try { dem = { statut: "en_attente", demandeLe: new Date().toISOString() }; await state.db.doc(DEM).set(dem); }
     catch { return toast("La demande n'a pas pu être envoyée. Réessaie."); }
     drawPanel(); toast("C'est envoyé à Claude : la nouvelle analyse arrive ici dans la journée.");
@@ -125,7 +125,7 @@
   }
   let skBusy = false;
   async function skToggle(btn) {
-    if (skBusy) return; if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (skBusy) return; if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     const nom = btn.dataset.cibSk, k = normTxt(nom), c = (typeof editing !== "undefined" && editing) || null, ex = enProfil(nom), ajout = !ex;
     // Confirmation visuelle immédiate, sur toutes les pastilles du même mot
     const maj = (on) => document.querySelectorAll("[data-cib-sk]").forEach((b) => { if (normTxt(b.dataset.cibSk) !== k) return; b.classList.toggle("cb-on", on); b.setAttribute("aria-pressed", on); b.textContent = (on ? "✓ " : "+ ") + b.dataset.cibSk; b.classList.remove("cb-pop"); void b.offsetWidth; b.classList.add("cb-pop"); });

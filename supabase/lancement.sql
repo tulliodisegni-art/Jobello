@@ -30,14 +30,15 @@ alter function public.jobello_relance_due set search_path = public;
 -- alter policy "<nom_de_la_regle>" on public.docs
 --   using (owner = (select auth.uid())) with check (owner = (select auth.uid()));
 
--- 4. Durées de conservation annoncées dans la politique de confidentialité (tous les jours à 3 h 15 UTC)
+-- 4. Durées de conservation annoncées dans la politique de confidentialité (tous les jours à 3 h 15 UTC).
+--    À appliquer (lien SQL Editor donné à Tullio le 13/12/2026). La purge des notifications ne touche que Jobello.
 create extension if not exists pg_cron;
 
 create or replace function public.jobello_conservation() returns void
 language plpgsql security definer set search_path = public as $$
 begin
   -- notifications envoyées depuis plus de 30 jours
-  delete from push_queue where sent_at is not null and sent_at < now() - interval '30 days';
+  delete from push_queue where app = 'jobello' and sent_at is not null and sent_at < now() - interval '30 days';
   -- liste d'attente : 12 mois au plus
   delete from jobello_attente where created_at < now() - interval '12 months';
   -- comptes sans connexion depuis 3 ans : seules les données Jobello sont effacées (pas celles des autres applis)
@@ -45,7 +46,7 @@ begin
   using auth.users u
   where d.owner = u.id
     and coalesce(u.last_sign_in_at, u.created_at) < now() - interval '3 years'
-    and d.col !~ '^(mijonote|goodfood|repz|qg|rc|rl|gf)/';
+    and d.col !~ '^(mijonote|goodfood|repz|qg|rc|rl|gf|mj|mach1|reparloc|cozyspots)/';
 end $$;
 revoke execute on function public.jobello_conservation() from anon, authenticated, public;
 

@@ -1,4 +1,4 @@
-/* Jobello : l'IA avec le compte Claude de chacun, sans clé payante.
+/* Jobolino : l'IA avec le compte Claude de chacun, sans clé payante.
    Pour les utilisateurs autres que le propriétaire et sans clé Anthropic dans ⚙︎, chaque demande à Claude
    (lettre, CV adapté, préparation d'entretien, fiche société…) passe par la page « Claude pour Jobello »
    publiée sur claude.ai : elle utilise le compte Claude de la personne qui l'ouvre (un compte gratuit suffit).
@@ -36,7 +36,7 @@
     if (enCours) { try { enCours.annuler("remplace"); } catch (e) {} }
     const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
     const images = opts.images && opts.images.length ? (await Promise.all(opts.images.map(enDataURL))).filter(Boolean) : [];
-    const demande = { v: 1, id, origin: location.origin, titre: opts.titre || "Demande de Jobello", input: typeof input === "string" ? input : input.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : String(m.content || "") })), images, tier: opts.modelTier || "" };
+    const demande = { v: 1, id, origin: location.origin, titre: opts.titre || "Demande de Jobolino", input: typeof input === "string" ? input : input.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : String(m.content || "") })), images, tier: opts.modelTier || "" };
     const texte = PRE_D + JSON.stringify(demande);
 
     return new Promise((resolve, reject) => {
@@ -133,7 +133,7 @@ ${IOS ? `<p class="jr-m" style="background:var(--accent-soft,#e6f4ee);border-rad
   window.jobelloClaudeConnecte = () => store().get("claudeConnecte", "") || "";
   window.jobelloConnecterClaude = async () => {
     try {
-      const r = await relais("Ceci est un test de connexion envoyé par l'appli Jobello. Réponds seulement, en une phrase courte et chaleureuse en français : « Ton Claude est bien connecté à Jobello. »", { titre: "Connecter mon Claude à Jobello", entete: "Connecter mon Claude", modelTier: "quick" });
+      const r = await relais("Ceci est un test de connexion envoyé par l'appli Jobolino. Réponds seulement, en une phrase courte et chaleureuse en français : « Ton Claude est bien connecté à Jobolino. »", { titre: "Connecter mon Claude à Jobolino", entete: "Connecter mon Claude", modelTier: "quick" });
       if (!r || !String(r.text || "").trim()) throw { code: "vide" };
       store().set("claudeConnecte", new Date().toISOString());
       try { document.dispatchEvent(new CustomEvent("jobello:claude-connecte")); } catch (e) {}

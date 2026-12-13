@@ -1,4 +1,4 @@
-/* Jobello : onglet « Prépa entretien technique » (#entrainement), sur le modèle d'un vrai entretien technique en bureau d'études.
+/* Jobolino : onglet « Prépa entretien technique » (#entrainement), sur le modèle d'un vrai entretien technique en bureau d'études.
    1. Questions par domaine (usinage, tôlerie, plasturgie…), niveaux 1 à 3, réponse cachée puis « Je savais / À revoir ».
    2. Plans à corriger : on touche les erreurs sur le plan (dessinés ici en SVG, rien à télécharger).
    3. Lire une cotation géométrique (ISO GPS) et l'expliquer, plus un quiz des symboles.

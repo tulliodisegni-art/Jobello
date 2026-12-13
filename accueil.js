@@ -1,4 +1,4 @@
-/* Jobello : la fiche d'accueil d'un nouvel utilisateur.
+/* Jobolino : la fiche d'accueil d'un nouvel utilisateur.
    - À la première ouverture (profil vide), une fiche guidée : toi, ton métier, tes compétences, ce que tu cherches, ton portfolio (facultatif, voir portfolio.js), c'est prêt.
    - « Ajouter mon CV actuel » (PDF) : le texte est lu dans le navigateur (pdf.js, déjà utilisé par l'appli) et pré-remplit la fiche.
      Sans clé : une lecture simple (coordonnées, logiciels, compétences, langues, secteurs, diplôme, années d'expérience).
@@ -8,8 +8,8 @@
    - Le CV ajouté devient « Mon CV actuel » dans Mes CV ; « Refaire mon CV » en tire un CV propre, à relire avant d'enregistrer.
    - Un profil déjà rempli (celui de Tullio) n'ouvre jamais la fiche tout seul ; « Ma fiche » la rouvre, pré-remplie, et n'efface rien.
    - Depuis la v2 (sw v70) : photo et adresse postale, comptes déjà créés sur les sites d'emploi et sites carrière (jamais de mot de passe),
-     « Ton Claude » (payant + Chrome / gratuit / pas encore), puis une visite guidée « Comment marche Jobello » adaptée à son Claude.
-     Sans Claude, Jobello ne serait qu'un carnet : CLAUDE_OBLIGATOIRE fait créer un compte Claude (gratuit) avant de finir la fiche.
+     « Ton Claude » (payant + Chrome / gratuit / pas encore), puis une visite guidée « Comment marche Jobolino » adaptée à son Claude.
+     Sans Claude, Jobolino ne serait qu'un carnet : CLAUDE_OBLIGATOIRE fait créer un compte Claude (gratuit) avant de finir la fiche.
    Ce fichier se charge après ciblage.js et utilise les outils de l'appli (state, esc, toast, lib, PDFJS, normTxt, editDoc…). */
 (function () {
   const css = `
@@ -60,11 +60,11 @@
   const DEPL = ["", "Jamais", "Occasionnels", "Fréquents"];
   const TRAJET = ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"];
   const DISPO = ["", "Tout de suite", "Sous 1 mois", "Sous 2 mois", "Sous 3 mois (préavis)"];
-  const CLAUDE_OBLIGATOIRE = false; // 11/12 : plus besoin, Claude fait le travail des invités tout seul (tâche « Claude pour les invités Jobello »)
-  const INVITE_AUTO = true; // sans Claude, Jobello n'est qu'un carnet de suivi : la fiche fait créer un compte Claude gratuit
+  const CLAUDE_OBLIGATOIRE = false; // 11/12 : plus besoin, Claude fait le travail des invités tout seul (tâche « Claude pour les invités Jobolino »)
+  const INVITE_AUTO = true; // sans Claude, Jobolino n'est qu'un carnet de suivi : la fiche fait créer un compte Claude gratuit
   const URL_CLAUDE = "https://claude.ai/", URL_CHROME = "https://claude.com/claude-in-chrome";
   const CLAUDES = [["chrome", "J'ai Claude payant (Pro ou plus) et un ordinateur avec Chrome", "Le plus complet. Claude écrit ta lettre, adapte ton CV, puis remplit la candidature à ta place dans Chrome. Tu t'occupes seulement des codes reçus par e-mail.", "Recommandé"],
-    ["gratuit", "J'ai un compte Claude gratuit", "Claude écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens. Tu envoies toi-même, avec le favori « Remplir avec Jobello » qui remplit les formulaires.", ""],
+    ["gratuit", "J'ai un compte Claude gratuit", "Claude écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens. Tu envoies toi-même, avec le favori « Remplir avec Jobolino » qui remplit les formulaires.", ""],
     ["non", "Je n'ai pas encore Claude", "Crée ton compte gratuit en 2 minutes, une adresse e-mail suffit. Ensuite, choisis « J'ai un compte Claude gratuit ».", ""]];
   const plats = () => (typeof PLATS !== "undefined" ? PLATS : []).filter((x) => !x.nocompte);
   const LANGUES = ["Anglais", "Allemand", "Espagnol", "Italien", "Portugais", "Néerlandais", "Arabe", "Chinois", "Japonais", "Russe", "Polonais", "Turc", "Roumain", "Coréen", "Hindi"];
@@ -224,7 +224,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   const claudeOk = () => !CLAUDE_OBLIGATOIRE || owner() || F.claude === "chrome" || F.claude === "gratuit";
   const connecteLe = () => (INVITE_AUTO && !owner() ? "auto" : "") || (window.jobelloClaudeConnecte && window.jobelloClaudeConnecte()) || "";
   const blocConnexion = () => { const le = connecteLe();
-    return `<div class="fi-cv fi-co"><b>${le ? "Ton Claude est connecté ✓" : "Connecter mon Claude"}</b><p>${le ? `Connecté le ${esc(fmt(String(le).slice(0, 10)) || "")}. Chaque fois que Jobello aura besoin de Claude, la page Claude s'ouvrira avec ton compte.` : "Une page Claude va s'ouvrir : connecte-toi avec ton compte claude.ai (le même que d'habitude), puis reviens ici. On fait un petit essai pour vérifier que tout marche."}</p>
+    return `<div class="fi-cv fi-co"><b>${le ? "Ton Claude est connecté ✓" : "Connecter mon Claude"}</b><p>${le ? `Connecté le ${esc(fmt(String(le).slice(0, 10)) || "")}. Chaque fois que Jobolino aura besoin de Claude, la page Claude s'ouvrira avec ton compte.` : "Une page Claude va s'ouvrir : connecte-toi avec ton compte claude.ai (le même que d'habitude), puis reviens ici. On fait un petit essai pour vérifier que tout marche."}</p>
       <div class="row"><button type="button" class="${le ? "small" : "primary"}" data-fi-connect>${le ? "Refaire l'essai" : "Connecter mon Claude"}</button></div></div>`; };
   let ovEl = null;
   function chips(key, sug, placeholder) {
@@ -237,7 +237,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}></div>`;
   const choix = (k, label, list) => `<div class="field"><label for="fi-${k}">${label}</label><select id="fi-${k}" data-fi="${k}">${opts(list, F[k])}</select></div>`;
   function corps() {
-    if (step === 0) return `<p class="fi-lead">Quelques questions pour que Jobello te propose les bons postes, prépare tes candidatures avec Claude et les envoie pour toi. Ça prend 5 minutes, et tout reste modifiable.</p>
+    if (step === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes, prépare tes candidatures avec Claude et les envoie pour toi. Ça prend 5 minutes, et tout reste modifiable.</p>
       <div class="fi-cv"><b>Ajouter mon CV actuel</b><p>Je le lis et je remplis la fiche pour toi : tu n'as plus qu'à vérifier. Ton CV est aussi rangé dans « Mes CV ».</p>
         <div class="row"><label class="btn primary" for="fi-file">${busy ? "Lecture…" : "Choisir mon CV (PDF)"}</label><input type="file" id="fi-file" accept="application/pdf,.pdf" hidden></div></div>
       ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : ""}
@@ -245,7 +245,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       <p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`;
     if (step === 1) { const ph = state.profil?.photoAssetId;
       return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}
-      <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobello prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
+      <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobolino prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
         <label class="btn small${ph ? "" : " primary"}" for="fi-photo-in">${busy === "photo" ? "Envoi…" : ph ? "Changer" : "Ajouter"}</label><input type="file" id="fi-photo-in" accept="image/png,image/jpeg" hidden></div>
       <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
       ${champ("linkedin", "Ton profil LinkedIn (si tu en as un)", "linkedin.com/in/…")}
@@ -261,16 +261,16 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${choix("disponibilite", "Disponible", DISPO)}${champ("salaire", "Salaire visé", "ex. 42 000 € brut / an")}</div>
       ${champ("eviter", "Ce que tu ne veux pas (métiers, secteurs, mots dans les annonces)", "ex. électronique, travail de nuit")}`;
-    if (step === I_COMPTES) return `<p class="fi-lead">Coche les sites où tu as déjà un compte. Jobello ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur.</p>
+    if (step === I_COMPTES) return `<p class="fi-lead">Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur.</p>
       <div class="field"><span class="lbl">Sites d'emploi</span><div class="fi-chips" role="group">${plats().map((x) => `<button type="button" data-fi-cpt="${esc(x.id)}" aria-pressed="${F.comptes.includes(x.id)}">${esc(x.nom)}</button>`).join("")}</div></div>
       <div class="field"><span class="lbl">Sites carrière d'entreprises</span><p class="fi-note">Les grandes entreprises ont leur propre espace candidat (Safran, Thales, L'Oréal…). Note celles où tu as un compte : Claude s'y connectera avant de postuler.</p>${chips("sites", [], "ex. Safran, Airbus")}</div>
       <p class="fi-found">Le bon réflexe : sur ton ordinateur, connecte-toi une fois à chacun de ces sites dans Chrome en cochant « Rester connecté ». C'est ce qui permet à Claude d'aller jusqu'au bout sans t'attendre.</p>`;
     if (step === I_CLAUDE && INVITE_AUTO && !owner()) return `<p class="fi-lead">Rien à faire ici : Claude est déjà branché pour toi. Il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul, sans compte ni clé à créer. Tu demandes depuis l'appli, le résultat arrive dans l'heure.</p>`;
-    if (step === I_CLAUDE) return `<p class="fi-lead">Jobello travaille avec Claude, l'assistant d'Anthropic, et avec ton propre compte : rien à payer à Jobello. C'est Claude qui écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens.</p>
+    if (step === I_CLAUDE) return `<p class="fi-lead">Jobolino travaille avec Claude, l'assistant d'Anthropic, et avec ton propre compte : rien à payer à Jobolino. C'est Claude qui écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens.</p>
       <div class="fi-cl" role="group" aria-label="Ton Claude">${CLAUDES.map(([v, t, d, tag]) => `<button type="button" data-fi-claude="${v}" aria-pressed="${F.claude === v}"><b>${esc(t)}${tag ? `<span class="fi-tag">${esc(tag)}</span>` : ""}</b><span>${esc(d)}</span></button>`).join("")}</div>
       ${(F.claude === "chrome" || F.claude === "gratuit") && !owner() ? blocConnexion() : ""}
       ${F.claude === "chrome" ? `<div class="fi-act"><a class="btn small" href="${URL_CHROME}" target="_blank" rel="noopener">Installer Claude dans Chrome</a></div><p class="fi-note">Sur ordinateur seulement. Ouvre Chrome, ajoute l'extension, épingle-la et connecte-toi avec ton compte Claude.</p>` : ""}
-      ${F.claude === "non" ? `<div class="fi-act"><a class="btn small primary" href="${URL_CLAUDE}" target="_blank" rel="noopener">Créer mon compte Claude gratuit</a></div>${CLAUDE_OBLIGATOIRE ? `<p class="fi-found">Sans Claude, Jobello ne serait qu'un carnet de suivi. Crée ton compte (c'est gratuit), puis reviens ici et choisis « J'ai un compte Claude gratuit ».</p>` : ""}` : ""}
+      ${F.claude === "non" ? `<div class="fi-act"><a class="btn small primary" href="${URL_CLAUDE}" target="_blank" rel="noopener">Créer mon compte Claude gratuit</a></div>${CLAUDE_OBLIGATOIRE ? `<p class="fi-found">Sans Claude, Jobolino ne serait qu'un carnet de suivi. Crée ton compte (c'est gratuit), puis reviens ici et choisis « J'ai un compte Claude gratuit ».</p>` : ""}` : ""}
       ${F.claude === "gratuit" ? `<p class="fi-note">Plus tard, avec un abonnement Claude payant et Chrome sur ordinateur, Claude pourra aussi remplir et envoyer tes candidatures à ta place.</p>` : ""}`;
     if (step === I_PORTFOLIO) return window.jobelloPortfolioEtape ? window.jobelloPortfolioEtape() : `<p class="fi-lead">Tu pourras ajouter ton portfolio dans « CV & lettres ».</p>`;
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
@@ -308,7 +308,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   async function photo(file) {
     if (!file) return;
     if (!/^image\/(png|jpe?g)$/i.test(file.type)) return toast("Choisis une photo en JPG ou PNG");
-    if (!state.assets || !state.db) return toast("Connecte-toi à Jobello pour ajouter ta photo");
+    if (!state.assets || !state.db) return toast("Connecte-toi à Jobolino pour ajouter ta photo");
     busy = "photo"; draw();
     try { const up = await state.assets.upload(file); await saveProfil({ photoAssetId: up.id }, "Photo enregistrée : elle sera sur tes CV"); } catch { toast("La photo n'a pas pu être envoyée, réessaie."); }
     busy = false; draw();
@@ -339,7 +339,7 @@ ${text.slice(0, 12000)}`, { cache: false });
 
   /* ---------- Enregistrement : profil/main (+ Mon CV actuel dans Mes CV) ---------- */
   async function enregistrer(btn) {
-    if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     btn.disabled = true; btn.textContent = "Enregistrement…";
     const now = new Date().toISOString(), p = state.profil || {}, f0 = p.fiche || {};
     try {
@@ -400,7 +400,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   const cvDemLigne = () => cvDem && (cvDem.statut === "en_attente" || cvDem.statut === "en_cours") ? `<p class="muted" style="margin:8px 0 0;font-size:.85rem">⏳ Claude refait ton CV : il arrivera dans Mes CV, sous le nom « CV refait », d'ici une heure environ.</p>`
     : cvDem && cvDem.statut === "fait" && cvDem.faitLe && Date.now() - new Date(cvDem.faitLe).getTime() < 3 * 864e5 ? `<p class="muted" style="margin:8px 0 0;font-size:.85rem">✓ Ton CV refait est prêt dans Mes CV.</p>` : "";
   async function refaireCV(btn) {
-    if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     // 11/12 : invité sans clé = Claude refait le CV tout seul (tâche des invités), sans copier-coller
     if (!aiKey() && !owner()) {
       const d = await demandeCV();
@@ -443,14 +443,14 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `Remplie le ${esc(fmt(String(f.maj || f.faite).slice(0, 10)) || "")}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
-      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobello ?</button></div>`;
+      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button></div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
       el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
     // Sur l'accueil, tant que son Claude n'est pas connecté : une carte bien visible
     const home = document.getElementById("kpis");
     if (home) { let c = document.getElementById("cl-home"); const voir = !owner() && !aiKey() && !connecteLe();
-      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Jobello écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button><button type="button" class="ghost" data-cl-deja>C'est déjà fait</button></div></section>`); }
+      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Jobolino écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button><button type="button" class="ghost" data-cl-deja>C'est déjà fait</button></div></section>`); }
       else if (!voir && c) c.remove(); }
     const off = document.getElementById("v-plateformes"); if (!off) return;
     let s = document.getElementById("fi-offres");
@@ -462,14 +462,14 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-fi-open]")) return ouvrir(fiche() ? 1 : 0);
-    // Une fois Claude connecté : la suite tout de suite (sa fiche si elle n'est pas faite, sinon la visite « Comment marche Jobello »)
+    // Une fois Claude connecté : la suite tout de suite (sa fiche si elle n'est pas faite, sinon la visite « Comment marche Jobolino »)
     if (e.target.closest("[data-cl-deja]")) { ls.set("claudeConnecte", new Date().toISOString()); try { panneaux(); } catch {} return toast("C'est noté : ton Claude est connecté"); }
     if (e.target.closest("[data-cl-connect]")) return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then((ok) => { try { panneaux(); } catch {} if (!ok) return; const f = fiche(); setTimeout(() => { if (f && (f.postes || state.profil?.postes || []).length !== 0) visite(f.claude || "gratuit"); else ouvrir(f ? 1 : 0); }, 600); });
     if (e.target.closest("[data-vi-open]")) return visite(fiche()?.claude || (owner() ? "chrome" : ""));
     const r = e.target.closest("[data-fi-cv]"); if (r) return refaireCV(r);
   });
 
-  /* ---------- Visite guidée : comment marche Jobello (après la fiche, ou « Comment marche Jobello ? ») ---------- */
+  /* ---------- Visite guidée : comment marche Jobolino (après la fiche, ou « Comment marche Jobolino ? ») ---------- */
   let viEl = null, viStep = 0, viSlides = [], autoOk = null;
   async function lireAuto() {
     if (autoOk !== null || owner()) return;
@@ -478,21 +478,21 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
   function slides(cl) {
     const chrome = cl === "chrome", auto = owner() || autoOk;
     return [
-      ["👋", "Ta fiche est prête", `<p class="vi-t">Voici comment Jobello va travailler pour toi, en 5 étapes. Tu peux revoir cette visite quand tu veux depuis « CV & lettres », bouton « Comment marche Jobello ? ».</p>`],
-      ["🔎", "1. Les offres viennent à toi", `<p class="vi-t">${auto ? "Chaque matin, Jobello cherche les offres publiées ces derniers jours pour tes postes visés, autour de chez toi, et les range dans « Offres pour toi » sur l'accueil." : "Dans « Offres », Jobello te prépare les recherches de la semaine pour chacun de tes postes visés (Indeed, LinkedIn, France Travail, Apec…). Une offre te plaît : ajoute-la, Jobello s'occupe du reste."} Chaque offre a sa note « Mes chances », honnête, pour savoir où mettre ton énergie.</p>`],
+      ["👋", "Ta fiche est prête", `<p class="vi-t">Voici comment Jobolino va travailler pour toi, en 5 étapes. Tu peux revoir cette visite quand tu veux depuis « CV & lettres », bouton « Comment marche Jobolino ? ».</p>`],
+      ["🔎", "1. Les offres viennent à toi", `<p class="vi-t">${auto ? "Chaque matin, Jobolino cherche les offres publiées ces derniers jours pour tes postes visés, autour de chez toi, et les range dans « Offres pour toi » sur l'accueil." : "Dans « Offres », Jobolino te prépare les recherches de la semaine pour chacun de tes postes visés (Indeed, LinkedIn, France Travail, Apec…). Une offre te plaît : ajoute-la, Jobolino s'occupe du reste."} Chaque offre a sa note « Mes chances », honnête, pour savoir où mettre ton énergie.</p>`],
       ["👉", "2. Tu swipes", `<p class="vi-t">À droite, je la garde. À gauche, je passe. C'est le seul choix que tu as vraiment à faire.</p>`],
-      ["✍️", "3. Claude prépare ton dossier", `<p class="vi-t">Pour chaque offre gardée, Claude écrit la lettre et adapte ton CV au poste${!owner() && INVITE_AUTO ? ", tout seul : rien à copier, rien à coller. Ton dossier arrive dans Suivi dans l'heure." : ", avec ton compte Claude. Jobello ouvre Claude, tu valides, et le dossier revient tout seul dans l'appli."} Il n'invente jamais une compétence que tu n'as pas.</p>`],
+      ["✍️", "3. Claude prépare ton dossier", `<p class="vi-t">Pour chaque offre gardée, Claude écrit la lettre et adapte ton CV au poste${!owner() && INVITE_AUTO ? ", tout seul : rien à copier, rien à coller. Ton dossier arrive dans Suivi dans l'heure." : ", avec ton compte Claude. Jobolino ouvre Claude, tu valides, et le dossier revient tout seul dans l'appli."} Il n'invente jamais une compétence que tu n'as pas.</p>`],
       chrome ? ["🚀", "4. Claude postule à ta place", `<p class="vi-t">Sur ton ordinateur, dans la fiche de l'offre : « Copier la consigne pour Chrome », puis colle-la dans Claude (l'icône en haut à droite de Chrome). Il ouvre l'offre, se connecte avec ta session, remplit tout et joint ton CV. Toi, tu tapes seulement les codes reçus par e-mail.</p>`]
-        : ["📨", "4. Tu envoies en 2 minutes", `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobello » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »). Avec Claude payant et Chrome, Claude pourra même postuler à ta place.</p>`],
-      ["📅", "5. Jobello suit tout", `<p class="vi-t">Relance proposée au bon moment, réponses des recruteurs, entretiens dans l'agenda, préparation d'entretien avec Claude, et « Qui contacter » pour écrire au bon recruteur sur LinkedIn. Tu vois où tu en es d'un coup d'œil.</p>`],
-      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobello » (Offres, « Kit d'inscription »).</li>`}<li>Ajoute les candidatures que tu as déjà envoyées : Jobello te dira quand relancer.</li></ol>`],
+        : ["📨", "4. Tu envoies en 2 minutes", `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »). Avec Claude payant et Chrome, Claude pourra même postuler à ta place.</p>`],
+      ["📅", "5. Jobolino suit tout", `<p class="vi-t">Relance proposée au bon moment, réponses des recruteurs, entretiens dans l'agenda, préparation d'entretien avec Claude, et « Qui contacter » pour écrire au bon recruteur sur LinkedIn. Tu vois où tu en es d'un coup d'œil.</p>`],
+      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
     ];
   }
   function viDraw() {
     if (!viEl) return;
     const [ic, t, body] = viSlides[viStep], last = viStep === viSlides.length - 1;
-    viEl.innerHTML = `<div class="sheet fi vi" role="dialog" aria-modal="true" aria-label="Comment marche Jobello">
-      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Comment marche Jobello</span></div><button type="button" class="ghost" data-vi="fin">Fermer</button></div>
+    viEl.innerHTML = `<div class="sheet fi vi" role="dialog" aria-modal="true" aria-label="Comment marche Jobolino">
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Comment marche Jobolino</span></div><button type="button" class="ghost" data-vi="fin">Fermer</button></div>
       <div class="vi-ic" aria-hidden="true">${ic}</div><h2 style="margin:0 0 6px">${esc(t)}</h2>${body}
       <div class="vi-dots" aria-hidden="true">${viSlides.map((_, i) => `<i class="${i === viStep ? "on" : ""}"></i>`).join("")}</div>
       <div class="sheet-foot"><div class="row">${viStep ? `<button type="button" class="ghost" data-vi="-1">Retour</button>` : ""}<button type="button" class="primary" data-vi="${last ? "go" : "+1"}">${last ? "C'est parti" : "Suivant"}</button></div></div></div>`;
@@ -524,7 +524,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false });
     guideEl = document.createElement("div"); guideEl.className = "overlay fi-ov"; document.body.appendChild(guideEl); lockScroll();
     guideEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Connecter mon Claude">
       <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Dernière étape</span><h2>Connecte ton Claude</h2></div></div>
-      <p class="fi-lead">C'est Claude, avec ton propre compte, qui écrit tes lettres, adapte ton CV et prépare tes entretiens. On le relie à Jobello en une minute, une seule fois.</p>
+      <p class="fi-lead">C'est Claude, avec ton propre compte, qui écrit tes lettres, adapte ton CV et prépare tes entretiens. On le relie à Jobolino en une minute, une seule fois.</p>
       <ol style="line-height:1.5;padding-left:20px;margin:0 0 10px"><li>Touche « Connecter mon Claude », puis « 1. Copier la demande » et « 2. Ouvrir Claude ».</li><li>Sur la page Claude, appuie longuement dans le cadre vert puis « Coller ».</li><li>Touche « Copier la réponse », reviens ici et « Coller la réponse de Claude ».</li></ol>
       ${/iPhone|iPad|iPod/.test(navigator.userAgent) ? `<p class="fi-found">Sur iPhone, la 1re fois : si la page dit « Claude n'est pas disponible », touche ••• puis « Ouvrir dans Safari » et connecte-toi à ton compte Claude.</p>` : ""}
       <div class="sheet-foot"><div class="row"><button type="button" class="ghost" data-g="tard">Plus tard</button><button type="button" class="ghost" data-g="deja">C'est déjà fait</button><button type="button" class="primary" data-g="go">Connecter mon Claude</button></div></div></div>`;

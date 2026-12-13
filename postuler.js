@@ -1,4 +1,4 @@
-/* Jobello : « Swipe et ça part ».
+/* Jobolino : « Swipe et ça part ».
    - Sur le téléphone, on fait défiler les offres : à droite = je postule, à gauche = pas pour moi.
    - Chaque offre validée part dans la file des agents (demandes/dossiers, auto:true).
    - La tâche « Agents Jobello » (Claude du projet) prépare CV + lettre, puis plusieurs agents
@@ -313,7 +313,7 @@
         <li>Colle-le ici (Ctrl+V) :<input id="lien-tok" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…"></li>
       </ol>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="primary" data-sw="lien-ok">Relier</button>${on ? `<button type="button" class="ghost" data-sw="lien-off">Couper le lien</button>` : ""}</div>
-      <p class="ag-meta">Le jeton reste rangé dans le coffre de ta base Jobello : l'appli ne le réaffiche jamais. Il sert seulement à réveiller tes agents.</p>`, "lien");
+      <p class="ag-meta">Le jeton reste rangé dans le coffre de ta base Jobolino : l'appli ne le réaffiche jamais. Il sert seulement à réveiller tes agents.</p>`, "lien");
   }
   async function majLien() {
     if (!window.jobelloRpc) return;
@@ -404,7 +404,7 @@
       const retry = (txt) => go ? lancer(txt, `data-agr="${cid}"`) : `<button type="button" class="small${e.action === "main" ? "" : " primary"}" data-ag="retry" data-id="${cid}">${txt.replace(" ⚡", "")}</button>`;
       const apres = go ? " Sur la page Claude qui s'ouvre, touche « Exécuter maintenant »." : "";
       const bloque = {
-        compte: `Le site ${site} demande de créer ton compte. L'agent a déjà rempli tes informations (nom, e-mail, téléphone, adresse…) dans l'onglet resté ouvert dans Chrome sur ton ordi. Toi, tu écris seulement ton mot de passe, tu coches les conditions et tu cliques sur « Créer un compte » (coche « Rester connecté » si on te le propose). Si l'onglet n'est plus là, touche « Ouvrir la page à finir » sur ton ordi, puis le favori « Remplir avec Jobello ». Ensuite, touche « Réessayer » : l'agent reprend sur cette page, connecté, et envoie ta candidature.${apres}`,
+        compte: `Le site ${site} demande de créer ton compte. L'agent a déjà rempli tes informations (nom, e-mail, téléphone, adresse…) dans l'onglet resté ouvert dans Chrome sur ton ordi. Toi, tu écris seulement ton mot de passe, tu coches les conditions et tu cliques sur « Créer un compte » (coche « Rester connecté » si on te le propose). Si l'onglet n'est plus là, touche « Ouvrir la page à finir » sur ton ordi, puis le favori « Remplir avec Jobolino ». Ensuite, touche « Réessayer » : l'agent reprend sur cette page, connecté, et envoie ta candidature.${apres}`,
         connexion: `Le site ${site} demande de te reconnecter. Sur ton ordi, touche « Ouvrir la page à finir », connecte-toi en cochant « Rester connecté », puis touche « Réessayer » : l'agent reprend sur cette page.${apres}`,
         main: `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Sur ton ordi, ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « C'est envoyé ✓ ».`
       }[e.action] || (lancerMode() ? `L'agent a besoin de toi : ${raison}. ${page ? "Sur ton ordi, touche « Ouvrir la page à finir »" : "Va sur ce site dans Chrome sur ton ordi"} : fais ce qui manque (créer ton compte ou te reconnecter), puis touche « Réessayer ».${apres}` : `L'agent n'a pas pu finir : ${raison}. ${page ? "Ouvre la page à finir" : "Va sur le site"}, fais ce qui manque, puis touche « Réessayer », ou termine-la toi-même avec « Postuler » plus bas.`);

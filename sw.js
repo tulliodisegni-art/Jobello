@@ -1,4 +1,4 @@
-// Garde Jobello disponible même avec un réseau faible : la page et ses scripts sont mis de côté.
+// Garde Jobolino disponible même avec un réseau faible : la page et ses scripts sont mis de côté.
 // Garde aussi la pastille de l'icône à jour. Reçoit aussi les notifications envoyées par le serveur (voir notifs.js et supabase/).
 const CACHE = "jobello-v123";
 const SHELL = ["./", "index.html", "config.js", "shim.js","toucher.js", "relais.js", "sync.js", "gate.js", "mesure.js", "notifs.js", "plus.js", "ciblage.js", "accueil.js", "portfolio.js", "offres-auto.js", "postuler.js", "direct.js", "langue.js", "langues.js", "cours.js", "entrainement-data.js", "entrainement.js", "prepa-combinee-data.js", "prepa-combinee.js", "atouts.js", "contacts-auto.js", "vendor/supabase.js", "fonts/fonts.css", "manifest.webmanifest", "confidentialite.html", "mentions-legales.html", "cgu.html", "legal.css", "vendor/pdfjs/pdf.min.js", "vendor/jspdf.umd.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
@@ -33,7 +33,7 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : "" }; }
   const pastille = () => (self.navigator && self.navigator.setAppBadge ? lireBadge().then((n) => self.navigator.setAppBadge(Math.max(n, 1))).catch(() => {}) : Promise.resolve());
-  e.waitUntil(pastille().then(() => self.registration.showNotification(d.title || "Jobello", {
+  e.waitUntil(pastille().then(() => self.registration.showNotification(d.title || "Jobolino", {
     body: d.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: d.tag || undefined, lang: "fr",
     data: { url: new URL(d.url || "./", self.registration.scope).href },
   })));
