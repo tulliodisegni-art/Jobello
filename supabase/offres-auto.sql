@@ -14,7 +14,8 @@ alter table public.offres_config enable row level security; -- aucune règle : s
 create or replace function public.offres_set_cle(p_id text, p_key text) returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
-  if lower(coalesce(auth.jwt()->>'email', '')) <> 'tulliodisegni@icloud.com' then raise exception 'réservé au propriétaire'; end if;
+  -- propriétaire reconnu par l'empreinte (SHA-256) de son adresse e-mail, pour ne pas l'écrire en clair
+  if encode(sha256(convert_to(lower(coalesce(auth.jwt()->>'email', '')), 'UTF8')), 'hex') <> 'a309116c72e4bae21a0a23be76453f3cb1f3f3bdcc4a7fc7517a92f8a438a85d' then raise exception 'réservé au propriétaire'; end if;
   insert into offres_config (id, adzuna_id, adzuna_key, maj) values (1, nullif(trim(p_id), ''), nullif(trim(p_key), ''), now())
   on conflict (id) do update set adzuna_id = excluded.adzuna_id, adzuna_key = excluded.adzuna_key, maj = now();
   return true;

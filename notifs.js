@@ -134,6 +134,8 @@
 
   async function etat() {
     if (!supa()) return { k: "compte", m: "Connecte-toi à ton compte Jobolino pour recevoir des notifications." };
+    // appli des stores : les notifications du téléphone viendront avec la prochaine version (APNs / Firebase)
+    if (window.JB_NATIVE) return { k: "non", m: "Dans l'appli, les notifications arrivent avec la prochaine version. En attendant, tes relances et entretiens restent dans « À faire » et dans l'onglet Agenda." };
     if (isIOS && !standalone) return { k: "installer", m: "Sur iPhone, les notifications marchent quand Jobolino est installée : dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Jobolino depuis son icône." };
     if (!pushOK) return { k: "non", m: "Ce navigateur ne sait pas recevoir de notifications. Sur iPhone, installe Jobolino sur l'écran d'accueil (iOS 16.4 ou plus récent)." };
     if (Notification.permission === "denied") return { k: "refuse", m: isIOS ? "Les notifications sont bloquées : Réglages de l'iPhone › Notifications › Jobolino › Autoriser." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur." };

@@ -160,7 +160,8 @@ create or replace function public.gf_on_profile() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare t uuid;
 begin
-  select id into t from auth.users where lower(email) = 'tulliodisegni@icloud.com' limit 1;
+  -- le propriétaire est reconnu par l'empreinte (SHA-256) de son adresse e-mail, pour ne pas l'écrire en clair
+  select id into t from auth.users where encode(sha256(convert_to(lower(email), 'UTF8')), 'hex') = 'a309116c72e4bae21a0a23be76453f3cb1f3f3bdcc4a7fc7517a92f8a438a85d' limit 1;
   if new.user_id = t then
     update gf_profiles set is_owner = true where user_id = new.user_id;
   elsif t is not null then
