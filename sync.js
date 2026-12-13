@@ -164,6 +164,7 @@
   }
   function login() {
     return new Promise((res) => {
+      try { window.mesure && mesure("ecran_connexion"); } catch (e) {} 
       const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobello</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
         <label>Mot de passe<input id="jb-pass" type="password" autocomplete="current-password"></label>
@@ -174,6 +175,7 @@
         if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
         const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } }) : await sb.auth.signInWithPassword({ email, password });
         if (r.error) { $(d, "#jb-err").textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le mail reçu" : r.error.message; return; }
+        try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
         if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }
         d.remove(); res(r.data.user);
       };
