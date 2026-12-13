@@ -23,7 +23,7 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.85rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobello",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#E9B949",isOwner:function(){try{if(localStorage.getItem("jb_owner")==="1")return true;var a=JSON.parse(localStorage.getItem("jobello.auth")||"null");return !!(a&&a.user&&String(a.user.email).toLowerCase()==="tulliodisegni@icloud.com")}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js" defer></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobello",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#E9B949",isOwner:function(){try{if(localStorage.getItem("jb_owner")==="1")return true;var a=JSON.parse(localStorage.getItem("jobello.auth")||"null");return !!(a&&a.user&&String(a.user.email).toLowerCase()==="tulliodisegni@icloud.com")}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
@@ -2637,9 +2637,9 @@ async function saveCand(c) {
   if (!state.db) { toast("Connecte-toi à Jobello pour enregistrer"); return null; }
   const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
   try {
-    if (c.id) { await state.db.collection("candidatures").doc(c.id).set(data); return c.id; }
+    if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Dossier créé" }];
-    const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; return ref.id;
+    const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
   } catch (e) { toast(e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : "Enregistrement refusé, réessaie."); return null; }
 }
 
@@ -4938,7 +4938,7 @@ async function adaptCV(btn) {
   const c = editing, cv = state.docs.find((d) => d.id === c.cv);
   if (!state.sample?.json || !state.db) return toast("Demande-le à Claude dans ton projet Jobello");
   if (!cv?.contenu) return toast("Ce CV n'a pas de texte à adapter");
-  btn.disabled = true; btn.textContent = "Claude adapte ton CV…";
+  btn.disabled = true; btn.textContent = "Claude adapte ton CV…"; window.mesure && mesure("cv_adapte");
   try {
     const r = await state.sample.json(`Adapte le haut de ce CV à l'offre ci-dessous, en français. Réponds uniquement en JSON : {"cvTitre":"","cvProfil":""}
 - "cvTitre" : titre du CV sur une ligne, qui reprend l'intitulé du poste quand le parcours le justifie.

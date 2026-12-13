@@ -210,7 +210,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const c = F.competences.length + F.logiciels.length;
       found = `${ia ? "Claude a lu ton CV" : "J'ai lu ton CV"} : ${[F.nom && "tes coordonnées", F.titre && "ton métier", c && `${c} compétences et logiciels`, F.langues.length && `${F.langues.length} langue${F.langues.length > 1 ? "s" : ""}`, F.secteurs.length && "tes secteurs"].filter(Boolean).join(", ") || "peu d'informations"}. Vérifie et complète chaque étape.`;
       if (JSON.stringify(F) === avant && !ia) found = "J'ai lu ton CV mais je n'y ai rien trouvé de nouveau. Remplis la fiche à la main.";
-      garder(); busy = false; step = 1; draw();
+      garder(); busy = false; step = 1; draw(); window.mesure && mesure("cv_importe", { ia: ia });
     } catch { busy = false; found = "Ton CV n'a pas pu être lu ici (connexion ?). Réessaie, ou remplis la fiche à la main."; draw(); }
   }
   function collerTexte(text) {
