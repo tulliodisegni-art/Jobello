@@ -3,7 +3,7 @@
    v = codes des vidéos d'origine (https://www.instagram.com/reel/<code>/).
    Étapes colorées : g = à dire (vert), b = ce que le recruteur vérifie (bleu), y = piège (jaune), r = à éviter (rouge). */
 window.JB_JOURJ = {
-  source: { nom: "Myriam Fernandes", compte: "@myriam__fernandes", url: "https://www.instagram.com/myriam__fernandes/", lues: 118 },
+  source: { nom: "Myriam Fernandes", compte: "@myriam__fernandes", url: "https://www.instagram.com/myriam__fernandes/", lues: 137 },
 
   // L'antisèche : visible tout de suite, à relire 1 minute avant d'entrer.
   regles: [
@@ -50,6 +50,9 @@ window.JB_JOURJ = {
       etapes: [["g", "Si c'est trop tôt : « Je préfère d'abord bien comprendre le périmètre pour vous donner un chiffre juste. »"], ["g", "Retourne : « Quelle enveloppe avez-vous prévue pour ce poste ? »"], ["g", "S'il insiste : une fourchette dont le BAS te convient déjà, appuyée sur le marché."], ["r", "Partir de ton salaire actuel."], ["y", "Si leur chiffre est bas, ne réagis pas à chaud : « Je note. Parlons du périmètre avant du montant. »"]],
       ex: "Pour un poste de ce niveau, en Île-de-France, je me situe entre [X] et [Y] k€ brut par an, selon le contenu exact des responsabilités.",
       v: ["DehXPoVxZFE", "Dfuuqu0RCXy", "DgdDBPHRfJG"] },
+    { id: "contre", q: "On te fait une offre trop basse : tu contre-proposes.", e: "Parle de ce que tu vas apporter, donne ton chiffre, puis tais-toi.",
+      etapes: [["g", "« Merci pour cette offre. Je vise [X], parce que je vais prendre en charge [l'enjeu du poste]. »"], ["r", "« Ce que vous me proposez ne suffit pas », ou t'excuser de demander."], ["y", "Ajouter « mais on peut en discuter » juste après le chiffre. Compte jusqu'à 10 dans ta tête."], ["b", "Il vérifie que tu sais défendre une position calmement : tu le feras aussi pour l'entreprise."]],
+      plus: "Négocier n'est pas de l'ingratitude : quelqu'un qui ne négocie pas pour lui ne négociera pas pour l'entreprise.", v: ["DbQzwsuxCgf", "DbOS8MpIZvY", "DcjHGY7tM0y"] },
     { id: "saispas", q: "Une question dont tu ne connais pas la réponse.", e: "« Je ne sais pas, mais voici comment je m'y prendrais » est une bonne réponse.",
       etapes: [["b", "Il ne cherche pas LA réponse : il regarde comment tu te tiens quand tu ne contrôles plus."], ["g", "Prends 3 secondes, structure à voix haute : ce que je sais, ce que je vérifierais, comment."], ["g", "Ou : « Je n'ai pas le chiffre exact, je vous le confirme demain. »"], ["r", "Inventer, ou réciter une formule toute faite."]],
       v: ["Ddb0MIRC5kb", "DgajN3XxJdA", "DepDYQMIVSF"] },
@@ -113,7 +116,9 @@ window.JB_JOURJ = {
     { id: "offre", ic: "💶", nom: "Salaire et offre", items: [
       { t: "Ne dis jamais oui à chaud : « Je reviens vers vous sous 48 heures. »", d: "Ça évite une décision émotionnelle, et quelqu'un qui réfléchit a des options : on cherche à le retenir.", v: ["DZfawa7NOXR", "Df5Ce7yR6P_"] },
       { t: "Renseigne-toi sur le marché avant.", d: "Annonces, études de salaires, collègues du même métier. Prépare ton chiffre avant l'entretien.", v: ["De7NQrMRERu", "Dfuuqu0RCXy"] },
-      { t: "Annonce un chiffre argumenté, puis tais-toi.", d: "Celui qui sait où il va l'annonce comme un fait. Celui qui teste demande la permission.", v: ["Df5Ce7yR6P_", "DZZsCMzNNSt"] },
+      { t: "Annonce un chiffre argumenté, puis tais-toi.", d: "Celui qui sait où il va l'annonce comme un fait. Celui qui teste demande la permission. Surtout pas « mais on peut en discuter » juste après.", v: ["Df5Ce7yR6P_", "DZZsCMzNNSt", "DbOS8MpIZvY"] },
+      { t: "Ton salaire, c'est la valeur du problème que tu résous.", d: "Ce n'est pas une note sur toi. Fixe ton chiffre sur le marché et le poste, puis entraîne-toi à l'annoncer sans te justifier.", v: ["DcjHGY7tM0y"] },
+      { t: "Pas de léger vertige en disant ton chiffre ? Il est trop bas.", d: "À régler à l'intérieur de la fourchette du marché, pas à la place de l'étude du marché.", v: ["DcjHGY7tM0y"] },
       { t: "Salaire bloqué ? Négocie autre chose, par écrit.", d: "Une révision écrite à 6 mois avec des objectifs, l'intitulé du poste, une formation, le périmètre. Obtiens-en au moins deux.", v: ["Dfh0i70RwJK"] },
       { t: "Avant d'accepter : qu'est-ce que j'y apprendrai, avec qui ?", d: "Et est-ce une étape cohérente de ton parcours ?", v: ["Dd6yA4Bxxw7"] },
       { t: "Contre-offre de ton employeur : remercie, et tiens ta décision.", d: "« Pourquoi maintenant et pas il y a six mois ? » Propose une bonne passation écrite.", v: ["DezYOitRJgj"] },
@@ -124,6 +129,7 @@ window.JB_JOURJ = {
       { t: "Dire « on » au lieu de « je ».", v: ["De9yV8TxD3W"] },
       { t: "Remplir chaque silence, ajouter des arguments sous la pression.", v: ["De4f4KKozOj"] },
       { t: "« Petite question… », « Je ne sais pas si c'est pertinent… », « Ça vous va ? »", d: "Dis plutôt ton point, « je propose », « je recommande ».", v: ["DepDYQMIVSF"] },
+      { t: "Les mots qui te rapetissent : « juste », « un peu », « peut-être », « désolé », « ce n'est pas grand-chose ».", d: "« J'ai juste un peu aidé sur… » efface ta part. Dis : « J'ai piloté… ».", v: ["DbL2Bz7xFlY"] },
       { t: "Minimiser une réussite : « Ce n'était rien, c'est l'équipe. »", d: "Remercie, dis ce que TU as fait en une phrase, puis associe l'équipe.", v: ["DgIY71rR8BB"] },
       { t: "Annoncer ses contraintes trop tôt (télétravail, préavis, horaires).", d: "D'abord donner envie, les conditions viennent à la fin.", v: ["DfFrc-QtmAz"] },
       { t: "Donner un salaire avant de connaître le poste.", v: ["DehXPoVxZFE"] },
@@ -148,6 +154,9 @@ window.JB_JOURJ = {
     { id: "q-visio", s: "Visio : sur ta phrase la plus importante, tu regardes…", ch: [["Le visage du recruteur à l'écran.", 0], ["La caméra.", 1], ["Tes notes.", 0]], why: "En regardant l'écran, l'autre te voit regarder ailleurs.", v: ["DemZ_SURw_w"] },
     { id: "q-chaise", s: "On t'invite à t'asseoir.", ch: [["Au bord de la chaise, pour montrer que tu es dynamique.", 0], ["Au fond du siège, dos droit, avant-bras sur la table.", 1], ["Bras croisés, pour être à l'aise.", 0]], why: "Le bord de la chaise dit « j'ai besoin de vous ». Les bras croisés mettent de la distance.", v: ["Dgfs7zSNd5g", "DdjnTp_CD2H", "DfAR7H9RW5F"] },
     { id: "q-compliment", s: "« Bravo pour ce projet, c'est impressionnant. »", ch: [["« Oh, ce n'était rien, c'est surtout l'équipe. »", 0], ["« Merci. J'ai beaucoup travaillé sur [ta part], avec une équipe très solide. »", 1], ["Tu enchaînes sur un autre succès.", 0]], why: "Minimiser efface ta contribution et contredit celui qui te félicite.", v: ["DgIY71rR8BB"] },
+    { id: "q-contre", s: "On te rappelle avec une offre en dessous de tes attentes.", ch: [["« Ce que vous me proposez ne suffit pas. »", 0], ["« Merci. Je vise X, parce que je vais prendre en charge [tel enjeu] dès mon arrivée. »", 1], ["« Je ne veux pas paraître ingrat, mais… »", 0]], why: "La négociation regarde vers l'avant, vers ce que tu vas apporter, pas vers ce qui manque.", v: ["DbQzwsuxCgf"] },
+    { id: "q-eleve", s: "Le recruteur trouve ton chiffre élevé.", ch: [["« Désolé, je peux descendre. »", 0], ["« Je travaille énormément, je le mérite. »", 0], ["« Ce montant correspond à [l'enjeu du poste] que je prends en charge. »", 1]], why: "Ton prix, c'est la valeur du problème résolu, pas un jugement sur ta personne.", v: ["DcjHGY7tM0y"] },
+    { id: "q-juste", s: "Tu décris ton rôle dans un projet.", ch: [["« J'ai juste un peu aidé sur la reconception. »", 0], ["« J'ai mené la reconception de [la pièce, le sous-ensemble]. »", 1], ["« Désolé, ce n'est pas grand-chose, mais… »", 0]], why: "« Juste », « un peu » et « désolé » effacent ta contribution.", v: ["DbL2Bz7xFlY"] },
     { id: "q-saispas", s: "Une question technique dont tu ne connais pas la réponse.", ch: [["Tu improvises une réponse sûre de toi.", 0], ["« Je ne l'ai pas encore fait, voici comment je m'y prendrais : … »", 1], ["« Je ne sais pas. » Et tu attends.", 0]], why: "Le recruteur regarde comment tu raisonnes quand tu ne contrôles plus.", v: ["Ddb0MIRC5kb"] },
   ],
 };
