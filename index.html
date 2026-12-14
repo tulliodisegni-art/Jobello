@@ -379,6 +379,14 @@ details.group > summary .gcount { font-size: 0.8rem; color: var(--muted); }
 .sheet > * { flex-shrink: 0; }
 .sheet-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 14px 0 10px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.cvm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.cvm { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--line); border-radius: 14px; padding: 8px; font-size: .84rem; background: var(--surface); }
+.cvm.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cvm img { width: 100%; aspect-ratio: 210/297; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); display: block; background: #fff; }
+.cvm strong { font-size: .95rem; }
+.cvm .cvm-ats { color: var(--accent); font-size: .78rem; }
+.cvm .cvm-cur { color: var(--accent); font-weight: 700; padding: 4px 0; }
+.cvm button { margin-top: auto; }
 .sheet-foot { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom, 0px)); background: var(--bg); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
 @media (min-width: 900px) { .overlay { justify-content: flex-end; align-items: stretch; } .sheet { max-width: 640px; max-height: none; height: 100%; border-radius: 18px 0 0 18px; } }
 details.sec { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
@@ -1928,7 +1936,7 @@ function renderDocs() {
   const ph = p?.photoAssetId;
   $("#photo-panel").innerHTML = `<div class="row" style="align-items:center;gap:14px;flex-wrap:nowrap">${ph ? `<a href="/_blob/${esc(ph)}" target="_blank" rel="noopener" style="flex:none"><img src="/_blob/${esc(ph)}" alt="Ma photo" style="width:54px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block"></a>` : `<label for="cv-photo-2" class="avatar" style="flex:none;cursor:pointer">+</label>`}
     <div style="min-width:0;flex:1"><h2 style="margin:0">Ma photo de CV</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${ph ? "Elle est sur tous tes CV refaits par l'appli." : "Ajoute-la pour qu'elle soit sur tes CV."}</p></div>
-    <label class="btn small${ph ? "" : " primary"}" for="cv-photo-2" style="flex:none">${ph ? "Changer" : "Ajouter"}</label></div>${ph ? `<div class="row" style="gap:6px;margin-top:10px">${photoBtns()}<a class="btn small" href="/_blob/${esc(ph)}" target="_blank" rel="noopener">Voir</a></div>` : ""}${liUrl() ? `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h2 style="margin:0">Mon LinkedIn</h2><p class="muted" style="margin:2px 0 8px;font-size:.86rem;overflow-wrap:anywhere">${esc(liUrl().replace(/^https?:\/\//, ""))}</p><div class="row" style="gap:6px">${liBtns("p")}</div></div>` : ""}<input type="file" id="cv-photo-2" accept="image/png,image/jpeg" hidden>`;
+    <label class="btn small${ph ? "" : " primary"}" for="cv-photo-2" style="flex:none">${ph ? "Changer" : "Ajouter"}</label></div>${ph ? `<div class="row" style="gap:6px;margin-top:10px">${photoBtns()}<a class="btn small" href="/_blob/${esc(ph)}" target="_blank" rel="noopener">Voir</a></div>` : ""}${liUrl() ? `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h2 style="margin:0">Mon LinkedIn</h2><p class="muted" style="margin:2px 0 8px;font-size:.86rem;overflow-wrap:anywhere">${esc(liUrl().replace(/^https?:\/\//, ""))}</p><div class="row" style="gap:6px">${liBtns("p")}</div></div>` : ""}${cvModeleBloc()}<input type="file" id="cv-photo-2" accept="image/png,image/jpeg" hidden>`;
   $("#fs-profil").textContent = p ? [p.nom, (p.postes || [])[0]].filter(Boolean).join(" · ") : "À remplir";
   $("#profile-card").innerHTML = p ? `<div class="profile"><label class="avatar" for="cv-photo" title="Photo de tes CV" style="cursor:pointer;overflow:hidden">${p.photoAssetId ? `<img src="/_blob/${esc(p.photoAssetId)}" alt="" style="width:100%;height:100%;object-fit:cover">` : initials(p.nom)}</label><input type="file" id="cv-photo" accept="image/png,image/jpeg" hidden>
       <div style="min-width:0"><h2>${esc(p.nom)}</h2><p class="muted">${esc(p.titre || "")}</p><label for="cv-photo" class="muted" style="font-size:.8rem;cursor:pointer;text-decoration:underline">${p.photoAssetId ? "Changer la photo de mes CV" : "Ajouter ma photo pour les CV"}</label></div>
@@ -2991,9 +2999,59 @@ async function cvPhoto() {
     const url = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(b); });
     cvPhoto.c = { id, img: { url, fmt: /png/i.test(b.type) ? "PNG" : "JPEG" } }; return cvPhoto.c.img; } catch { return null; }
 }
+/* Modèles de CV : chacun choisit le sien (profil.cvModele), un CV peut avoir le sien (d.modele). « classique » = la mise en page d'origine, inchangée. */
+const CV_MODELES = [
+  { id: "classique", nom: "Classique", desc: "Bandeau bleu nuit avec photo, rubriques à carré bleu.", ats: "Lisible par les robots de tri" },
+  { id: "sapin", nom: "Bandeau sapin", desc: "Grand bandeau vert sapin, photo à droite, titres soulignés.", ats: "Lisible par les robots de tri" },
+  { id: "colonne", nom: "Colonne", desc: "Colonne bleu nuit à gauche (photo, coordonnées, compétences, langues), parcours à droite.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
+  { id: "moderne", nom: "Moderne", desc: "Fond blanc, liseré bleu et vert, titres sur pastille vert d'eau.", ats: "Lisible par les robots de tri" },
+  { id: "sobre", nom: "Sobre", desc: "Noir et blanc, sans couleur : le plus discret et le plus sûr pour les robots.", ats: "Le plus sûr pour les robots de tri" },
+];
+function cvTheme(d) {
+  const id = [d?.modele, state.profil?.cvModele].find((x) => CV_MODELES.some((m) => m.id === x)) || "classique";
+  const INK = [17, 17, 17], GRAY = [70, 76, 86], WHITE = [255, 255, 255];
+  const NAVY = [19, 33, 63], BLUE = [47, 95, 179], LIGHT = [169, 196, 245];
+  const SAPIN = [14, 92, 69], VERT = [14, 122, 90], MENTHE = [176, 232, 208], NUIT = [11, 47, 82], BLEU = [29, 79, 145];
+  const base = { id, ink: INK, gray: GRAY };
+  if (id === "sapin") return { ...base, head: "band", band: SAPIN, photoSide: "right", name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "line", hText: SAPIN, line: VERT, acc: VERT, bullet: VERT };
+  if (id === "colonne") return { ...base, side: true, sideW: 64, band: NUIT, sideLab: [150, 222, 190], name: NUIT, title: VERT, hStyle: "line", hText: NUIT, line: VERT, acc: VERT, bullet: VERT };
+  if (id === "moderne") return { ...base, head: "plain", stripe: [[0, 140, BLEU], [140, 210, VERT]], photoSide: "right", name: BLEU, nameRest: "normal", title: VERT, cText: GRAY, cLab: BLEU, headLine: null, hStyle: "pill", hText: SAPIN, hBg: [223, 243, 234], line: VERT, acc: BLEU, bullet: VERT };
+  if (id === "sobre") return { ...base, head: "plain", photoSide: "right", pw: 17, ph: 22.5, name: INK, nameRest: "bold", title: [60, 60, 60], cText: [40, 40, 40], cLab: INK, headLine: [40, 40, 40], hStyle: "thin", hText: INK, line: [90, 90, 90], acc: [40, 40, 40], bullet: [60, 60, 60] };
+  return { ...base, head: "band", band: NAVY, photoSide: "left", name: WHITE, nameRest: "normal", title: LIGHT, cText: WHITE, cLab: LIGHT, hStyle: "square", hText: INK, line: NAVY, acc: BLUE, bullet: BLUE };
+}
+/* Choix du modèle de CV : bloc dans « Ma photo de CV », fenêtre des 5 modèles, et choix pour un seul CV dans sa fiche */
+const cvModeleDe = (id) => CV_MODELES.find((m) => m.id === id) || CV_MODELES[0];
+const cvModeleBloc = () => { const m = cvModeleDe(state.profil?.cvModele);
+  return `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><div class="row" style="align-items:center;gap:12px;flex-wrap:nowrap"><img src="cv-modeles/${m.id}.jpg" alt="" style="width:46px;height:65px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line);flex:none">
+    <div style="min-width:0;flex:1"><h2 style="margin:0">Modèle de mes CV</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${esc(m.nom)} · ${esc(m.desc)}</p></div>
+    <button type="button" class="small" data-cvm="open" style="flex:none">Changer</button></div></div>`; };
+function openCvModeles() {
+  const cur = cvModeleDe(state.profil?.cvModele).id;
+  openSheet(`
+    <div class="sheet-head"><div style="min-width:0"><span class="label">CV & lettres</span><h2>Choisis le modèle de tes CV</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <p class="muted" style="margin:0">Le texte ne change pas, seule la mise en page change. Les 5 modèles tiennent sur une page, avec ta photo, et restent lisibles par les logiciels de tri des recruteurs.</p>
+    <div class="cvm-grid">${CV_MODELES.map((m) => `<div class="cvm${m.id === cur ? " on" : ""}"><a href="cv-modeles/${m.id}.jpg" target="_blank" rel="noopener"><img src="cv-modeles/${m.id}.jpg" alt="Aperçu du modèle ${esc(m.nom)}" loading="lazy"></a>
+      <strong>${esc(m.nom)}${m.id === "classique" ? ' <span class="muted" style="font-weight:400">· d\'origine</span>' : ""}</strong><span class="muted">${esc(m.desc)}</span><span class="cvm-ats">✓ ${esc(m.ats)}</span>
+      ${m.id === cur ? `<span class="cvm-cur">✓ Ton modèle</span>` : `<button type="button" class="small primary" data-cvm="pick" data-id="${m.id}">Choisir</button>`}</div>`).join("")}</div>
+    <p class="muted" style="margin:0;font-size:.84rem">Tes CV refaits par l'appli prendront ce modèle. Un CV que tu as importé en PDF reste tel quel ; pour un seul CV, tu peux aussi choisir son modèle dans sa fiche.</p>`, "cvmodeles");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-cvm]"); if (!b) return;
+  if (b.dataset.cvm === "open") return openCvModeles();
+  if (b.dataset.cvm === "pick") { b.disabled = true; const m = cvModeleDe(b.dataset.id);
+    if (await saveProfil({ cvModele: m.id }, `Modèle « ${m.nom} » choisi pour tes CV`)) { renderDocs(); openCvModeles(); } else b.disabled = false; }
+});
+document.addEventListener("change", async (e) => {
+  const s = e.target.closest("#doc-modele"); if (!s || sheetKind !== "docview" || !state.db) return;
+  const d = editing, patch = { modele: s.value, pdfAJour: false };
+  try { await state.db.collection("documents").doc(d.id).update(patch); Object.assign(d, patch); const x = state.docs.find((y) => y.id === d.id); if (x) Object.assign(x, patch);
+    toast(s.value ? `Ce CV prend le modèle « ${cvModeleDe(s.value).nom} »` : "Ce CV reprend ton modèle"); viewDoc({ ...d }); } catch { toast("Enregistrement refusé, réessaie."); }
+});
 async function drawCV(pdf, d) {
   const photo = await cvPhoto(), bl = docBlocks(d.contenu, "cv");
-  const NAVY = [19, 33, 63], BLUE = [47, 95, 179], LIGHT = [169, 196, 245], WHITE = [255, 255, 255], INK = [17, 17, 17], GRAY = [70, 76, 86], M = 12, W = 210 - 2 * M, BOTTOM = 297 - 9;
+  const WHITE = [255, 255, 255], M = 12, W = 210 - 2 * M, BOTTOM = 297 - 9;
+  // Modèle choisi : celui du document, sinon celui du profil (par défaut « classique », la mise en page d'origine)
+  const TH = cvTheme(d);
   const firstH = bl.findIndex((b) => b.k === "h"), headB = (firstH < 0 ? bl : bl.slice(0, firstH)).filter((b) => b.k !== "gap" && String(b.t || "").trim());
   const name = headB.find((b) => b.k === "name")?.t || state.profil?.nom || "", others = headB.filter((b) => b.k !== "name").map((b) => b.t), title = others[0] || "", contact = others.slice(1);
   const body = firstH < 0 ? [] : bl.slice(firstH);
@@ -3038,44 +3096,102 @@ async function drawCV(pdf, d) {
     if (!la.length) continue;
     body.splice(k, j - k, { k: "cols", fo, la: la.map((t) => t.replace(/^([^,·]+),\s*/, "$1 · ")) });
   }
-  const LW = (s) => { f("bold", s, BLUE); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
-  const PW = 18, PH = 24;
+  const LW = (s) => { f("bold", s, TH.acc); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
+  const PW = TH.pw || 18, PH = TH.ph || 24;
+  // Colonne latérale : compétences, langues et coordonnées à gauche ; le reste à droite
+  const SIDE_RE = /^(COMP[ÉE]TENCES|KEY SKILLS|SKILLS|LANGUES?|LANGUAGES?|LOGICIELS|OUTILS|CENTRES?|INT[ÉE]R[ÊE]TS|INTERESTS|SOFT SKILLS|QUALIT[ÉE]S)/;
+  let main = body, side = [];
+  if (TH.side) { main = []; let to = main;
+    body.forEach((b) => { if (b.k === "h") to = SIDE_RE.test(b.t) ? side : main;
+      if (b.k === "cols") { main.push({ k: "h", t: EN ? "EDUCATION" : "FORMATION" }, ...b.fo.map((t) => ({ k: "line", t }))); side.push({ k: "h", t: EN ? "LANGUAGES" : "LANGUES" }, ...b.la.map((t) => ({ k: "line", t }))); }
+      else to.push(b); }); }
+  const contactPairs = (c) => { const P = String(c).split(CONTACT_LAB); if (P.length < 3 || P[0].trim()) return null; const out = []; for (let i = 1; i < P.length; i += 2) out.push([P[i], (P[i + 1] || "").trim()]); return out; };
+  // Titre de rubrique selon le modèle : carré bleu (classique), filet (sapin, sobre, colonne) ou pastille (moderne)
+  const heading = (t, x, w, y, s, draw) => {
+    const T = (txt, xx, yy) => { if (draw) pdf.text(txt, xx, yy); };
+    const h = f("bold", s * 1.15, TH.hText);
+    if (TH.hStyle === "square") { if (draw) { pdf.setFillColor(...TH.acc); pdf.rect(x, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.3); pdf.line(x, y + h * 1.3, x + w, y + h * 1.3); }
+      pdf.setCharSpace(0.9); T(pdfSafe(t), x + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); return y + h * 1.3 + s * 0.3; }
+    if (TH.hStyle === "pill") { if (draw) { pdf.setFillColor(...TH.hBg); pdf.rect(x, y - h * 0.15, w, h * 1.35, "F"); pdf.setFillColor(...TH.bullet); pdf.rect(x, y - h * 0.15, 1.2, h * 1.35, "F"); }
+      T(pdfSafe(t), x + 3, y + h * 0.8); return y + h * 1.2 + s * 0.4; }
+    T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(TH.hStyle === "thin" ? 0.25 : 0.5); pdf.line(x, y + h * 1.25, x + w, y + h * 1.25); } return y + h * 1.25 + s * 0.35;
+  };
+  // Corps d'une colonne (le CV entier pour les modèles sur une colonne)
+  const flow = (items, X, WW, y, s, draw) => {
+    const T = (txt, x, yy, opt) => { if (draw) pdf.text(txt, x, yy, opt); }; let h;
+    for (const b of items) {
+      if (b.k === "gap" || (b.k !== "cols" && !String(b.t || "").trim())) continue;
+      if (b.k === "h") { y += s * 0.5; y = heading(b.t, X, WW, y, s, draw); continue; }
+      if (b.k === "kv") { const lw = LW(s); h = f("normal", s, TH.ink) * 1.32; const hh = rich(segs(b.t, "normal", TH.ink), X + lw, y, WW - lw, s, h, draw); f("bold", s, TH.acc); T(pdfSafe(b.a), X, y + h * 0.75); y += hh + 0.3; continue; }
+      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? TH.acc : TH.ink); T(pdfSafe(r), X, y + h * 0.8); if (dt) { f("normal", s * 0.95, TH.gray); T(pdfSafe(dt), X + WW, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
+      // « Société — Contrat » en couleur, puis le détail (« · dispositifs médicaux implantables ») en italique gris ; « · en mission chez … » reste en couleur
+      if (b.k === "org") { h = f("bold", s * 0.98, TH.acc) * 1.32; const P = b.t.split(" · "), q = P.findIndex((x, k) => k > 0 && !/^(en mission|chez|pour le compte|on assignment|at|for)\b/i.test(x));
+        const sg = q > 0 ? [{ t: P.slice(0, q).join(" · "), st: "bold", col: TH.acc }, { t: " · ", st: "normal", col: TH.gray }, { t: P.slice(q).join(" · "), st: "italic", col: TH.gray }] : [{ t: b.t, st: "bold", col: TH.acc }];
+        y += rich(sg, X, y, WW, s * 0.98, h, draw); continue; }
+      if (b.k === "desc") { h = f("italic", s, TH.gray) * 1.32; y += rich(segs(b.t, "italic", TH.gray), X, y, WW, s, h, draw); y += 0.2; continue; }
+      if (b.k === "cols") { const g = 8, wl = (WW - g) * 0.62, xr = X + wl + g, wr = WW - wl - g; y += s * 0.5; let yl = heading(EN ? "EDUCATION" : "FORMATION", X, wl, y, s, draw), yr = heading(EN ? "LANGUAGES" : "LANGUES", xr, wr, y, s, draw);
+        b.fo.forEach((t) => { const q = t.indexOf(" — "), a = q > 0 ? t.slice(0, q) : t, c = q > 0 ? t.slice(q) : ""; h = f("bold", s, TH.ink) * 1.36; const aw = pdf.getTextWidth(pdfSafe(a)); f("normal", s, TH.ink);
+          if (c && aw + pdf.getTextWidth(pdfSafe(c)) <= wl) { f("bold", s, TH.ink); T(pdfSafe(a), X, yl + h * 0.75); f("normal", s, TH.ink); T(pdfSafe(c), X + aw, yl + h * 0.75); yl += h; }
+          else split(t, wl).forEach((l) => { T(l, X, yl + h * 0.75); yl += h; }); });
+        b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, TH.ink) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, TH.ink); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
+        y = Math.max(yl, yr); continue; }
+      if (b.k === "li") { h = f("normal", s, TH.ink) * 1.3; if (draw) { pdf.setFillColor(...TH.bullet); pdf.circle(X + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", TH.ink), X + 4.5, y, WW - 4.5, s, h, draw); y += 0.15; continue; }
+      if (b.k === "line" && / — /.test(b.t) && TH.side) { const q = b.t.indexOf(" — "); h = f("normal", s, TH.ink) * 1.36; y += rich([{ t: b.t.slice(0, q), st: "bold", col: TH.ink }, { t: b.t.slice(q), st: "normal", col: TH.ink }], X, y, WW, s, h, draw); continue; }
+      h = f("normal", s, TH.ink) * 1.36; y += rich(segs(b.t, "normal", TH.ink), X, y, WW, s, h, draw);
+    }
+    return y;
+  };
+  // Colonne de gauche (modèle « Colonne ») : photo, coordonnées, compétences, langues, en blanc sur fond coloré
+  const sideFlow = (s, draw) => {
+    const SW = TH.sideW, X = 7, WW = SW - 14, T = (txt, x, yy) => { if (draw) pdf.text(txt, x, yy); }; let y = 9, h;
+    if (photo) { const pw = 30, ph = 40, px = (SW - pw) / 2; if (draw) { pdf.setFillColor(...WHITE); pdf.rect(px - 0.7, y - 0.7, pw + 1.4, ph + 1.4, "F"); try { pdf.addImage(photo.url, photo.fmt, px, y, pw, ph); } catch {} } y += ph + 6; }
+    const sh = (t) => { y += s * 0.4; h = f("bold", s * 1.05, WHITE); T(pdfSafe(t), X, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.sideLab); pdf.setLineWidth(0.3); pdf.line(X, y + h * 1.25, X + WW, y + h * 1.25); } y += h * 1.25 + s * 0.4; };
+    const pairs = contact.map(contactPairs).filter(Boolean).flat();
+    if (pairs.length) { sh(EN ? "CONTACT" : "COORDONNÉES");
+      pairs.forEach(([a, v]) => { h = f("bold", s * 0.85, TH.sideLab); T(pdfSafe(a), X, y + h * 0.8); y += h * 1.15; h = f("normal", s * 0.95, WHITE); split(v, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += 0.8; }); }
+    for (const b of side) {
+      if (b.k === "gap" || !String(b.t || "").trim()) continue;
+      if (b.k === "h") { sh(b.t); continue; }
+      if (b.k === "kv") { h = f("bold", s * 0.95, TH.sideLab); split(noMk(b.a), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.2; }); h = f("normal", s * 0.92, WHITE); split(noMk(b.t), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; }); y += 1; continue; }
+      const P = noMk(b.t).split(" · ");
+      if (P.length > 1 && P[0].length < 30) { h = f("bold", s * 0.95, WHITE); T(pdfSafe(P[0]), X, y + h * 0.8); y += h * 1.2; h = f("normal", s * 0.9, TH.sideLab); split(P.slice(1).join(" · "), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += 0.8; continue; }
+      h = f("normal", s * 0.92, WHITE); split(noMk(b.t).replace(/^[-•]\s*/, ""), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; });
+    }
+    return y;
+  };
   const run = (s, draw, H0) => {
     const T = (txt, x, y, opt) => { if (draw) pdf.text(txt, x, y, opt); };
-    if (draw) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, H0, "F");
-      if (photo) { pdf.setFillColor(...WHITE); pdf.rect(M - 0.5, 5.5, PW + 1, PH + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, M, 6, PW, PH); } catch {} } }
-    // Bandeau
-    const hx = photo ? M + PW + 6 : M, hw = 210 - hx - M; let y = 6, h;
-    h = f("bold", s * 2.7, WHITE); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
-    const fw = pdf.getTextWidth(first + " "); f("normal", s * 2.7, WHITE); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
-    if (title) { h = f("bold", s * 1.25, LIGHT); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
-    h = f("normal", s * 0.98, WHITE); contact.forEach((c) => { y += rich(contactSegs(c, WHITE, LIGHT), hx, y, hw, s * 0.98, h * 1.4, draw, h * 0.8); });
-    const H = Math.max(y + 3, photo ? 6 + PH + 4 : 0); y = H + 3;
-    // Corps
-    for (const b of body) {
-      if (b.k === "gap" || (b.k !== "cols" && !String(b.t || "").trim())) continue;
-      if (b.k === "h") { y += s * 0.5; h = f("bold", s * 1.15, INK);
-        if (draw) { pdf.setFillColor(...BLUE); pdf.rect(M, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...NAVY); pdf.setLineWidth(0.3); pdf.line(M, y + h * 1.3, M + W, y + h * 1.3); }
-        pdf.setCharSpace(0.9); T(pdfSafe(b.t), M + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); y += h * 1.3 + s * 0.3; continue; }
-      if (b.k === "kv") { const lw = LW(s); h = f("normal", s, INK) * 1.32; const hh = rich(segs(b.t, "normal", INK), M + lw, y, W - lw, s, h, draw); f("bold", s, BLUE); T(pdfSafe(b.a), M, y + h * 0.75); y += hh + 0.3; continue; }
-      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? BLUE : INK); T(pdfSafe(r), M, y + h * 0.8); if (dt) { f("normal", s * 0.95, GRAY); T(pdfSafe(dt), M + W, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
-      // « Société — Contrat » en bleu, puis le détail (« · dispositifs médicaux implantables ») en italique gris ; « · en mission chez … » reste en bleu
-      if (b.k === "org") { h = f("bold", s * 0.98, BLUE) * 1.32; const P = b.t.split(" · "), q = P.findIndex((x, k) => k > 0 && !/^(en mission|chez|pour le compte|on assignment|at|for)\b/i.test(x));
-        const sg = q > 0 ? [{ t: P.slice(0, q).join(" · "), st: "bold", col: BLUE }, { t: " · ", st: "normal", col: GRAY }, { t: P.slice(q).join(" · "), st: "italic", col: GRAY }] : [{ t: b.t, st: "bold", col: BLUE }];
-        y += rich(sg, M, y, W, s * 0.98, h, draw); continue; }
-      if (b.k === "desc") { h = f("italic", s, GRAY) * 1.32; y += rich(segs(b.t, "italic", GRAY), M, y, W, s, h, draw); y += 0.2; continue; }
-      if (b.k === "cols") { const g = 8, wl = (W - g) * 0.62, xr = M + wl + g, wr = W - wl - g; let yl = y, yr = y;
-        const head = (t, x, w, yy) => { h = f("bold", s * 1.15, INK); if (draw) { pdf.setFillColor(...BLUE); pdf.rect(x, yy + s * 0.5 + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...NAVY); pdf.setLineWidth(0.3); pdf.line(x, yy + s * 0.5 + h * 1.3, x + w, yy + s * 0.5 + h * 1.3); } pdf.setCharSpace(0.9); T(t, x + h * 1.05, yy + s * 0.5 + h * 0.8); pdf.setCharSpace(0); return yy + s * 0.5 + h * 1.3 + s * 0.3; };
-        yl = head(EN ? "EDUCATION" : "FORMATION", M, wl, yl); yr = head(EN ? "LANGUAGES" : "LANGUES", xr, wr, yr);
-        b.fo.forEach((t) => { const q = t.indexOf(" — "), a = q > 0 ? t.slice(0, q) : t, c = q > 0 ? t.slice(q) : ""; h = f("bold", s, INK) * 1.36; const aw = pdf.getTextWidth(pdfSafe(a)); f("normal", s, INK);
-          if (c && aw + pdf.getTextWidth(pdfSafe(c)) <= wl) { f("bold", s, INK); T(pdfSafe(a), M, yl + h * 0.75); f("normal", s, INK); T(pdfSafe(c), M + aw, yl + h * 0.75); yl += h; }
-          else split(t, wl).forEach((l) => { T(l, M, yl + h * 0.75); yl += h; }); });
-        b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, INK) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, INK); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
-        y = Math.max(yl, yr); continue; }
-      if (b.k === "li") { h = f("normal", s, INK) * 1.3; if (draw) { pdf.setFillColor(...BLUE); pdf.circle(M + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", INK), M + 4.5, y, W - 4.5, s, h, draw); y += 0.15; continue; }
-      h = f("normal", s, INK) * 1.36; y += rich(segs(b.t, "normal", INK), M, y, W, s, h, draw);
+    let h;
+    if (TH.side) {
+      const SW = TH.sideW, X = SW + 8, WW = 210 - X - 10;
+      if (draw) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, SW, 297, "F"); }
+      let y = 10;
+      h = f("bold", s * 2.6, TH.name); split(name, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.05; }); y += 0.6;
+      if (title) { h = f("bold", s * 1.2, TH.title); split(title, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); }
+      const free = contact.filter((c) => !contactPairs(c));
+      if (free.length) { h = f("italic", s * 0.95, TH.gray); free.forEach((c) => split(noMk(c), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; })); }
+      if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.8); pdf.line(X, y + 1.5, X + 18, y + 1.5); }
+      y += 3;
+      // Le texte de droite est écrit avant celui de gauche : les robots de tri lisent d'abord le parcours
+      y = flow(main, X, WW, y, s, draw);
+      return { y: Math.max(y, sideFlow(s, draw)), H: 0 };
     }
-    return { y, H };
+    // En-tête : bandeau de couleur (classique, sapin) ou en-tête blanc (sobre, moderne)
+    const band = TH.head === "band", right = TH.photoSide === "right";
+    if (draw) {
+      if (band) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, 210, H0, "F"); }
+      if (TH.stripe) TH.stripe.forEach(([x0, x1, col]) => { pdf.setFillColor(...col); pdf.rect(x0, 0, x1 - x0, 3.2, "F"); });
+      if (photo) { const px = right ? 210 - M - PW : M, py = TH.stripe ? 8.5 : 6; pdf.setFillColor(...(band ? WHITE : TH.line)); pdf.rect(px - 0.5, py - 0.5, PW + 1, PH + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, px, py, PW, PH); } catch {} }
+    }
+    const top = TH.stripe ? 8.5 : 6, hx = photo && !right ? M + PW + 6 : M, hw = 210 - hx - M - (photo && right ? PW + 6 : 0); let y = top;
+    h = f("bold", s * 2.7, TH.name); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
+    const fw = pdf.getTextWidth(first + " "); f(TH.nameRest || "normal", s * 2.7, TH.name); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
+    if (title) { h = f("bold", s * 1.25, TH.title); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
+    h = f("normal", s * 0.98, TH.cText); contact.forEach((c) => { y += rich(contactSegs(c, TH.cText, TH.cLab), hx, y, hw, s * 0.98, h * 1.4, draw, h * 0.8); });
+    const H = Math.max(y + 3, photo ? top + PH + 4 : 0);
+    if (draw && !band && TH.headLine) { pdf.setDrawColor(...TH.headLine); pdf.setLineWidth(0.4); pdf.line(M, H, 210 - M, H); }
+    y = H + 3;
+    return { y: flow(body, M, W, y, s, draw), H };
   };
   let s = 9.4; for (; s > 7; s -= 0.15) if (run(s, false).y <= BOTTOM) break;
   run(s, true, run(s, false).H);
@@ -3169,6 +3285,7 @@ function viewDoc(d) {
       <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button></div>
     ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.85rem">Tu as modifié le texte, mais le PDF n'a pas encore été refait. Appuie sur « Créer le PDF ».</p>` : ""}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.85rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
+    ${d.type === "cv" && state.db ? `<div class="field" style="margin:0"><label for="doc-modele">Modèle de ce CV</label><select id="doc-modele"><option value="">Mon modèle (${esc(cvModeleDe(state.profil?.cvModele).nom)})</option>${CV_MODELES.map((m) => `<option value="${m.id}"${d.modele === m.id ? " selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></div>` : ""}
     <div class="doc-view" id="doc-view">${pdfOk || (d.contenu || "").trim() ? `<p class="muted">Ouverture du PDF…</p>` : paperHTML(d)}</div>
     ${used.length ? `<div class="field"><span class="lbl">Utilisé pour</span><div class="tags">${used.map((c) => `<button type="button" class="small" data-open="${esc(c.id)}">${esc(c.entreprise || c.poste)}</button>`).join("")}</div></div>` : ""}`, "docview");
   if (pdfOk || (d.contenu || "").trim()) renderPdf(d, !pdfOk);
