@@ -4818,6 +4818,7 @@ async function geoRun() {
   if (neuf) { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch { /* plein */ } render(); }
 }
 function distKm(o) {
+  if (Number.isFinite(+o?.distanceKm) && o.distanceKm !== "" && o.distanceKm != null) return Math.round(+o.distanceKm); // déjà calculée par la veille
   const a = geoPos(homeLieu()), b = geoPos(lieuDe(o?.ville || o?.lieu || "")); if (!a || !b) return null;
   const R = Math.PI / 180, dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
   const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2;
