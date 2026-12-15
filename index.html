@@ -573,6 +573,10 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .comp-lv button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .comp-row.c-guess .n::after { content: " · à confirmer"; color: var(--muted); font-size: .76rem; font-weight: 500; }
 .comp-cond { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.rayon-field { grid-column: 1 / -1; gap: 6px; }
+.rayon-field .lbl { font-size: .85rem; font-weight: 600; }
+.rayon-field .chips { flex-wrap: wrap; overflow: visible; }
+.dist-tag { font-size: .78rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
 /* Accueil épuré */
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 2px; }
 .home-head .date { color: var(--muted); font-size: .85rem; }
@@ -2181,7 +2185,7 @@ function compText() {
 - Pratiqué (2) : ${by(2) || "—"}
 - Notions (1) : ${by(1) || "—"}
 - Jamais fait (0) : ${by(0) || "—"}
-Une offre centrée sur des compétences à 0 ne lui convient pas ; ne lui attribue jamais une compétence à 0.${cond.deplacements ? "\nDéplacements : " + cond.deplacements : ""}${cond.trajetMax ? "\nTrajet maximum depuis chez lui : " + cond.trajetMax : ""}${cond.encadrement ? "\nEncadrement : " + cond.encadrement : ""}`;
+Une offre centrée sur des compétences à 0 ne lui convient pas ; ne lui attribue jamais une compétence à 0.${cond.deplacements ? "\nDéplacements : " + cond.deplacements : ""}${cond.trajetMax ? "\nTrajet maximum depuis chez lui : " + cond.trajetMax : ""}${cond.rayonKm != null && cond.rayonKm !== "" ? "\nDistance maximum acceptée : " + (+cond.rayonKm ? cond.rayonKm + " km à vol d'oiseau (au-delà du trajet idéal, l'offre reste possible en second choix)" : "toute la France") : ""}${cond.encadrement ? "\nEncadrement : " + cond.encadrement : ""}`;
 }
 function renderComp() {
   const el = $("#comp"); if (!el) return;
@@ -2198,7 +2202,7 @@ function renderComp() {
     ${L.length ? "" : `<div class="row"><button type="button" class="small primary" data-comp-ai>Remplir depuis mon CV avec Claude</button></div>`}
     ${todo.length ? `<details class="sec" ${op("todo")}><summary>À me dire <small>${todo.length}</small></summary><div class="body">${todo.map(row).join("")}</div></details>` : ""}
     ${cats.map((c) => { const xs = L.filter((x) => (x.categorie || "Autres") === c && x.niveau != null); return xs.length ? `<details class="sec" ${op("c:" + c)}><summary>${esc(c)} <small>${xs.length}</small></summary><div class="body">${xs.map(row).join("")}</div></details>` : ""; }).join("")}
-    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}</div></details>
+    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
     <div class="row"><input id="comp-new" placeholder="Ajouter une compétence (ex. Ansys)" style="flex:1 1 200px"><select id="comp-cat" style="flex:0 1 200px">${(cats.length ? cats : ["Autres"]).map((c) => `<option>${esc(c)}</option>`).join("")}</select><button type="button" class="small" data-comp-add>Ajouter</button></div>`;
 }
 async function compSave(list, msg) { const ok = await saveProfil({ competencesDetail: list }, msg); renderComp(); return ok; }
@@ -2721,6 +2725,7 @@ function openProfil() {
       <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="ex. 45 k€ brut / an"></div>
       <div class="field"><label for="p-mob">Mobilité</label><input id="p-mob" value="${esc(p.mobilite)}" placeholder="ex. Mobile en France"></div>
     </div>
+    ${rayonField("p")}
     <div class="field"><label for="p-presta">Offres de sociétés de prestation (ESN, conseil, bureaux d'études en mission chez un client)</label><select id="p-presta"><option value="oui"${sansPresta() ? "" : " selected"}>Oui, en deuxième choix après l'embauche en direct</option><option value="non"${sansPresta() ? " selected" : ""}>Non, ne m'en propose plus</option></select></div>
     <div class="field"><label for="p-li">Mon profil LinkedIn</label><input id="p-li" value="${esc(p.linkedin)}" placeholder="linkedin.com/in/…"></div>
     <div class="field"><label for="p-pitch">Présentation en une phrase (pour LinkedIn)</label><textarea id="p-pitch" rows="2">${esc(p.pitch)}</textarea></div>
@@ -4709,7 +4714,7 @@ function renderAlerts() {
   const a = state.alertes || {}, isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire", list = openOffers().sort((x, y) => isP(x) - isP(y) || (y.score ?? 0) - (x.score ?? 0));
   $("#alerts-meta").textContent = a.date ? `${list.length} nouvelle${list.length > 1 ? "s" : ""} · ${fmt(a.date).replace(/\.$/, "")}` : "À lancer";
   el.innerHTML = (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span> ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
+      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
       ${o.pourquoi ? `<span class="muted" style="font-size:.85rem">${esc(o.pourquoi)}</span>` : ""}
       <span class="muted" style="font-size:.78rem">${ageTag(o)}${o.source ? " · " + esc(o.source) : ""}</span><div class="row">${prepBtn(o)}<button type="button" class="small" data-alert-keep="${esc(o.url)}">Garder</button><button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Ignorer</button></div></div>`).join("")
     : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? (window.jobelloOffresActives ? "Tes offres arrivent ici chaque matin, d'après ta fiche." : "Ajoute les offres qui t'intéressent avec « Ajouter une candidature » : la recherche automatique arrive bientôt.") : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
@@ -4772,10 +4777,72 @@ const MAX_AGE = 14;
 const offerAge = (o) => { const t = Date.parse(o?.date || ""); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
 const tooOld = (o) => { const a = offerAge(o); return a !== null && a > MAX_AGE; };
 const ageTag = (o) => { const a = offerAge(o); return a === null ? `<span class="age unk">date non précisée</span>` : `<span class="age${a > MAX_AGE ? " old" : a <= 3 ? " new" : ""}">${a === 0 ? "aujourd'hui" : a === 1 ? "hier" : "il y a " + a + " j"}${a > MAX_AGE ? " · sûrement pourvue" : ""}</span>`; };
+/* ---------- Distance maximum des offres (15/12/2026) : profil.conditions.rayonKm, à vol d'oiseau depuis chez soi.
+   Le trajet maximum reste la règle pour juger une offre ; la distance écarte d'office ce qui est plus loin.
+   Coordonnées des villes : geo.api.gouv.fr (gratuit, sans clé), gardées dans le téléphone. Ville inconnue = offre gardée. */
+const RAYONS = [10, 25, 50, 100, 200, 0]; // 0 = toute la France
+const rayonKm = () => Math.max(0, +(state.profil?.conditions?.rayonKm || 0) || 0);
+const GEO_KEY = "jobello-geo";
+let geoCache = (() => { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}") || {}; } catch { return {}; } })();
+const geoQueue = new Set(); let geoBusy = false;
+const PAS_UNE_VILLE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest)\b/;
+function lieuDe(v) {
+  const s = String(v || "").replace(/\s+/g, " ").trim(); if (!s) return null;
+  const cp = (s.match(/\b(\d{5})\b/) || [])[1] || "";
+  const dep = (s.match(/\((\d{2,3}|2[AB])\)/i) || s.match(/^(\d{2,3}|2[AB])\s*-\s/i) || s.match(/\s-\s*(\d{2,3}|2[AB])$/i) || [])[1] || "";
+  const nom = s.replace(/\(.*?\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/^(\d{2,3}|2[AB])\s*-\s*/i, "").replace(/\s*-\s*(\d{2,3}|2[AB])$/i, "").replace(/\b\d{1,2}\s*(e|er|ème|eme)\b/gi, " ").split(/[,;/|]/)[0].replace(/\s+/g, " ").trim();
+  const n = nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (!cp && (!nom || PAS_UNE_VILLE.test(n))) return null;
+  return { nom, dep, cp, cle: (cp || dep) + "|" + n };
+}
+const homeLieu = () => { const p = state.profil || {}; return lieuDe([p.codePostal, p.ville].filter(Boolean).join(" ") || p.fiche?.ville || ""); };
+function geoPos(l) {
+  if (!l) return null; const c = geoCache[l.cle];
+  if (c === undefined) { geoQueue.add(JSON.stringify(l)); geoRun(); return null; }
+  return c; // [lat, lon] ou 0 (introuvable)
+}
+async function geoRun() {
+  if (geoBusy || !geoQueue.size) return; geoBusy = true; let neuf = false;
+  await new Promise((r) => setTimeout(r, 50));
+  for (const j of [...geoQueue]) {
+    geoQueue.delete(j); const l = JSON.parse(j); if (geoCache[l.cle] !== undefined) continue;
+    const q = l.cp && !l.nom ? `codePostal=${l.cp}` : `nom=${encodeURIComponent(l.nom)}${l.dep ? "&codeDepartement=" + encodeURIComponent(l.dep) : l.cp ? "&codePostal=" + l.cp : ""}`;
+    try {
+      const r = await fetch(`https://geo.api.gouv.fr/communes?${q}&fields=centre,population&boost=population&limit=1`);
+      if (!r.ok) continue; // réseau : on réessaiera plus tard
+      const x = (await r.json())[0]; const co = x?.centre?.coordinates;
+      geoCache[l.cle] = co ? [co[1], co[0]] : 0; neuf = true;
+    } catch { break; }
+  }
+  geoBusy = false;
+  if (neuf) { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch { /* plein */ } render(); }
+}
+function distKm(o) {
+  if (Number.isFinite(+o?.distanceKm) && o.distanceKm !== "" && o.distanceKm != null) return Math.round(+o.distanceKm); // déjà calculée par la veille
+  const a = geoPos(homeLieu()), b = geoPos(lieuDe(o?.ville || o?.lieu || "")); if (!a || !b) return null;
+  const R = Math.PI / 180, dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(h)));
+}
+const distTag = (o) => { const d = distKm(o); return d == null ? "" : ` <span class="dist-tag">à ${d < 2 ? "moins de 2" : d} km</span>`; };
+window.jobelloDistTag = distTag;
+function rayonField(pre) {
+  const r = rayonKm(), t = state.profil?.conditions?.trajetMax;
+  return `<div class="field rayon-field"><span class="lbl">Distance maximum des offres</span><div class="chips" role="group" aria-label="Distance maximum des offres">${RAYONS.map((k) => `<button type="button" data-rayon="${k}" aria-pressed="${r === k}">${k ? k + " km" : "Toute la France"}</button>`).join("")}</div>
+    <small class="muted">${r ? `À vol d'oiseau depuis ${esc((homeLieu() || {}).nom || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rayon]"); if (!b) return;
+  const k = +b.dataset.rayon || 0;
+  if (await saveProfil({ conditions: { ...(state.profil?.conditions || {}), rayonKm: k } }, k ? `Offres jusqu'à ${k} km` : "Offres de toute la France")) {
+    document.querySelectorAll("[data-rayon]").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.rayon === k))); render();
+  }
+});
+const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
 function openOffers() {
   const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
-    if (!o.url || horsMetier(o) || tooOld(o)) return false; const k = offerKey(o);
+    if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
     if (sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
     if (vus.has(o.url) || vus.has(k) || seen.has(k) || mine.has(k) || state.cands.some((c) => c.lien === o.url)) return false;
     seen.add(k); return true;
@@ -4820,7 +4887,7 @@ function renderPicks() {
   $("#picks-meta").textContent = list.length > 3 ? `Toutes (${list.length})` : "";
   el.innerHTML = list.slice(0, 3).map((o) => `<div class="pick"><div class="cc-top"><b>${esc(o.entreprise || "Société ?")}</b><span class="cc-tags">${isP(o) ? modeTag("prestataire") : ""}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} %</span>` : ""}${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span></div>
       <a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span class="muted" style="font-size:.82rem">${ageTag(o)} ${esc([o.ville, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).join(" · "))}</span>
+      <span class="muted" style="font-size:.82rem">${ageTag(o)} ${esc([o.ville, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).join(" · "))}${distTag(o)}</span>
       ${o.pourquoi ? `<span style="font-size:.86rem">${esc(o.pourquoi)}</span>` : ""}
       <div class="row">${prepBtn(o)}<button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Pas pour moi</button></div></div>`).join("");
 }
@@ -5601,7 +5668,7 @@ function renderOffers() {
     if (horsMetier(o)) return "";
     const already = state.cands.some((c) => c.lien && c.lien === o.url);
     return `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span> ${modeTag(o.mode)}</span>
+      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode)}</span>
       <span class="muted" style="font-size:.85rem">${ageTag(o)} ${[o.type, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).map(esc).join(" · ")}</span>
       <div class="row">${already ? "" : `${prepBtn(o)}`}<button type="button" class="small" ${already ? "disabled" : ""} data-addoffer="${i}">${already ? "Dans mes candidatures" : "Ajouter seulement"}</button>
       <a class="btn small" href="${esc(offerHref(o))}" target="_blank" rel="noopener">Voir l'offre</a></div></div>`;

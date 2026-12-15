@@ -145,7 +145,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3);
   if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
   const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
-  const rayon = RAYON[profil.conditions?.trajetMax || ""] || 30;
+  const rayon = Number(profil.conditions?.rayonKm) || RAYON[profil.conditions?.trajetMax || ""] || 30; // distance choisie (15/12), sinon déduite du trajet
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";

@@ -163,7 +163,7 @@
       <span class="inf">${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % pour toi</span>` : ""}${ageTag(o)}</span>
       <span class="ent">${esc(o.entreprise || "Société ?")}</span>
       <span class="pst">${esc(o.titre || "")}</span>
-      <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}</span>
+      <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
       ${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
       ${back || !window.jobelloChancesLigne ? "" : window.jobelloChancesLigne(o)}
       <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div>
