@@ -576,6 +576,12 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .rayon-field { grid-column: 1 / -1; gap: 6px; }
 .rayon-field .lbl { font-size: .85rem; font-weight: 600; }
 .rayon-field .chips { flex-wrap: wrap; overflow: visible; }
+.veille-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: .9rem; }
+.veille-bar.off { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
+.veille-bar.off b { color: inherit; }
+.veille-bar .veille-t { min-width: 0; flex: 1 1 220px; }
+.veille-bar button { flex: none; min-height: 40px; }
+.veille-bar .veille-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
 .dist-tag { font-size: .78rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
 /* Accueil épuré */
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 2px; }
@@ -933,6 +939,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <div class="row" id="hero-join" hidden></div>
     <div class="kpis" id="kpis"></div>
     <section class="home-block news" id="news-panel" hidden><div class="row between"><h2 class="home-h">Nouvelles réponses</h2><button type="button" class="news-all" data-news-vu="*">Tout vu</button></div><div class="tasks" id="news"></div><p class="news-note">Elles restent ici 12 h, puis tu les retrouves dans Suivi.</p></section>
+    <div class="veille-bar off" id="veille-top" hidden></div>
     <div id="focus" hidden></div>
     <section class="home-block prep-panel" id="prep-panel" hidden><div class="row between"><h2 class="home-h">Dossiers demandés à Claude</h2><span class="home-more" id="prep-meta"></span></div><div class="prep-list" id="prep-list"></div></section>
     <div class="home-grid">
@@ -943,6 +950,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
         <section class="home-block"><div class="row between"><h2 class="home-h">Où j'en suis</h2><a href="#candidatures" class="home-more">Suivi ›</a></div><div class="funnel" id="funnel"></div></section>
       </div>
     </div>
+    <div class="veille-bar" id="veille-home"></div>
     <section class="home-block" id="picks-panel" hidden><div class="row between"><h2 class="home-h">Offres pour toi</h2><a href="#plateformes" class="home-more" id="picks-meta"></a></div><div class="picks" id="picks"></div></section>
     <a class="home-foot" href="#candidatures" id="home-foot"></a>
   </section>
@@ -1017,6 +1025,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 
   <!-- PLATEFORMES / OFFRES -->
   <section class="view" id="v-plateformes" hidden>
+    <div class="veille-bar" id="veille-offres"></div>
     <details class="fold" id="sec-alerts" open><summary><span class="fold-t">Offres repérées pour toi</span><span class="fold-s" id="alerts-meta"></span></summary>
       <div class="fold-b"><div class="alerts" id="alerts"></div></div></details>
     <form class="panel" id="search-form">
@@ -2335,7 +2344,7 @@ function renderCareers(q) {
   $("#car-presta").innerHTML = x.length ? `<div class="car-grid">${x.map(card).join("")}</div>` : `<div class="empty">Aucune société de prestation dans ta liste.</div>`;
   $("#car-g-count").textContent = g.length + " sociétés"; $("#car-p-count").textContent = p.length + " sociétés"; $("#car-x-count").textContent = x.length + " sociétés";
 }
-function render() { renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
+function render() { renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
 
 /* ---------- Feuilles (dossier, document, profil) ---------- */
 let sheetKind = null, editing = null;
@@ -4718,7 +4727,7 @@ function renderAlerts() {
       ${o.pourquoi ? `<span class="muted" style="font-size:.85rem">${esc(o.pourquoi)}</span>` : ""}
       <span class="muted" style="font-size:.78rem">${ageTag(o)}${o.source ? " · " + esc(o.source) : ""}</span><div class="row">${prepBtn(o)}<button type="button" class="small" data-alert-keep="${esc(o.url)}">Garder</button><button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Ignorer</button></div></div>`).join("")
     : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? (window.jobelloOffresActives ? "Tes offres arrivent ici chaque matin, d'après ta fiche." : "Ajoute les offres qui t'intéressent avec « Ajouter une candidature » : la recherche automatique arrive bientôt.") : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
-    + `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`;
+    + (veilleArretee() ? "" : `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`);
 }
 async function runAlerts() {
   if (window.jobelloParRelais && window.jobelloParRelais() && window.jobelloOffresAuto) return window.jobelloOffresAuto($("#alerts-st"));
@@ -4838,8 +4847,56 @@ document.addEventListener("click", async (e) => {
     document.querySelectorAll("[data-rayon]").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.rayon === k))); render();
   }
 });
+/* ---------- Arrêter / reprendre la veille (15/12/2026, Tullio) : profil.veille
+   { active, arreteLe, reprisLe, rattrapage: { depuis, demandeLe, fait, ajoutees }, historique: [{ arret, reprise }] }.
+   Arrêtée : plus aucune nouvelle offre proposée (appli et tâches de veille). Le reste continue (relances, mails, entretiens).
+   À la reprise, la prochaine veille fait une passe de rattrapage depuis l'arrêt, au moins sur les 15 derniers jours
+   (la règle « offres de 14 jours maximum » reste). */
+const veilleArretee = () => state.profil?.veille?.active === false;
+const PASSAGES_VEILLE = [[7, 54], [12, 37], [17, 37]]; // heure de Paris
+const veilleInvite = () => !!(window.jobelloParRelais && window.jobelloParRelais()); // invités : offres chaque matin par la fonction « offres »
+function prochainPassage() {
+  if (veilleInvite()) return "demain matin";
+  const now = new Date(), paris = new Date(now.toLocaleString("en-US", { timeZone: "Europe/Paris" })), m = paris.getHours() * 60 + paris.getMinutes();
+  const p = PASSAGES_VEILLE.find(([h, mi]) => h * 60 + mi > m + 2);
+  return p ? `aujourd'hui vers ${p[0]}h${String(p[1]).padStart(2, "0")}` : "demain vers 7h54";
+}
+function veilleBar() {
+  const v = state.profil?.veille || {};
+  if (veilleArretee()) {
+    const d = v.arreteLe ? fmt(v.arreteLe.slice(0, 10)).replace(/\.$/, "") : "";
+    return `<span class="veille-t">⏸ <b>Veille arrêtée${d ? " depuis le " + esc(d) : ""}.</b> Aucune nouvelle offre ne t'est proposée. Tes candidatures, relances et entretiens continuent.</span><button type="button" class="small" data-veille="reprendre">▶ Reprendre la veille</button>`;
+  }
+  const r = v.rattrapage && !v.rattrapage.fait ? v.rattrapage : null;
+  const txt = r ? `Veille reprise : rattrapage des offres depuis le ${esc(fmt(r.depuis).replace(/\.$/, ""))} au prochain passage (${prochainPassage()}).`
+    : v.rattrapage?.fait && v.reprisLe && daysBetween(v.rattrapage.fait.slice(0, 10), todayISO()) <= 1 ? `Rattrapage fait${v.rattrapage.ajoutees != null ? " : " + v.rattrapage.ajoutees + " offre" + (v.rattrapage.ajoutees > 1 ? "s" : "") + " ajoutée" + (v.rattrapage.ajoutees > 1 ? "s" : "") : ""}. ${veilleInvite() ? "" : " La veille cherche chaque jour à 7h54, 12h37 et 17h37."}`
+    : veilleInvite() ? "Veille active : de nouvelles offres chaque matin." : "Veille active : de nouvelles offres chaque jour (7h54, 12h37, 17h37).";
+  return `<span class="veille-t"><span class="veille-dot" aria-hidden="true"></span>${txt}</span><button type="button" class="small ghost" data-veille="arreter">⏸ Arrêter la veille</button>`;
+}
+function renderVeille() {
+  const html = state.profil ? veilleBar() : "";
+  const off = veilleArretee(); // arrêtée : bandeau en haut de l'accueil ; active : petite ligne au-dessus des offres
+  [["#veille-top", off], ["#veille-home", !off], ["#veille-offres", true]].forEach(([sel, voir]) => { const el = $(sel); if (!el) return; const h = voir ? html : ""; el.hidden = !h; el.className = "veille-bar" + (off ? " off" : ""); el.innerHTML = h; });
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-veille]"); if (!b) return;
+  const v = { ...(state.profil?.veille || {}) }, now = new Date().toISOString(), hist = [...(v.historique || [])].slice(-9);
+  if (b.dataset.veille === "arreter") {
+    if (!confirm("Arrêter la veille ? Plus aucune nouvelle offre ne te sera proposée. Tes candidatures, relances et entretiens continuent. Tu pourras la reprendre quand tu veux : je rattraperai alors les offres manquées.")) return;
+    b.disabled = true;
+    if (await saveProfil({ veille: { ...v, active: false, arreteLe: now, historique: hist } }, "Veille arrêtée")) render();
+    b.disabled = false;
+  } else {
+    b.disabled = true;
+    const arret = (v.arreteLe || now).slice(0, 10), min15 = addDays(todayISO(), -15), depuis = arret < min15 ? arret : min15;
+    hist.push({ arret: v.arreteLe || null, reprise: now });
+    if (await saveProfil({ veille: { ...v, active: true, reprisLe: now, rattrapage: { depuis, demandeLe: now, fait: null }, historique: hist.slice(-10) } }, `Veille reprise : rattrapage ${prochainPassage()}`)) render();
+    b.disabled = false;
+  }
+});
 const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
 function openOffers() {
+  if (veilleArretee()) return []; // veille arrêtée : plus aucune offre proposée (15/12/2026)
   const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
     if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
@@ -5604,7 +5661,7 @@ document.addEventListener("click", (e) => {
   if (t.dataset.contact) return openContactSum(t.dataset.contact);
   if (t.dataset.action === "import-mail") return openMail();
   if (t.dataset.action === "li-maj") return openLiMaj();
-  if (t.dataset.action === "alerts-run") return runAlerts();
+  if (t.dataset.action === "alerts-run") return veilleArretee() ? toast("La veille est arrêtée : reprends-la d'abord.") : runAlerts();
   if (t.dataset.alertKeep) return alertMark(t.dataset.alertKeep, true);
   if (t.dataset.alertSkip) return alertMark(t.dataset.alertSkip, false);
   if (t.dataset.cible) return openCible(t.dataset.cible);
