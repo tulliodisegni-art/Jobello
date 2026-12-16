@@ -1,4 +1,4 @@
-/* Jobello : notifications et « Ajouter au calendrier ».
+/* Jobolino : notifications et « Ajouter au calendrier ».
    - Chaque appareil choisit les notifications qu'il veut recevoir (un interrupteur par type).
    - L'appli prépare la liste des rappels à venir et la range dans Supabase ; le serveur (fonction « notifications »)
      les envoie à l'heure dite, même quand l'appli est fermée.
@@ -66,16 +66,16 @@
         if (due && (i === 0 ? due <= d : due === d)) l.push({ c, pc });
       });
       if (l.length) add("relance", "relance:" + d, at(d, H, 2), l.length === 1 ? `Relance ${l[0].c.entreprise || "la société"} aujourd'hui` : `${l.length} relances aujourd'hui`,
-        l.length === 1 ? (l[0].pc ? `Via ${l[0].pc.nom || "ton contact"}. ` : "") + "Le message de relance est prêt dans Jobello." : `${names(l.map((x) => x.c))}. Les messages sont prêts dans Jobello.`, l.length === 1 ? link(l[0].c) : "./#accueil");
+        l.length === 1 ? (l[0].pc ? `Via ${l[0].pc.nom || "ton contact"}. ` : "") + "Le message de relance est prêt dans Jobolino." : `${names(l.map((x) => x.c))}. Les messages sont prêts dans Jobolino.`, l.length === 1 ? link(l[0].c) : "./#accueil");
     }
     // Entretiens : la veille, 1 h avant, après, puis le remerciement
     cands.forEach((c) => {
       if (!c.dateEntretien || c.dateEntretien < addDays(today, -1)) return;
       const d = c.dateEntretien, h = /^\d{1,2}:\d{2}$/.test(c.heureEntretien || "") ? c.heureEntretien : "", ty = typeOf(c), e = c.entreprise || "la société", id = `${c.id}:${d}${h}`;
       const deja = (c.entretiens || []).some((x) => x.date === d);
-      const ou = c.lieuEntretien ? `📍 ${c.lieuEntretien}` : c.lienVisio ? "Le lien de la visio est dans Jobello." : "";
+      const ou = c.lieuEntretien ? `📍 ${c.lieuEntretien}` : c.lienVisio ? "Le lien de la visio est dans Jobolino." : "";
       add("entretien", "ent-veille:" + id, at(addDays(d, -1), "19:00"), `Demain : entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`,
-        [`${h ? "À " + hh(h) : "Heure à confirmer"}${c.avecQui ? " avec " + c.avecQui : ""}.`, ou, "Ton antisèche t'attend dans Jobello."].filter(Boolean).join("\n"), link(c, "antiseche"));
+        [`${h ? "À " + hh(h) : "Heure à confirmer"}${c.avecQui ? " avec " + c.avecQui : ""}.`, ou, "Ton antisèche t'attend dans Jobolino."].filter(Boolean).join("\n"), link(c, "antiseche"));
       add("entretien", "ent-avant:" + id, h ? at(d, h, -60) : at(d, "08:00"), `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e} ${h ? "à " + hh(h) : "aujourd'hui"}`,
         [c.poste, ou || "Bonne chance !"].filter(Boolean).join("\n"), link(c, "antiseche"));
       // le matin même, l'antisèche, si l'entretien est assez tard dans la journée
@@ -84,7 +84,7 @@
       if (!deja) add("apres", "apres:" + id, h ? at(d, h, 120) : at(d, "18:30"), `Alors, ${ty.nom} chez ${e} ?`,
         "Note comment ça s'est passé et ce qui suit, tant que c'est frais.", link(c, "suite"));
       if (!c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
-        "Un mail de remerciement court fait la différence. Il est prêt dans Jobello.", link(c));
+        "Un mail de remerciement court fait la différence. Il est prêt dans Jobolino.", link(c));
     });
     // Bilan du lundi : la semaine passée et celle qui commence
     const lundi = mornings(8).find((d) => new Date(d + "T12:00:00").getDay() === 1);
@@ -133,18 +133,20 @@
   const currentSub = async () => { if (!pushOK) return null; const reg = await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; };
 
   async function etat() {
-    if (!supa()) return { k: "compte", m: "Connecte-toi à ton compte Jobello pour recevoir des notifications." };
-    if (isIOS && !standalone) return { k: "installer", m: "Sur iPhone, les notifications marchent quand Jobello est installée : dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Jobello depuis son icône." };
-    if (!pushOK) return { k: "non", m: "Ce navigateur ne sait pas recevoir de notifications. Sur iPhone, installe Jobello sur l'écran d'accueil (iOS 16.4 ou plus récent)." };
-    if (Notification.permission === "denied") return { k: "refuse", m: isIOS ? "Les notifications sont bloquées : Réglages de l'iPhone › Notifications › Jobello › Autoriser." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur." };
+    if (!supa()) return { k: "compte", m: "Connecte-toi à ton compte Jobolino pour recevoir des notifications." };
+    // appli des stores : les notifications du téléphone viendront avec la prochaine version (APNs / Firebase)
+    if (window.JB_NATIVE) return { k: "non", m: "Dans l'appli, les notifications arrivent avec la prochaine version. En attendant, tes relances et entretiens restent dans « À faire » et dans l'onglet Agenda." };
+    if (isIOS && !standalone) return { k: "installer", m: "Sur iPhone, les notifications marchent quand Jobolino est installée : dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Jobolino depuis son icône." };
+    if (!pushOK) return { k: "non", m: "Ce navigateur ne sait pas recevoir de notifications. Sur iPhone, installe Jobolino sur l'écran d'accueil (iOS 16.4 ou plus récent)." };
+    if (Notification.permission === "denied") return { k: "refuse", m: isIOS ? "Les notifications sont bloquées : Réglages de l'iPhone › Notifications › Jobolino › Autoriser." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur." };
     const sub = await currentSub();
     if (sub && ls.get("notifOn", false) && Notification.permission === "granted") return { k: "on", m: "Activées sur cet appareil." };
-    return { k: "off", m: "Touche le bouton pour que Jobello te prévienne, même appli fermée." };
+    return { k: "off", m: "Touche le bouton pour que Jobolino te prévienne, même appli fermée." };
   }
   async function activer() {
     const s = supa(); if (!s) throw new Error("Connecte-toi d'abord.");
     const perm = await Notification.requestPermission();
-    if (perm !== "granted") throw new Error(isIOS ? "Autorise les notifications quand l'iPhone le demande (ou dans Réglages › Notifications › Jobello)." : "Autorise les notifications pour continuer.");
+    if (perm !== "granted") throw new Error(isIOS ? "Autorise les notifications quand l'iPhone le demande (ou dans Réglages › Notifications › Jobolino)." : "Autorise les notifications pour continuer.");
     const { data: key, error } = await s.sb.rpc("push_public_key");
     if (error || !key) throw new Error("Le serveur des notifications n'est pas encore branché. Il reste une étape à faire dans Supabase (voir NOTIFICATIONS.md).");
     const reg = await navigator.serviceWorker.ready;
@@ -211,7 +213,7 @@
       const e = await etat(), p = prefs(), H = heure(), on = e.k === "on";
       const futurs = planifier().filter((x) => p[x.kind]).slice(0, 4);
       let groupe = "";
-      ov.innerHTML = `<div class="nt" role="dialog" aria-label="Notifications"><div class="nt-hd"><button type="button" class="nt-x" aria-label="Fermer">✕</button><h2>Notifications</h2><p>Jobello te prévient au bon moment. Tu choisis quoi.</p></div><div class="nt-bd">
+      ov.innerHTML = `<div class="nt" role="dialog" aria-label="Notifications"><div class="nt-hd"><button type="button" class="nt-x" aria-label="Fermer">✕</button><h2>Notifications</h2><p>Jobolino te prévient au bon moment. Tu choisis quoi.</p></div><div class="nt-bd">
         <div class="nt-st ${on ? "on" : e.k === "off" ? "" : "warn"}"><p>${on ? "✅ " : ""}${esc(e.m)}</p>
           ${e.k === "off" ? `<button type="button" class="nt-big" data-nt="on">Activer les notifications</button>` : ""}
           ${on ? `<div class="nt-row2"><button type="button" class="small" data-nt="test">M'envoyer un essai</button><button type="button" class="small ghost" data-nt="off">Couper sur cet appareil</button></div>` : ""}</div>
@@ -232,7 +234,7 @@
         try {
           if (b.dataset.nt === "on") { m.textContent = "Activation…"; await activer(); await draw("C'est activé ! Touche « M'envoyer un essai » pour vérifier."); }
           if (b.dataset.nt === "off") { await couper(); await draw("Notifications coupées sur cet appareil."); }
-          if (b.dataset.nt === "test") { const s = supa(); const { error } = await s.sb.rpc("push_test", { p_app: APP, p_title: "Jobello est prêt à te prévenir 🎉", p_body: "Les notifications marchent sur cet appareil." }); if (error) throw new Error(error.message); m.textContent = "Essai envoyé : il arrive dans la minute."; b.disabled = false; }
+          if (b.dataset.nt === "test") { const s = supa(); const { error } = await s.sb.rpc("push_test", { p_app: APP, p_title: "Jobolino est prêt à te prévenir 🎉", p_body: "Les notifications marchent sur cet appareil." }); if (error) throw new Error(error.message); m.textContent = "Essai envoyé : il arrive dans la minute."; b.disabled = false; }
         } catch (x) { m.style.color = "var(--s-refused)"; m.textContent = x.message || String(x); b.disabled = false; }
       }));
     };
@@ -256,7 +258,7 @@
   const calInfo = (c) => {
     const ty = typeOf(c), e = c.entreprise || "";
     return { date: c.dateEntretien, heure: /^\d{1,2}:\d{2}$/.test(c.heureEntretien || "") ? c.heureEntretien.padStart(5, "0") : "", titre: `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`.trim(), lieu: c.lieuEntretien || (c.lienVisio ? c.lienVisio : ""),
-      notes: [c.poste && "Poste : " + c.poste, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, c.lienVisio && "Lien : " + c.lienVisio, "Ta préparation est dans Jobello."].filter(Boolean).join("\n"), lien: c.lienVisio || "", id: c.id };
+      notes: [c.poste && "Poste : " + c.poste, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, c.lienVisio && "Lien : " + c.lienVisio, "Ta préparation est dans Jobolino."].filter(Boolean).join("\n"), lien: c.lienVisio || "", id: c.id };
   };
   function icsLocal(i) {
     const e = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"), d = i.date.replace(/-/g, "");

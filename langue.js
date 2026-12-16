@@ -1,4 +1,4 @@
-/* Jobello : postuler en français ou en anglais.
+/* Jobolino : postuler en français ou en anglais.
    Sur la fiche d'une candidature : « Postuler en : Auto · Français · English ».
    - c.langue = "fr" | "en" | absent (Auto : les agents regardent l'annonce et le site, et passent en anglais si le site est en anglais).
    - c.langueDocs = langue du CV adapté, de la lettre et du message actuels ("fr" par défaut).

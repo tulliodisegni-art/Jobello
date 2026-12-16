@@ -144,6 +144,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const fiche = profil.fiche || {};
   const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3);
   if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
+  if (!test && profil.veille?.active === false) return { owner, ignore: "veille arrêtée" }; // bouton « Arrêter la veille » (15/12/2026)
   // « J'ai trouvé un job » (recherche.js, 13/12/2026) : pause / arrêt = rien ; veille douce ou « un œil sur l'évolution » = le lundi seulement (le bouton « Chercher maintenant » marche toujours)
   const rech = profil.recherche || {};
   let modeR = ["pause", "douce", "oeil", "arret"].includes(rech.mode) ? rech.mode : "active";
@@ -155,7 +156,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   }
   if (modeR === "oeil" && (rech.cible?.postes || []).length) postes.splice(0, postes.length, ...[...new Set((rech.cible.postes as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3));
   const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
-  const rayon = RAYON[profil.conditions?.trajetMax || ""] || 30;
+  const rayon = Number(profil.conditions?.rayonKm) || RAYON[profil.conditions?.trajetMax || ""] || 30; // distance choisie (15/12), sinon déduite du trajet
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";

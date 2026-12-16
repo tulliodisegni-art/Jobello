@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Jobello">
+<meta name="apple-mobile-web-app-title" content="Jobolino">
+<meta name="description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Jobolino"><meta property="og:title" content="Jobolino · Mes candidatures"><meta property="og:description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:url" content="https://tulliodisegni-art.github.io/Jobello/"><meta property="og:image" content="https://tulliodisegni-art.github.io/Jobello/icons/icon-512.png"><meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -23,7 +24,7 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.85rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobello",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#E9B949",isOwner:function(){try{if(localStorage.getItem("jb_owner")==="1")return true;var a=JSON.parse(localStorage.getItem("jobello.auth")||"null");return !!(a&&a.user&&String(a.user.email).toLowerCase()==="tulliodisegni@icloud.com")}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js" defer></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobolino",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
@@ -31,7 +32,7 @@ setTimeout(montrer,15000);})();</script>
 <script src="sync.js"></script>
 </head>
 <body>
-<title>Jobello</title>
+<title>Jobolino</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Layout : une appli calme. Accueil = ce qu'il faut faire aujourd'hui ; chaque candidature est un dossier rangé par société, groupe, domaine ou statut ; onglets en bas sur téléphone, en haut sur ordinateur */
@@ -378,6 +379,14 @@ details.group > summary .gcount { font-size: 0.8rem; color: var(--muted); }
 .sheet > * { flex-shrink: 0; }
 .sheet-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 14px 0 10px; display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.cvm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.cvm { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--line); border-radius: 14px; padding: 8px; font-size: .84rem; background: var(--surface); }
+.cvm.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cvm img { width: 100%; aspect-ratio: 210/297; object-fit: cover; object-position: top; border-radius: 8px; border: 1px solid var(--line); display: block; background: #fff; }
+.cvm strong { font-size: .95rem; }
+.cvm .cvm-ats { color: var(--accent); font-size: .78rem; }
+.cvm .cvm-cur { color: var(--accent); font-weight: 700; padding: 4px 0; }
+.cvm button { margin-top: auto; }
 .sheet-foot { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom, 0px)); background: var(--bg); padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
 @media (min-width: 900px) { .overlay { justify-content: flex-end; align-items: stretch; } .sheet { max-width: 640px; max-height: none; height: 100%; border-radius: 18px 0 0 18px; } }
 details.sec { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
@@ -564,6 +573,18 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .comp-lv button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .comp-row.c-guess .n::after { content: " · à confirmer"; color: var(--muted); font-size: .76rem; font-weight: 500; }
 .comp-cond { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.rayon-field { grid-column: 1 / -1; gap: 6px; }
+.presta-toggle { gap: 6px; margin-bottom: 10px; }
+.presta-toggle .lbl { font-size: .85rem; font-weight: 600; }
+.rayon-field .lbl { font-size: .85rem; font-weight: 600; }
+.rayon-field .chips { flex-wrap: wrap; overflow: visible; }
+.veille-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: .9rem; }
+.veille-bar.off { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
+.veille-bar.off b { color: inherit; }
+.veille-bar .veille-t { min-width: 0; flex: 1 1 220px; }
+.veille-bar button { flex: none; min-height: 40px; }
+.veille-bar .veille-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+.dist-tag { font-size: .78rem; font-weight: 600; color: var(--accent); white-space: nowrap; }
 /* Accueil épuré */
 .home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 2px 2px; }
 .home-head .date { color: var(--muted); font-size: .85rem; }
@@ -580,7 +601,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .focus-go { align-self: stretch; margin-top: 8px; min-height: 48px; font-size: 1rem; }
 .home-block { display: flex; flex-direction: column; gap: 8px; }
 .home-h { font-size: 1rem; color: var(--muted); font-weight: 600; font-family: var(--body); }
-.home-more { font-size: .88rem; font-weight: 600; text-decoration: none; }
+.home-more { font-size: .88rem; font-weight: 600; text-decoration: none; padding: 12px 0 12px 12px; margin: -12px 0 -12px -12px; } /* zone à toucher de 44 px */
 .tasks { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .task { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 16px; gap: 10px; align-items: center; padding: 13px 14px; border-bottom: 1px solid var(--line); min-height: 56px; }
 .tasks > .task:last-child, .task-more > .task:last-child { border-bottom: 0; }
@@ -598,7 +619,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .tasks > .news-row:last-child, .task-more > .news-row:last-child { border-bottom: 0; }
 .news-row .task { border-bottom: 0; grid-template-columns: 10px minmax(0, 1fr) auto; }
 .news-row.st-refus { background: color-mix(in srgb, var(--s-refused) 9%, transparent); }
-.news-row .task-txt span { white-space: normal; display: block; overflow: visible; text-overflow: clip; -webkit-line-clamp: unset; } /* texte en entier (souhait de Tullio, 25/11) */
+.news-row .task-txt span { white-space: normal; display: block; overflow: visible; text-overflow: clip; -webkit-line-clamp: unset; } /* texte en entier (25/11) */
 .task-txt .news-k { font-size: .72rem; font-weight: 600; color: var(--st); }
 .news-vu { all: unset; cursor: pointer; margin-right: 12px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: .82rem; font-weight: 600; color: var(--muted); background: var(--surface); }
 .news-vu:hover, .news-all:hover { color: var(--accent); border-color: var(--accent); }
@@ -848,7 +869,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
   #groups.kanban > .group > summary .dots { display: none; }
 }
 
-/* Ambiance chaleureuse Jobello (dégradé de l'icône) */
+/* Ambiance chaleureuse Jobolino (dégradé de l'icône) */
 .home-head { background: var(--hero); color: var(--hero-fg); border-radius: 22px; padding: 18px 18px 20px; box-shadow: 0 14px 34px -16px rgba(11, 60, 90, .5); position: relative; overflow: hidden; }
 .home-head::after { content: none; }
 .home-head .date, .home-head .home-sum { color: var(--hero-muted); }
@@ -896,7 +917,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 
 <div class="wrap">
   <div class="topbar">
-    <span class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Jobello</span>
+    <span class="brand"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Jobolino</span>
     <span id="nav-slot"></span>
   </div>
 
@@ -920,6 +941,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <div class="row" id="hero-join" hidden></div>
     <div class="kpis" id="kpis"></div>
     <section class="home-block news" id="news-panel" hidden><div class="row between"><h2 class="home-h">Nouvelles réponses</h2><button type="button" class="news-all" data-news-vu="*">Tout vu</button></div><div class="tasks" id="news"></div><p class="news-note">Elles restent ici 12 h, puis tu les retrouves dans Suivi.</p></section>
+    <div class="veille-bar off" id="veille-top" hidden></div>
     <div id="focus" hidden></div>
     <section class="home-block prep-panel" id="prep-panel" hidden><div class="row between"><h2 class="home-h">Dossiers demandés à Claude</h2><span class="home-more" id="prep-meta"></span></div><div class="prep-list" id="prep-list"></div></section>
     <div class="home-grid">
@@ -930,6 +952,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
         <section class="home-block"><div class="row between"><h2 class="home-h">Où j'en suis</h2><a href="#candidatures" class="home-more">Suivi ›</a></div><div class="funnel" id="funnel"></div></section>
       </div>
     </div>
+    <div class="veille-bar" id="veille-home"></div>
     <section class="home-block" id="picks-panel" hidden><div class="row between"><h2 class="home-h">Offres pour toi</h2><a href="#plateformes" class="home-more" id="picks-meta"></a></div><div class="picks" id="picks"></div></section>
     <a class="home-foot" href="#candidatures" id="home-foot"></a>
   </section>
@@ -983,7 +1006,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
   <section class="view" id="v-documents" hidden>
     <div class="panel" id="photo-panel"></div>
     <div class="panel li-panel"><div class="row between" style="align-items:center"><div style="min-width:0"><h2 style="margin:0">Mettre à jour mon LinkedIn</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem" id="li-maj-meta">Nouveau poste, nouveau projet ? Claude prépare tous les textes à coller, et ton CV suit.</p></div><button type="button" class="primary" data-action="li-maj">Mettre à jour</button></div></div>
-    <div class="panel" id="jb-export" hidden><div class="row between" style="align-items:center"><div style="min-width:0"><h2 style="margin:0">Passer à l'appli Jobello</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem" id="jb-export-meta">Télécharge toutes tes données (candidatures, contacts, CV en PDF) pour les importer dans Jobello.</p></div><button type="button" class="primary" data-action="jb-export">Télécharger</button></div></div>
+    <div class="panel" id="jb-export" hidden><div class="row between" style="align-items:center"><div style="min-width:0"><h2 style="margin:0">Passer à l'appli Jobolino</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem" id="jb-export-meta">Télécharge toutes tes données (candidatures, contacts, CV en PDF) pour les importer dans Jobolino.</p></div><button type="button" class="primary" data-action="jb-export">Télécharger</button></div></div>
     <details class="fold" id="sec-entr"><summary><span class="fold-t">S'entraîner à l'entretien</span><span class="fold-s" id="fs-entr"></span></summary><div class="fold-b" id="entr"></div></details>
     <details class="fold"><summary><span class="fold-t">Mon profil</span><span class="fold-s" id="fs-profil"></span></summary><div class="fold-b" id="profile-card"></div></details>
     <details class="fold" id="sec-comp"><summary><span class="fold-t">Mes compétences</span><span class="fold-s" id="fs-comp"></span></summary><div class="fold-b" id="comp"></div></details>
@@ -1004,6 +1027,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 
   <!-- PLATEFORMES / OFFRES -->
   <section class="view" id="v-plateformes" hidden>
+    <div class="veille-bar" id="veille-offres"></div>
     <details class="fold" id="sec-alerts" open><summary><span class="fold-t">Offres repérées pour toi</span><span class="fold-s" id="alerts-meta"></span></summary>
       <div class="fold-b"><div class="alerts" id="alerts"></div></div></details>
     <form class="panel" id="search-form">
@@ -1105,7 +1129,7 @@ const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) 
   const T = isT ? teamsIds(c, u) : null, idf = T && T.id ? T.id.replace(/(\d{3})(?=\d)/g, "$1 ") : "";
   const ids = T && T.id ? `<span class="small muted join-ids">Si Teams te fait rejoindre « sans compte » : dans Teams, Calendrier › Rejoindre avec un ID. ID <b>${esc(idf)}</b> <button type="button" class="small" data-copy="${esc(T.id)}">Copier l'ID</button>${T.code ? ` code <b>${esc(T.code)}</b> <button type="button" class="small" data-copy="${esc(T.code)}">Copier le code</button>` : ""}</span>` : "";
   return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (isT ? "Rejoindre sur Teams" : "Rejoindre la visio"))}</a>${!small ? ids : ""}</span>`; };
-/* Pièces jointes des mails d'entretien (plans d'accès, convocations…) : rangées dans Jobello (fichiers/doc-pj-…), ouvertes d'un toucher, sans chercher dans les mails */
+/* Pièces jointes des mails d'entretien (plans d'accès, convocations…) : rangées dans Jobolino (fichiers/doc-pj-…), ouvertes d'un toucher, sans chercher dans les mails */
 const piecesOf = (c) => (c && Array.isArray(c.pieces) ? c.pieces.filter((p) => p && p.id) : []);
 const pjName = (p) => String(p.titre || p.nom || "Document").replace(/\.(pdf|png|jpe?g)$/i, "");
 const PJ_IC = '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
@@ -1142,7 +1166,7 @@ addEventListener("click", (e) => { const a = e.target.closest && e.target.closes
 document.addEventListener("change", async (e) => {
   const cid = e.target.dataset?.pjAdd, file = e.target.files?.[0]; if (!cid || !file) return;
   const c = state.cands.find((x) => x.id === cid); if (!c) return;
-  if (!state.assets) return toast("Connecte-toi à Jobello pour joindre un document");
+  if (!state.assets) return toast("Connecte-toi à Jobolino pour joindre un document");
   if (file.size > 8e6) return toast("Fichier trop gros (8 Mo maximum)");
   try { const up = await state.assets.upload(file); const pj = { id: up.id, nom: file.name, type: file.type || "application/pdf", date: todayISO(), manuel: true };
     const tgt = typeof editing !== "undefined" && editing && editing.id === cid ? editing : c;
@@ -1245,7 +1269,7 @@ document.addEventListener("click", async (e) => {
     let i = 0;
     for (const id of ids) { meta.textContent = `Copie des fichiers ${++i} / ${ids.size}…`; const r = await fetch("/_blob/" + id).catch(() => null); if (!r || !r.ok) continue; const b = await r.blob(); const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(b); }); out.blobs[id] = { type: b.type, b64 }; }
     await state.downloads.save({ filename: "jobello-donnees.json", data: new Blob([JSON.stringify(out)], { type: "application/json" }) });
-    meta.textContent = `Fichier prêt : ${Object.keys(out.docs).length} fiches et ${Object.keys(out.blobs).length} PDF. Dans Jobello, ouvre ⚙︎ puis Importer.`;
+    meta.textContent = `Fichier prêt : ${Object.keys(out.docs).length} fiches et ${Object.keys(out.blobs).length} PDF. Dans Jobolino, ouvre ⚙︎ puis Importer.`;
   } catch (x) { meta.textContent = "Export impossible : " + (x.message || x); }
 });
 const liUrl = () => { const l = String(state.profil?.linkedin || "").trim(); return l ? (/^https?:/i.test(l) ? l : "https://www." + l.replace(/^www\./i, "")) : ""; };
@@ -1638,7 +1662,7 @@ function renderRappels(ev) {
 const ETAPES = [["a_contacter", "À contacter"], ["invitation", "Invitation envoyée"], ["connecte", "Connecté"], ["message", "Message envoyé"], ["relance", "Relancé"], ["repondu", "A répondu"], ["rdv", "Échange prévu"], ["sans_suite", "Ne répondra pas"]];
 const ELABEL = Object.fromEntries(ETAPES);
 const FINAL = ["repondu", "rdv", "sans_suite"];
-const PTYPES = ["Recruteur / RH", "Manager / responsable d'équipe", "Ingénieur en poste", "Cabinet de recrutement", "Ancien collègue", "Alumni CNAM", "Autre"];
+const PTYPES = ["Recruteur / RH", "Manager / responsable d'équipe", "Ingénieur en poste", "Cabinet de recrutement", "Ancien collègue", "Ancien de mon école", "Autre"];
 const PRIO = { haute: 0, normale: 1, basse: 2 };
 const norm = (x) => String(x || "").trim().toLowerCase();
 const contactsOf = (ent) => ent ? state.contacts.filter((p) => norm(p.entreprise) === norm(ent)) : [];
@@ -1648,7 +1672,7 @@ const archivedCand = (c) => c.decision === "stop" || ["refus", "abandon"].includ
 const ENT_HIST = /entretien (n°|t[ée]l[ée]phonique|pass[ée]|fix[ée]|visio|technique|sur place)|refus apr[èe]s (l'|un )?entretien|[ée]change t[ée]l[ée]phonique|appel (le|t[ée]l[ée]phonique|du|avec)|j'ai eu un appel|remerciement envoy[ée] apr[èe]s/i;
 const eueEntretien = (c) => ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
 /* Sans nouvelles (04/12) : envoyée ou relancée, et rien de la société depuis 3 semaines (envoi, relance, mail, réponse, entretien)
-   → Jobello demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.
+   → Jobolino demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.
    Sans réponse 2 semaines de plus (35 j), elle passe seule en refus auto comme avant. */
 const REFUS_PROPOSE_J = 21, REFUS_AUTO_J = 35;
 const ISO_D = (x) => (typeof x === "string" && /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : "");
@@ -1742,6 +1766,8 @@ function renderContacts() {
   }).join("");
 }
 
+/* Qui je suis, en une demi-phrase, pour une invitation LinkedIn (profil/main.accroche, sinon le métier de la fiche) */
+const accroche = () => { const pr = state.profil || {}; const a = String(pr.accroche || "").trim(); if (a) return a; const m = String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim(); return m ? m.charAt(0).toLowerCase() + m.slice(1) : "en recherche d'un nouveau poste"; };
 /* Messages LinkedIn */
 function liTemplates(p) {
   const pr = state.profil || {};
@@ -1749,7 +1775,7 @@ function liTemplates(p) {
   const hi = fn ? `Bonjour ${fn},` : "Bonjour,";
   const soc = p.entreprise || "votre entreprise";
   const poste = (pr.postes || [])[0] || "ingénieur";
-  const pitch = pr.pitch || pr.titre || "Ingénieur mécanique";
+  const pitch = pr.pitch || pr.titre || "Je suis à l'écoute d'un nouveau poste";
   const sig = firstName(pr.nom) || pr.nom || "";
   const lastSent = [...(p.historique || [])].reverse().find((h) => /message|relance|invitation/i.test(h.texte));
   const recruteur = /recrut|rh|talent|cabinet/i.test((p.type || "") + " " + (p.role || ""));
@@ -1763,7 +1789,7 @@ function liTemplates(p) {
     };
   }
   return {
-    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ingénieur R&D mécanique (CNAM, 5 ans en conception et essais de qualification), je m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ravi d'échanger avec vous ${recruteur ? "sur vos recrutements en ingénierie" : "sur votre métier et vos projets"}. Cordialement`,
+    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${accroche()}, je m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ravi d'échanger avec vous ${recruteur ? "sur vos recrutements en ingénierie" : "sur votre métier et vos projets"}. Cordialement`,
     message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\nJe recherche un poste d'${poste.replace(/^ingénieur/i, "ingénieur")} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
     relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très sollicité. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? "de vos recrutements en ingénierie" : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
   };
@@ -1840,7 +1866,7 @@ function readContact() {
   Object.assign(editing, { detail: v("k-detail"), nom: v("k-nom"), entreprise: v("k-ent"), role: v("k-role"), type: v("k-type"), linkedin: v("k-li"), priorite: v("k-prio") || "normale", telephone: v("k-tel"), email: v("k-mail"), canal: v("k-canal"), prochaineAction: v("k-next"), notes: $("#k-notes").value });
 }
 async function saveContact(e) {
-  if (!state.db) { toast("Connecte-toi à Jobello pour enregistrer"); return null; }
+  if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return null; }
   const data = { ...e }; delete data.id; delete data._forCand; data.updatedAt = new Date().toISOString();
   /* Un contact nommé chez une société, sans e-mail : la tâche « Relances Jobello » cherche son adresse pro */
   if (!(data.email || "").trim() && (data.nom || "").trim().includes(" ") && (data.entreprise || "").trim() && !data.emailRecherche) data.emailRecherche = { statut: "a_faire", demandeLe: data.updatedAt };
@@ -1878,7 +1904,7 @@ async function liPersonalize() {
   const btn = document.querySelector("[data-act=li-ai]"); btn.disabled = true; const before = out.value; out.value = "Claude personnalise ton message…";
   aiCtl = new AbortController();
   try {
-    const { text } = await state.sample(`Réécris ce message LinkedIn ${contactLang(editing) === "en" ? "EN ANGLAIS (la société travaille en anglais)" : "en français"} pour qu'il soit naturel, personnel et efficace. ${liTpl === "invitation" ? "C'est une note d'invitation : 280 caractères maximum, impératif." : "Court : 80 à 130 mots."} N'invente aucun fait sur le candidat ni sur la personne. Si le message contient "[détail personnalisé]", remplace-le par une accroche plausible et générale liée à la société et au poste du destinataire, sans inventer de fait précis. Garde le ton et la structure du modèle. Réponds uniquement avec le message.\n\n${HUMAN_STYLE}\n\nDESTINATAIRE : ${editing.nom} · ${editing.role || ""} · ${editing.type || ""} · société ${editing.entreprise || ""}. Notes : ${(editing.notes || "").slice(0, 800)}\n\n${profileText().slice(0, 3500)}\n\nMESSAGE ACTUEL :\n${before}`, { signal: aiCtl.signal, cache: false, onText: ({ text }) => { out.value = text; updateCounter(); } });
+    const { text } = await state.sample(`Réécris ce message LinkedIn ${contactLang(editing) === "en" ? "EN ANGLAIS (la société travaille en anglais)" : "en français"} pour qu'il soit naturel, personnel et efficace. ${liTpl === "invitation" ? "C'est une note d'invitation : 280 caractères maximum, impératif." : "Court : 80 à 130 mots."} N'invente aucun fait sur le candidat ni sur la personne. Si le message contient "[détail personnalisé]", remplace-le par une accroche plausible et générale liée à la société et au poste du destinataire, sans inventer de fait précis. Garde le ton et la structure du modèle. Réponds uniquement avec le message.\n\n${humanStyle()}\n\nDESTINATAIRE : ${editing.nom} · ${editing.role || ""} · ${editing.type || ""} · société ${editing.entreprise || ""}. Notes : ${(editing.notes || "").slice(0, 800)}\n\n${profileText().slice(0, 3500)}\n\nMESSAGE ACTUEL :\n${before}`, { signal: aiCtl.signal, cache: false, onText: ({ text }) => { out.value = text; updateCounter(); } });
     out.value = text;
   } catch (err) { out.value = before; if (err.code !== "cancelled") toast(aiError(err)); }
   btn.disabled = false; updateCounter();
@@ -1925,7 +1951,7 @@ function renderDocs() {
   const ph = p?.photoAssetId;
   $("#photo-panel").innerHTML = `<div class="row" style="align-items:center;gap:14px;flex-wrap:nowrap">${ph ? `<a href="/_blob/${esc(ph)}" target="_blank" rel="noopener" style="flex:none"><img src="/_blob/${esc(ph)}" alt="Ma photo" style="width:54px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block"></a>` : `<label for="cv-photo-2" class="avatar" style="flex:none;cursor:pointer">+</label>`}
     <div style="min-width:0;flex:1"><h2 style="margin:0">Ma photo de CV</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${ph ? "Elle est sur tous tes CV refaits par l'appli." : "Ajoute-la pour qu'elle soit sur tes CV."}</p></div>
-    <label class="btn small${ph ? "" : " primary"}" for="cv-photo-2" style="flex:none">${ph ? "Changer" : "Ajouter"}</label></div>${ph ? `<div class="row" style="gap:6px;margin-top:10px">${photoBtns()}<a class="btn small" href="/_blob/${esc(ph)}" target="_blank" rel="noopener">Voir</a></div>` : ""}${liUrl() ? `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h2 style="margin:0">Mon LinkedIn</h2><p class="muted" style="margin:2px 0 8px;font-size:.86rem;overflow-wrap:anywhere">${esc(liUrl().replace(/^https?:\/\//, ""))}</p><div class="row" style="gap:6px">${liBtns("p")}</div></div>` : ""}<input type="file" id="cv-photo-2" accept="image/png,image/jpeg" hidden>`;
+    <label class="btn small${ph ? "" : " primary"}" for="cv-photo-2" style="flex:none">${ph ? "Changer" : "Ajouter"}</label></div>${ph ? `<div class="row" style="gap:6px;margin-top:10px">${photoBtns()}<a class="btn small" href="/_blob/${esc(ph)}" target="_blank" rel="noopener">Voir</a></div>` : ""}${liUrl() ? `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><h2 style="margin:0">Mon LinkedIn</h2><p class="muted" style="margin:2px 0 8px;font-size:.86rem;overflow-wrap:anywhere">${esc(liUrl().replace(/^https?:\/\//, ""))}</p><div class="row" style="gap:6px">${liBtns("p")}</div></div>` : ""}${cvModeleBloc()}<input type="file" id="cv-photo-2" accept="image/png,image/jpeg" hidden>`;
   $("#fs-profil").textContent = p ? [p.nom, (p.postes || [])[0]].filter(Boolean).join(" · ") : "À remplir";
   $("#profile-card").innerHTML = p ? `<div class="profile"><label class="avatar" for="cv-photo" title="Photo de tes CV" style="cursor:pointer;overflow:hidden">${p.photoAssetId ? `<img src="/_blob/${esc(p.photoAssetId)}" alt="" style="width:100%;height:100%;object-fit:cover">` : initials(p.nom)}</label><input type="file" id="cv-photo" accept="image/png,image/jpeg" hidden>
       <div style="min-width:0"><h2>${esc(p.nom)}</h2><p class="muted">${esc(p.titre || "")}</p><label for="cv-photo" class="muted" style="font-size:.8rem;cursor:pointer;text-decoration:underline">${p.photoAssetId ? "Changer la photo de mes CV" : "Ajouter ma photo pour les CV"}</label></div>
@@ -1997,7 +2023,7 @@ function renderEntr() {
     </div></details>`).join("")}</div>`;
 }
 async function saveEntr(d, msg) {
-  if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+  if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
   const { id: _i, ...rest } = d; state.entr = rest; renderEntr();
   try { await state.db.doc("entrainement/main").set({ ...rest, updatedAt: new Date().toISOString() }); if (msg) toast(msg); } catch { toast("Enregistrement refusé, réessaie."); }
 }
@@ -2038,8 +2064,8 @@ ${profileText().slice(0, 6000)}`, { cache: false });
   } catch (e) { toast(e?.code ? aiError(e) : "Je n'ai pas pu préparer les questions. Réessaie."); btn.disabled = false; btn.textContent = "Préparer les 5 questions"; }
 }
 
-/* Favori « Remplir avec Jobello » : s'exécute sur la page du formulaire (site carrière, plateforme, LinkedIn).
-   Il remplit les champs vides reconnus avec le profil, et colle le message copié dans Jobello s'il trouve le champ. */
+/* Favori « Remplir avec Jobolino » : s'exécute sur la page du formulaire (site carrière, plateforme, LinkedIn).
+   Il remplit les champs vides reconnus avec le profil, et colle le message copié dans Jobolino s'il trouve le champ. */
 function jobelloFill(D) {
   var n = 0, msgEl = null, docs = [document];
   [].forEach.call(document.querySelectorAll("iframe"), function (f) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} });
@@ -2088,7 +2114,7 @@ function jobelloFill(D) {
   var say = function (t, add) {
     box.textContent = t; if (!box.parentNode) document.body.appendChild(box); clearTimeout(box._t);
     if (add && D.app) {
-      var b = document.createElement("button"); b.type = "button"; b.textContent = "+ Ajouter cette offre à Jobello";
+      var b = document.createElement("button"); b.type = "button"; b.textContent = "+ Ajouter cette offre à Jobolino";
       b.style.cssText = "display:block;margin-top:10px;width:100%;padding:11px;border:0;border-radius:10px;background:#b8f28a;color:#0b2e1f;font:600 15px -apple-system,system-ui,sans-serif";
       b.onclick = function () {
         var o = { u: location.href, t: "", e: "", v: "", d: "", dp: "" };
@@ -2112,9 +2138,9 @@ function jobelloFill(D) {
   };
   var li = /linkedin\.com$/.test(location.hostname) && document.querySelector('.msg-form__contenteditable[contenteditable="true"],div[role="textbox"][contenteditable="true"]');
   var end = function (pasted) {
-    if (li) return say(pasted ? "Message collé dans LinkedIn. Relis-le puis envoie." : "Copie d'abord le message dans Jobello, puis touche à nouveau le favori.");
+    if (li) return say(pasted ? "Message collé dans LinkedIn. Relis-le puis envoie." : "Copie d'abord le message dans Jobolino, puis touche à nouveau le favori.");
     if (!n && !pasted) return say(msgEl ? "Je n'ai rien reconnu ici. Le champ message est sélectionné : colle ton message." : "Pas de formulaire ici. Pour postuler, ouvre le formulaire (bouton « Postuler ») puis touche à nouveau le favori. Ou garde cette offre :", !msgEl);
-    say("Jobello a rempli " + n + " champ" + (n > 1 ? "s" : "") + (pasted ? " et collé ton message" : "") + ". Vérifie, joins ton CV, puis envoie toi-même." + (msgEl && !pasted ? " Pour le message : appuie dans le champ sélectionné et colle." : ""));
+    say("Jobolino a rempli " + n + " champ" + (n > 1 ? "s" : "") + (pasted ? " et collé ton message" : "") + ". Vérifie, joins ton CV, puis envoie toi-même." + (msgEl && !pasted ? " Pour le message : appuie dans le champ sélectionné et colle." : ""));
   };
   var target = li || msgEl;
   if (!target) return end(false);
@@ -2142,16 +2168,16 @@ function idChips(sfx) {
 }
 function favBoxHTML() {
   return `<div class="fav-box">
-    <p style="margin:0">Un favori à installer une fois dans Safari (ou Chrome). Sur la page du formulaire, tu le touches : il remplit prénom, nom, e-mail, téléphone, adresse, code postal, ville, LinkedIn, prétentions et disponibilité, et colle le message de candidature que tu viens de copier dans Jobello. Il marche aussi dans une conversation LinkedIn ouverte. Toi, tu joins le CV, tu relis et tu envoies.</p>
-    <p style="margin:0">Sur la page d'une offre (sans formulaire), le même favori propose <b>« Ajouter cette offre à Jobello »</b> : la candidature est créée avec le poste, la société, la ville et le texte de l'offre.</p>
+    <p style="margin:0">Un favori à installer une fois dans Safari (ou Chrome). Sur la page du formulaire, tu le touches : il remplit prénom, nom, e-mail, téléphone, adresse, code postal, ville, LinkedIn, prétentions et disponibilité, et colle le message de candidature que tu viens de copier dans Jobolino. Il marche aussi dans une conversation LinkedIn ouverte. Toi, tu joins le CV, tu relis et tu envoies.</p>
+    <p style="margin:0">Sur la page d'une offre (sans formulaire), le même favori propose <b>« Ajouter cette offre à Jobolino »</b> : la candidature est créée avec le poste, la société, la ville et le texte de l'offre.</p>
     <details class="sec"><summary>Installer sur iPhone (Safari)</summary><div class="body"><ol class="chrome-steps">
       <li>Touche <b>« Copier le code du favori »</b> ci-dessous.</li>
-      <li>Dans Safari, ouvre n'importe quelle page, touche <b>Partager</b> puis <b>« Ajouter un signet »</b>. Nomme-le <b>Remplir avec Jobello</b> et enregistre.</li>
+      <li>Dans Safari, ouvre n'importe quelle page, touche <b>Partager</b> puis <b>« Ajouter un signet »</b>. Nomme-le <b>Remplir avec Jobolino</b> et enregistre.</li>
       <li>Ouvre tes signets, touche <b>Modifier</b>, puis ce signet. Efface son adresse, colle le code copié et touche <b>OK</b>.</li>
     </ol></div></details>
-    <details class="sec"><summary>Installer sur ordinateur</summary><div class="body"><p style="margin:0;font-size:.88rem">Affiche la barre des favoris, puis fais glisser le bouton vert « Remplir avec Jobello » dedans. Ou crée un favori et colle le code comme adresse.</p></div></details>
+    <details class="sec"><summary>Installer sur ordinateur</summary><div class="body"><p style="margin:0;font-size:.88rem">Affiche la barre des favoris, puis fais glisser le bouton vert « Remplir avec Jobolino » dedans. Ou crée un favori et colle le code comme adresse.</p></div></details>
     <span id="fav-code" hidden>${esc(favUrl())}</span>
-    <div class="row"><button type="button" class="small primary" data-copy="fav-code">Copier le code du favori</button><a class="btn small fav-drag" href="${esc(favUrl())}" data-fav>Remplir avec Jobello</a></div>
+    <div class="row"><button type="button" class="small primary" data-copy="fav-code">Copier le code du favori</button><a class="btn small fav-drag" href="${esc(favUrl())}" data-fav>Remplir avec Jobolino</a></div>
     <p class="muted" style="margin:0;font-size:.8rem">Il ne remplit que les champs vides qu'il reconnaît, et n'envoie jamais rien. Certains sites (Workday, Taleo…) cachent leur formulaire : il en remplit alors une partie, ou rien. Si tu changes ton téléphone ou ton e-mail, réinstalle le favori.</p>
   </div>`;
 }
@@ -2170,7 +2196,7 @@ function compText() {
 - Pratiqué (2) : ${by(2) || "—"}
 - Notions (1) : ${by(1) || "—"}
 - Jamais fait (0) : ${by(0) || "—"}
-Une offre centrée sur des compétences à 0 ne lui convient pas ; ne lui attribue jamais une compétence à 0.${cond.deplacements ? "\nDéplacements : " + cond.deplacements : ""}${cond.trajetMax ? "\nTrajet maximum depuis chez lui : " + cond.trajetMax : ""}${cond.encadrement ? "\nEncadrement : " + cond.encadrement : ""}`;
+Une offre centrée sur des compétences à 0 ne lui convient pas ; ne lui attribue jamais une compétence à 0.${cond.deplacements ? "\nDéplacements : " + cond.deplacements : ""}${cond.trajetMax ? "\nTrajet maximum depuis chez lui : " + cond.trajetMax : ""}${cond.rayonKm != null && cond.rayonKm !== "" ? "\nDistance maximum acceptée : " + (+cond.rayonKm ? cond.rayonKm + " km à vol d'oiseau (au-delà du trajet idéal, l'offre reste possible en second choix)" : "toute la France") : ""}${cond.encadrement ? "\nEncadrement : " + cond.encadrement : ""}`;
 }
 function renderComp() {
   const el = $("#comp"); if (!el) return;
@@ -2187,7 +2213,7 @@ function renderComp() {
     ${L.length ? "" : `<div class="row"><button type="button" class="small primary" data-comp-ai>Remplir depuis mon CV avec Claude</button></div>`}
     ${todo.length ? `<details class="sec" ${op("todo")}><summary>À me dire <small>${todo.length}</small></summary><div class="body">${todo.map(row).join("")}</div></details>` : ""}
     ${cats.map((c) => { const xs = L.filter((x) => (x.categorie || "Autres") === c && x.niveau != null); return xs.length ? `<details class="sec" ${op("c:" + c)}><summary>${esc(c)} <small>${xs.length}</small></summary><div class="body">${xs.map(row).join("")}</div></details>` : ""; }).join("")}
-    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}</div></details>
+    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
     <div class="row"><input id="comp-new" placeholder="Ajouter une compétence (ex. Ansys)" style="flex:1 1 200px"><select id="comp-cat" style="flex:0 1 200px">${(cats.length ? cats : ["Autres"]).map((c) => `<option>${esc(c)}</option>`).join("")}</select><button type="button" class="small" data-comp-add>Ajouter</button></div>`;
 }
 async function compSave(list, msg) { const ok = await saveProfil({ competencesDetail: list }, msg); renderComp(); return ok; }
@@ -2225,7 +2251,7 @@ function kitGet(key) {
   return k[b] || "";
 }
 async function saveProfil(patch, msg) {
-  if (!state.db) { toast("Connecte-toi à Jobello pour enregistrer"); return false; }
+  if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return false; }
   const { id: _pid, ...prev } = state.profil || {};
   const data = { ...prev, ...patch, updatedAt: new Date().toISOString() };
   try { await state.db.doc("profil/main").set(data); state.profil = { ...(state.profil || {}), ...data }; toast(msg || "Enregistré"); return true; } catch { toast("Enregistrement refusé, réessaie."); return false; }
@@ -2284,7 +2310,7 @@ function renderKit() {
   const sites = `<div class="kit-step">2. Les sites, dans l'ordre</div>
     <details class="sec" open><summary>Plateformes <small>${cnt(kp)} / ${kp.length} inscrit</small></summary><div class="body">${plats.map((p) => row(p.id, p.nom, p.desc, p.signup || p.home, p.signup ? "S'inscrire" : "Ouvrir le site")).join("")}</div></details>
     <details class="sec"><summary>Sites carrières en direct <small>${cnt(kd)} / ${kd.length} inscrit</small></summary><div class="body">
-      <p class="muted" style="margin:0;font-size:.85rem">Sur chaque site, cherche « Créer un compte », « Mon espace candidat » ou « Rejoindre notre vivier ». Dépose ton CV, colle ton résumé, puis crée une alerte « ingénieur mécanique » en Île-de-France. Certains sites n'ont pas de compte : on postule alors offre par offre.</p>
+      <p class="muted" style="margin:0;font-size:.85rem">Sur chaque site, cherche « Créer un compte », « Mon espace candidat » ou « Rejoindre notre vivier ». Dépose ton CV, colle ton résumé, puis crée une alerte « ${esc(((state.profil || {}).postes || [])[0] || metierProfil() || "ton métier")} » autour de ${esc(villeProfil() || "chez toi")}. Certains sites n'ont pas de compte : on postule alors offre par offre.</p>
       ${dir.map(site).join("")}</div></details>
     ${pre.length ? `<details class="sec"><summary>Prestataires, 2e choix <small>${cnt(kx)} / ${kx.length} inscrit</small></summary><div class="body">${pre.map(site).join("")}</div></details>` : ""}`;
   $("#kit-count").textContent = `${cnt(kp.concat(kd, kx))} / ${kp.length + kd.length + kx.length} sites`;
@@ -2320,7 +2346,7 @@ function renderCareers(q) {
   $("#car-presta").innerHTML = x.length ? `<div class="car-grid">${x.map(card).join("")}</div>` : `<div class="empty">Aucune société de prestation dans ta liste.</div>`;
   $("#car-g-count").textContent = g.length + " sociétés"; $("#car-p-count").textContent = p.length + " sociétés"; $("#car-x-count").textContent = x.length + " sociétés";
 }
-function render() { renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
+function render() { renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
 
 /* ---------- Feuilles (dossier, document, profil) ---------- */
 let sheetKind = null, editing = null;
@@ -2335,7 +2361,7 @@ function unlockScroll() {
   Object.assign(b, { position: "", top: "", left: "", right: "", width: "", overflow: "" });
   document.documentElement.style.scrollBehavior = "auto"; window.scrollTo(0, y); document.documentElement.style.scrollBehavior = "";
 }
-/* Quand une fiche déjà ouverte est redessinée (un bouton, une option…), on garde la position et les volets ouverts au lieu de remonter en haut (souhait de Tullio, 25/11) */
+/* Quand une fiche déjà ouverte est redessinée (un bouton, une option…), on garde la position et les volets ouverts au lieu de remonter en haut (25/11) */
 function openSheet(html, kind) {
   const ov = $("#overlay"), old = !ov.hidden && ov.querySelector(".sheet"), meme = old && sheetKind === kind && ov.dataset.sheetId === String(editing?.id ?? "");
   let garde = null;
@@ -2593,7 +2619,7 @@ async function aiFit() {
   try {
     const r = await state.sample.json(`Tu aides un candidat à juger une offre d'emploi. Compare l'OFFRE au CV du candidat.
 Réponds uniquement avec un objet JSON de cette forme :
-{"poste":"Résumé du poste en 1 à 2 phrases","motsCles":["SolidWorks","Cotation ISO GPS"],"competences":[{"nom":"Cotation fonctionnelle","niveau":"oui","preuve":"ISO GPS chez EssilorLuxottica"}],"score":75,"verdict":"tente","resume":"..."}
+{"poste":"Résumé du poste en 1 à 2 phrases","motsCles":["SolidWorks","Cotation ISO GPS"],"competences":[{"nom":"Cotation fonctionnelle","niveau":"oui","preuve":"cotation ISO GPS sur des pièces injectées (poste 2)"}],"score":75,"verdict":"tente","resume":"..."}
 Règles :
 - "poste" : ce que fait le poste, en 1 à 2 phrases simples. "motsCles" : 5 à 8 mots-clés importants de l'offre (outils, domaines, normes), à réutiliser en entretien et en relance.
 - "competences" : 6 à 12 compétences ou exigences demandées par l'offre (techniques, outils, normes, diplôme, expérience, langues, habilitation). Libellés courts en français.
@@ -2634,12 +2660,12 @@ function setStatut(s) {
   editing.statut = s;
 }
 async function saveCand(c) {
-  if (!state.db) { toast("Connecte-toi à Jobello pour enregistrer"); return null; }
+  if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return null; }
   const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
   try {
-    if (c.id) { await state.db.collection("candidatures").doc(c.id).set(data); return c.id; }
+    if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Dossier créé" }];
-    const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; return ref.id;
+    const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
   } catch (e) { toast(e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : "Enregistrement refusé, réessaie."); return null; }
 }
 
@@ -2670,7 +2696,7 @@ function editDoc(id, type) {
       ${d ? `<button type="button" class="ghost danger" data-act="delete-doc">Supprimer</button>` : ""}</div>`, "doc");
 }
 async function saveDoc(dup) {
-  if (!state.db) { toast("Connecte-toi à Jobello pour enregistrer"); return; }
+  if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return; }
   const btns = document.querySelectorAll("[data-act=save-doc],[data-act=dup-doc]"); btns.forEach((b) => b.disabled = true);
   const data = { type: $("#d-type").value, nom: $("#d-nom").value.trim() || ($("#d-type").value === "cv" ? "CV" : "Lettre"), domaine: $("#d-domaine").value.trim(), contenu: $("#d-contenu").value, updatedAt: new Date().toISOString() };
   if (editing.assetId) { data.assetId = editing.assetId; data.fichier = editing.fichier || ""; }
@@ -2710,6 +2736,7 @@ function openProfil() {
       <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="ex. 45 k€ brut / an"></div>
       <div class="field"><label for="p-mob">Mobilité</label><input id="p-mob" value="${esc(p.mobilite)}" placeholder="ex. Mobile en France"></div>
     </div>
+    ${rayonField("p")}
     <div class="field"><label for="p-presta">Offres de sociétés de prestation (ESN, conseil, bureaux d'études en mission chez un client)</label><select id="p-presta"><option value="oui"${sansPresta() ? "" : " selected"}>Oui, en deuxième choix après l'embauche en direct</option><option value="non"${sansPresta() ? " selected" : ""}>Non, ne m'en propose plus</option></select></div>
     <div class="field"><label for="p-li">Mon profil LinkedIn</label><input id="p-li" value="${esc(p.linkedin)}" placeholder="linkedin.com/in/…"></div>
     <div class="field"><label for="p-pitch">Présentation en une phrase (pour LinkedIn)</label><textarea id="p-pitch" rows="2">${esc(p.pitch)}</textarea></div>
@@ -2721,7 +2748,7 @@ function openProfil() {
 let aiCtl = null;
 function aiError(e) {
   return ({ not_granted: window.jobelloStore ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
-    cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: "Demande-le à Claude dans ton projet Jobello.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
+    cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: "Demande-le à Claude dans ton projet Jobello.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
 }
 const dispo = () => state.profil?.disponibilite || "Disponible sous 1 mois (préavis)";
 function profileText() {
@@ -2729,16 +2756,16 @@ function profileText() {
   const cv = state.docs.find((d) => d.id === editing?.cv) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
   return `CANDIDAT : ${p.nom || ""}, ${p.titre || ""}. Postes visés : ${(p.postes || []).join(", ")}. Disponibilité : ${dispo()}.\n\n${compText()}\n\nCV :\n${(cv?.contenu || "").slice(0, 6000)}`;
 }
-/* Ce qui trahit un texte écrit par une IA : à éviter dans tout ce que Tullio envoie */
-const HUMAN_STYLE = `STYLE (le texte doit sembler écrit par le candidat lui-même, pas par une IA) :
-- Écris comme un ingénieur qui écrit lui-même son courrier : simple, direct, à la première personne. Phrases de longueurs variées, certaines courtes. Pas de texte trop lisse ni trop symétrique.
+/* Ce qui trahit un texte écrit par une IA : à éviter dans tout ce que l'utilisateur envoie (relu à chaque appel : dépend de son métier) */
+const humanStyle = () => `STYLE (le texte doit sembler écrit par le candidat lui-même, pas par une IA) :
+- Écris comme un professionnel qui écrit lui-même son courrier : simple, direct, à la première personne. Phrases de longueurs variées, certaines courtes. Pas de texte trop lisse ni trop symétrique.
 - Aucun tiret cadratin ou demi-cadratin (— ou –) dans les phrases, aucune liste à puces, aucun gras, aucun titre ni intertitre, aucune annonce suivie de deux-points (« Ce que j'apporte : », « Mes atouts : »).
 - Pas d'énumérations en trois termes à répétition, pas de paragraphes tous de même longueur.
 - Ton sobre et humble : jamais de phrase qui se met en avant ou se vante (« je documente mes choix et les défends avec rigueur », « c'est exactement ce que je cherche », « je sais faire »). Les faits parlent d'eux-mêmes.
 - Une syntaxe soignée et élégante, des phrases bien construites et fluides, mais des mots simples : c'est une vraie personne qui écrit, avec chaleur.
 - Formules interdites : « C'est avec un grand intérêt », « Fort de », « dynamique », « rigoureux et motivé », « je suis convaincu que », « véritable », « au cœur de », « levier », « synergie », « valeur ajoutée », « n'hésitez pas », « en somme », « par ailleurs » en début de phrase, « je me permets de ».
 - Un fait précis et réel du CV (une entreprise, un produit, un essai, un outil) vaut mieux que trois qualités générales.
-- Vocabulaire d'ingénieur mécanique, précis et technique : un recruteur technique doit reconnaître un ingénieur, pas un texte générique. Décris ce qu'il a fait avec les vrais termes du métier quand le CV les justifie : conception et reconception de pièces et de sous-ensembles, rétroconception, modélisation 3D et mises en plan en CAO (SolidWorks, CATIA V5), cotation fonctionnelle ISO GPS, tolérancement et chaînes de cotes, dimensionnement, choix des matériaux et des procédés (injection, surmoulage, usinage), prototypage, plans de validation, essais de qualification, dossiers de définition et de justification, industrialisation, suivi fournisseurs. Toujours dans des phrases naturelles, jamais en liste.
+- ${estMecanique() ? "Vocabulaire d'ingénieur mécanique, précis et technique : un recruteur technique doit reconnaître un ingénieur, pas un texte générique. Décris ce qu'il a fait avec les vrais termes du métier quand le CV les justifie : conception et reconception de pièces et de sous-ensembles, rétroconception, modélisation 3D et mises en plan en CAO (SolidWorks, CATIA V5), cotation fonctionnelle ISO GPS, tolérancement et chaînes de cotes, dimensionnement, choix des matériaux et des procédés (injection, surmoulage, usinage), prototypage, plans de validation, essais de qualification, dossiers de définition et de justification, industrialisation, suivi fournisseurs. Toujours dans des phrases naturelles, jamais en liste." : `Vocabulaire précis du métier du candidat (${metierProfil() || "voir son CV"}) : un recruteur du métier doit le reconnaître, pas un texte générique. Décris ce qu'il a fait avec les vrais termes de son métier, ceux que le CV justifie (missions, outils, dossiers, résultats). Toujours dans des phrases naturelles, jamais en liste.`}
 - Les mots-clés de l'offre : glisses-en quelques-uns naturellement dans les phrases, jamais en liste ni recopiés à la suite.`;
 /* CV adapté à une offre : on remplace la ligne de titre et le paragraphe PROFIL, le reste du CV ne bouge pas */
 const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim() === l.trim().toUpperCase();
@@ -2773,35 +2800,49 @@ function letterRules(c) {
 - Mots-clés de l'offre à placer naturellement quand le CV les justifie : ${kw.length ? kw.join(", ") : KW_FALLBACK}.
 - Vouvoiement. N'invente aucune expérience, diplôme, chiffre ou compétence absente du profil.
 - Compétence exigée par l'offre mais à 0 ou 1 chez le candidat (voir COMPÉTENCES) : ne la cite pas et ne prétends jamais qu'il la maîtrise. Ne mentionne aucun manque ni aucune lacune : ce sujet sera traité en entretien. Si utile, glisse une seule fois un trait positif général (adaptabilité, prise en main rapide de nouveaux outils), appuyé sur un fait réel du CV.
-${HUMAN_STYLE}`;
+${humanStyle()}`;
 }
-const MSG_MODELE = "Bonjour,\n\nJe vous adresse ma candidature au poste d'Ingénieur Industrialisation chez Balt, à Montmorency. Le soutien technique à la production de dispositifs neurovasculaires, au plus près des lignes, c'est exactement le travail que je cherche.\n\nChez Implants Diffusion International, j'ai développé des implants en suivant l'ISO 13485, avec la documentation et la traçabilité qui vont avec, et j'y ai géré des non-conformités et des essais normatifs (fatigue, corrosion, stérilisation). Avant cela, pour EssilorLuxottica, j'allais régulièrement en usine et chez les fournisseurs pour régler des problèmes d'injection et de surmoulage. Je travaille sous SolidWorks et CATIA V5, et je rédige moi-même plans, nomenclatures et modes opératoires.\n\nJe suis ingénieur mécanique diplômé du CNAM, avec 5 ans en R&D, disponible sous 1 mois et basé à Vincennes. Mon CV et ma lettre sont joints.\n\nJe serais ravi d'en discuter avec vous, par téléphone ou en visio.\n\nBien cordialement,\nTullio DISEGNI\n06 51 75 37 77\ntulliodisegni@icloud.com";
+/* Modèle de message : celui que l'utilisateur a validé (profil/main.modeleMessage), jamais un texte écrit dans le code */
+const msgModele = () => String((state.profil || {}).modeleMessage || "").trim();
+/* Ville de l'utilisateur, sans valeur par défaut */
+/* Métier de l'utilisateur, d'après son profil (titre, fiche d'accueil ou premier poste visé) */
+const metierProfil = () => { const p = state.profil || {}; return String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split("·")[0].trim(); };
+const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
+/* Préfère-t-il les entreprises qui recrutent en direct (fiche d'accueil, ou profil/main.preferenceDirect) ? */
+const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.typeEntreprise ? p.fiche.typeEntreprise === "direct" : !!p.preferenceDirect; };
+const villeProfil = () => { const p = state.profil || {}; return String(p.mobilite || p.fiche?.ville || p.ville || "").split("·")[0].trim(); };
 function messageRules(c) {
   const kw = (c?.motsCles || []).filter(Boolean), p = state.profil || {};
   return `RÈGLES DU MESSAGE DE CANDIDATURE (champ « message au recruteur » d'une plateforme, formulaire de site carrière ou e-mail) :
 - Même esprit et même longueur que le MODÈLE ci-dessous (800 à 1 200 caractères, texte brut, vouvoiement), en prose : aucune liste.
-- « Bonjour, » (ou « Bonjour Madame X, » si le recruteur est nommé), puis 3 ou 4 courts paragraphes : le poste visé${c?.ref ? " (réf. " + c.ref + ")" : ""}, la société, la ville et ce qui l'attire dans cette mission ; ce qu'il a fait de plus proche, raconté en 2 ou 3 phrases avec des faits du CV (entreprises, produits, outils) ; diplôme, expérience, disponibilité (${dispo()}) et lieu (${(p.mobilite || "Vincennes (94)").split("·")[0].trim()}), CV et lettre joints ; une phrase pour proposer d'en parler.
+- « Bonjour, » (ou « Bonjour Madame X, » si le recruteur est nommé), puis 3 ou 4 courts paragraphes : le poste visé${c?.ref ? " (réf. " + c.ref + ")" : ""}, la société, la ville et ce qui l'attire dans cette mission ; ce qu'il a fait de plus proche, raconté en 2 ou 3 phrases avec des faits du CV (entreprises, produits, outils) ; diplôme, expérience, disponibilité (${dispo()})${villeProfil() ? " et lieu (" + villeProfil() + ")" : ""}, CV et lettre joints ; une phrase pour proposer d'en parler.
 - « Bien cordialement, » puis ${p.nom || "le nom"}, puis ${[p.telephone, p.email].filter(Boolean).join(", puis ") || "téléphone, puis e-mail"}, chacun sur sa ligne.
 - Mots-clés de l'offre à placer naturellement quand le CV les justifie : ${kw.length ? kw.join(", ") : "les mots-clés techniques de l'offre"}. N'en mets pas un que le CV ne prouve pas.
 - N'invente aucun fait absent du CV.
 - Compétence exigée par l'offre mais à 0 ou 1 chez le candidat (voir COMPÉTENCES) : ne la cite pas et ne prétends jamais qu'il la maîtrise. Ne mentionne aucun manque ni aucune lacune : ce sujet sera traité en entretien.
-${HUMAN_STYLE}
+${humanStyle()}${msgModele() ? `
 
 MODÈLE (pour une autre offre : adapte le contenu, garde le ton) :
-${MSG_MODELE}`;
+${msgModele()}` : ""}`;
 }
+/* Message prêt sans IA : uniquement des faits que l'utilisateur a écrits dans son profil
+   (profil/main.faitsMessage = [{texte, domaines?}], presentation), jamais des faits écrits dans le code */
 function candMessage(c) {
   const p = state.profil || {};
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
-  const F = { med: "Chez Implants Diffusion International, j'ai développé des implants en suivant l'ISO 13485, avec la documentation et la traçabilité qui vont avec.", essais: "Chez Plastic Omnium, j'ai mené pendant trois ans des essais de qualification : pression, température, fatigue, étanchéité.", cao: "Pour EssilorLuxottica, j'ai conçu des pièces sous SolidWorks et CATIA V5, avec une cotation fonctionnelle ISO GPS.", indus: "J'ai aussi passé beaucoup de temps en usine et chez les fournisseurs à régler des problèmes d'injection et de surmoulage." };
-  const order = /m[ée]dic/i.test(c.domaine || "") ? ["med", "indus", "cao"] : /essai|valid|qualif/i.test(c.poste || "") ? ["essais", "cao", "indus"] : ["cao", "essais", "indus"];
+  const cible = `${c.domaine || ""} ${c.poste || ""}`;
+  const vise = (f) => { try { return f.domaines && new RegExp(f.domaines, "i").test(cible); } catch { return false; } };
+  const faits = (Array.isArray(p.faitsMessage) ? p.faitsMessage : []).filter((f) => f && String(f.texte || "").trim());
+  const choisis = [...faits.filter(vise), ...faits.filter((f) => !vise(f))].slice(0, 3).map((f) => String(f.texte).trim());
+  const ville = villeProfil();
+  const moi = [String(p.presentation || p.titre || "").trim().replace(/\.$/, ""), dispo().replace(/^D/, "d"), ville && "basé à " + ville].filter(Boolean);
   return `${qui}
 
-Je vous adresse ma candidature au poste ${dePoste(c.poste || "d'ingénieur")} chez ${c.entreprise || "votre société"}${c.ville ? ", à " + c.ville.replace(/\s*\(\d+\)/, "") : ""}${c.ref ? " (réf. " + c.ref + ")" : ""}. Votre offre correspond bien à ce que je fais depuis cinq ans.
+Je vous adresse ma candidature au poste ${dePoste(c.poste || "proposé")} chez ${c.entreprise || "votre société"}${c.ville ? ", à " + c.ville.replace(/\s*\(\d+\)/, "") : ""}${c.ref ? " (réf. " + c.ref + ")" : ""}. Votre offre correspond bien à ce que je fais.
 
-${order.map((k) => F[k]).join(" ")}
+${choisis.length ? choisis.join(" ") : "Mon CV détaille les missions que j'ai menées et qui rejoignent celles de ce poste."}
 
-Je suis ingénieur mécanique diplômé du CNAM, ${dispo().replace(/^D/, "d")} et basé à ${(p.mobilite || "Vincennes (94)").split("·")[0].trim()}. Mon CV et ma lettre sont joints.
+${moi.length ? "Je suis " + moi.join(", ") + ". " : ""}Mon CV et ma lettre sont joints.
 
 Je serais ravi d'en discuter avec vous, par téléphone ou en visio.
 
@@ -2850,7 +2891,7 @@ async function aiImproveDoc() {
   aiCtl = new AbortController();
   const kind = $("#d-type").value === "cv" ? "ce CV" : "cette lettre de motivation";
   try {
-    const { text } = await state.sample(`Améliore ${kind} en français. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + HUMAN_STYLE : ""}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
+    const { text } = await state.sample(`Améliore ${kind} en français. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + humanStyle() : ""}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
       { signal: aiCtl.signal, cache: false, onText: ({ text }) => { const el = $("#ai-doc-text"); if (el) el.textContent = text; } });
     editing._aiDoc = text;
     $("#ai-doc-actions").innerHTML = `<button type="button" class="primary small" data-act="ai-doc-use">Remplacer le texte</button><button type="button" class="small ghost" data-act="ai-doc-drop">Ignorer</button>`;
@@ -2860,7 +2901,7 @@ async function aiImproveDoc() {
 
 
 /* ---------- Aperçu des CV et lettres (PDF) ---------- */
-const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/", JSPDF = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+const PDFJS = "vendor/pdfjs/", JSPDF = "vendor/jspdf.umd.min.js" /* servis par le site lui-même (plus de cdnjs) */;
 const libs = {};
 function lib(src) {
   return libs[src] ||= new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete libs[src]; s.remove(); ko(new Error("load")); }; document.head.appendChild(s); });
@@ -2919,8 +2960,8 @@ function letterParts(d) {
   const head = i > 0 ? raw.slice(0, i) : [];
   const ob = head.find((l) => /^(objet|subject|re)\s*:/i.test(l)); if (ob && !objet) objet = ob.replace(/^(objet|subject|re)\s*:\s*/i, "");
   let body = i >= 0 ? raw.slice(i) : raw.filter((l) => !/^(objet|subject)\s*:/i.test(l));
-  const nom = (p.nom || "").toLowerCase(), digits = (s) => s.replace(/\D/g, "");
-  const isSig = (l) => !l || (nom && l.toLowerCase().replace(/\s+/g, " ") === nom) || /@|linkedin\.com/i.test(l) || (digits(l).length >= 9 && l.length < 60) || /^(tullio|signature)\b/i.test(l) && l.length < 30;
+  const nom = (p.nom || "").toLowerCase(), prenom = nom.split(" ")[0] || "", digits = (s) => s.replace(/\D/g, "");
+  const isSig = (l) => !l || (nom && l.toLowerCase().replace(/\s+/g, " ") === nom) || /@|linkedin\.com/i.test(l) || (digits(l).length >= 9 && l.length < 60) || (/^signature\b/i.test(l) || (prenom.length > 1 && l.toLowerCase().startsWith(prenom))) && l.length < 30;
   while (body.length && isSig(body[body.length - 1])) body.pop();
   const en = letterEnglish(d), salut = SALUT_RE.test(body[0] || "") ? body.shift() : en ? "Dear Hiring Manager," : "Madame, Monsieur,";
   const hasGaps = body.some((l, k) => !l && k > 0);
@@ -2974,9 +3015,59 @@ async function cvPhoto() {
     const url = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = ko; fr.readAsDataURL(b); });
     cvPhoto.c = { id, img: { url, fmt: /png/i.test(b.type) ? "PNG" : "JPEG" } }; return cvPhoto.c.img; } catch { return null; }
 }
+/* Modèles de CV : chacun choisit le sien (profil.cvModele), un CV peut avoir le sien (d.modele). « classique » = la mise en page d'origine, inchangée. */
+const CV_MODELES = [
+  { id: "classique", nom: "Classique", desc: "Bandeau bleu nuit avec photo, rubriques à carré bleu.", ats: "Lisible par les robots de tri" },
+  { id: "sapin", nom: "Bandeau sapin", desc: "Grand bandeau vert sapin, photo à droite, titres soulignés.", ats: "Lisible par les robots de tri" },
+  { id: "colonne", nom: "Colonne", desc: "Colonne bleu nuit à gauche (photo, coordonnées, compétences, langues), parcours à droite.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
+  { id: "moderne", nom: "Moderne", desc: "Fond blanc, liseré bleu et vert, titres sur pastille vert d'eau.", ats: "Lisible par les robots de tri" },
+  { id: "sobre", nom: "Sobre", desc: "Noir et blanc, sans couleur : le plus discret et le plus sûr pour les robots.", ats: "Le plus sûr pour les robots de tri" },
+];
+function cvTheme(d) {
+  const id = [d?.modele, state.profil?.cvModele].find((x) => CV_MODELES.some((m) => m.id === x)) || "classique";
+  const INK = [17, 17, 17], GRAY = [70, 76, 86], WHITE = [255, 255, 255];
+  const NAVY = [19, 33, 63], BLUE = [47, 95, 179], LIGHT = [169, 196, 245];
+  const SAPIN = [14, 92, 69], VERT = [14, 122, 90], MENTHE = [176, 232, 208], NUIT = [11, 47, 82], BLEU = [29, 79, 145];
+  const base = { id, ink: INK, gray: GRAY };
+  if (id === "sapin") return { ...base, head: "band", band: SAPIN, photoSide: "right", name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "line", hText: SAPIN, line: VERT, acc: VERT, bullet: VERT };
+  if (id === "colonne") return { ...base, side: true, sideW: 64, band: NUIT, sideLab: [150, 222, 190], name: NUIT, title: VERT, hStyle: "line", hText: NUIT, line: VERT, acc: VERT, bullet: VERT };
+  if (id === "moderne") return { ...base, head: "plain", stripe: [[0, 140, BLEU], [140, 210, VERT]], photoSide: "right", name: BLEU, nameRest: "normal", title: VERT, cText: GRAY, cLab: BLEU, headLine: null, hStyle: "pill", hText: SAPIN, hBg: [223, 243, 234], line: VERT, acc: BLEU, bullet: VERT };
+  if (id === "sobre") return { ...base, head: "plain", photoSide: "right", pw: 17, ph: 22.5, name: INK, nameRest: "bold", title: [60, 60, 60], cText: [40, 40, 40], cLab: INK, headLine: [40, 40, 40], hStyle: "thin", hText: INK, line: [90, 90, 90], acc: [40, 40, 40], bullet: [60, 60, 60] };
+  return { ...base, head: "band", band: NAVY, photoSide: "left", name: WHITE, nameRest: "normal", title: LIGHT, cText: WHITE, cLab: LIGHT, hStyle: "square", hText: INK, line: NAVY, acc: BLUE, bullet: BLUE };
+}
+/* Choix du modèle de CV : bloc dans « Ma photo de CV », fenêtre des 5 modèles, et choix pour un seul CV dans sa fiche */
+const cvModeleDe = (id) => CV_MODELES.find((m) => m.id === id) || CV_MODELES[0];
+const cvModeleBloc = () => { const m = cvModeleDe(state.profil?.cvModele);
+  return `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"><div class="row" style="align-items:center;gap:12px;flex-wrap:nowrap"><img src="cv-modeles/${m.id}.jpg" alt="" style="width:46px;height:65px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line);flex:none">
+    <div style="min-width:0;flex:1"><h2 style="margin:0">Modèle de mes CV</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${esc(m.nom)} · ${esc(m.desc)}</p></div>
+    <button type="button" class="small" data-cvm="open" style="flex:none">Changer</button></div></div>`; };
+function openCvModeles() {
+  const cur = cvModeleDe(state.profil?.cvModele).id;
+  openSheet(`
+    <div class="sheet-head"><div style="min-width:0"><span class="label">CV & lettres</span><h2>Choisis le modèle de tes CV</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <p class="muted" style="margin:0">Le texte ne change pas, seule la mise en page change. Les 5 modèles tiennent sur une page, avec ta photo, et restent lisibles par les logiciels de tri des recruteurs.</p>
+    <div class="cvm-grid">${CV_MODELES.map((m) => `<div class="cvm${m.id === cur ? " on" : ""}"><a href="cv-modeles/${m.id}.jpg" target="_blank" rel="noopener"><img src="cv-modeles/${m.id}.jpg" alt="Aperçu du modèle ${esc(m.nom)}" loading="lazy"></a>
+      <strong>${esc(m.nom)}${m.id === "classique" ? ' <span class="muted" style="font-weight:400">· d\'origine</span>' : ""}</strong><span class="muted">${esc(m.desc)}</span><span class="cvm-ats">✓ ${esc(m.ats)}</span>
+      ${m.id === cur ? `<span class="cvm-cur">✓ Ton modèle</span>` : `<button type="button" class="small primary" data-cvm="pick" data-id="${m.id}">Choisir</button>`}</div>`).join("")}</div>
+    <p class="muted" style="margin:0;font-size:.84rem">Tes CV refaits par l'appli prendront ce modèle. Un CV que tu as importé en PDF reste tel quel ; pour un seul CV, tu peux aussi choisir son modèle dans sa fiche.</p>`, "cvmodeles");
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-cvm]"); if (!b) return;
+  if (b.dataset.cvm === "open") return openCvModeles();
+  if (b.dataset.cvm === "pick") { b.disabled = true; const m = cvModeleDe(b.dataset.id);
+    if (await saveProfil({ cvModele: m.id }, `Modèle « ${m.nom} » choisi pour tes CV`)) { renderDocs(); openCvModeles(); } else b.disabled = false; }
+});
+document.addEventListener("change", async (e) => {
+  const s = e.target.closest("#doc-modele"); if (!s || sheetKind !== "docview" || !state.db) return;
+  const d = editing, patch = { modele: s.value, pdfAJour: false };
+  try { await state.db.collection("documents").doc(d.id).update(patch); Object.assign(d, patch); const x = state.docs.find((y) => y.id === d.id); if (x) Object.assign(x, patch);
+    toast(s.value ? `Ce CV prend le modèle « ${cvModeleDe(s.value).nom} »` : "Ce CV reprend ton modèle"); viewDoc({ ...d }); } catch { toast("Enregistrement refusé, réessaie."); }
+});
 async function drawCV(pdf, d) {
   const photo = await cvPhoto(), bl = docBlocks(d.contenu, "cv");
-  const NAVY = [19, 33, 63], BLUE = [47, 95, 179], LIGHT = [169, 196, 245], WHITE = [255, 255, 255], INK = [17, 17, 17], GRAY = [70, 76, 86], M = 12, W = 210 - 2 * M, BOTTOM = 297 - 9;
+  const WHITE = [255, 255, 255], M = 12, W = 210 - 2 * M, BOTTOM = 297 - 9;
+  // Modèle choisi : celui du document, sinon celui du profil (par défaut « classique », la mise en page d'origine)
+  const TH = cvTheme(d);
   const firstH = bl.findIndex((b) => b.k === "h"), headB = (firstH < 0 ? bl : bl.slice(0, firstH)).filter((b) => b.k !== "gap" && String(b.t || "").trim());
   const name = headB.find((b) => b.k === "name")?.t || state.profil?.nom || "", others = headB.filter((b) => b.k !== "name").map((b) => b.t), title = others[0] || "", contact = others.slice(1);
   const body = firstH < 0 ? [] : bl.slice(firstH);
@@ -3021,44 +3112,102 @@ async function drawCV(pdf, d) {
     if (!la.length) continue;
     body.splice(k, j - k, { k: "cols", fo, la: la.map((t) => t.replace(/^([^,·]+),\s*/, "$1 · ")) });
   }
-  const LW = (s) => { f("bold", s, BLUE); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
-  const PW = 18, PH = 24;
+  const LW = (s) => { f("bold", s, TH.acc); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
+  const PW = TH.pw || 18, PH = TH.ph || 24;
+  // Colonne latérale : compétences, langues et coordonnées à gauche ; le reste à droite
+  const SIDE_RE = /^(COMP[ÉE]TENCES|KEY SKILLS|SKILLS|LANGUES?|LANGUAGES?|LOGICIELS|OUTILS|CENTRES?|INT[ÉE]R[ÊE]TS|INTERESTS|SOFT SKILLS|QUALIT[ÉE]S)/;
+  let main = body, side = [];
+  if (TH.side) { main = []; let to = main;
+    body.forEach((b) => { if (b.k === "h") to = SIDE_RE.test(b.t) ? side : main;
+      if (b.k === "cols") { main.push({ k: "h", t: EN ? "EDUCATION" : "FORMATION" }, ...b.fo.map((t) => ({ k: "line", t }))); side.push({ k: "h", t: EN ? "LANGUAGES" : "LANGUES" }, ...b.la.map((t) => ({ k: "line", t }))); }
+      else to.push(b); }); }
+  const contactPairs = (c) => { const P = String(c).split(CONTACT_LAB); if (P.length < 3 || P[0].trim()) return null; const out = []; for (let i = 1; i < P.length; i += 2) out.push([P[i], (P[i + 1] || "").trim()]); return out; };
+  // Titre de rubrique selon le modèle : carré bleu (classique), filet (sapin, sobre, colonne) ou pastille (moderne)
+  const heading = (t, x, w, y, s, draw) => {
+    const T = (txt, xx, yy) => { if (draw) pdf.text(txt, xx, yy); };
+    const h = f("bold", s * 1.15, TH.hText);
+    if (TH.hStyle === "square") { if (draw) { pdf.setFillColor(...TH.acc); pdf.rect(x, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.3); pdf.line(x, y + h * 1.3, x + w, y + h * 1.3); }
+      pdf.setCharSpace(0.9); T(pdfSafe(t), x + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); return y + h * 1.3 + s * 0.3; }
+    if (TH.hStyle === "pill") { if (draw) { pdf.setFillColor(...TH.hBg); pdf.rect(x, y - h * 0.15, w, h * 1.35, "F"); pdf.setFillColor(...TH.bullet); pdf.rect(x, y - h * 0.15, 1.2, h * 1.35, "F"); }
+      T(pdfSafe(t), x + 3, y + h * 0.8); return y + h * 1.2 + s * 0.4; }
+    T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(TH.hStyle === "thin" ? 0.25 : 0.5); pdf.line(x, y + h * 1.25, x + w, y + h * 1.25); } return y + h * 1.25 + s * 0.35;
+  };
+  // Corps d'une colonne (le CV entier pour les modèles sur une colonne)
+  const flow = (items, X, WW, y, s, draw) => {
+    const T = (txt, x, yy, opt) => { if (draw) pdf.text(txt, x, yy, opt); }; let h;
+    for (const b of items) {
+      if (b.k === "gap" || (b.k !== "cols" && !String(b.t || "").trim())) continue;
+      if (b.k === "h") { y += s * 0.5; y = heading(b.t, X, WW, y, s, draw); continue; }
+      if (b.k === "kv") { const lw = LW(s); h = f("normal", s, TH.ink) * 1.32; const hh = rich(segs(b.t, "normal", TH.ink), X + lw, y, WW - lw, s, h, draw); f("bold", s, TH.acc); T(pdfSafe(b.a), X, y + h * 0.75); y += hh + 0.3; continue; }
+      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? TH.acc : TH.ink); T(pdfSafe(r), X, y + h * 0.8); if (dt) { f("normal", s * 0.95, TH.gray); T(pdfSafe(dt), X + WW, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
+      // « Société — Contrat » en couleur, puis le détail (« · dispositifs médicaux implantables ») en italique gris ; « · en mission chez … » reste en couleur
+      if (b.k === "org") { h = f("bold", s * 0.98, TH.acc) * 1.32; const P = b.t.split(" · "), q = P.findIndex((x, k) => k > 0 && !/^(en mission|chez|pour le compte|on assignment|at|for)\b/i.test(x));
+        const sg = q > 0 ? [{ t: P.slice(0, q).join(" · "), st: "bold", col: TH.acc }, { t: " · ", st: "normal", col: TH.gray }, { t: P.slice(q).join(" · "), st: "italic", col: TH.gray }] : [{ t: b.t, st: "bold", col: TH.acc }];
+        y += rich(sg, X, y, WW, s * 0.98, h, draw); continue; }
+      if (b.k === "desc") { h = f("italic", s, TH.gray) * 1.32; y += rich(segs(b.t, "italic", TH.gray), X, y, WW, s, h, draw); y += 0.2; continue; }
+      if (b.k === "cols") { const g = 8, wl = (WW - g) * 0.62, xr = X + wl + g, wr = WW - wl - g; y += s * 0.5; let yl = heading(EN ? "EDUCATION" : "FORMATION", X, wl, y, s, draw), yr = heading(EN ? "LANGUAGES" : "LANGUES", xr, wr, y, s, draw);
+        b.fo.forEach((t) => { const q = t.indexOf(" — "), a = q > 0 ? t.slice(0, q) : t, c = q > 0 ? t.slice(q) : ""; h = f("bold", s, TH.ink) * 1.36; const aw = pdf.getTextWidth(pdfSafe(a)); f("normal", s, TH.ink);
+          if (c && aw + pdf.getTextWidth(pdfSafe(c)) <= wl) { f("bold", s, TH.ink); T(pdfSafe(a), X, yl + h * 0.75); f("normal", s, TH.ink); T(pdfSafe(c), X + aw, yl + h * 0.75); yl += h; }
+          else split(t, wl).forEach((l) => { T(l, X, yl + h * 0.75); yl += h; }); });
+        b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, TH.ink) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, TH.ink); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
+        y = Math.max(yl, yr); continue; }
+      if (b.k === "li") { h = f("normal", s, TH.ink) * 1.3; if (draw) { pdf.setFillColor(...TH.bullet); pdf.circle(X + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", TH.ink), X + 4.5, y, WW - 4.5, s, h, draw); y += 0.15; continue; }
+      if (b.k === "line" && / — /.test(b.t) && TH.side) { const q = b.t.indexOf(" — "); h = f("normal", s, TH.ink) * 1.36; y += rich([{ t: b.t.slice(0, q), st: "bold", col: TH.ink }, { t: b.t.slice(q), st: "normal", col: TH.ink }], X, y, WW, s, h, draw); continue; }
+      h = f("normal", s, TH.ink) * 1.36; y += rich(segs(b.t, "normal", TH.ink), X, y, WW, s, h, draw);
+    }
+    return y;
+  };
+  // Colonne de gauche (modèle « Colonne ») : photo, coordonnées, compétences, langues, en blanc sur fond coloré
+  const sideFlow = (s, draw) => {
+    const SW = TH.sideW, X = 7, WW = SW - 14, T = (txt, x, yy) => { if (draw) pdf.text(txt, x, yy); }; let y = 9, h;
+    if (photo) { const pw = 30, ph = 40, px = (SW - pw) / 2; if (draw) { pdf.setFillColor(...WHITE); pdf.rect(px - 0.7, y - 0.7, pw + 1.4, ph + 1.4, "F"); try { pdf.addImage(photo.url, photo.fmt, px, y, pw, ph); } catch {} } y += ph + 6; }
+    const sh = (t) => { y += s * 0.4; h = f("bold", s * 1.05, WHITE); T(pdfSafe(t), X, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.sideLab); pdf.setLineWidth(0.3); pdf.line(X, y + h * 1.25, X + WW, y + h * 1.25); } y += h * 1.25 + s * 0.4; };
+    const pairs = contact.map(contactPairs).filter(Boolean).flat();
+    if (pairs.length) { sh(EN ? "CONTACT" : "COORDONNÉES");
+      pairs.forEach(([a, v]) => { h = f("bold", s * 0.85, TH.sideLab); T(pdfSafe(a), X, y + h * 0.8); y += h * 1.15; h = f("normal", s * 0.95, WHITE); split(v, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += 0.8; }); }
+    for (const b of side) {
+      if (b.k === "gap" || !String(b.t || "").trim()) continue;
+      if (b.k === "h") { sh(b.t); continue; }
+      if (b.k === "kv") { h = f("bold", s * 0.95, TH.sideLab); split(noMk(b.a), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.2; }); h = f("normal", s * 0.92, WHITE); split(noMk(b.t), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; }); y += 1; continue; }
+      const P = noMk(b.t).split(" · ");
+      if (P.length > 1 && P[0].length < 30) { h = f("bold", s * 0.95, WHITE); T(pdfSafe(P[0]), X, y + h * 0.8); y += h * 1.2; h = f("normal", s * 0.9, TH.sideLab); split(P.slice(1).join(" · "), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += 0.8; continue; }
+      h = f("normal", s * 0.92, WHITE); split(noMk(b.t).replace(/^[-•]\s*/, ""), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; });
+    }
+    return y;
+  };
   const run = (s, draw, H0) => {
     const T = (txt, x, y, opt) => { if (draw) pdf.text(txt, x, y, opt); };
-    if (draw) { pdf.setFillColor(...NAVY); pdf.rect(0, 0, 210, H0, "F");
-      if (photo) { pdf.setFillColor(...WHITE); pdf.rect(M - 0.5, 5.5, PW + 1, PH + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, M, 6, PW, PH); } catch {} } }
-    // Bandeau
-    const hx = photo ? M + PW + 6 : M, hw = 210 - hx - M; let y = 6, h;
-    h = f("bold", s * 2.7, WHITE); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
-    const fw = pdf.getTextWidth(first + " "); f("normal", s * 2.7, WHITE); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
-    if (title) { h = f("bold", s * 1.25, LIGHT); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
-    h = f("normal", s * 0.98, WHITE); contact.forEach((c) => { y += rich(contactSegs(c, WHITE, LIGHT), hx, y, hw, s * 0.98, h * 1.4, draw, h * 0.8); });
-    const H = Math.max(y + 3, photo ? 6 + PH + 4 : 0); y = H + 3;
-    // Corps
-    for (const b of body) {
-      if (b.k === "gap" || (b.k !== "cols" && !String(b.t || "").trim())) continue;
-      if (b.k === "h") { y += s * 0.5; h = f("bold", s * 1.15, INK);
-        if (draw) { pdf.setFillColor(...BLUE); pdf.rect(M, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...NAVY); pdf.setLineWidth(0.3); pdf.line(M, y + h * 1.3, M + W, y + h * 1.3); }
-        pdf.setCharSpace(0.9); T(pdfSafe(b.t), M + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); y += h * 1.3 + s * 0.3; continue; }
-      if (b.k === "kv") { const lw = LW(s); h = f("normal", s, INK) * 1.32; const hh = rich(segs(b.t, "normal", INK), M + lw, y, W - lw, s, h, draw); f("bold", s, BLUE); T(pdfSafe(b.a), M, y + h * 0.75); y += hh + 0.3; continue; }
-      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? BLUE : INK); T(pdfSafe(r), M, y + h * 0.8); if (dt) { f("normal", s * 0.95, GRAY); T(pdfSafe(dt), M + W, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
-      // « Société — Contrat » en bleu, puis le détail (« · dispositifs médicaux implantables ») en italique gris ; « · en mission chez … » reste en bleu
-      if (b.k === "org") { h = f("bold", s * 0.98, BLUE) * 1.32; const P = b.t.split(" · "), q = P.findIndex((x, k) => k > 0 && !/^(en mission|chez|pour le compte|on assignment|at|for)\b/i.test(x));
-        const sg = q > 0 ? [{ t: P.slice(0, q).join(" · "), st: "bold", col: BLUE }, { t: " · ", st: "normal", col: GRAY }, { t: P.slice(q).join(" · "), st: "italic", col: GRAY }] : [{ t: b.t, st: "bold", col: BLUE }];
-        y += rich(sg, M, y, W, s * 0.98, h, draw); continue; }
-      if (b.k === "desc") { h = f("italic", s, GRAY) * 1.32; y += rich(segs(b.t, "italic", GRAY), M, y, W, s, h, draw); y += 0.2; continue; }
-      if (b.k === "cols") { const g = 8, wl = (W - g) * 0.62, xr = M + wl + g, wr = W - wl - g; let yl = y, yr = y;
-        const head = (t, x, w, yy) => { h = f("bold", s * 1.15, INK); if (draw) { pdf.setFillColor(...BLUE); pdf.rect(x, yy + s * 0.5 + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...NAVY); pdf.setLineWidth(0.3); pdf.line(x, yy + s * 0.5 + h * 1.3, x + w, yy + s * 0.5 + h * 1.3); } pdf.setCharSpace(0.9); T(t, x + h * 1.05, yy + s * 0.5 + h * 0.8); pdf.setCharSpace(0); return yy + s * 0.5 + h * 1.3 + s * 0.3; };
-        yl = head(EN ? "EDUCATION" : "FORMATION", M, wl, yl); yr = head(EN ? "LANGUAGES" : "LANGUES", xr, wr, yr);
-        b.fo.forEach((t) => { const q = t.indexOf(" — "), a = q > 0 ? t.slice(0, q) : t, c = q > 0 ? t.slice(q) : ""; h = f("bold", s, INK) * 1.36; const aw = pdf.getTextWidth(pdfSafe(a)); f("normal", s, INK);
-          if (c && aw + pdf.getTextWidth(pdfSafe(c)) <= wl) { f("bold", s, INK); T(pdfSafe(a), M, yl + h * 0.75); f("normal", s, INK); T(pdfSafe(c), M + aw, yl + h * 0.75); yl += h; }
-          else split(t, wl).forEach((l) => { T(l, M, yl + h * 0.75); yl += h; }); });
-        b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, INK) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, INK); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
-        y = Math.max(yl, yr); continue; }
-      if (b.k === "li") { h = f("normal", s, INK) * 1.3; if (draw) { pdf.setFillColor(...BLUE); pdf.circle(M + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", INK), M + 4.5, y, W - 4.5, s, h, draw); y += 0.15; continue; }
-      h = f("normal", s, INK) * 1.36; y += rich(segs(b.t, "normal", INK), M, y, W, s, h, draw);
+    let h;
+    if (TH.side) {
+      const SW = TH.sideW, X = SW + 8, WW = 210 - X - 10;
+      if (draw) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, SW, 297, "F"); }
+      let y = 10;
+      h = f("bold", s * 2.6, TH.name); split(name, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.05; }); y += 0.6;
+      if (title) { h = f("bold", s * 1.2, TH.title); split(title, WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); }
+      const free = contact.filter((c) => !contactPairs(c));
+      if (free.length) { h = f("italic", s * 0.95, TH.gray); free.forEach((c) => split(noMk(c), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; })); }
+      if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.8); pdf.line(X, y + 1.5, X + 18, y + 1.5); }
+      y += 3;
+      // Le texte de droite est écrit avant celui de gauche : les robots de tri lisent d'abord le parcours
+      y = flow(main, X, WW, y, s, draw);
+      return { y: Math.max(y, sideFlow(s, draw)), H: 0 };
     }
-    return { y, H };
+    // En-tête : bandeau de couleur (classique, sapin) ou en-tête blanc (sobre, moderne)
+    const band = TH.head === "band", right = TH.photoSide === "right";
+    if (draw) {
+      if (band) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, 210, H0, "F"); }
+      if (TH.stripe) TH.stripe.forEach(([x0, x1, col]) => { pdf.setFillColor(...col); pdf.rect(x0, 0, x1 - x0, 3.2, "F"); });
+      if (photo) { const px = right ? 210 - M - PW : M, py = TH.stripe ? 8.5 : 6; pdf.setFillColor(...(band ? WHITE : TH.line)); pdf.rect(px - 0.5, py - 0.5, PW + 1, PH + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, px, py, PW, PH); } catch {} }
+    }
+    const top = TH.stripe ? 8.5 : 6, hx = photo && !right ? M + PW + 6 : M, hw = 210 - hx - M - (photo && right ? PW + 6 : 0); let y = top;
+    h = f("bold", s * 2.7, TH.name); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
+    const fw = pdf.getTextWidth(first + " "); f(TH.nameRest || "normal", s * 2.7, TH.name); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
+    if (title) { h = f("bold", s * 1.25, TH.title); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
+    h = f("normal", s * 0.98, TH.cText); contact.forEach((c) => { y += rich(contactSegs(c, TH.cText, TH.cLab), hx, y, hw, s * 0.98, h * 1.4, draw, h * 0.8); });
+    const H = Math.max(y + 3, photo ? top + PH + 4 : 0);
+    if (draw && !band && TH.headLine) { pdf.setDrawColor(...TH.headLine); pdf.setLineWidth(0.4); pdf.line(M, H, 210 - M, H); }
+    y = H + 3;
+    return { y: flow(body, M, W, y, s, draw), H };
   };
   let s = 9.4; for (; s > 7; s -= 0.15) if (run(s, false).y <= BOTTOM) break;
   run(s, true, run(s, false).H);
@@ -3152,6 +3301,7 @@ function viewDoc(d) {
       <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button></div>
     ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.85rem">Tu as modifié le texte, mais le PDF n'a pas encore été refait. Appuie sur « Créer le PDF ».</p>` : ""}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.85rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
+    ${d.type === "cv" && state.db ? `<div class="field" style="margin:0"><label for="doc-modele">Modèle de ce CV</label><select id="doc-modele"><option value="">Mon modèle (${esc(cvModeleDe(state.profil?.cvModele).nom)})</option>${CV_MODELES.map((m) => `<option value="${m.id}"${d.modele === m.id ? " selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></div>` : ""}
     <div class="doc-view" id="doc-view">${pdfOk || (d.contenu || "").trim() ? `<p class="muted">Ouverture du PDF…</p>` : paperHTML(d)}</div>
     ${used.length ? `<div class="field"><span class="lbl">Utilisé pour</span><div class="tags">${used.map((c) => `<button type="button" class="small" data-open="${esc(c.id)}">${esc(c.entreprise || c.poste)}</button>`).join("")}</div></div>` : ""}`, "docview");
   if (pdfOk || (d.contenu || "").trim()) renderPdf(d, !pdfOk);
@@ -3175,7 +3325,7 @@ async function renderPdf(d, local) {
   } catch { if ($("#doc-view") === box) box.innerHTML = (local ? "" : `<p class="muted" style="margin:0">L'aperçu du PDF ne s'affiche pas ici : appuie sur « Ouvrir le PDF ». Voici le texte mis en page.</p>`) + paperHTML(d); }
 }
 async function makePdfNow(btn) {
-  if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+  if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
   if (!(editing.contenu || "").trim()) return toast("Écris d'abord le texte avec « Modifier »");
   btn.disabled = true; btn.textContent = "Création du PDF…";
   try {
@@ -3318,7 +3468,7 @@ Règles :
 - Recopie les liens exactement, sans les modifier. N'invente rien : laisse vide ce que le mail ne dit pas.
 - Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
 - "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question. Sans salutation ni signature (je les ajoute). Vouvoiement, 2 à 5 phrases. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
-${HUMAN_STYLE}
+${humanStyle()}
 
 LISTE DES CANDIDATURES (id | société | groupe | poste | statut | date d'envoi) :
 ${list || "(aucune)"}
@@ -3420,14 +3570,14 @@ const rpEn = (R) => /^(dear|hello|hi)\b/i.test(R.salut || "") || /\b(thank you|a
 const hEn = (h) => { const [H, M] = String(h).split(":").map(Number), h12 = H % 12 || 12; return `${h12}${M ? ":" + String(M).padStart(2, "0") : ""} ${H < 12 ? "am" : "pm"}`; };
 const rpBusy = (d, c) => state.cands.filter((x) => x.id !== c?.id && x.dateEntretien === d && !archivedCand(x)).map((x) => `${x.entreprise || "entretien"}${x.heureEntretien ? " à " + hFr(x.heureEntretien) : ""}`);
 /* Les ~9 prochains jours ouvrés ; les 3 premiers sans autre entretien sont cochés */
-function rpCreneaux(c) {
+function rpCreneaux(c, pre = 3) {
   const { tt } = dispoRule(), out = []; let d = todayISO(), n = 0;
   while (out.length < 9 && n++ < 30) { d = addDays(d, 1); const wd = new Date(d + "T12:00:00").getDay();
-    if (wd >= 1 && wd <= 5) out.push({ d, p: tt.includes(wd) ? "journee" : "soir", on: false }); }
-  let k = 0; out.forEach((x) => { if (k < 3 && !rpBusy(x.d, c).length) { x.on = true; k++; } });
+    if (wd >= 1 && wd <= 5 && d !== c?.reponseMail?.dateProp && !/-(12-25|01-01|05-01|07-14|08-15|11-01|11-11)$/.test(d)) out.push({ d, p: tt.includes(wd) ? "journee" : "soir", on: false }); }
+  let k = 0; out.forEach((x) => { if (k < pre && !rpBusy(x.d, c).length && x.d !== c?.reponseMail?.dateProp) { x.on = true; k++; } });
   return out;
 }
-const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || (R.type === "entretien" && !R.dateProp)));
+const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || R.type === "entretien"));
 function rpSlotLabel(x, en) {
   const { soir } = dispoRule();
   if (en) { const day = new Date(x.d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -3445,6 +3595,8 @@ function replyText(c) {
       const prop = R.dateProp ? (en ? ` on ${new Date(R.dateProp + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${R.heureProp ? " at " + hEn(R.heureProp) : ""}` : ` le ${dayFr(R.dateProp)}${R.heureProp ? " à " + hFr(R.heureProp) : ""}`) : (en ? " at the proposed time" : " au moment proposé");
       body = en ? `Thank you very much for your message, I would be glad to talk with you. Unfortunately I am not available${prop}.` + (dispo ? ` I could however make myself available ${dispo}.` : " Could you suggest another time?")
         : `Merci beaucoup pour votre message, je suis ravi de pouvoir échanger avec vous. Je ne suis malheureusement pas disponible${prop}.` + (dispo ? ` Je pourrais en revanche me libérer ${dispo}.` : " Pourriez-vous me proposer un autre moment ?");
+    } else if (R.type === "entretien" && R.dateProp) {
+      body = R.texte + (dispo ? (en ? ` Should this time no longer suit you, I would also be available ${dispo}.` : ` Si ce créneau ne vous convenait plus, je suis aussi disponible ${dispo}.`) : "");
     } else body = en ? `Thank you for your message, I would be glad to talk with you${via}. ` + (dispo ? `I am available ${dispo}. Please let me know which slot suits you best.` : "Could you suggest a few slots that suit you?")
       : `Merci beaucoup pour votre message, je serais ravi d'échanger avec vous${via}. ` + (dispo ? `Je suis disponible ${dispo}. Dites-moi le moment qui vous convient le mieux.` : "Pourriez-vous me proposer quelques créneaux ?");
   }
@@ -3453,7 +3605,9 @@ function replyText(c) {
 function rpSlotsHTML(c) {
   const R = c.reponseMail; if (!R.creneaux || !R.creneaux.length) R.creneaux = rpCreneaux(c);
   const { soir, tt } = dispoRule(), ttTxt = tt.length ? tt.map((i) => JOURS[i]).join(" et ") : "";
-  return `<div class="rp-slots"><span class="muted" style="font-size:.85rem">Coche les moments où tu es libre, le mail se met à jour tout seul :</span>
+  const prop = R.type === "entretien" && R.dateProp ? `<label class="rp-slot rp-prop"><input type="checkbox" data-prop="1" ${R.mode !== "autre" ? "checked" : ""}> <span><b>${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}</b> <span class="muted">leur proposition</span>${rpBusy(R.dateProp, c).length ? ` <span class="rp-busy">déjà : ${esc(rpBusy(R.dateProp, c).join(", "))}</span>` : ""}</span></label>` : "";
+  return `<div class="rp-slots"><span class="muted" style="font-size:.85rem">${prop ? "Coche ce qui te va. Décoche leur proposition si tu n'es pas libre ; les autres cases ajoutent d'autres moments possibles. Le mail se met à jour tout seul :" : "Coche les moments où tu es libre, le mail se met à jour tout seul :"}</span>
+    ${prop}${prop ? `<span class="muted" style="font-size:.8rem;margin-top:4px">Autres moments possibles :</span>` : ""}
     ${R.creneaux.map((x, i) => { const b = rpBusy(x.d, c); return `<label class="rp-slot"><input type="checkbox" data-cr="${i}" ${x.on ? "checked" : ""}> <span>${esc(dayFr(x.d))} <span class="muted">${x.p === "journee" ? "toute la journée" : "à partir de " + esc(hFr(soir))}</span>${b.length ? ` <span class="rp-busy">déjà : ${esc(b.join(", "))}</span>` : ""}</span></label>`; }).join("")}
     <details class="rp-rule"><summary>Mes horaires : en semaine à partir de ${esc(hFr(soir))}${ttTxt ? `, le ${esc(ttTxt)} toute la journée (télétravail)` : ""}</summary>
       <div class="row" style="margin-top:6px"><span class="muted">Libre en semaine à partir de</span><input type="time" data-dsp="soir" value="${esc(soir)}" step="900"></div>
@@ -3463,10 +3617,10 @@ function replyBoxHTML(c) {
   const R = c.reponseMail;
   if (R && R.envoye && R.envoyeAuto) return `<div class="tip ok-tip">✉️ <b>J'ai répondu pour toi</b> le ${esc(fmt(R.envoye))}${R.a ? " à " + esc(R.a) : ""}${R.type === "entretien" && R.dateProp ? ` : entretien confirmé le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}` : ""}.${R.draft || R.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details>` : ""}</div>`;
   if (!R || R.envoye) return "";
-  if (repAuto(R)) return `<div class="tip">✉️ <b>Ta réponse part toute seule</b>${R.a ? " à " + esc(R.a) : ""}, depuis ton Gmail, dans l'heure : ${esc(R.type === "entretien" && R.dateProp ? "tu confirmes l'entretien du " + dayFr(R.dateProp) + (R.heureProp ? " à " + hFr(R.heureProp) : "") : "réponse au mail du " + fmt(R.date))}.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-manual">Non, je réponds moi-même</button></div></div>`;
+  if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (chaque heure à h 07, de 8 h à 21 h).<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
   const ent = R.type === "entretien" && R.dateProp;
   const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}`);
-  if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c); R.draft = ""; }
+  if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c, R.type === "entretien" && R.dateProp && R.mode !== "autre" ? 0 : 3); R.draft = ""; }
   const txt = R.draft || replyText(c), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   return `<div class="relance-box reply-box"><span class="lbl" style="font-weight:600">Répondre au mail du ${esc(fmt(R.date))}</span>
     ${ent ? `<p class="muted" style="margin:0;font-size:.88rem">Ils proposent le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}. C'est déjà dans ton agenda.</p>
@@ -3474,8 +3628,9 @@ function replyBoxHTML(c) {
 ` : ""}
     ${rpNeedsSlots(R) ? rpSlotsHTML(c) : ""}
     <textarea id="rp-msg" rows="9">${esc(txt)}</textarea>
-    <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn primary" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">C'est envoyé</button></div>
-    <p class="muted" style="margin:0;font-size:.8rem">${dest ? `Le mail s'ouvre adressé à ${esc(dest)}, avec l'objet et le texte. Tu relis puis tu appuies sur Envoyer.` : "Je n'ai pas l'adresse directe de la personne (le mail vient d'une plateforme) : copie le texte et réponds directement depuis le mail reçu."}</p></div>`;
+    ${dest && !isRelay(dest) ? `<button type="button" class="primary" data-act="rp-valider">✅ Valider et envoyer depuis mon Gmail</button>` : ""}
+    <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn${dest && !isRelay(dest) ? "" : " primary"}" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">Je l'ai envoyé moi-même</button></div>
+    <p class="muted" style="margin:0;font-size:.8rem">${dest ? `Rien ne part sans toi. Relis le mail (tu peux le modifier), puis « Valider et envoyer » : il part depuis ton Gmail à ${esc(dest)} dans l'heure. Ou ouvre-le dans ta messagerie et envoie-le toi-même.` : "Je n'ai pas l'adresse directe de la personne (le mail vient d'une plateforme) : copie le texte et réponds directement depuis le mail reçu."}</p></div>`;
 }
 let rpRuleT = 0;
 function rpRuleChange() {
@@ -3492,6 +3647,16 @@ function replyRefresh() {
 function replyLink() {
   const c = editing, R = c?.reponseMail, a = $("#rp-go"), ta = $("#rp-msg"); if (!R || !a || !ta) return;
   R.draft = ta.value; a.href = a.href.replace(/&body=.*$/, "&body=" + enc(ta.value));
+}
+async function replyValider(btn) {
+  const c = editing, R = c?.reponseMail; if (!R) return;
+  const txt = ($("#rp-msg")?.value || R.draft || replyText(c)).trim(), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
+  if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
+  btn.disabled = true;
+  const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
+  c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
+  c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? (R.mode === "autre" ? `Réponse validée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` : `Réponse validée : entretien du ${fmt(R.dateProp)} accepté${slots.length ? ", autres moments proposés : " + slots.join(", ") : ""}`) : "Réponse validée" });
+  if (await saveCand(c)) { toast("Validé : le mail part dans l'heure"); drawCandSum(); } else btn.disabled = false;
 }
 async function replySent(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
@@ -3552,13 +3717,13 @@ function rrInit(c) {
 // Lit le mail collé, sans IA : expéditeur, adresse, type de demande, date et heure proposées
 function rrParse(text) {
   const t = String(text || ""), n = normTxt(t), me = normTxt(state.profil?.nom || ""), myMail = String(state.profil?.email || "").toLowerCase();
-  const out = {};
-  const mails = (t.match(new RegExp(EMAIL_RE.source, "g")) || []).filter((m) => m.toLowerCase() !== myMail && !/tulliodisegni/i.test(m) && !isRelay(m));
+  const out = {}, meMots = me.split(/\s+/).filter((w) => w.length > 2);
+  const mails = (t.match(new RegExp(EMAIL_RE.source, "g")) || []).filter((m) => m.toLowerCase() !== myMail && !(meMots.length && meMots.every((w) => normTxt(m).includes(w))) && !isRelay(m));
   if (mails[0]) out.email = mails[0];
   const head = t.match(/^\s*(?:De|From|Expéditeur)\s*:\s*"?([^<"\n]+?)"?\s*(?:<|$)/mi);
   const isName = (s) => s && /^[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+){1,3}$/u.test(s.trim()) && normTxt(s) !== me && !/^(Bonjour|Madame|Monsieur|Cordialement|Bien|Bonne|Merci|Envoy)/.test(s.trim());
   if (head && isName(head[1].replace(EMAIL_RE, ""))) out.nom = head[1].trim();
-  { const cm = t.match(/\b(Mme|Madame|M\.|Monsieur)\s+([\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+)?)\s*$/mu); if (cm && normTxt(cm[2]) !== me && !/^(Disegni|Tullio)/i.test(cm[2])) { out.civ = /^M(me|adame)/.test(cm[1]) ? "Madame" : "Monsieur"; if (!out.nom) out.nom = cm[2]; } }
+  { const cm = t.match(/\b(Mme|Madame|M\.|Monsieur)\s+([\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}'-]+)?)\s*$/mu); if (cm && normTxt(cm[2]) !== me && !meMots.some((w) => normTxt(cm[2]).split(/\s+/).includes(w))) { out.civ = /^M(me|adame)/.test(cm[1]) ? "Madame" : "Monsieur"; if (!out.nom) out.nom = cm[2]; } }
   if (!out.nom) {
     const sig = t.match(/(?:cordialement|bien à vous|bien a vous|belle journée|bonne journée|bonne soirée|à bientôt|a bientot|salutations|bien sincèrement)[^\n]*\n+\s*([^\n]+)/i);
     if (sig && isName(sig[1])) out.nom = sig[1].trim();
@@ -3617,10 +3782,10 @@ function rrText(c) {
     case "decaler": body = `Merci beaucoup pour votre proposition. Je suis sincèrement désolé, mais je ne pourrai pas me libérer ${quand}.\n\nSerait-il possible de décaler notre rendez-vous ? ${slots ? `Je suis disponible ${slots}, et je reste bien sûr ouvert à tout autre moment qui vous conviendrait mieux.` : "Je reste ouvert au moment qui vous conviendra le mieux."}\n\nJe vous prie de m'excuser pour ce contretemps et vous remercie de votre compréhension.`; break;
     case "infos": body = `Merci pour votre retour et pour l'intérêt porté à ma candidature ${poste}${chez}.\n\nVous trouverez ci-joint mon CV à jour.${pr.disponibilite ? ` Côté disponibilité, ${String(pr.disponibilite).replace(/^\w/, (x) => x.toLowerCase()).replace(/\.$/, "")}.` : ""}${pr.salaire ? ` Mes prétentions salariales se situent autour de ${String(pr.salaire).replace(/\.$/, "")}.` : ""}\n\nJe reste à votre disposition pour toute autre information et serais ravi d'en parler de vive voix.`; break;
     case "merci": { const who = interviewersOf(c).filter((n) => !rr.nom || !normTxt(n).includes(normTxt(rrLastName(rr.nom)))); if (who.length) { body = merciViaRH(c, who, c.dateEntretien ? (c.dateEntretien === todayISO() ? "d'aujourd'hui" : "du " + fmt(c.dateEntretien, { day: "numeric", month: "long" })) : ""); break; } }
-      body = `Je tenais à vous remercier pour le temps que vous m'avez accordé lors de notre échange. Il m'a permis de mieux comprendre le poste${c.poste ? " " + dePoste(c.poste) : ""} et les projets${soc ? " de " + soc : " de votre équipe"}, et il a encore renforcé mon envie de vous rejoindre.\n\nLes sujets de conception mécanique dont nous avons parlé m'ont particulièrement intéressé, et je serais très heureux de pouvoir y apporter ma contribution.\n\nJe reste à votre disposition pour toute information complémentaire.`; break;
+      body = `Je tenais à vous remercier pour le temps que vous m'avez accordé lors de notre échange. Il m'a permis de mieux comprendre le poste${c.poste ? " " + dePoste(c.poste) : ""} et les projets${soc ? " de " + soc : " de votre équipe"}, et il a encore renforcé mon envie de vous rejoindre.\n\nLes sujets dont nous avons parlé m'ont particulièrement intéressé, et je serais très heureux de pouvoir y apporter ma contribution.\n\nJe reste à votre disposition pour toute information complémentaire.`; break;
     case "relance": body = `Je me permets de revenir vers vous au sujet de ma candidature ${poste}${chez}${c.dateEnvoi ? `, envoyée le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : ""}. Ce poste m'intéresse toujours beaucoup, et je serais heureux de savoir où en est votre recrutement.\n\nJe reste bien sûr disponible pour un échange, par téléphone ou en visio, au moment qui vous conviendra.`; break;
     case "offre": body = `Merci beaucoup pour votre proposition, je suis très touché de la confiance que vous m'accordez. Le poste${c.poste ? " " + dePoste(c.poste) : ""}${chez} me tient particulièrement à cœur.\n\nAfin de vous donner une réponse réfléchie, pourriez-vous me transmettre la proposition écrite, avec le détail de la rémunération et la date de démarrage envisagée ? Je reviendrai vers vous très rapidement.`; break;
-    case "refus": body = `Merci d'avoir pris le temps de me répondre. Je regrette bien sûr que ma candidature ${poste} n'ait pas été retenue, mais je comprends votre décision.\n\nSi vous en avez la possibilité, un bref retour sur ce qui a orienté votre choix m'aiderait beaucoup. Et si une autre opportunité en conception mécanique venait à s'ouvrir${chez}, je serais très heureux que vous pensiez à moi.`; break;
+    case "refus": body = `Merci d'avoir pris le temps de me répondre. Je regrette bien sûr que ma candidature ${poste} n'ait pas été retenue, mais je comprends votre décision.\n\nSi vous en avez la possibilité, un bref retour sur ce qui a orienté votre choix m'aiderait beaucoup. Et si une autre opportunité venait à s'ouvrir${chez}, je serais très heureux que vous pensiez à moi.`; break;
     case "decliner": body = `Merci beaucoup pour votre message et pour l'intérêt que vous portez à mon profil. Après réflexion, j'ai choisi de ne pas poursuivre le processus pour le poste${c.poste ? " " + dePoste(c.poste) : ""}, mon projet ayant pris une autre direction.\n\nJ'ai beaucoup apprécié nos échanges et je garde un très bon souvenir de${soc ? " " + soc : " votre équipe"}. Je vous souhaite pleine réussite dans ce recrutement.`; break;
   }
   return `${salut}\n\n${body}\n\n${fin}\n${[pr.nom || "", tel && !body.includes(tel) ? tel : ""].filter(Boolean).join("\n")}`.trim();
@@ -3742,7 +3907,7 @@ const isRelay = (e) => !!e && (RELAY_RE.test(String(e)) || !!relayPlat(e));
 // La vraie personne qui a écrit : fiche (c.recruteur) puis dernier mail reçu d'une adresse directe, jamais une adresse relais
 const NOT_PERSON = /\b(equipe|équipe|service|recrutement|recruitment|talent|team|rh|hr|indeed|apply|candidature|ressources humaines|no-?reply)\b/i;
 function recruiterOf(c) {
-  const me = String(state.profil?.email || "").toLowerCase(), ok = (e) => e && !isRelay(e) && e.toLowerCase() !== me && !/tulliodisegni/i.test(e);
+  const me = String(state.profil?.email || "").toLowerCase(), meLocal = me.split("@")[0], ok = (e) => e && !isRelay(e) && e.toLowerCase() !== me && !(meLocal && e.toLowerCase().split("@")[0] === meLocal);
   const cut = (s) => String(s || "").replace(EMAIL_RE, "").split(/[,(·|]/)[0].replace(/[<>"]/g, "").trim();
   const person = (s) => { const n = cut(s); return /^[\p{L}' .-]{3,40}$/u.test(n) && !NOT_PERSON.test(n) && /\s/.test(n) ? n : ""; };
   const r = c.recruteur || {}, mails = [...(c.mails || [])].reverse();
@@ -3803,10 +3968,10 @@ function candInvite(c) {
     return t.length <= 300 ? t : t.replace(/ \(ref\. [^)]*\)/, "").replace(" (CNAM, 5 years in design and testing)", "").slice(0, 300);
   }
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
-  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ingénieur mécanique (CNAM, 5 ans en conception et essais) et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
-  return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(" (CNAM, 5 ans en conception et essais)", "").slice(0, 300);
+  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ${accroche()} et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
+  return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(/ \([^)]*\)/g, "").slice(0, 300);
 }
-/* Adresse trouvée par Jobello mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
+/* Adresse trouvée par Jobolino mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
 const emailWarn = (p) => p && p.email && p.emailFiable === false ? `<p class="mail-warn">⚠️ Attention : adresse pas sûre${p.emailSource ? " (" + esc(p.emailSource) + ")" : ""}. Tu peux quand même envoyer : si elle n'existe pas, Gmail te prévient en quelques minutes et on essaiera autrement.</p>` : "";
 /* Recherche automatique de l'e-mail d'un contact (c.emailRecherche, rempli par la tâche « Relances Jobello ») */
 function emailRechercheHTML(e) {
@@ -3935,7 +4100,7 @@ function setGo(a, url) {
   a.href = url; a.textContent = "Ouvrir l'offre sur Indeed";
   const h = $("#ap-go-hint"); if (h) h.textContent = "Lien à jour : l'offre s'ouvre directement. Suis ensuite ces étapes :";
 }
-/* Tullio a ouvert le mail prêt / la messagerie / LinkedIn depuis la fiche : on le note tout seul, sans attendre « C'est envoyé » */
+/* Le mail prêt a été ouvert / la messagerie / LinkedIn depuis la fiche : on le note tout seul, sans attendre « C'est envoyé » */
 async function autoRelanceFaite(k) {
   const c = editing; if (!c || !c.id || !$("#rl-msg")) return;
   if (k === "li") {
@@ -4038,7 +4203,7 @@ async function aiSociete(btn) {
   if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
   const c = editing; btn.disabled = true; btn.textContent = "Claude prépare la fiche…";
   try {
-    const r = await state.sample.json(`Fais une fiche société en français pour un candidat ingénieur mécanique. Société : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}, ${c.ville || ""}. Poste visé : ${c.poste || ""}.
+    const r = await state.sample.json(`Fais une fiche société en français pour un candidat ${metierProfil() || "en recherche d'emploi"}. Société : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}, ${c.ville || ""}. Poste visé : ${c.poste || ""}.
 Réponds uniquement en JSON : {"nom":"","activite":"2-3 phrases","produits":["..."],"clients":["..."],"actualite":["..."],"taille":"","sites":"sites en Île-de-France","salaire":"fourchette habituelle pour ce poste avec ~5 ans d'expérience en Île-de-France","avis":"","entretien":"comment se passent généralement les entretiens","mode":"direct si la société embauche pour ses propres produits ou projets, prestataire si c'est une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients"}
 N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas d'actualité au-delà de ce que tu sais avec certitude.`, { cache: false });
     if (!r?.nom && !r?.activite) throw { code: "invalid_json" };
@@ -4063,7 +4228,7 @@ const hhmmIso = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-di
 function iaProchain() { const m = parisMin(), x = IA_SLOTS.find((v) => v > m); return x != null ? `vers ${hhmm(x + 5)}` : `demain vers ${hhmm(IA_SLOTS[0] + 5)}`; }
 function iaBoutonHTML(c, type, label, normal, primary) {
   if (!iaParClaude() || !c.id) return `<div class="row">${normal}</div>`;
-  // 27/11 : Tullio ne veut rien à toucher ni à exécuter. Ce qui manque est demandé tout seul (iaAuto) et s'affiche ici dès que c'est prêt.
+  // 27/11 : rien à toucher ni à exécuter. Ce qui manque est demandé tout seul (iaAuto) et s'affiche ici dès que c'est prêt.
   const d = iaDemande(c.id, type);
   if (d || primary) return `<p class="muted ia-wait" style="margin:0;font-size:.84rem">⏳ ${primary ? "En préparation : ça s'affiche ici tout seul, tu n'as rien à faire." : "Mise à jour en cours : la nouvelle version remplace celle-ci toute seule."}</p>`;
   return `<div class="row"><button type="button" class="small ghost" data-ia-refaire="${type}">${esc(label)}</button></div>`;
@@ -4300,7 +4465,8 @@ function prepaHTML(c) {
       : `<p class="muted" style="margin:0">Claude prépare la fiche : ta présentation, les questions probables avec des réponses tirées de ton parcours, tes questions à poser et la négociation.</p>`}
     ${iaBoutonHTML(c, "prepa", p ? "Refaire la préparation" : "Préparer avec Claude", `<button type="button" class="small${p ? "" : " primary"}" data-act="prepa-ai" id="prepa-btn">${p ? "Refaire la préparation" : "Préparer avec Claude"}</button>`, !p)}
     ${window.jobelloCombine && window.jobelloCombine.estCombine(c) ? `<a class="btn small primary" href="#entrainement" data-entr-cand="${esc(c.id)}" data-pc-cand="${esc(c.id)}">🧩 Entretien combiné : parcours, plan, cotation ISO, chaînes de cotes</a>` : ""}
-    <a class="btn small" href="#entrainement" data-entr-cand="${esc(c.id)}">🎯 S'entraîner à l'entretien technique</a>
+    ${estMecanique() ? `<a class="btn small" href="#entrainement" data-entr-cand="${esc(c.id)}">🎯 S'entraîner à l'entretien technique</a>` : ""}
+    ${window.jobelloJourJ ? window.jobelloJourJ.ficheHTML(c) : ""}
   </div></details>`;
 }
 async function aiPrepa(btn) {
@@ -4358,11 +4524,12 @@ function suiviHTML(c) {
       <button type="button" class="small" data-act="ni-ai">Personnaliser avec mes notes</button><button type="button" data-act="ni-sent">C'est envoyé</button></div>`}
     <div class="row"><button type="button" class="small" data-act="ni-save">Enregistrer mes notes</button></div></div></details></div>`;
 }
-/* ---------- Mails envoyés tout seuls depuis le Gmail de Tullio (tâche « Envois auto Jobello », toutes les heures) ----------
+/* ---------- Mails envoyés tout seuls depuis le Gmail du propriétaire (tâche « Envois auto Jobolino », toutes les heures) ----------
    c.mailAuto = { type: "merci", statut: a_envoyer | envoye | annule | sans_adresse | erreur, a, appelLe, notes, demandeLe, envoyeLe, objet, texte, raison }
    c.reponseMail.auto = true : réponse à une invitation, envoyée toute seule par la tâche mails (ou la tâche d'envoi). */
-/* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobello ») sauf si Tullio a dit non, adresse relais ou autre créneau */
-const repAuto = (R) => !!(R && !R.envoye && R.type === "entretien" && R.dateProp && R.auto !== false && R.mode !== "autre" && (R.auto === true || (R.date || "") >= "2026-11-27") && R.a && !isRelay(R.a));
+/* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobolino ») sauf refus, adresse relais ou autre créneau */
+/* Depuis le 15/12/2026 (demande de Tullio) : aucune réponse ne part seule. repAuto = réponse VALIDÉE par Tullio dans l'appli, en attente d'envoi par la tâche « Envois auto ». */
+const repAuto = (R) => !!(R && !R.envoye && R.valide && R.a && !isRelay(R.a));
 const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
 /* Relance LinkedIn automatique : la tâche « LinkedIn Jobello » choisit la personne dans le Chrome de Tullio et envoie le message (c.liAuto) */
 const LI_AUTO_ON = (c) => c.liAuto && ["a_faire", "en_cours"].includes(c.liAuto.statut);
@@ -4501,7 +4668,7 @@ async function aiThanks(btn) {
   const R = recruiterOf(c), who = interviewersOf(c);
   const pour = who.length ? `Le mail part à ${R.nom || "la personne des RH"}, qui a organisé l'entretien, mais l'entretien a été mené par ${listFr(who)}. Ne remercie PAS ${R.nom || "la RH"} pour l'entretien lui-même : remercie-la d'avoir organisé la rencontre et prie-la de transmettre les remerciements du candidat à ${listFr(who)}, nommés. Redis ensuite qu'il reste très motivé par le poste et disponible pour la suite. Salutation « Bonjour Madame/Monsieur NOM, ».` : `Interlocuteur : ${c.contact || "inconnu"}.`;
   try {
-    const { text } = await state.sample(`Rédige un court message de remerciement après un entretien d'embauche (80 à 120 mots, ${merciLang(c) === "en" ? "EN ANGLAIS (la candidature est en anglais), ton professionnel, « Dear Ms/Mr NOM, » et « Best regards, »" : "en français, vouvoiement"}, sobre, sans flatterie). Reprends un ou deux points précis des notes, sans rien inventer. Réponds uniquement avec le message, signé ${state.profil?.nom || ""}.\n${HUMAN_STYLE}\nPoste : ${c.poste} chez ${c.entreprise}. ${pour}\nNotes de l'entretien : ${c.notesEntretien || "(aucune)"}`, { cache: false, onText: ({ text }) => { out.value = text; } });
+    const { text } = await state.sample(`Rédige un court message de remerciement après un entretien d'embauche (80 à 120 mots, ${merciLang(c) === "en" ? "EN ANGLAIS (la candidature est en anglais), ton professionnel, « Dear Ms/Mr NOM, » et « Best regards, »" : "en français, vouvoiement"}, sobre, sans flatterie). Reprends un ou deux points précis des notes, sans rien inventer. Réponds uniquement avec le message, signé ${state.profil?.nom || ""}.\n${humanStyle()}\nPoste : ${c.poste} chez ${c.entreprise}. ${pour}\nNotes de l'entretien : ${c.notesEntretien || "(aucune)"}`, { cache: false, onText: ({ text }) => { out.value = text; } });
     out.value = text; c.messageMerci = text;
   } catch (e) { toast(aiError(e)); }
   btn.disabled = false;
@@ -4573,20 +4740,34 @@ function renderAlerts() {
   const el = $("#alerts"); if (!el) return;
   const a = state.alertes || {}, isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire", list = openOffers().sort((x, y) => isP(x) - isP(y) || (y.score ?? 0) - (x.score ?? 0));
   $("#alerts-meta").textContent = a.date ? `${list.length} nouvelle${list.length > 1 ? "s" : ""} · ${fmt(a.date).replace(/\.$/, "")}` : "À lancer";
-  el.innerHTML = (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span> ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
+  el.innerHTML = prestaToggle() + (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
+      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
       ${o.pourquoi ? `<span class="muted" style="font-size:.85rem">${esc(o.pourquoi)}</span>` : ""}
       <span class="muted" style="font-size:.78rem">${ageTag(o)}${o.source ? " · " + esc(o.source) : ""}</span><div class="row">${prepBtn(o)}<button type="button" class="small" data-alert-keep="${esc(o.url)}">Garder</button><button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Ignorer</button></div></div>`).join("")
-    : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? "Tes offres arrivent ici chaque matin, d'après ta fiche." : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
-    + `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`;
+    : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? (window.jobelloOffresActives ? "Tes offres arrivent ici chaque matin, d'après ta fiche." : "Ajoute les offres qui t'intéressent avec « Ajouter une candidature » : la recherche automatique arrive bientôt.") : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
+    + (veilleArretee() ? "" : `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`);
 }
+/* Interrupteur visible « Sociétés de prestation : Afficher / Masquer » au-dessus des offres (Tullio, 16/12/2026).
+   Même réglage que la fiche (profil.prestataires + fiche.typeEntreprise), lu aussi par la recherche automatique. */
+function prestaToggle() {
+  const off = sansPresta(), n = off ? openOffers(true).filter((o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire").length : 0;
+  return `<div class="field presta-toggle"><span class="lbl">Offres de sociétés de prestation (ESN, conseil)</span><div class="chips" role="group" aria-label="Offres de sociétés de prestation"><button type="button" data-presta="oui" aria-pressed="${!off}">Afficher</button><button type="button" data-presta="non" aria-pressed="${off}">Masquer</button></div>
+    <small class="muted">${off ? (n ? `${n} offre${n > 1 ? "s" : ""} de prestataire${n > 1 ? "s" : ""} masquée${n > 1 ? "s" : ""}.` : "Les offres de prestataires ne te sont pas proposées.") : "Elles te sont proposées, après les embauches en direct."}</small></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-presta]"); if (!b) return;
+  const non = b.dataset.presta === "non", p = state.profil || {}, f = p.fiche || {};
+  const te = non ? "jamais" : f.typeEntreprise === "jamais" || !f.typeEntreprise ? "direct" : f.typeEntreprise;
+  const patch = { prestataires: non ? "non" : "oui" }; if (p.fiche) patch.fiche = { ...f, typeEntreprise: te }; // pas de fiche créée de toutes pièces
+  if (await saveProfil(patch, non ? "Offres de prestataires masquées" : "Offres de prestataires affichées")) render();
+});
 async function runAlerts() {
   if (window.jobelloParRelais && window.jobelloParRelais() && window.jobelloOffresAuto) return window.jobelloOffresAuto($("#alerts-st"));
   if (alertBusy) return; const mcp = await use("mcp"), st = () => $("#alerts-st");
   if (!mcp) { if (st()) st().textContent = "Indeed n'est pas disponible dans cette vue."; return; }
   alertBusy = true; renderAlerts();
   try {
-    const postes = (state.profil?.postes || ["ingénieur mécanique"]).slice(0, 3), seen = new Set(), offres = [];
+    const postes = (state.profil?.postes?.length ? state.profil.postes : [metierProfil()].filter(Boolean)).slice(0, 3), seen = new Set(), offres = [];
     /* Une recherche par intitulé ne remonte qu'une dizaine d'offres : on cherche aussi les autres offres des sociétés directes déjà intéressantes */
     const firms = [...new Set([...(state.sites?.offres || []), ...(state.alertes?.offres || [])].filter((o) => (o.score ?? 0) >= 60 && (o.mode || guessMode(o.entreprise, o.titre)) !== "prestataire").map((o) => String(o.entreprise || "").trim()).filter(Boolean))].slice(0, 3);
     for (const q of postes.concat(firms.map((f) => `${f} ingénieur`))) {
@@ -4601,8 +4782,8 @@ async function runAlerts() {
     if (fresh.length && state.sample?.json) {
       try {
         const sc = await state.sample.json(`Note chaque offre pour ce candidat. Réponds uniquement en JSON : [{"i":0,"score":75,"verdict":"fonce|tente|bof","employeur":"direct|prestataire","pourquoi":"1 phrase en tutoiement"}]
-Le candidat est ingénieur MÉCANIQUE (conception, essais, industrialisation) : une offre surtout mécatronique, électronique ou électrique vaut "bof" avec un score sous 40. Le candidat veut un CDI en direct chez l'entreprise qui fabrique ou conçoit ses produits. Les ESN, sociétés de conseil en ingénierie, bureaux d'études sous-traitants et cabinets qui placent en mission chez un client sont un deuxième choix : marque-les "prestataire", retire 15 points à leur score et dis-le dans "pourquoi".
-${profileText().slice(0, 3500)}\nSalaire minimum : ${state.profil?.salaire || "45 k€"}.\n\nOFFRES :\n${fresh.map((o, i) => `${i}. ${o.titre} · ${o.entreprise} · ${o.ville} · ${o.type} · ${o.salaire}`).join("\n")}`, { cache: false, modelTier: "quick" });
+Le candidat vise : ${metierProfil() || "les postes de son profil"}.${(() => { const e = String(state.profil?.metiersAEviterTexte || state.profil?.fiche?.eviter || "").trim(); return e ? ` Une offre surtout tournée vers ${e} vaut "bof" avec un score sous 40.` : ""; })()} Marque "prestataire" les ESN, sociétés de conseil, bureaux d'études sous-traitants et cabinets qui placent en mission chez un client${prefereDirect() ? ` : le candidat préfère l'embauche en direct, retire-leur 15 points et dis-le dans "pourquoi"` : ""}.
+${profileText().slice(0, 3500)}${state.profil?.salaire ? "\nSalaire minimum : " + state.profil.salaire + "." : ""}\n\nOFFRES :\n${fresh.map((o, i) => `${i}. ${o.titre} · ${o.entreprise} · ${o.ville} · ${o.type} · ${o.salaire}`).join("\n")}`, { cache: false, modelTier: "quick" });
         (Array.isArray(sc) ? sc : []).forEach((x) => { const o = fresh[+x.i]; if (o) Object.assign(o, { score: Math.round(+x.score || 0), verdict: ["fonce", "tente", "bof"].includes(x.verdict) ? x.verdict : "tente", pourquoi: String(x.pourquoi || ""), mode: x.employeur === "prestataire" || o.mode === "prestataire" ? "prestataire" : "direct" }); });
         fresh = fresh.sort((a, b) => (a.mode === "prestataire") - (b.mode === "prestataire") || (b.score ?? 0) - (a.score ?? 0));
       } catch {}
@@ -4616,27 +4797,149 @@ ${profileText().slice(0, 3500)}\nSalaire minimum : ${state.profil?.salaire || "4
   alertBusy = false; renderAlerts();
 }
 // Les liens Indeed changent à chaque recherche : une offre se reconnaît aussi par société + intitulé
-// Tullio est ingénieur mécanique : pas d'offres de mécatronique ni d'électronique
-const HORS_METIER = /m[ée]ca?troni|mechatroni|[ée]lectroni|electronic|embarqu[ée]|hardware|firmware|fpga|\bcarte[s]? [ée]lectro/i;
-const horsMetier = (o) => HORS_METIER.test(`${o.titre || o.poste || ""}`);
+/* Métiers que l'utilisateur ne veut pas voir (profil/main.metiersAEviter : liste de mots ou d'expressions régulières,
+   et « À éviter » de sa fiche d'accueil). Rien n'est masqué par défaut. */
+let horsMetierCache = { cle: null, re: null };
+function horsMetierRe() {
+  const p = state.profil || {};
+  const mots = [...(Array.isArray(p.metiersAEviter) ? p.metiersAEviter : []), ...String(p.fiche?.eviter || "").split(/[,;\n]+/)].map((x) => String(x || "").trim()).filter((x) => x.length > 2);
+  const cle = mots.join("|");
+  if (cle === horsMetierCache.cle) return horsMetierCache.re;
+  let re = null;
+  const sur = (m) => { try { new RegExp(m); return m; } catch { return m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); } };
+  if (mots.length) re = new RegExp(mots.map(sur).join("|"), "i");
+  horsMetierCache = { cle, re };
+  return re;
+}
+const horsMetier = (o) => { const re = horsMetierRe(); return !!re && re.test(`${o.titre || o.poste || ""}`); };
 const offerKey = (o) => "k:" + norm(o.entreprise || o.groupe).split(/\s+/)[0] + "|" + norm(o.titre || o.poste).replace(/[^a-z0-9à-ÿ]+/g, " ").trim();
 /* Fraîcheur : au-delà de 14 jours, une offre est sûrement trop avancée, on ne la propose plus */
 const MAX_AGE = 14;
 const offerAge = (o) => { const t = Date.parse(o?.date || ""); return t ? Math.max(0, Math.floor((Date.now() - t) / 864e5)) : null; };
 const tooOld = (o) => { const a = offerAge(o); return a !== null && a > MAX_AGE; };
 const ageTag = (o) => { const a = offerAge(o); return a === null ? `<span class="age unk">date non précisée</span>` : `<span class="age${a > MAX_AGE ? " old" : a <= 3 ? " new" : ""}">${a === 0 ? "aujourd'hui" : a === 1 ? "hier" : "il y a " + a + " j"}${a > MAX_AGE ? " · sûrement pourvue" : ""}</span>`; };
-function openOffers() {
+/* ---------- Distance maximum des offres (15/12/2026) : profil.conditions.rayonKm, à vol d'oiseau depuis chez soi.
+   Le trajet maximum reste la règle pour juger une offre ; la distance écarte d'office ce qui est plus loin.
+   Coordonnées des villes : geo.api.gouv.fr (gratuit, sans clé), gardées dans le téléphone. Ville inconnue = offre gardée. */
+const RAYONS = [10, 25, 50, 100, 200, 0]; // 0 = toute la France
+const rayonKm = () => Math.max(0, +(state.profil?.conditions?.rayonKm || 0) || 0);
+const GEO_KEY = "jobello-geo";
+let geoCache = (() => { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}") || {}; } catch { return {}; } })();
+const geoQueue = new Set(); let geoBusy = false;
+const PAS_UNE_VILLE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest)\b/;
+function lieuDe(v) {
+  const s = String(v || "").replace(/\s+/g, " ").trim(); if (!s) return null;
+  const cp = (s.match(/\b(\d{5})\b/) || [])[1] || "";
+  const dep = (s.match(/\((\d{2,3}|2[AB])\)/i) || s.match(/^(\d{2,3}|2[AB])\s*-\s/i) || s.match(/\s-\s*(\d{2,3}|2[AB])$/i) || [])[1] || "";
+  const nom = s.replace(/\(.*?\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/^(\d{2,3}|2[AB])\s*-\s*/i, "").replace(/\s*-\s*(\d{2,3}|2[AB])$/i, "").replace(/\b\d{1,2}\s*(e|er|ème|eme)\b/gi, " ").split(/[,;/|]/)[0].replace(/\s+/g, " ").trim();
+  const n = nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (!cp && (!nom || PAS_UNE_VILLE.test(n))) return null;
+  return { nom, dep, cp, cle: (cp || dep) + "|" + n };
+}
+const homeLieu = () => { const p = state.profil || {}; return lieuDe([p.codePostal, p.ville].filter(Boolean).join(" ") || p.fiche?.ville || ""); };
+function geoPos(l) {
+  if (!l) return null; const c = geoCache[l.cle];
+  if (c === undefined) { geoQueue.add(JSON.stringify(l)); geoRun(); return null; }
+  return c; // [lat, lon] ou 0 (introuvable)
+}
+async function geoRun() {
+  if (geoBusy || !geoQueue.size) return; geoBusy = true; let neuf = false;
+  await new Promise((r) => setTimeout(r, 50));
+  for (const j of [...geoQueue]) {
+    geoQueue.delete(j); const l = JSON.parse(j); if (geoCache[l.cle] !== undefined) continue;
+    const q = l.cp && !l.nom ? `codePostal=${l.cp}` : `nom=${encodeURIComponent(l.nom)}${l.dep ? "&codeDepartement=" + encodeURIComponent(l.dep) : l.cp ? "&codePostal=" + l.cp : ""}`;
+    try {
+      const r = await fetch(`https://geo.api.gouv.fr/communes?${q}&fields=centre,population&boost=population&limit=1`);
+      if (!r.ok) continue; // réseau : on réessaiera plus tard
+      const x = (await r.json())[0]; const co = x?.centre?.coordinates;
+      geoCache[l.cle] = co ? [co[1], co[0]] : 0; neuf = true;
+    } catch { break; }
+  }
+  geoBusy = false;
+  if (neuf) { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch { /* plein */ } render(); }
+}
+function distKm(o) {
+  if (Number.isFinite(+o?.distanceKm) && o.distanceKm !== "" && o.distanceKm != null) return Math.round(+o.distanceKm); // déjà calculée par la veille
+  const a = geoPos(homeLieu()), b = geoPos(lieuDe(o?.ville || o?.lieu || "")); if (!a || !b) return null;
+  const R = Math.PI / 180, dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2;
+  return Math.round(12742 * Math.asin(Math.sqrt(h)));
+}
+const distTag = (o) => { const d = distKm(o); return d == null ? "" : ` <span class="dist-tag">à ${d < 2 ? "moins de 2" : d} km</span>`; };
+window.jobelloDistTag = distTag;
+function rayonField(pre) {
+  const r = rayonKm(), t = state.profil?.conditions?.trajetMax;
+  return `<div class="field rayon-field"><span class="lbl">Distance maximum des offres</span><div class="chips" role="group" aria-label="Distance maximum des offres">${RAYONS.map((k) => `<button type="button" data-rayon="${k}" aria-pressed="${r === k}">${k ? k + " km" : "Toute la France"}</button>`).join("")}</div>
+    <small class="muted">${r ? `À vol d'oiseau depuis ${esc((homeLieu() || {}).nom || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rayon]"); if (!b) return;
+  const k = +b.dataset.rayon || 0;
+  if (await saveProfil({ conditions: { ...(state.profil?.conditions || {}), rayonKm: k } }, k ? `Offres jusqu'à ${k} km` : "Offres de toute la France")) {
+    document.querySelectorAll("[data-rayon]").forEach((x) => x.setAttribute("aria-pressed", String(+x.dataset.rayon === k))); render();
+  }
+});
+/* ---------- Arrêter / reprendre la veille (15/12/2026, Tullio) : profil.veille
+   { active, arreteLe, reprisLe, rattrapage: { depuis, demandeLe, fait, ajoutees }, historique: [{ arret, reprise }] }.
+   Arrêtée : plus aucune nouvelle offre proposée (appli et tâches de veille). Le reste continue (relances, mails, entretiens).
+   À la reprise, la prochaine veille fait une passe de rattrapage depuis l'arrêt, au moins sur les 15 derniers jours
+   (la règle « offres de 14 jours maximum » reste). */
+const veilleArretee = () => state.profil?.veille?.active === false;
+const PASSAGES_VEILLE = [[7, 54], [12, 37], [17, 37]]; // heure de Paris
+const veilleInvite = () => !!(window.jobelloParRelais && window.jobelloParRelais()); // invités : offres chaque matin par la fonction « offres »
+function prochainPassage() {
+  if (veilleInvite()) return "demain matin";
+  const now = new Date(), paris = new Date(now.toLocaleString("en-US", { timeZone: "Europe/Paris" })), m = paris.getHours() * 60 + paris.getMinutes();
+  const p = PASSAGES_VEILLE.find(([h, mi]) => h * 60 + mi > m + 2);
+  return p ? `aujourd'hui vers ${p[0]}h${String(p[1]).padStart(2, "0")}` : "demain vers 7h54";
+}
+function veilleBar() {
+  const v = state.profil?.veille || {};
+  if (veilleArretee()) {
+    const d = v.arreteLe ? fmt(v.arreteLe.slice(0, 10)).replace(/\.$/, "") : "";
+    return `<span class="veille-t">⏸ <b>Veille arrêtée${d ? " depuis le " + esc(d) : ""}.</b> Aucune nouvelle offre ne t'est proposée. Tes candidatures, relances et entretiens continuent.</span><button type="button" class="small" data-veille="reprendre">▶ Reprendre la veille</button>`;
+  }
+  const r = v.rattrapage && !v.rattrapage.fait ? v.rattrapage : null;
+  const txt = r ? `Veille reprise : rattrapage des offres depuis le ${esc(fmt(r.depuis).replace(/\.$/, ""))} au prochain passage (${prochainPassage()}).`
+    : v.rattrapage?.fait && v.reprisLe && daysBetween(v.rattrapage.fait.slice(0, 10), todayISO()) <= 1 ? `Rattrapage fait${v.rattrapage.ajoutees != null ? " : " + v.rattrapage.ajoutees + " offre" + (v.rattrapage.ajoutees > 1 ? "s" : "") + " ajoutée" + (v.rattrapage.ajoutees > 1 ? "s" : "") : ""}. ${veilleInvite() ? "" : " La veille cherche chaque jour à 7h54, 12h37 et 17h37."}`
+    : veilleInvite() ? "Veille active : de nouvelles offres chaque matin." : "Veille active : de nouvelles offres chaque jour (7h54, 12h37, 17h37).";
+  return `<span class="veille-t"><span class="veille-dot" aria-hidden="true"></span>${txt}</span><button type="button" class="small ghost" data-veille="arreter">⏸ Arrêter la veille</button>`;
+}
+function renderVeille() {
+  const html = state.profil ? veilleBar() : "";
+  const off = veilleArretee(); // arrêtée : bandeau en haut de l'accueil ; active : petite ligne au-dessus des offres
+  [["#veille-top", off], ["#veille-home", !off], ["#veille-offres", true]].forEach(([sel, voir]) => { const el = $(sel); if (!el) return; const h = voir ? html : ""; el.hidden = !h; el.className = "veille-bar" + (off ? " off" : ""); el.innerHTML = h; });
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-veille]"); if (!b) return;
+  const v = { ...(state.profil?.veille || {}) }, now = new Date().toISOString(), hist = [...(v.historique || [])].slice(-9);
+  if (b.dataset.veille === "arreter") {
+    if (!confirm("Arrêter la veille ? Plus aucune nouvelle offre ne te sera proposée. Tes candidatures, relances et entretiens continuent. Tu pourras la reprendre quand tu veux : je rattraperai alors les offres manquées.")) return;
+    b.disabled = true;
+    if (await saveProfil({ veille: { ...v, active: false, arreteLe: now, historique: hist } }, "Veille arrêtée")) render();
+    b.disabled = false;
+  } else {
+    b.disabled = true;
+    const arret = (v.arreteLe || now).slice(0, 10), min15 = addDays(todayISO(), -15), depuis = arret < min15 ? arret : min15;
+    hist.push({ arret: v.arreteLe || null, reprise: now });
+    if (await saveProfil({ veille: { ...v, active: true, reprisLe: now, rattrapage: { depuis, demandeLe: now, fait: null }, historique: hist.slice(-10) } }, `Veille reprise : rattrapage ${prochainPassage()}`)) render();
+    b.disabled = false;
+  }
+});
+const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
+function openOffers(avecPresta) {
+  if (veilleArretee()) return []; // veille arrêtée : plus aucune offre proposée (15/12/2026)
   const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
-    if (!o.url || horsMetier(o) || tooOld(o)) return false; const k = offerKey(o);
-    if (sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
+    if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
+    if (!avecPresta && sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
     if (vus.has(o.url) || vus.has(k) || seen.has(k) || mine.has(k) || state.cands.some((c) => c.lien === o.url)) return false;
     seen.add(k); return true;
   });
   return limiteGroupe(list);
 }
 /* Au plus 3 candidatures par groupe sur 30 jours (envoyées, en cours ou demandées comprises) : pour une société qui publie
-   beaucoup d'offres (Safran…), on ne propose que les meilleures places restantes (souhait de Tullio, 24/11/2026). */
+   beaucoup d'offres (Safran…), on ne propose que les meilleures places restantes (24/11/2026). */
 const MAX_PAR_GROUPE = 3;
 function groupeKey(nom) {
   const w = String(nom || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((x) => x && !["groupe", "group", "sa", "sas", "the", "les", "la", "le"].includes(x));
@@ -4673,14 +4976,14 @@ function renderPicks() {
   $("#picks-meta").textContent = list.length > 3 ? `Toutes (${list.length})` : "";
   el.innerHTML = list.slice(0, 3).map((o) => `<div class="pick"><div class="cc-top"><b>${esc(o.entreprise || "Société ?")}</b><span class="cc-tags">${isP(o) ? modeTag("prestataire") : ""}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} %</span>` : ""}${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span></div>
       <a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span class="muted" style="font-size:.82rem">${ageTag(o)} ${esc([o.ville, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).join(" · "))}</span>
+      <span class="muted" style="font-size:.82rem">${ageTag(o)} ${esc([o.ville, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).join(" · "))}${distTag(o)}</span>
       ${o.pourquoi ? `<span style="font-size:.86rem">${esc(o.pourquoi)}</span>` : ""}
       <div class="row">${prepBtn(o)}<button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Pas pour moi</button></div></div>`).join("");
 }
 let prepBusy = false;
-/* Sans clé Anthropic (cas de Tullio), « Préparer mon dossier » envoie la demande à Claude du projet :
+/* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
-// 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobello » fait le travail, sans copier-coller
+// 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobolino » fait le travail, sans copier-coller
 const sansCle = () => !!window.jobelloStore && !window.jobelloStore.get("aiKey", "");
 const demandeOf = (o) => (state.demandes?.liste || []).find((d) => d.url === o.url || d.cle === offerKey(o));
 /* Passages de la tâche planifiée qui prépare les dossiers : toutes les heures à h47, de 8h47 à 20h47 (heure de Paris). */
@@ -4924,7 +5227,7 @@ async function relanceAI(btn) {
     const en = relLang(c) === "en";
     const { text } = await state.sample(`Écris ${en ? "EN ANGLAIS (la candidature est en anglais : « Dear Ms/Mr NAME, » ou « Hello, », et « Best regards, »)" : "en français"} un ${n ? "dernier " : ""}message de relance pour cette candidature. 60 à 110 mots, ${en ? "ton professionnel" : "vouvoiement"}, texte brut.${apresEntretien(c) ? " Un entretien a eu lieu le " + fmt(c.dateEntretien, { day: "numeric", month: "long" }) + " : la relance demande où en est la suite." : ""} Réponds uniquement avec le message, signé ${[state.profil?.nom, state.profil?.telephone, state.profil?.email].filter(Boolean).join(", ")} (une info par ligne).
 But : savoir où en est le recrutement et rappeler en une phrase concrète ce qu'il apporterait à ce poste précis. Pas de reproche, pas d'insistance, pas d'excuse. ${n ? "C'est la dernière relance : laisse une porte ouverte." : ""}
-${HUMAN_STYLE}
+${humanStyle()}
 ${socText(c)}
 CANDIDATURE : ${c.poste || ""} chez ${c.entreprise || ""}${c.dateEnvoi ? ", envoyée le " + fmt(c.dateEnvoi, { day: "numeric", month: "long" }) : ""}${c.contact ? ". Recruteur : " + c.contact : ""}.
 ${c.resume || ""}
@@ -4938,7 +5241,7 @@ async function adaptCV(btn) {
   const c = editing, cv = state.docs.find((d) => d.id === c.cv);
   if (!state.sample?.json || !state.db) return toast("Demande-le à Claude dans ton projet Jobello");
   if (!cv?.contenu) return toast("Ce CV n'a pas de texte à adapter");
-  btn.disabled = true; btn.textContent = "Claude adapte ton CV…";
+  btn.disabled = true; btn.textContent = "Claude adapte ton CV…"; window.mesure && mesure("cv_adapte");
   try {
     const r = await state.sample.json(`Adapte le haut de ce CV à l'offre ci-dessous, en français. Réponds uniquement en JSON : {"cvTitre":"","cvProfil":""}
 - "cvTitre" : titre du CV sur une ligne, qui reprend l'intitulé du poste quand le parcours le justifie.
@@ -4991,10 +5294,10 @@ function chromePrompt(c, stop = true) {
   const L = [];
   L.push(`Fais ma candidature à ma place, directement dans mon navigateur : ouvre l'offre dans un nouvel onglet, clique sur « Postuler » et remplis tout le formulaire toi-même. Je n'interviens que pour les identifiants, les codes reçus et le fichier du CV. Offre : ${c.poste || "le poste"} chez ${c.entreprise || "cette société"}${c.ville ? " (" + c.ville + ")" : ""}.`);
   L.push(url ? `Lien : ${url}${isIndeed(c.lien) ? `\n(C'est une recherche Indeed : ouvre l'annonce de ${c.groupe || c.entreprise || "cette société"} qui correspond à ce poste.${c.lien ? " Lien court d'origine : " + c.lien : ""})` : ""}` : `Lien : je n'ai pas le lien, cherche l'offre sur le site carrière de ${c.entreprise || "la société"}.`);
-  L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobello pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobello, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobello comme envoyée, pour qu'il ne me la propose plus."}`);
+  L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
   L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France ; availability: within 1 month (notice period) ; salary expectations: annual gross ; contract: permanent (CDI)). Mon CV et ma lettre sont en anglais.` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
-  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}\n- Poste actuel / titre : ${p.titre || "Ingénieur mécanique"}\n- Disponibilité : ${dispo()}\n- Prétentions : ${/brut/i.test(p.salaire || "") ? p.salaire + " minimum" : (p.salaire || "45 k€") + " brut annuel minimum"}\n- Type de contrat recherché : CDI${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
+  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}\n- Poste actuel / titre : ${p.titre || ""}\n- Disponibilité : ${dispo()}\n- Prétentions : ${/brut/i.test(p.salaire || "") ? p.salaire + " minimum" : (p.salaire || "45 k€") + " brut annuel minimum"}\n- Type de contrat recherché : CDI${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
   L.push(`\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
   if (lt?.contenu) L.push(`\nLettre de motivation complète (si le site demande une lettre en texte et non en fichier) :\n"""\n${lt.contenu}\n"""`);
   L.push(`\nNe paie rien, n'accepte aucune newsletter ni offre commerciale, et ne modifie pas mes autres candidatures.`);
@@ -5017,7 +5320,7 @@ function applyBoxHTML(c) {
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre), ca = state.docs.find((d) => d.id === c.cvAdapte);
   const msg = c.messageCandidature || candMessage(c);
   return `<div class="relance-box apply-box"><span class="lbl" style="font-weight:600">${c.claudeLe ? "Lancée avec Claude " + lanceeFr(c) : "Postuler" + (c.dossierPret ? " : ton dossier est prêt" : "")}</span>
-    ${c.claudeLe ? `<p style="margin:0">Elle est partie ? Dis-le à Jobello pour qu'il arrête de te la proposer et prévoie la relance.</p><div class="row"><button type="button" class="small primary" data-act="ap-sent">C'est envoyé</button><button type="button" class="small ghost" data-act="ap-notyet">Pas encore</button></div>` : ""}
+    ${c.claudeLe ? `<p style="margin:0">Elle est partie ? Dis-le à Jobolino pour qu'il arrête de te la proposer et prévoie la relance.</p><div class="row"><button type="button" class="small primary" data-act="ap-sent">C'est envoyé</button><button type="button" class="small ghost" data-act="ap-notyet">Pas encore</button></div>` : ""}
     ${c.resume ? `<p style="margin:0"><b>Le poste.</b> ${esc(c.resume)}</p>` : ""}${c.analyse?.resume ? `<p class="muted" style="margin:0;font-size:.88rem">${esc(c.analyse.resume)}</p>` : ""}
     <ol class="apply-steps">
       <li><b>Télécharge ton CV</b> ${ca ? `<span class="muted" style="font-size:.82rem">Version adaptée à ${esc(c.entreprise || "cette offre")} : titre et profil réécrits pour le poste, le reste est ton CV.</span><div class="row">${dlBtn(ca, "small primary")}<button type="button" class="small" data-doc="${esc(ca.id)}">Voir</button></div>${cv ? `<span class="muted" style="font-size:.82rem">Ou ton CV d'origine : <button type="button" class="linkish" data-doc="${esc(cv.id)}">${esc(cv.nom)}</button></span>` : ""}`
@@ -5032,7 +5335,7 @@ function applyBoxHTML(c) {
     <details class="sec"><summary>Ou postuler toi-même (iPhone, sans Claude)</summary><div class="body"><ol class="apply-steps">
       <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>
       ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.82rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire avec Claude pour cette offre</button></div></li>` : ""}
-      <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.82rem">Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobello »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :</span>${idChips("ap")}</li>
+      <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.82rem">Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :</span>${idChips("ap")}</li>
       <li><b>Envoie</b>${isIndeed(c.lien) ? `<span class="muted" style="font-size:.82rem" id="ap-go-hint">J'ouvre la recherche Indeed sur ce poste : touche l'offre ${esc(c.groupe || c.entreprise || "")}.</span>
         <ol class="indeed-steps">
           <li>Sur l'annonce, appuie sur <b>« Postuler »</b> et connecte-toi si Indeed le demande.</li>
@@ -5131,8 +5434,10 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.kind) { liKind = t.dataset.kind; document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === liKind)); return; }
   }
   if (sheetKind === "candsum" && editing?.reponseMail) {
-    if (act === "rp-mode") { editing.reponseMail.mode = t.dataset.m; editing.reponseMail.draft = ""; return drawCandSum(); }
+    if (act === "rp-mode") { const R = editing.reponseMail; R.mode = t.dataset.m; R.draft = ""; if (R.mode === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing, 3); return drawCandSum(); }
     if (act === "rp-sent") return replySent(t);
+    if (act === "rp-valider") return replyValider(t);
+    if (act === "rp-annuler") { const R = { ...editing.reponseMail }; delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(editing)) { toast("Envoi annulé"); drawCandSum(); } return; }
     if (act === "rp-manual") { editing.reponseMail = { ...editing.reponseMail, auto: false }; if (await saveCand(editing)) drawCandSum(); return; }
   }
   if (sheetKind === "mail") {
@@ -5179,7 +5484,7 @@ $("#overlay").addEventListener("click", async (e) => {
         const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message");
         const old = c.liAuto || {};
         c.liAuto = { statut: "a_faire", message: msg, demandeLe: new Date().toISOString(), cible: old.cible && old.cible.url ? old.cible : null, essais: 0 };
-        c.historique.push({ date: todayISO(), texte: "Relance LinkedIn demandée : Jobello choisit la personne et envoie le message" });
+        c.historique.push({ date: todayISO(), texte: "Relance LinkedIn demandée : Jobolino choisit la personne et envoie le message" });
       }
       if (await saveCand(c)) { toast(act === "li-cancel" ? "D'accord, rien ne partira" : `C'est noté : le message part tout seul ${liNextRun()}`); drawCandSum(); }
       return;
@@ -5191,7 +5496,7 @@ $("#overlay").addEventListener("click", async (e) => {
         const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message"); if (!rt) return;
         const p = viaContact(c);
         c.relanceMail = { statut: "a_envoyer", a: rt.to, objet: rt.subj, texte: msg, demandeLe: new Date().toISOString(), contact: p && pMail0(p) && p.email === rt.to ? p.id : "", qui: p && p.email === rt.to ? p.nom : (recruiterOf(c).nom || ""), nonSure: !!(p && p.email === rt.to && p.emailFiable === false) };
-        c.historique.push({ date: todayISO(), texte: `Relance par e-mail demandée : Jobello l'envoie à ${rt.to}` });
+        c.historique.push({ date: todayISO(), texte: `Relance par e-mail demandée : Jobolino l'envoie à ${rt.to}` });
       }
       if (await saveCand(c)) { toast(act === "rm-cancel" ? "D'accord, rien ne partira" : `C'est noté : le mail part tout seul ${liNextRun()}`); drawCandSum(); }
       return;
@@ -5319,7 +5624,7 @@ $("#overlay").addEventListener("click", async (e) => {
   }
   if (sheetKind === "cible") {
     if (act === "save-cible") {
-      if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+      if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
       const { id: _id, ...prev } = editing;
       const data = { ...prev, nom: $("#g-nom").value.trim(), domaine: $("#g-dom").value.trim(), mode: $("#g-mode").value, recherche: $("#g-rech").value.trim(), notes: $("#g-notes").value, updatedAt: new Date().toISOString() };
       if (!data.nom) return toast("Indique le nom de la société");
@@ -5334,7 +5639,7 @@ $("#overlay").addEventListener("click", async (e) => {
   if (sheetKind === "bulk" && act === "bulk-save") {
     const rows = parseBulk($("#bulk-text").value);
     if (!rows.length) return toast("Colle au moins une ligne avec un nom");
-    if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     t.disabled = true; let ok = 0;
     for (const r of rows) {
       t.textContent = `Ajout ${ok + 1} / ${rows.length}…`;
@@ -5344,7 +5649,7 @@ $("#overlay").addEventListener("click", async (e) => {
     toast(`${ok} personne${ok > 1 ? "s" : ""} ajoutée${ok > 1 ? "s" : ""}`); closeSheet(); return;
   }
   if (sheetKind === "profil" && act === "save-profil") {
-    if (!state.db) return toast("Connecte-toi à Jobello pour enregistrer");
+    if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     const p0 = state.profil || {};
     const { id: _pid, ...prevP } = state.profil || {};
     const data = { ...prevP, disponibilite: $("#p-dispo").value.trim(), nom: $("#p-nom").value.trim(), titre: $("#p-titre").value.trim(), email: $("#p-email").value.trim(), telephone: $("#p-tel").value.trim(), adresse: $("#p-adr").value.trim(), codePostal: $("#p-cp").value.trim(), ville: $("#p-ville").value.trim(), salaire: $("#p-salaire").value.trim(), mobilite: $("#p-mob").value.trim(),
@@ -5355,6 +5660,7 @@ $("#overlay").addEventListener("click", async (e) => {
 /* Cases des créneaux : « change » en plus de « input » pour les anciens Safari (sans effet si déjà traité) */
 $("#overlay").addEventListener("change", (e) => {
   if (e.target.type !== "checkbox") return;
+  if (e.target.dataset.prop && editing?.reponseMail) { const R = editing.reponseMail, m = e.target.checked ? "oui" : "autre"; if (R.mode !== m) { R.mode = m; R.draft = ""; if (m === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing, 3); drawCandSum(); } return; }
   if (e.target.dataset.cr != null && editing?.reponseMail?.creneaux) { const x = editing.reponseMail.creneaux[+e.target.dataset.cr]; if (x && x.on !== e.target.checked) { x.on = e.target.checked; replyRefresh(); } }
   if (e.target.dataset.dsp && editing?.reponseMail) rpRuleChange();
 });
@@ -5390,7 +5696,7 @@ document.addEventListener("click", (e) => {
   if (t.dataset.contact) return openContactSum(t.dataset.contact);
   if (t.dataset.action === "import-mail") return openMail();
   if (t.dataset.action === "li-maj") return openLiMaj();
-  if (t.dataset.action === "alerts-run") return runAlerts();
+  if (t.dataset.action === "alerts-run") return veilleArretee() ? toast("La veille est arrêtée : reprends-la d'abord.") : runAlerts();
   if (t.dataset.alertKeep) return alertMark(t.dataset.alertKeep, true);
   if (t.dataset.alertSkip) return alertMark(t.dataset.alertSkip, false);
   if (t.dataset.cible) return openCible(t.dataset.cible);
@@ -5429,7 +5735,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", async (e) => {
   const id = e.target.dataset?.acc; if (!id) return;
-  if (!state.db) { e.target.checked = !e.target.checked; return toast("Connecte-toi à Jobello pour enregistrer"); }
+  if (!state.db) { e.target.checked = !e.target.checked; return toast("Connecte-toi à Jobolino pour enregistrer"); }
   const comptes = { ...(state.profil?.comptes || {}) };
   if (e.target.checked) comptes[id] = todayISO(); else delete comptes[id];
   try { await state.db.doc("profil/main").set({ ...(state.profil || {}), comptes, updatedAt: new Date().toISOString() }); toast(e.target.checked ? "Noté comme inscrit" : "Décoché"); }
@@ -5454,7 +5760,7 @@ function renderOffers() {
     if (horsMetier(o)) return "";
     const already = state.cands.some((c) => c.lien && c.lien === o.url);
     return `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span> ${modeTag(o.mode)}</span>
+      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode)}</span>
       <span class="muted" style="font-size:.85rem">${ageTag(o)} ${[o.type, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).map(esc).join(" · ")}</span>
       <div class="row">${already ? "" : `${prepBtn(o)}`}<button type="button" class="small" ${already ? "disabled" : ""} data-addoffer="${i}">${already ? "Dans mes candidatures" : "Ajouter seulement"}</button>
       <a class="btn small" href="${esc(offerHref(o))}" target="_blank" rel="noopener">Voir l'offre</a></div></div>`;
@@ -5532,6 +5838,8 @@ render();
 <script src="entrainement.js"></script>
 <script src="prepa-combinee-data.js"></script>
 <script src="prepa-combinee.js"></script>
+<script src="jourj-data.js"></script>
+<script src="jourj.js"></script>
 <script src="atouts.js"></script>
 <script src="contacts-auto.js"></script>
 <script src="toucher.js"></script>

@@ -1,4 +1,4 @@
-/* Jobello : « 📖 Revoir le cours » dans l'onglet Prépa. Une fiche courte par sujet, en petites phrases et en couleurs
+/* Jobolino : « 📖 Revoir le cours » dans l'onglet Prépa. Une fiche courte par sujet, en petites phrases et en couleurs
    (cb bleu = définition / ce qu'on lit, co orange = valeurs, zones, « − », cg vert = règle à retenir, « + », cy jaune = piège).
    Ouvrir : un bouton avec data-cours="<id>" n'importe où dans l'appli, ou window.jbCours("<id>").
    Sujets : plan, gps, chaines, ajust, usinage, tolerie, plasturgie, procedes, materiaux, assemblages, rdm, conception, qualite. */

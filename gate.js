@@ -1,4 +1,4 @@
-/* Accès sur invitation (commun à Repz, Mijonote, Good Food et Jobello).
+/* Accès sur invitation (commun à Repz, Mijonote, Good Food et Jobolino).
    Au premier lancement, l'appli demande un code d'invitation à usage unique, vérifié en ligne (Supabase, fonctions app_*).
    Le téléphone est ensuite reconnu ; si l'invitation est retirée, l'appli se reverrouille à la connexion suivante.
    Le propriétaire entre sa clé une fois : il passe sans code et peut créer, voir et retirer les invitations.
@@ -18,26 +18,32 @@
   const KEY_H = "0a8b817b683308650939ffa6fbace189b8cc350ebf9350137266522d0111d4da";
   const missing = (x) => x && (x.status === 404 || /PGRST202|Could not find the function/i.test(x.message || ""));
   async function localKeyOk(v) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)); return Array.from(new Uint8Array(b)).map((c) => c.toString(16).padStart(2, "0")).join("") === KEY_H; }
-  // le propriétaire est aussi reconnu par son compte
-  const ownerMail = () => { try { const a = JSON.parse(localStorage.getItem("td.auth") || "null"); return !!(a && a.user && String(a.user.email).toLowerCase() === "tulliodisegni@icloud.com"); } catch (e) { return false; } };
+  // le propriétaire est aussi reconnu par son compte : on compare l'empreinte de son e-mail (l'adresse n'est pas écrite dans le code)
+  const OWNER_MAIL_H = "a309116c72e4bae21a0a23be76453f3cb1f3f3bdcc4a7fc7517a92f8a438a85d";
+  let mailOwner = false;
+  try {
+    const a = JSON.parse(localStorage.getItem("td.auth") || "null"), m = a && a.user && String(a.user.email || "").trim().toLowerCase();
+    if (m && window.crypto && crypto.subtle) crypto.subtle.digest("SHA-256", new TextEncoder().encode(m)).then((b) => { mailOwner = Array.from(new Uint8Array(b)).map((c) => c.toString(16).padStart(2, "0")).join("") === OWNER_MAIL_H; }).catch(() => {});
+  } catch (e) { /* pas de compte enregistré */ }
+  const ownerMail = () => mailOwner;
   const isOwner = () => !!adminKey() || ownerMail() || (typeof C.isOwner === "function" && (() => { try { return !!C.isOwner(); } catch (e) { return false; } })());
   const allowed = () => isOwner() || ls.get("ok") === "1";
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   /* ---------- styles ---------- */
-  const css = `.gt-ov{position:fixed;inset:0;z-index:2147483000;background:var(--gt-bg,#0E1838);color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:auto}
+  const css = `.gt-ov{position:fixed;inset:0;z-index:2147483000;background:var(--gt-bg,#e6f2ee);color:#0e1f2b;display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:auto}
 .gt-ov.light{background:rgba(10,19,48,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .gt-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}
 .gt-ov.light .gt-card{background:#fff;color:#0A1330;border-radius:20px;padding:20px;text-align:left;max-height:86vh;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.25)}
-.gt-card img{width:88px;height:88px;border-radius:20px;margin:0 auto;box-shadow:0 8px 24px rgba(0,0,0,.3)}
-.gt-card h1{margin:0;font-size:1.875rem;font-weight:600;line-height:1.1;color:#fff} .gt-ov.light .gt-card h1{color:inherit} .gt-card h2{margin:0;font-size:1.25rem;font-weight:600}
+.gt-card img{width:88px;height:88px;border-radius:20px;margin:0 auto;box-shadow:0 8px 24px rgba(14,58,50,.18)}
+.gt-card h1{margin:0;font-size:1.875rem;font-weight:600;line-height:1.1;color:#0e1f2b} .gt-ov.light .gt-card h1{color:inherit} .gt-card h2{margin:0;font-size:1.25rem;font-weight:600}
 .gt-card p{margin:0;opacity:.85;line-height:1.4}
-.gt-card input{padding:12px 14px;min-height:48px;border-radius:12px;border:1px solid rgba(10,19,48,.16);font-size:1.125rem;text-align:center;color:#0A1330;letter-spacing:.04em;text-transform:uppercase;width:100%;box-sizing:border-box}
+.gt-card input{padding:12px 14px;min-height:48px;border-radius:12px;border:1px solid rgba(10,19,48,.16);background:#fff;font-size:1.125rem;text-align:center;color:#0A1330;letter-spacing:.04em;text-transform:uppercase;width:100%;box-sizing:border-box}
 .gt-card input.free{text-transform:none;letter-spacing:0;text-align:left}
-.gt-btn{min-height:48px;padding:12px 20px;border:0;border-radius:12px;background:var(--gt-acc,#E9B949);box-shadow:inset 0 1px 0 rgba(255,255,255,.3);color:var(--gt-on,#0A1330);font-weight:600;font-size:1rem;cursor:pointer}
+.gt-btn{min-height:48px;padding:12px 20px;border:0;border-radius:12px;background:var(--gt-acc,#E9B949);box-shadow:inset 0 1px 0 rgba(255,255,255,.3);color:var(--gt-on,#fff);font-weight:600;font-size:1rem;cursor:pointer}
 .gt-btn:disabled{opacity:.6} .gt-ghost{background:none;border:0;color:inherit;opacity:.7;font-size:.875rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}
 .gt-ov.light .gt-ghost{opacity:.75}
-.gt-err{min-height:1.2em;color:#FFB4A8;font-size:.92rem} .gt-ov.light .gt-err{color:#C8352B}
+.gt-err{min-height:1.2em;color:#C8352B;font-size:.92rem} .gt-ov.light .gt-err{color:#C8352B}
 .gt-row{display:flex;gap:8px;align-items:center} .gt-row>*{flex:1}
 .gt-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .gt-list li{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;border:1px solid rgba(10,19,48,.1);border-radius:12px;padding:8px 12px;font-size:.875rem}
@@ -51,12 +57,13 @@
   let lockEl = null;
   function lock() {
     if (lockEl) return;
+    try { window.mesure && mesure("ecran_invitation"); } catch (e) {} 
     lockEl = ov(`${C.logo ? `<img src="${esc(C.logo)}" alt="">` : ""}<h1>${esc(C.name || "")}</h1>
       <p>Cette appli est sur invitation. Entre le code que tu as reçu.</p>
       <input id="gt-code" placeholder="XXXX-XXXX" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12">
       <button class="gt-btn" id="gt-go">Entrer</button><div class="gt-err" id="gt-err" role="alert"></div>
       ${C.about ? `<a class="gt-ghost" href="${esc(C.about)}" style="color:inherit">Découvrir ${esc(C.name || "l'appli")} et demander une invitation</a>` : ""}
-      <button class="gt-ghost" id="gt-own">Je suis le propriétaire</button>`);
+      ${/[?&#]proprio\b/.test(location.href) ? `<button class="gt-ghost" id="gt-own">Je suis le propriétaire</button>` : ""}`);
     const inp = q(lockEl, "#gt-code"), err = q(lockEl, "#gt-err"), go = q(lockEl, "#gt-go");
     const fromUrl = new URLSearchParams(location.search).get("invite"); if (fromUrl) inp.value = fromUrl.toUpperCase();
     setTimeout(() => inp.focus(), 150);
@@ -65,13 +72,13 @@
       go.disabled = true; err.textContent = "Vérification…";
       try {
         const r = await rpc("app_redeem", { p_app: C.app, p_code: code, p_device: dev() });
-        if (r === "ok") { ls.set("ok", "1"); ls.set("code", code); unlock(); return; }
+        if (r === "ok") { try { window.mesure && mesure("invitation_validee"); } catch (e) {} ls.set("ok", "1"); ls.set("code", code); unlock(); return; }
         err.textContent = r === "used" ? "Ce code a déjà été utilisé sur un autre téléphone." : r === "revoked" ? "Ce code n'est plus valable." : "Code inconnu. Vérifie les lettres et les chiffres.";
       } catch (e) { err.textContent = "Pas de connexion. Réessaie avec du réseau."; }
       go.disabled = false;
     };
     go.onclick = submit; inp.onkeydown = (e) => { if (e.key === "Enter") submit(); };
-    q(lockEl, "#gt-own").onclick = () => ownerLogin().then((ok) => { if (ok) unlock(); });
+    if (q(lockEl, "#gt-own")) q(lockEl, "#gt-own").onclick = () => ownerLogin().then((ok) => { if (ok) unlock(); });
   }
   function unlock() { if (lockEl) { lockEl.remove(); lockEl = null; } try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} document.dispatchEvent(new Event("gate-open")); }
 
@@ -140,7 +147,7 @@
     if (!C.url || !C.key) return;           // pas de serveur configuré : pas de verrou
     if (!allowed()) {
       // tant que les invitations ne sont pas installées sur le serveur (fonction absente), on ne verrouille pas
-      rpc("app_check", { p_app: C.app, p_device: dev() }).then((ok) => { if (ok === true) { ls.set("ok", "1"); return; } lock(); })
+      rpc("app_check", { p_app: C.app, p_device: dev() }).then((ok) => { if (ok === true) { ls.set("ok", "1"); return; } if (!isOwner()) lock(); })
         .catch((e) => { if (e && (e.status === 404 || /PGRST202|Could not find the function/i.test(e.message))) return; lock(); });
       return;
     }
