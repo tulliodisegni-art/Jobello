@@ -574,6 +574,8 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .comp-row.c-guess .n::after { content: " · à confirmer"; color: var(--muted); font-size: .76rem; font-weight: 500; }
 .comp-cond { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 .rayon-field { grid-column: 1 / -1; gap: 6px; }
+.presta-toggle { gap: 6px; margin-bottom: 10px; }
+.presta-toggle .lbl { font-size: .85rem; font-weight: 600; }
 .rayon-field .lbl { font-size: .85rem; font-weight: 600; }
 .rayon-field .chips { flex-wrap: wrap; overflow: visible; }
 .veille-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; font-size: .9rem; }
@@ -4722,13 +4724,27 @@ function renderAlerts() {
   const el = $("#alerts"); if (!el) return;
   const a = state.alertes || {}, isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire", list = openOffers().sort((x, y) => isP(x) - isP(y) || (y.score ?? 0) - (x.score ?? 0));
   $("#alerts-meta").textContent = a.date ? `${list.length} nouvelle${list.length > 1 ? "s" : ""} · ${fmt(a.date).replace(/\.$/, "")}` : "À lancer";
-  el.innerHTML = (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
+  el.innerHTML = prestaToggle() + (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
       <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
       ${o.pourquoi ? `<span class="muted" style="font-size:.85rem">${esc(o.pourquoi)}</span>` : ""}
       <span class="muted" style="font-size:.78rem">${ageTag(o)}${o.source ? " · " + esc(o.source) : ""}</span><div class="row">${prepBtn(o)}<button type="button" class="small" data-alert-keep="${esc(o.url)}">Garder</button><button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Ignorer</button></div></div>`).join("")
     : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? (window.jobelloOffresActives ? "Tes offres arrivent ici chaque matin, d'après ta fiche." : "Ajoute les offres qui t'intéressent avec « Ajouter une candidature » : la recherche automatique arrive bientôt.") : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
     + (veilleArretee() ? "" : `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`);
 }
+/* Interrupteur visible « Sociétés de prestation : Afficher / Masquer » au-dessus des offres (Tullio, 16/12/2026).
+   Même réglage que la fiche (profil.prestataires + fiche.typeEntreprise), lu aussi par la recherche automatique. */
+function prestaToggle() {
+  const off = sansPresta(), n = off ? openOffers(true).filter((o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire").length : 0;
+  return `<div class="field presta-toggle"><span class="lbl">Offres de sociétés de prestation (ESN, conseil)</span><div class="chips" role="group" aria-label="Offres de sociétés de prestation"><button type="button" data-presta="oui" aria-pressed="${!off}">Afficher</button><button type="button" data-presta="non" aria-pressed="${off}">Masquer</button></div>
+    <small class="muted">${off ? (n ? `${n} offre${n > 1 ? "s" : ""} de prestataire${n > 1 ? "s" : ""} masquée${n > 1 ? "s" : ""}.` : "Les offres de prestataires ne te sont pas proposées.") : "Elles te sont proposées, après les embauches en direct."}</small></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-presta]"); if (!b) return;
+  const non = b.dataset.presta === "non", p = state.profil || {}, f = p.fiche || {};
+  const te = non ? "jamais" : f.typeEntreprise === "jamais" || !f.typeEntreprise ? "direct" : f.typeEntreprise;
+  const patch = { prestataires: non ? "non" : "oui" }; if (p.fiche) patch.fiche = { ...f, typeEntreprise: te }; // pas de fiche créée de toutes pièces
+  if (await saveProfil(patch, non ? "Offres de prestataires masquées" : "Offres de prestataires affichées")) render();
+});
 async function runAlerts() {
   if (window.jobelloParRelais && window.jobelloParRelais() && window.jobelloOffresAuto) return window.jobelloOffresAuto($("#alerts-st"));
   if (alertBusy) return; const mcp = await use("mcp"), st = () => $("#alerts-st");
@@ -4895,12 +4911,12 @@ document.addEventListener("click", async (e) => {
   }
 });
 const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
-function openOffers() {
+function openOffers(avecPresta) {
   if (veilleArretee()) return []; // veille arrêtée : plus aucune offre proposée (15/12/2026)
   const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
     if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
-    if (sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
+    if (!avecPresta && sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
     if (vus.has(o.url) || vus.has(k) || seen.has(k) || mine.has(k) || state.cands.some((c) => c.lien === o.url)) return false;
     seen.add(k); return true;
   });
