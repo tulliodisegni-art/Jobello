@@ -4,7 +4,7 @@ Mes candidatures, mes relances, mes entretiens et mon planning, dans une vraie a
 
 Installer : ouvrir https://tulliodisegni-art.github.io/Jobello/ dans Safari, puis Partager → « Sur l'écran d'accueil ».
 
-- Claude (dossiers, lettres, relances, lecture des mails) passe par la fonction Supabase `ia` (dépôt QG-Business, `supabase/functions/ia`) : la clé reste sur le serveur. Claude Haiku pour les textes courants, Claude Sonnet pour les textes soignés (`modelTier: "complex"` : lettre, CV, dossier, entretien), Gemini en secours. Une clé Anthropic dans ⚙︎ Réglages ne sert plus qu'en secours (16/12/2026).
+- Claude (dossiers, lettres, relances, lecture des mails) passe par la fonction Supabase `ia` (dépôt QG-Business, `supabase/functions/ia`) : la clé reste sur le serveur. Claude Haiku pour les textes courants, Claude Opus pour les textes soignés (`modelTier: "complex"` : lettre, CV, dossier, entretien), Gemini en secours. Une clé Anthropic dans ⚙︎ Réglages ne sert plus qu'en secours (16/12/2026).
 - Les données sont rangées dans Supabase (`config.js`, tables créées par `supabase.sql`) et synchronisées entre appareils ; sans configuration elles restent sur l'appareil.
 - `index.html` se modifie directement (l'ancien assemblage `python3 build.py carnet.html` n'est plus utilisé).
 - Appli iPhone / Android (App Store, Google Play) : voir [APPLI-MOBILE.md](APPLI-MOBILE.md).

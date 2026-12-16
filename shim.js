@@ -130,7 +130,7 @@
 
   /* ---------- Claude par le serveur (16/12/2026) ----------
      La fonction « ia » du projet Supabase garde la clé côté serveur : Claude Haiku pour les textes courants,
-     Claude Sonnet pour les textes soignés (modelTier « complex » : lettre, CV, dossier, entretien), Gemini en secours.
+     Claude Opus pour les textes soignés (modelTier « complex » : lettre, CV, dossier, entretien), Gemini en secours.
      Plus besoin de clé Anthropic sur le téléphone, ni de passer par le compte Claude de chacun. */
   const CFG = window.JOBELLO_CONFIG || {};
   const iaServeur = () => !!(CFG.url && CFG.key);
