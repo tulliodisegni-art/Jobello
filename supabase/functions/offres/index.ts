@@ -139,12 +139,22 @@ function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
 }
 
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function pourUtilisateur(owner: string, essai = false, test?: Record<string, any>) {
+async function pourUtilisateur(owner: string, essai = false, test?: Record<string, any>, parCron = false) {
   const profil = test ? { postes: test.postes, fiche: { faite: "test", ville: test.ville, contrats: ["CDI"] } } : (await getDoc(owner, "profil/main")) || {};
   const fiche = profil.fiche || {};
   const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3);
   if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
   if (!test && profil.veille?.active === false) return { owner, ignore: "veille arrêtée" }; // bouton « Arrêter la veille » (15/12/2026)
+  // « J'ai trouvé un job » (recherche.js, 13/12/2026) : pause / arrêt = rien ; veille douce ou « un œil sur l'évolution » = le lundi seulement (le bouton « Chercher maintenant » marche toujours)
+  const rech = profil.recherche || {};
+  let modeR = ["pause", "douce", "oeil", "arret"].includes(rech.mode) ? rech.mode : "active";
+  if (modeR === "pause" && rech.jusqua && rech.jusqua < new Date().toISOString().slice(0, 10)) modeR = "douce";
+  if (parCron && !test) {
+    if (modeR === "pause" || modeR === "arret") return { owner, ignore: "recherche " + modeR };
+    if ((modeR === "douce" || modeR === "oeil") && new Date().getUTCDay() !== 1) return { owner, ignore: "veille " + modeR + " : le lundi" };
+    if (modeR === "oeil" && rech.cible?.frequence === "mois" && new Date().getUTCDate() > 7) return { owner, ignore: "veille oeil : 1er lundi du mois" };
+  }
+  if (modeR === "oeil" && (rech.cible?.postes || []).length) postes.splice(0, postes.length, ...[...new Set((rech.cible.postes as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3));
   const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
   const rayon = Number(profil.conditions?.rayonKm) || RAYON[profil.conditions?.trajetMax || ""] || 30; // distance choisie (15/12), sinon déduite du trajet
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
@@ -176,7 +186,9 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     }
   }
   nouvelles.sort((a, b) => (a.mode === "prestataire" ? 1 : 0) - (b.mode === "prestataire" ? 1 : 0) || (b.score as number) - (a.score as number));
-  const garder = nouvelles.filter((o) => o.verdict !== "bof").slice(0, 15);
+  const garder = modeR === "douce" ? nouvelles.filter((o) => o.verdict === "fonce").slice(0, 5)
+    : modeR === "oeil" ? nouvelles.filter((o) => o.verdict !== "bof").slice(0, 8).map((o) => ({ ...o, evolution: true }))
+    : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 15);
   if (essai) return { owner, ville, postes, stats, trouvees: garder.length, exemples: garder.slice(0, 5).map((o) => [o.source, o.titre, o.entreprise, o.ville, o.date, o.score]) };
   const vusL: string[] = alertes.vus || [];
   const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url));
@@ -211,7 +223,7 @@ Deno.serve(async (req) => {
     }
     const out = [];
     for (const o of cibles) {
-      try { out.push(await pourUtilisateur(o, essai)); }
+      try { out.push(await pourUtilisateur(o, essai, undefined, !!cron)); }
       catch (e) { out.push({ owner: o, erreur: String(e).slice(0, 200) }); }
     }
     return json({ ok: true, utilisateurs: out.length, resultats: cron ? out.map((x: Record<string, unknown>) => ({ ...x, owner: String(x.owner).slice(0, 8) })) : out });
