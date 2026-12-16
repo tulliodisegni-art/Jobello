@@ -144,6 +144,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const fiche = profil.fiche || {};
   const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3);
   if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
+  if (!test && profil.veille?.active === false) return { owner, ignore: "veille arrêtée" }; // bouton « Arrêter la veille » (15/12/2026)
   const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
   const rayon = Number(profil.conditions?.rayonKm) || RAYON[profil.conditions?.trajetMax || ""] || 30; // distance choisie (15/12), sinon déduite du trajet
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
