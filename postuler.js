@@ -189,7 +189,7 @@
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : "Plus d'offre à trier pour l'instant"}</b>
-        <span class="muted">${n ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, avec ton compte Claude. Tu envoies ensuite toi-même ta candidature." : "De nouvelles offres arrivent chaque matin d'après ta fiche. Reviens demain !"}</span>
+        <span class="muted">${n ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Tu envoies ensuite toi-même ta candidature." : "De nouvelles offres arrivent chaque matin d'après ta fiche. Reviens demain !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"} avec Claude</button>` : ""}
         <button type="button" class="${n ? "ghost" : "primary"}" data-sw="close">${n ? "Plus tard" : "Fermer"}</button></div>`;
       return;

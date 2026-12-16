@@ -2862,7 +2862,7 @@ async function aiLetter() {
   box.innerHTML = `<div class="msg" id="ai-letter-text">Claude rédige ta lettre…</div><div class="row" id="ai-letter-actions"><button type="button" class="small" data-act="ai-stop">Arrêter</button></div>`;
   aiCtl = new AbortController();
   try {
-    const { text } = await state.sample(prompt, { signal: aiCtl.signal, cache: false, onText: ({ text }) => { const el = $("#ai-letter-text"); if (el) el.textContent = text; } });
+    const { text } = await state.sample(prompt, { signal: aiCtl.signal, cache: false, modelTier: "complex", onText: ({ text }) => { const el = $("#ai-letter-text"); if (el) el.textContent = text; } });
     editing._aiLetter = text;
     $("#ai-letter-actions").innerHTML = `<button type="button" class="primary small" data-act="ai-keep">Garder et associer à ce dossier</button><button type="button" class="small" data-act="ai-copy">Copier</button><button type="button" class="small ghost" data-act="ai-letter">Autre version</button>`;
   } catch (e) {
@@ -4984,7 +4984,8 @@ let prepBusy = false;
 /* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
 // 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobolino » fait le travail, sans copier-coller
-const sansCle = () => !!window.jobelloStore && !window.jobelloStore.get("aiKey", "");
+// 16/12/2026 : Claude passe par le serveur de Jobolino (shim.js) : plus de file d'attente dès que le serveur est configuré
+const sansCle = () => !!window.jobelloStore && !(window.jobelloIADirecte ? window.jobelloIADirecte() : window.jobelloStore.get("aiKey", ""));
 const demandeOf = (o) => (state.demandes?.liste || []).find((d) => d.url === o.url || d.cle === offerKey(o));
 /* Passages de la tâche planifiée qui prépare les dossiers : toutes les heures à h47, de 8h47 à 20h47 (heure de Paris). */
 const PREP_SLOTS = Array.from({ length: 13 }, (_, i) => (8 + i) * 60 + 47), PREP_DUREE = 20;
@@ -5253,7 +5254,7 @@ ${c.resume || ""}
 ${(c.description || "").slice(0, 4000)}
 
 CV :
-${cv.contenu.slice(0, 6000)}`, { cache: false });
+${cv.contenu.slice(0, 6000)}`, { cache: false, modelTier: "complex" });
     if (!r?.cvProfil && !r?.cvTitre) throw { code: "invalid_json" };
     const now = new Date().toISOString(), ref = state.db.collection("documents").doc();
     const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), c.poste, c.ville), createdAt: now, updatedAt: now };
