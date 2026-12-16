@@ -34,7 +34,7 @@
 <p>Votre CV en PDF est lu directement sur votre téléphone. Nous ne vendons aucune donnée, il n'y a ni publicité ni cookie. La seule mesure d'audience est anonyme (voir le tableau). Jobolino n'envoie jamais une candidature à votre place sans votre accord.</p>
 
 <h2 id="ia">Utilisation de l'intelligence artificielle</h2>
-<p>Jobolino utilise l'intelligence artificielle <b>Claude</b> (Anthropic, États-Unis) pour analyser votre CV, adapter vos CV et lettres à une annonce, préparer vos entretiens et vos relances. Cela passe par votre propre compte claude.ai, ou par votre clé Anthropic si vous en ajoutez une dans les Réglages. Votre CV, votre fiche et l'annonce sont alors envoyés à Anthropic, qui n'utilise pas ces contenus pour entraîner ses modèles quand ils passent par une clé. Avec un compte claude.ai, ce sont les réglages de confidentialité de votre compte Anthropic qui s'appliquent.</p>
+<p>Jobolino utilise l'intelligence artificielle <b>Claude</b> (Anthropic, États-Unis) pour analyser votre CV, adapter vos CV et lettres à une annonce, préparer vos entretiens et vos relances. La demande passe par le serveur de Jobolino (Supabase, Union européenne), qui l'envoie à Anthropic avec notre clé professionnelle ; si Claude ne répond pas, elle est envoyée en secours à <b>Gemini</b> (Google, États-Unis). Votre CV, votre fiche et l'annonce sont alors transmis à Anthropic (ou à Google), qui n'utilisent pas ces contenus pour entraîner leurs modèles dans le cadre de leur offre professionnelle. Ils ne sont pas gardés sur notre serveur.</p>
 <p><b>Rien n'est envoyé à Claude sans votre accord</b> : la question vous est posée la première fois que vous touchez un bouton Claude, et vous pouvez retirer cet accord à tout moment dans Réglages › Claude. Votre e-mail et votre mot de passe ne sont jamais envoyés à Claude.</p>
 <p>Les textes écrits par l'IA peuvent contenir des erreurs : relisez toujours une lettre ou un CV avant de l'envoyer. Les « chances » affichées sont des estimations, pas des promesses. Ces transferts hors de l'Union européenne sont encadrés par les clauses contractuelles types de la Commission européenne.</p>
 
@@ -44,6 +44,7 @@
 <li><b>GitHub</b> (Microsoft, États-Unis) : hébergement du site.</li>
 <li><b>HelloWork et France Travail</b> : recherche automatique d'offres. Ils reçoivent seulement les critères de recherche (poste, ville), sans votre nom ni votre e-mail.</li>
 <li><b>Apple et Google</b> : acheminement des notifications.</li>
+<li><b>Anthropic</b> (Claude, États-Unis) et, en secours, <b>Google</b> (Gemini, États-Unis) : rédaction par l'intelligence artificielle, seulement quand vous touchez un bouton Claude et après votre accord.</li>
 <li><b>PostHog</b> : mesure d'audience anonyme, serveurs dans l'Union européenne (Francfort). Elle est coupée si votre navigateur demande à ne pas être suivi.</li>
 </ul>
 <p>Les liens vers LinkedIn, Indeed, France Travail ou les sites des employeurs ouvrent simplement ces sites : Jobolino ne leur transmet aucune donnée.</p>
