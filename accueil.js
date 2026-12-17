@@ -444,7 +444,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `Remplie le ${esc(fmt(String(f.maj || f.faite).slice(0, 10)) || "")}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
-      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button></div>`;
+      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button>` : ""}</div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
       el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
@@ -486,7 +486,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
       chrome ? ["🚀", "4. Claude postule à ta place", `<p class="vi-t">Sur ton ordinateur, dans la fiche de l'offre : « Copier la consigne pour Chrome », puis colle-la dans Claude (l'icône en haut à droite de Chrome). Il ouvre l'offre, se connecte avec ta session, remplit tout et joint ton CV. Toi, tu tapes seulement les codes reçus par e-mail.</p>`]
         : ["📨", "4. Tu envoies en 2 minutes", `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »). Avec Claude payant et Chrome, Claude pourra même postuler à ta place.</p>`],
       ["📅", "5. Jobolino suit tout", `<p class="vi-t">Relance proposée au bon moment, réponses des recruteurs, entretiens dans l'agenda, préparation d'entretien avec Claude, et « Qui contacter » pour écrire au bon recruteur sur LinkedIn. Tu vois où tu en es d'un coup d'œil.</p>`],
-      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
+      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}${!owner() && mobile() ? `<li>Installe aussi Jobolino sur ton ordinateur : je te donne le lien juste après.</li>` : ""}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
     ];
   }
   function viDraw() {
@@ -506,12 +506,69 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     viEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vi]"); if (!b) return;
       const v = b.dataset.vi;
-      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(guideClaude, 400); if (v === "go") location.hash = "#plateformes"; return; }
+      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(() => (ordiAuto() || guideClaude()), 400); if (v === "go") location.hash = "#plateformes"; return; }
       viStep = Math.max(0, Math.min(viSlides.length - 1, viStep + Number(v))); viDraw();
     });
   }
   window.jobelloVisite = visite;
   document.addEventListener("jobello:claude-connecte", () => { try { panneaux(); } catch {} });
+
+  /* ---------- Jobolino sur mon ordi (17/12/2026) ----------
+     Pour les invités : après la fiche (et une fois pour ceux déjà inscrits), l'appli propose de l'installer aussi sur l'ordinateur.
+     Le lien porte le code de l'invitation de ce téléphone (Gate.lienAppareil → app_add_device, 3 appareils max) : l'ordi entre sans redemander de code.
+     Rien de promis qui n'existe pas : l'envoi tout seul après le swipe (agents dans Chrome) reste réservé au propriétaire. */
+  const mobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (window.matchMedia && matchMedia("(pointer:coarse)").matches && innerWidth < 900);
+  let ordiEl = null, ordiLien = null, installEvt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+  function ordiAuto() {
+    if (owner() || ordiEl || ovEl || viEl || !mobile() || ls.get("ordi.vu", "")) return false;
+    ordi(); return true;
+  }
+  function ordiCorps() {
+    const mail = (state.profil?.email || "").trim(), l = ordiLien;
+    const bloque = l && l.erreur === "max" ? `<p class="fi-found">Ton invitation est déjà ouverte sur 3 appareils. Si tu as changé d'ordinateur, demande une nouvelle invitation à la personne qui t'a invité.</p>` : l && l.erreur === "revoked" ? `<p class="fi-found">Ton invitation n'est plus valable.</p>` : "";
+    if (!mobile()) return `<p class="fi-lead">Tu es déjà sur ton ordinateur. Pour garder Jobolino à portée de clic, installe-le comme une appli.</p>
+      ${installEvt ? `<div class="row"><button type="button" class="primary" data-ordi="installer">Installer Jobolino sur cet ordi</button></div>` : `<p class="fi-note">Dans Chrome ou Edge : clique sur l'icône « Installer » au bout de la barre d'adresse. Sur Mac avec Safari : menu Fichier, « Ajouter au Dock ».</p>`}
+      ${ordiPlus()}`;
+    return `<p class="fi-lead">Installe aussi Jobolino sur ton ordinateur. Tu retrouves tout, avec le même compte, et c'est sur grand écran que tu postules le plus vite.</p>
+      <ul style="line-height:1.5;padding-left:20px;margin:0 0 10px"><li>Tu swipes tes offres et Claude prépare ton CV et ta lettre, comme sur le téléphone.</li><li>Tes CV et lettres se téléchargent d'un clic, prêts à joindre.</li><li>Le favori « Remplir avec Jobolino » remplit les formulaires des sites en un seul geste.</li></ul>
+      ${bloque}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${mail ? `<button type="button" class="primary" data-ordi="mail"${l ? "" : " disabled"}>M'envoyer le lien par e-mail</button>` : ""}<button type="button" class="${mail ? "" : "primary"}" data-ordi="copier"${l ? "" : " disabled"}>Copier le lien</button>${navigator.share ? `<button type="button" class="ghost" data-ordi="partager"${l ? "" : " disabled"}>Envoyer autrement</button>` : ""}</div>
+      ${l ? "" : `<p class="fi-note" role="status">Préparation du lien…</p>`}
+      <ol style="line-height:1.5;padding-left:20px;margin:12px 0 10px"><li>Sur ton ordi, ouvre le lien dans Chrome (ou Edge, ou Safari).</li><li>Connecte-toi avec le même compte que sur ton téléphone.</li><li>Clique sur l'icône « Installer » au bout de la barre d'adresse : Jobolino s'ouvre alors comme une vraie appli.</li></ol>
+      ${ordiPlus()}`;
+  }
+  const ordiPlus = () => `<details><summary class="fi-note" style="cursor:pointer">Pour aller plus loin : Claude remplit tes candidatures</summary>
+      <p class="fi-note">Avec un abonnement Claude payant (Pro ou plus) et l'extension Claude dans Chrome sur ton ordi, chaque offre a un bouton « Copier la consigne pour Chrome » : tu la colles dans Claude, il ouvre l'offre et remplit le formulaire pour toi. Tu restes aux commandes : tu t'occupes des connexions, des codes reçus par e-mail et du dernier clic.</p>
+      <div class="fi-act"><a class="btn small" href="${URL_CHROME}" target="_blank" rel="noopener">Découvrir Claude dans Chrome</a></div></details>`;
+  function ordiDraw() {
+    if (!ordiEl) return;
+    ordiEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Jobolino sur ton ordi">
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Encore plus simple</span><h2>💻 Jobolino sur ton ordi</h2></div><button type="button" class="ghost" data-ordi="fermer">${mobile() ? "Plus tard" : "Fermer"}</button></div>
+      ${ordiCorps()}</div>`;
+  }
+  async function ordi() {
+    if (ordiEl || owner()) return;
+    ls.set("ordi.vu", todayISO());
+    ordiEl = document.createElement("div"); ordiEl.className = "overlay fi-ov"; document.body.appendChild(ordiEl); lockScroll(); ordiDraw();
+    ordiEl.addEventListener("click", ordiClic);
+    if (mobile() && !ordiLien) { const base = (window.GATE_CFG && GATE_CFG.link) || location.origin + location.pathname;
+      try { ordiLien = window.Gate && Gate.lienAppareil ? await Gate.lienAppareil() : { url: base }; } catch { ordiLien = { url: base }; }
+      ordiDraw(); }
+  }
+  async function ordiClic(e) {
+    const b = e.target.closest("[data-ordi]"); if (!b) return;
+    const a = b.dataset.ordi, url = ordiLien?.url || "";
+    const texte = `Mon lien pour installer Jobolino sur mon ordinateur : ouvre-le dans Chrome, connecte-toi avec le même compte, puis clique sur « Installer » au bout de la barre d'adresse.\n\n${url}`;
+    if (a === "fermer") { ordiEl.remove(); ordiEl = null; unlockScroll(); return; }
+    if (a === "installer" && installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; ordiDraw(); return; }
+    if (!url) return;
+    if (a === "mail") { location.href = `mailto:${encodeURIComponent((state.profil?.email || "").trim())}?subject=${encodeURIComponent("Jobolino sur mon ordinateur")}&body=${encodeURIComponent(texte)}`; return toast("Envoie le mail à toi-même, puis ouvre-le sur ton ordi"); }
+    if (a === "copier") { try { await navigator.clipboard.writeText(url); toast("Lien copié : ouvre-le sur ton ordi"); } catch { prompt("Copie ce lien :", url); } return; }
+    if (a === "partager") { try { await navigator.share({ title: "Jobolino sur mon ordi", text: texte }); } catch {} return; }
+  }
+  window.jobelloOrdi = ordi;
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-ordi-open]")) ordi(); });
 
   /* ---------- Première ouverture : la fiche s'ouvre seule si le profil est vide ---------- */
   const _render = render;
@@ -543,7 +600,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     vu = true;
     const p = state.profil;
     if (!owner()) demandeCV().then(() => { try { panneaux(); } catch {} });
-    if (!owner() && fiche()) { setTimeout(() => { if (!document.querySelector(".gt-ov,.jb-ov")) guideClaude(); }, 1500); return; }
+    if (!owner() && fiche()) { setTimeout(() => { if (!document.querySelector(".gt-ov,.jb-ov")) ordiAuto() || guideClaude(); }, 1500); return; }
     if (owner() || fiche() || !vide(p) || state.cands.length > 3) return;
     if (ls.get("fiche.plusTard", "") === todayISO()) return;
     // attendre que les écrans d'invitation et de connexion soient fermés
