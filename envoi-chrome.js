@@ -26,6 +26,18 @@
   const conf = () => (state.profil && state.profil.envoiChrome) || {};
   window.jobelloEnvoiChrome = () => (!owner() && conf().actif ? conf() : null);
 
+  /* ---------- Avec ou sans Claude Pro : ce qui change (texte unique, réutilisé partout) ---------- */
+  const NU_CSS = `.nu{display:grid;gap:8px;margin:10px 0}.nu>div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+  .nu b.t{display:block;margin-bottom:4px}.nu ul{margin:0;padding-left:18px;line-height:1.45;font-size:.88rem}.nu .pro{border-color:var(--accent)}`;
+  document.head.insertAdjacentHTML("beforeend", `<style>${NU_CSS}</style>`);
+  function nuance(court) {
+    return `<div class="nu">
+      <div><b class="t">Dans les deux cas</b><ul><li>Tu swipes à droite : Claude de Jobolino prépare tout seul ton CV adapté et ta lettre, dans l'heure.</li><li>Tes comptes sur les sites d'emploi (Indeed, LinkedIn, sites carrière), c'est toi qui les crées, une fois, en cochant « Rester connecté ». Personne ne les crée à ta place.</li></ul></div>
+      <div><b class="t">Sans Claude Pro : gratuit, tu envoies en 1 minute</b><ul><li>Sur ton ordi, tu ouvres l'offre et tu touches le favori « Remplir avec Jobolino » : il remplit nom, e-mail, téléphone et message d'un coup.</li><li>Tu joins ton CV et ta lettre (déjà prêts en PDF) et tu cliques sur « Envoyer ».</li>${court ? "" : `<li>Sur certains sites (Workday, Taleo…), le favori ne remplit pas tout : les infos restent à copier depuis la fiche de l'offre.</li>`}</ul></div>
+      <div class="pro"><b class="t">Avec ton Claude Pro : ça part tout seul</b><ul><li>Aux heures que tu choisis, ton Claude dans Chrome remplit chaque champ, joint les PDF et envoie, sur ton ordi. Rien à copier.</li><li>Tu n'interviens que s'il bloque : compte à créer, connexion expirée, code reçu par e-mail ou SMS, case de conditions.</li><li>Il faut ton abonnement Claude Pro (payé à Claude, pas à Jobolino), ton ordi allumé et Chrome ouvert.</li></ul></div></div>`;
+  }
+  window.jobelloNuance = nuance;
+
   /* ---------- La consigne à programmer dans Claude dans Chrome ---------- */
   function consigne() {
     return `Tu es mon agent de candidatures Jobolino. Tu postules à ma place aux offres que j'ai choisies, dans ce navigateur, avec mes sessions déjà ouvertes.
@@ -53,7 +65,7 @@
       <details><summary class="fi-note" style="cursor:pointer">Revoir la consigne</summary><textarea rows="10" readonly>${esc(consigne())}</textarea><div class="row"><button type="button" class="small" data-ec="copier">Copier la consigne</button></div></details>
       <div class="sheet-foot"><div class="row"><button type="button" class="ghost danger" data-ec="arreter">Arrêter l'envoi automatique</button><button type="button" class="primary" data-ec="fermer">OK</button></div></div>`;
     if (etape === 0) return `<p class="fi-lead">Un bonus pour ceux qui ont déjà Claude Pro : tu swipes à droite et ta candidature part toute seule. C'est ton propre Claude qui la remplit, sur ton ordinateur, avec tes connexions.</p>
-      <p class="fi-note">Rien d'obligatoire : sans Claude, Jobolino prépare quand même ton CV et ta lettre tout seul, et tu envoies en 2 minutes avec le favori « Remplir avec Jobolino ».</p>
+      <p class="fi-note">Rien d'obligatoire. Voici ce qui change :</p>${nuance(true)}
       <h3>Comment ça marche</h3>
       <ol><li><b>Tu swipes à droite</b> sur ton téléphone ou ton ordi.</li><li><b>Claude de Jobolino prépare ton dossier</b> dans l'heure : CV adapté et lettre, en PDF.</li><li><b>Aux heures que tu choisis, ton Claude dans Chrome</b> ouvre l'offre sur ton ordi, remplit le formulaire, joint ton CV et ta lettre, et envoie.</li><li><b>Jobolino la passe en « Envoyée »</b> et te rappelle quand relancer.</li></ol>
       <h3>Ce qu'il te faut</h3>
