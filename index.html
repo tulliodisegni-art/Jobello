@@ -149,6 +149,7 @@ html, body { overflow-x: clip; max-width: 100%; }
 .home-main { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .venir { display: flex; flex-direction: column; gap: 8px; }
 .venir-s { font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.venir-s.venir-wait { white-space: normal; }
 .adr-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
 .adr-box.small { padding: 8px 10px; }
 .adr-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -1150,7 +1151,7 @@ const pjName = (p) => String(p.titre || p.nom || "Document").replace(/\.(pdf|png
 const PJ_IC = '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
 /* Adresse de l'entretien : adresse postale (ouvrable dans Plans / Google Maps, copiable) + consignes d'accès à part */
 const lieuOf = (c) => {
-  if (!c || c.lienVisio) return null;
+  if (!c || c.lienVisio || (/t[ée]l[ée]phon|appel/i.test(c.typeEntretien || "") && !/sur place|site/i.test(c.typeEntretien || ""))) return null; // entretien au téléphone : pas d'adresse à montrer
   const raw = String(c.lieuEntretien || "").trim(), m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(raw);
   const adr = String(m ? m[1] : raw).replace(/[\s,;]+$/, "").trim();
   if (!adr || /^https?:/i.test(adr)) return null;
@@ -1392,8 +1393,25 @@ function homeTasks() {
   return T.sort((a, b) => a.p - b.p || (b.n || 0) - (a.n || 0) || (a.presta || 0) - (b.presta || 0) || (b.score || 0) - (a.score || 0));
 }
 /* Accueil : « À venir » = entretiens fixés des jours suivants (14 j), au-dessus de « À faire » */
-const homeUpcoming = () => { const today = todayISO(); return state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c) && c.dateEntretien > today && c.dateEntretien <= addDays(today, 14))
-  .sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))); };
+const homeUpcoming = () => { const today = todayISO(), seen = new Map();
+  /* Un entretien = une carte : deux fiches pour la même société, le même jour (et la même heure) sont fusionnées, en gardant toutes les infos (lien visio, adresse, type, poste, avec qui, documents) */
+  const key = (c) => [String(c.entreprise || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]+/g, ""), c.dateEntretien, (c.heureEntretien || "").slice(0, 5)].join("|");
+  state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c) && c.dateEntretien > today && c.dateEntretien <= addDays(today, 14)).forEach((c) => {
+    const k = key(c), o = seen.get(k);
+    if (!o) return seen.set(k, { ...c, pieces: piecesOf(c).slice() });
+    ["lienVisio", "lieuEntretien", "typeEntretien", "poste", "avecQui", "heureEntretien"].forEach((f) => { if (!o[f] && c[f]) o[f] = c[f]; });
+    piecesOf(c).forEach((p) => { if (!o.pieces.some((x) => x.id === p.id)) o.pieces.push(p); });
+  });
+  return [...seen.values()].sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))); };
+/* Type d'entretien : téléphone (pas d'adresse à montrer), visio (lien, ou « lien pas encore reçu »), sur place (adresse) */
+const entTel = (c) => /t[ée]l[ée]phon|appel/i.test(c.typeEntretien || "") && !c.lienVisio;
+const entVisio = (c) => !!c.lienVisio || /visio|teams|zoom|meet|webex/i.test(c.typeEntretien || "");
+const venirInfos = (c) => {
+  if (c.lienVisio) return joinHTML(c, /teams/i.test(c.lienVisio) ? "Rejoindre sur Teams" : "Rejoindre la visio", true);
+  if (entVisio(c)) return `<span class="venir-s venir-wait">🔗 Lien de la visio pas encore reçu : il arrivera par mail et s'affichera ici.</span>`;
+  if (entTel(c)) return `<span class="venir-s">📞 Ils t'appellent${state.profil?.telephone ? " au " + esc(state.profil.telephone) : ""}.</span>`;
+  return adresseHTML(c, true);
+};
 const taskAttrs = (x) => x.href ? `href="${x.href}"` : x.contact ? `data-contact="${esc(x.contact)}"` : `data-open="${esc(x.c.id)}"${x.task ? ` data-task="${x.task}"` : ""}`;
 const TASK_ST = { suite: "entretien", rep: "entretien", offre: "offre", ent: "entretien", merci: "entretien", rel: "relancee", sn: "refus", send: "a_envoyer", li: "envoyee", net: "envoyee" };
 let homeDay = "";
@@ -1433,7 +1451,7 @@ function renderHome() {
     <${first.href ? "a" : "button type=\"button\""} class="btn primary focus-go" ${taskAttrs(first)}>${TASK_BTN[first.k]}</${first.href ? "a" : "button"}></div>`;
   const U = homeUpcoming(), jourFr = (d) => d === addDays(today, 1) ? "demain" : fmt(d, { weekday: "long", day: "numeric", month: "long" });
   $("#venir-panel").hidden = !U.length;
-  $("#venir").innerHTML = U.map((c) => `<div class="pj-card venir-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien chez ${esc(c.entreprise || "")} · ${esc(jourFr(c.dateEntretien))}${c.heureEntretien ? " à " + esc(c.heureEntretien.replace(":", " h ")) : ""}</button>${[c.typeEntretien, c.poste].filter(Boolean).length ? `<span class="venir-s">${esc([c.typeEntretien, c.poste].filter(Boolean).join(" · "))}</span>` : ""}${c.dateEntretien <= addDays(today, 7) ? adresseHTML(c, true) + piecesHTML(c, true) : ""}</div>`).join("");
+  $("#venir").innerHTML = U.map((c) => `<div class="pj-card venir-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien chez ${esc(c.entreprise || "")} · ${esc(jourFr(c.dateEntretien))}${c.heureEntretien ? " à " + esc(c.heureEntretien.replace(":", " h ")) : ""}</button>${[c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).length ? `<span class="venir-s">${esc([c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).join(" · "))}</span>` : ""}${c.dateEntretien <= addDays(today, 7) ? venirInfos(c) + piecesHTML(c, true) : ""}</div>`).join("");
   const shown = rest.slice(0, 6), more = rest.slice(6);
   $("#todo-n").textContent = rest.length ? `${rest.length} action${rest.length > 1 ? "s" : ""}` : "";
   $("#todo-panel").hidden = false;
