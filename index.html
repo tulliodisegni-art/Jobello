@@ -3058,17 +3058,39 @@ const CV_MODELES = [
   { id: "colonne", nom: "Colonne", desc: "Colonne bleu nuit à gauche (photo, coordonnées, compétences, langues), parcours à droite.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
   { id: "moderne", nom: "Moderne", desc: "Fond blanc, liseré bleu et vert, titres sur pastille vert d'eau.", ats: "Lisible par les robots de tri" },
   { id: "sobre", nom: "Sobre", desc: "Noir et blanc, sans couleur : le plus discret et le plus sûr pour les robots.", ats: "Le plus sûr pour les robots de tri" },
+  /* Modèles plus visuels : design, métiers créatifs, stages et alternances */
+  { id: "audace", nom: "Audace", visuel: true, desc: "Colonne prune avec photo ronde, touches corail, compétences en pastilles.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
+  { id: "frise", nom: "Frise", visuel: true, desc: "Bandeau bleu canard et jaune, parcours sur une frise avec des points.", ats: "Lisible par les robots de tri" },
+  { id: "pastel", nom: "Pastel", visuel: true, desc: "Cadre pêche, photo ronde, titres en pastilles lavande : idéal stage ou alternance.", ats: "Lisible par les robots de tri" },
+  { id: "magazine", nom: "Magazine", visuel: true, desc: "Esprit éditorial : grand nom à empattements, titres surlignés jaune moutarde.", ats: "Lisible par les robots de tri" },
+  { id: "neon", nom: "Néon", visuel: true, desc: "Bandeau violet profond aux bulles magenta et orange, titres et pastilles multicolores.", ats: "Lisible par les robots de tri" },
+  { id: "mosaique", nom: "Mosaïque", visuel: true, desc: "Colonne bleu canard aux formes jaune et corail, chaque rubrique a sa couleur.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
+  { id: "diagonale", nom: "Diagonale", visuel: true, desc: "Bandeau bleu nuit coupé en biais d'un trait vert sapin, photo ronde, onglets colorés.", ats: "Lisible par les robots de tri" },
 ];
 function cvTheme(d) {
   const id = [d?.modele, state.profil?.cvModele].find((x) => CV_MODELES.some((m) => m.id === x)) || "classique";
   const INK = [17, 17, 17], GRAY = [70, 76, 86], WHITE = [255, 255, 255];
   const NAVY = [19, 33, 63], BLUE = [47, 95, 179], LIGHT = [169, 196, 245];
   const SAPIN = [14, 92, 69], VERT = [14, 122, 90], MENTHE = [176, 232, 208], NUIT = [11, 47, 82], BLEU = [29, 79, 145];
-  const base = { id, ink: INK, gray: GRAY };
+  const base = { id, ink: INK, gray: GRAY, smax: CV_MODELES.find((m) => m.id === id)?.visuel ? 10.2 : 9.4 };
   if (id === "sapin") return { ...base, head: "band", band: SAPIN, photoSide: "right", name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "line", hText: SAPIN, line: VERT, acc: VERT, bullet: VERT };
   if (id === "colonne") return { ...base, side: true, sideW: 64, band: NUIT, sideLab: [150, 222, 190], name: NUIT, title: VERT, hStyle: "line", hText: NUIT, line: VERT, acc: VERT, bullet: VERT };
   if (id === "moderne") return { ...base, head: "plain", stripe: [[0, 140, BLEU], [140, 210, VERT]], photoSide: "right", name: BLEU, nameRest: "normal", title: VERT, cText: GRAY, cLab: BLEU, headLine: null, hStyle: "pill", hText: SAPIN, hBg: [223, 243, 234], line: VERT, acc: BLEU, bullet: VERT };
   if (id === "sobre") return { ...base, head: "plain", photoSide: "right", pw: 17, ph: 22.5, name: INK, nameRest: "bold", title: [60, 60, 60], cText: [40, 40, 40], cLab: INK, headLine: [40, 40, 40], hStyle: "thin", hText: INK, line: [90, 90, 90], acc: [40, 40, 40], bullet: [60, 60, 60] };
+  if (id === "audace") { const PRUNE = [52, 26, 78], CORAIL = [232, 98, 78];
+    return { ...base, side: true, sideW: 66, band: PRUNE, round: true, sideLab: [255, 190, 172], sideChips: [88, 54, 118], name: PRUNE, title: CORAIL, hStyle: "bar", hText: PRUNE, line: CORAIL, acc: CORAIL, bullet: CORAIL }; }
+  if (id === "frise") { const CANARD = [0, 88, 106], JAUNE = [255, 196, 61];
+    return { ...base, head: "band", band: CANARD, stripe2: JAUNE, photoSide: "right", round: true, ring: JAUNE, pw: 27, top: 8, name: WHITE, nameRest: "bold", title: JAUNE, cText: WHITE, cLab: JAUNE, hStyle: "dot", hText: CANARD, line: [190, 214, 219], acc: CANARD, dot: JAUNE, bullet: CANARD, timeline: true, chips: [222, 238, 241], chipText: CANARD }; }
+  if (id === "pastel") { const VIOLET = [84, 58, 150], ROSE = [222, 92, 122];
+    return { ...base, head: "box", band: [255, 233, 222], photoSide: "left", round: true, ring: WHITE, pw: 28, top: 10, name: VIOLET, nameRest: "bold", title: ROSE, cText: [70, 64, 90], cLab: VIOLET, hStyle: "rpill", hText: VIOLET, hBg: [236, 230, 252], line: VIOLET, acc: VIOLET, bullet: ROSE, chips: [255, 233, 222], chipText: [120, 52, 70] }; }
+  if (id === "magazine") { const MOUTARDE = [245, 190, 40];
+    return { ...base, head: "plain", photoSide: "right", nameFont: "times", hFont: "times", nameRest: "bold", pw: 22, ph: 29, name: INK, title: [60, 60, 60], titleFont: "times", titleSt: "italic", cText: [50, 50, 50], cLab: INK, headLine: null, headRule: MOUTARDE, hStyle: "marker", hText: INK, hBg: MOUTARDE, line: INK, acc: [150, 98, 0], bullet: INK, square: true }; }
+  if (id === "neon") { const VIO = [38, 14, 78], MAG = [236, 34, 128], ORA = [255, 128, 32], TUR = [0, 178, 170], JAU = [255, 214, 0], VIF = [124, 58, 237];
+    return { ...base, head: "band", band: VIO, deco: [[200, -4, 30, MAG, 0.9], [171, 47, 9, ORA, 0.9], [207, 50, 15, TUR, 0.85], [142, -1, 5, JAU, 0.95]], photoSide: "right", round: true, ring: JAU, pw: 30, top: 9, bg: [251, 247, 255], name: WHITE, nameRest: "bold", title: JAU, cText: WHITE, cLab: [255, 150, 200], hStyle: "rpill", hCycle: [MAG, VIF, ORA, TUR], hText: WHITE, line: MAG, acc: MAG, bullet: MAG, timeline: true, dot: JAU, chipCycle: [[MAG, WHITE], [VIF, WHITE], [ORA, WHITE], [TUR, WHITE]] }; }
+  if (id === "mosaique") { const CAN = [0, 76, 92], JAU = [255, 200, 40], COR = [255, 99, 88], TUR = [38, 196, 180], BLE = [52, 110, 230];
+    return { ...base, side: true, sideW: 66, band: CAN, round: true, ring: JAU, sideDeco: [[["circle", 52, 12, 20], JAU], [["tri", -6, 20, 30, 58, 0, 70], COR], [["circle", 8, 285, 16], TUR], [["circle", 58, 290, 9], COR]], sideLab: [140, 230, 220], sideChips: [20, 110, 125], name: CAN, title: COR, hStyle: "bar", hCycle: [COR, BLE, [230, 160, 0], TUR], hText: CAN, line: COR, acc: [0, 120, 130], bullet: COR, chipCycle: [[[255, 226, 222], [170, 40, 30]], [[221, 232, 255], [30, 70, 170]], [[255, 241, 200], [140, 95, 0]], [[214, 244, 240], [0, 110, 100]]] }; }
+  if (id === "diagonale") {
+    return { ...base, head: "diag", band: NUIT, band2: VERT, photoSide: "right", round: true, ring: WHITE, pw: 28, top: 8, name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "tab", hText: WHITE, line: VERT, acc: BLEU, tabBg: VERT, bullet: VERT, chips: [223, 243, 234], chipText: SAPIN }; }
   return { ...base, head: "band", band: NAVY, photoSide: "left", name: WHITE, nameRest: "normal", title: LIGHT, cText: WHITE, cLab: LIGHT, hStyle: "square", hText: INK, line: NAVY, acc: BLUE, bullet: BLUE };
 }
 /* Choix du modèle de CV : bloc dans « Ma photo de CV », fenêtre des 5 modèles, et choix pour un seul CV dans sa fiche */
@@ -3081,10 +3103,11 @@ function openCvModeles() {
   const cur = cvModeleDe(state.profil?.cvModele).id;
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">CV & lettres</span><h2>Choisis le modèle de tes CV</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-    <p class="muted" style="margin:0">Le texte ne change pas, seule la mise en page change. Les 5 modèles tiennent sur une page, avec ta photo, et restent lisibles par les logiciels de tri des recruteurs.</p>
-    <div class="cvm-grid">${CV_MODELES.map((m) => `<div class="cvm${m.id === cur ? " on" : ""}"><a href="cv-modeles/${m.id}.jpg" target="_blank" rel="noopener"><img src="cv-modeles/${m.id}.jpg" alt="Aperçu du modèle ${esc(m.nom)}" loading="lazy"></a>
+    <p class="muted" style="margin:0">Le texte ne change pas, seule la mise en page change. Tous les modèles tiennent sur une page, avec ta photo, et restent lisibles par les logiciels de tri des recruteurs.</p>
+    ${[["Classiques", CV_MODELES.filter((m) => !m.visuel)], ["Plus visuels · design, métiers créatifs, stages et alternances", CV_MODELES.filter((m) => m.visuel)]].map(([titre, L]) => `<h3 style="margin:6px 0 0;font-size:.95rem">${titre}</h3>
+    <div class="cvm-grid">${L.map((m) => `<div class="cvm${m.id === cur ? " on" : ""}"><a href="cv-modeles/${m.id}.jpg" target="_blank" rel="noopener"><img src="cv-modeles/${m.id}.jpg" alt="Aperçu du modèle ${esc(m.nom)}" loading="lazy"></a>
       <strong>${esc(m.nom)}${m.id === "classique" ? ' <span class="muted" style="font-weight:400">· d\'origine</span>' : ""}</strong><span class="muted">${esc(m.desc)}</span><span class="cvm-ats">✓ ${esc(m.ats)}</span>
-      ${m.id === cur ? `<span class="cvm-cur">✓ Ton modèle</span>` : `<button type="button" class="small primary" data-cvm="pick" data-id="${m.id}">Choisir</button>`}</div>`).join("")}</div>
+      ${m.id === cur ? `<span class="cvm-cur">✓ Ton modèle</span>` : `<button type="button" class="small primary" data-cvm="pick" data-id="${m.id}">Choisir</button>`}</div>`).join("")}</div>`).join("")}
     <p class="muted" style="margin:0;font-size:.84rem">Tes CV refaits par l'appli prendront ce modèle. Un CV que tu as importé en PDF reste tel quel ; pour un seul CV, tu peux aussi choisir son modèle dans sa fiche.</p>`, "cvmodeles");
 }
 document.addEventListener("click", async (e) => {
@@ -3107,7 +3130,7 @@ async function drawCV(pdf, d) {
   const firstH = bl.findIndex((b) => b.k === "h"), headB = (firstH < 0 ? bl : bl.slice(0, firstH)).filter((b) => b.k !== "gap" && String(b.t || "").trim());
   const name = headB.find((b) => b.k === "name")?.t || state.profil?.nom || "", others = headB.filter((b) => b.k !== "name").map((b) => b.t), title = others[0] || "", contact = others.slice(1);
   const body = firstH < 0 ? [] : bl.slice(firstH);
-  const f = (st, size, col) => { pdf.setFont("helvetica", st); pdf.setFontSize(size); pdf.setTextColor(...col); return size * 0.3528; };
+  const f = (st, size, col, fo = "helvetica") => { pdf.setFont(fo, st); pdf.setFontSize(size); pdf.setTextColor(...col); return size * 0.3528; };
   const split = (t, w) => pdf.splitTextToSize(pdfSafe(t), w);
   // Largeurs exactes de Helvetica (métriques Adobe) : celles de jsPDF sont arrondies, ce qui décale les mots en gras
   const HW = { n: [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584],
@@ -3149,7 +3172,18 @@ async function drawCV(pdf, d) {
     body.splice(k, j - k, { k: "cols", fo, la: la.map((t) => t.replace(/^([^,·]+),\s*/, "$1 · ")) });
   }
   const LW = (s) => { f("bold", s, TH.acc); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
-  const PW = TH.pw || 18, PH = TH.ph || 24;
+  const PW = TH.pw || 18, PH = TH.round ? PW : TH.ph || 24;
+  // Photo : rectangle à liseré (modèles d'origine) ou ronde, avec un anneau de couleur (modèles visuels)
+  const photoAt = (px, py, pw, ph, frame) => {
+    if (TH.round) { const r = pw / 2, cx = px + r, cy = py + r; if (TH.ring) { pdf.setFillColor(...TH.ring); pdf.circle(cx, cy, r + 1, "F"); }
+      pdf.saveGraphicsState(); pdf.circle(cx, cy, r, null); pdf.clip(); pdf.discardPath(); try { pdf.addImage(photo.url, photo.fmt, px, cy - r * 1.25, pw, pw * 4 / 3); } catch {} pdf.restoreGraphicsState(); return; }
+    pdf.setFillColor(...frame); pdf.rect(px - 0.5, py - 0.5, pw + 1, ph + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, px, py, pw, ph); } catch {} };
+  // Pastilles (compétences des modèles visuels) : le texte reste du vrai texte, lisible par les robots
+  const chips = (t, x, y, w, s, draw, bg, fg) => { const P = noMk(t).split(/,\s*|\s·\s/).map((z) => z.trim()).filter(Boolean), sz = s * 0.9, ch = sz * 0.3528 * 1.75, pad = 1.8, gp = 1.5;
+    let cx = 0, cy = 0; f("normal", sz, fg);
+    P.forEach((z) => { const zw = tw(pdfSafe(z), "normal", sz) + 2 * pad; if (cx > 0 && cx + zw > w) { cx = 0; cy += ch + 1.3; }
+      if (draw) { pdf.setFillColor(...bg); pdf.roundedRect(x + cx, y + cy, zw, ch, ch / 2, ch / 2, "F"); f("normal", sz, fg); pdf.text(pdfSafe(z), x + cx + pad, y + cy + ch * 0.69); } cx += zw + gp; });
+    return cy + ch + 1.3; };
   // Colonne latérale : compétences, langues et coordonnées à gauche ; le reste à droite
   const SIDE_RE = /^(COMP[ÉE]TENCES|KEY SKILLS|SKILLS|LANGUES?|LANGUAGES?|LOGICIELS|OUTILS|CENTRES?|INT[ÉE]R[ÊE]TS|INTERESTS|SOFT SKILLS|QUALIT[ÉE]S)/;
   let main = body, side = [];
@@ -3161,21 +3195,36 @@ async function drawCV(pdf, d) {
   // Titre de rubrique selon le modèle : carré bleu (classique), filet (sapin, sobre, colonne) ou pastille (moderne)
   const heading = (t, x, w, y, s, draw) => {
     const T = (txt, xx, yy) => { if (draw) pdf.text(txt, xx, yy); };
-    const h = f("bold", s * 1.15, TH.hText);
+    const HC = TH.hCycle ? TH.hCycle[hk++ % TH.hCycle.length] : null;
+    const h = TH.hFont ? f("bold", s * 1.4, TH.hText, TH.hFont) : f("bold", s * 1.15, TH.hText);
     if (TH.hStyle === "square") { if (draw) { pdf.setFillColor(...TH.acc); pdf.rect(x, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.3); pdf.line(x, y + h * 1.3, x + w, y + h * 1.3); }
       pdf.setCharSpace(0.9); T(pdfSafe(t), x + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); return y + h * 1.3 + s * 0.3; }
+    const tW = () => pdf.getTextWidth(pdfSafe(t));
+    if (TH.hStyle === "bar") { if (HC) f("bold", s * 1.15, HC); T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setFillColor(...(HC || TH.line)); pdf.rect(x, y + h * 1.12, 14, 1.1, "F"); pdf.setDrawColor(232, 226, 236); pdf.setLineWidth(0.25); pdf.line(x + 15, y + h * 1.12 + 0.55, x + w, y + h * 1.12 + 0.55); } return y + h * 1.12 + 1.1 + s * 0.35; }
+    if (TH.hStyle === "dot") { const ww = tW(); T(pdfSafe(t), x + 5, y + h * 0.8); if (draw) { pdf.setFillColor(...TH.acc); pdf.circle(x + 1.7, y + h * 0.5, 1.7, "F"); pdf.setFillColor(...TH.dot); pdf.circle(x + 1.7, y + h * 0.5, 0.7, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.4); pdf.line(x + 8 + ww, y + h * 0.5, x + w, y + h * 0.5); } return y + h * 1.2 + s * 0.35; }
+    if (TH.hStyle === "rpill") { const ww = tW(); if (draw) { pdf.setFillColor(...(HC || TH.hBg)); pdf.roundedRect(x, y - h * 0.25, ww + 8, h * 1.5, h * 0.75, h * 0.75, "F"); } T(pdfSafe(t), x + 4, y + h * 0.8); return y + h * 1.25 + s * 0.4; }
+    if (TH.hStyle === "marker") { const ww = tW(); if (draw) { pdf.setFillColor(...TH.hBg); pdf.rect(x - 1, y + h * 0.3, ww + 2, h * 0.6, "F"); } T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.2); pdf.line(x, y + h * 1.25, x + w, y + h * 1.25); } return y + h * 1.25 + s * 0.35; }
+    if (TH.hStyle === "tab") { const ww = tW(); if (draw) { pdf.setFillColor(...TH.tabBg); pdf.rect(x, y - h * 0.3, ww + 6, h * 1.55, "F"); pdf.setDrawColor(...TH.tabBg); pdf.setLineWidth(0.5); pdf.line(x, y + h * 1.25, x + w, y + h * 1.25); } T(pdfSafe(t), x + 3, y + h * 0.8); return y + h * 1.25 + s * 0.45; }
     if (TH.hStyle === "pill") { if (draw) { pdf.setFillColor(...TH.hBg); pdf.rect(x, y - h * 0.15, w, h * 1.35, "F"); pdf.setFillColor(...TH.bullet); pdf.rect(x, y - h * 0.15, 1.2, h * 1.35, "F"); }
       T(pdfSafe(t), x + 3, y + h * 0.8); return y + h * 1.2 + s * 0.4; }
     T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(TH.hStyle === "thin" ? 0.25 : 0.5); pdf.line(x, y + h * 1.25, x + w, y + h * 1.25); } return y + h * 1.25 + s * 0.35;
   };
   // Corps d'une colonne (le CV entier pour les modèles sur une colonne)
-  const flow = (items, X, WW, y, s, draw) => {
+  const flow = (items, X, WW, y, s, draw, tl) => {
     const T = (txt, x, yy, opt) => { if (draw) pdf.text(txt, x, yy, opt); }; let h;
-    for (const b of items) {
+    for (let i = 0; i < items.length; i++) { const b = items[i];
       if (b.k === "gap" || (b.k !== "cols" && !String(b.t || "").trim())) continue;
-      if (b.k === "h") { y += s * 0.5; y = heading(b.t, X, WW, y, s, draw); continue; }
+      if (b.k === "h") { y += s * 0.5; y = heading(b.t, X, WW, y, s, draw);
+        // Frise : le parcours est posé sur un trait vertical, un point par poste
+        if (TH.timeline && /EXP[ÉE]RIENCE|PARCOURS|EXPERIENCE/.test(b.t)) { let j = i + 1; while (j < items.length && items[j].k !== "h" && items[j].k !== "cols") j++;
+          const dots = [], y0 = y, y1 = flow(items.slice(i + 1, j), X + 6, WW - 6, y, s, false, dots);
+          if (draw && dots.length) { pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.6); pdf.line(X + 1.7, dots[0], X + 1.7, y1 - 1); dots.forEach((yy) => { pdf.setFillColor(...TH.acc); pdf.circle(X + 1.7, yy, 1.5, "F"); pdf.setFillColor(...(TH.dot || WHITE)); pdf.circle(X + 1.7, yy, 0.65, "F"); }); }
+          y = flow(items.slice(i + 1, j), X + 6, WW - 6, y0, s, draw); i = j - 1; }
+        continue; }
+      if (b.k === "kv" && TH.chipCycle) { const [cb, cf] = TH.chipCycle[kn++ % TH.chipCycle.length], lw = LW(s); h = f("bold", s, cb) * 1.32; if (String(cf) !== "255,255,255") f("bold", s, cf); T(pdfSafe(noMk(b.a)), X, y + h * 0.95); y += chips(b.t, X + lw, y, WW - lw, s, draw, cb, cf) + 0.3; continue; }
+      if (b.k === "kv" && TH.chips) { const lw = LW(s); h = f("bold", s, TH.acc) * 1.32; T(pdfSafe(noMk(b.a)), X, y + h * 0.95); y += chips(b.t, X + lw, y, WW - lw, s, draw, TH.chips, TH.chipText) + 0.3; continue; }
       if (b.k === "kv") { const lw = LW(s); h = f("normal", s, TH.ink) * 1.32; const hh = rich(segs(b.t, "normal", TH.ink), X + lw, y, WW - lw, s, h, draw); f("bold", s, TH.acc); T(pdfSafe(b.a), X, y + h * 0.75); y += hh + 0.3; continue; }
-      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? TH.acc : TH.ink); T(pdfSafe(r), X, y + h * 0.8); if (dt) { f("normal", s * 0.95, TH.gray); T(pdfSafe(dt), X + WW, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
+      if (b.k === "role") { y += s * 0.28; const [r, dt] = roleParts(b.t); h = f("bold", s * 1.08, b.noOrg ? TH.acc : TH.ink); if (tl) tl.push(y + h * 0.5); T(pdfSafe(r), X, y + h * 0.8); if (dt) { f("normal", s * 0.95, TH.gray); T(pdfSafe(dt), X + WW, y + h * 0.8, { align: "right" }); } y += h * 1.3; continue; }
       // « Société — Contrat » en couleur, puis le détail (« · dispositifs médicaux implantables ») en italique gris ; « · en mission chez … » reste en couleur
       if (b.k === "org") { h = f("bold", s * 0.98, TH.acc) * 1.32; const P = b.t.split(" · "), q = P.findIndex((x, k) => k > 0 && !/^(en mission|chez|pour le compte|on assignment|at|for)\b/i.test(x));
         const sg = q > 0 ? [{ t: P.slice(0, q).join(" · "), st: "bold", col: TH.acc }, { t: " · ", st: "normal", col: TH.gray }, { t: P.slice(q).join(" · "), st: "italic", col: TH.gray }] : [{ t: b.t, st: "bold", col: TH.acc }];
@@ -3187,7 +3236,7 @@ async function drawCV(pdf, d) {
           else split(t, wl).forEach((l) => { T(l, X, yl + h * 0.75); yl += h; }); });
         b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, TH.ink) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, TH.ink); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
         y = Math.max(yl, yr); continue; }
-      if (b.k === "li") { h = f("normal", s, TH.ink) * 1.3; if (draw) { pdf.setFillColor(...TH.bullet); pdf.circle(X + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", TH.ink), X + 4.5, y, WW - 4.5, s, h, draw); y += 0.15; continue; }
+      if (b.k === "li") { h = f("normal", s, TH.ink) * 1.3; if (draw) { pdf.setFillColor(...TH.bullet); if (TH.square) pdf.rect(X + 0.8, y + h * 0.5 - 0.5, 1, 1, "F"); else pdf.circle(X + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", TH.ink), X + 4.5, y, WW - 4.5, s, h, draw); y += 0.15; continue; }
       if (b.k === "line" && / — /.test(b.t) && TH.side) { const q = b.t.indexOf(" — "); h = f("normal", s, TH.ink) * 1.36; y += rich([{ t: b.t.slice(0, q), st: "bold", col: TH.ink }, { t: b.t.slice(q), st: "normal", col: TH.ink }], X, y, WW, s, h, draw); continue; }
       h = f("normal", s, TH.ink) * 1.36; y += rich(segs(b.t, "normal", TH.ink), X, y, WW, s, h, draw);
     }
@@ -3196,7 +3245,9 @@ async function drawCV(pdf, d) {
   // Colonne de gauche (modèle « Colonne ») : photo, coordonnées, compétences, langues, en blanc sur fond coloré
   const sideFlow = (s, draw) => {
     const SW = TH.sideW, X = 7, WW = SW - 14, T = (txt, x, yy) => { if (draw) pdf.text(txt, x, yy); }; let y = 9, h;
-    if (photo) { const pw = 30, ph = 40, px = (SW - pw) / 2; if (draw) { pdf.setFillColor(...WHITE); pdf.rect(px - 0.7, y - 0.7, pw + 1.4, ph + 1.4, "F"); try { pdf.addImage(photo.url, photo.fmt, px, y, pw, ph); } catch {} } y += ph + 6; }
+    if (draw && TH.sideDeco) TH.sideDeco.forEach(([g, col]) => { pdf.setFillColor(...col); if (g[0] === "circle") pdf.circle(g[1], g[2], g[3], "F"); else pdf.triangle(g[1], g[2], g[3], g[4], g[5], g[6], "F"); });
+    if (photo && TH.round) { const pw = 38, px = (SW - pw) / 2; if (draw) photoAt(px, y + 1, pw, pw); y += pw + 8; }
+    else if (photo) { const pw = 30, ph = 40, px = (SW - pw) / 2; if (draw) { pdf.setFillColor(...WHITE); pdf.rect(px - 0.7, y - 0.7, pw + 1.4, ph + 1.4, "F"); try { pdf.addImage(photo.url, photo.fmt, px, y, pw, ph); } catch {} } y += ph + 6; }
     const sh = (t) => { y += s * 0.4; h = f("bold", s * 1.05, WHITE); T(pdfSafe(t), X, y + h * 0.8); if (draw) { pdf.setDrawColor(...TH.sideLab); pdf.setLineWidth(0.3); pdf.line(X, y + h * 1.25, X + WW, y + h * 1.25); } y += h * 1.25 + s * 0.4; };
     const pairs = contact.map(contactPairs).filter(Boolean).flat();
     if (pairs.length) { sh(EN ? "CONTACT" : "COORDONNÉES");
@@ -3204,6 +3255,8 @@ async function drawCV(pdf, d) {
     for (const b of side) {
       if (b.k === "gap" || !String(b.t || "").trim()) continue;
       if (b.k === "h") { sh(b.t); continue; }
+      if (b.k === "kv" && TH.sideChips && TH.chipCycle) { const [cb, cf] = TH.chipCycle[kn++ % TH.chipCycle.length]; h = f("bold", s * 0.95, cb); split(noMk(b.a), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += chips(b.t, X, y, WW, s * 0.95, draw, cb, cf) + 0.8; continue; }
+      if (b.k === "kv" && TH.sideChips) { h = f("bold", s * 0.95, TH.sideLab); split(noMk(b.a), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += chips(b.t, X, y, WW, s * 0.95, draw, TH.sideChips, WHITE) + 0.8; continue; }
       if (b.k === "kv") { h = f("bold", s * 0.95, TH.sideLab); split(noMk(b.a), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.2; }); h = f("normal", s * 0.92, WHITE); split(noMk(b.t), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.3; }); y += 1; continue; }
       const P = noMk(b.t).split(" · ");
       if (P.length > 1 && P[0].length < 30) { h = f("bold", s * 0.95, WHITE); T(pdfSafe(P[0]), X, y + h * 0.8); y += h * 1.2; h = f("normal", s * 0.9, TH.sideLab); split(P.slice(1).join(" · "), WW).forEach((l) => { T(l, X, y + h * 0.8); y += h * 1.25; }); y += 0.8; continue; }
@@ -3211,7 +3264,9 @@ async function drawCV(pdf, d) {
     }
     return y;
   };
-  const run = (s, draw, H0) => {
+  let hk = 0, kn = 0;
+  const run = (s, draw, H0) => { hk = 0; kn = 0;
+    if (draw && TH.bg) { pdf.setFillColor(...TH.bg); pdf.rect(0, 0, 210, 297, "F"); }
     const T = (txt, x, y, opt) => { if (draw) pdf.text(txt, x, y, opt); };
     let h;
     if (TH.side) {
@@ -3229,23 +3284,31 @@ async function drawCV(pdf, d) {
       return { y: Math.max(y, sideFlow(s, draw)), H: 0 };
     }
     // En-tête : bandeau de couleur (classique, sapin) ou en-tête blanc (sobre, moderne)
-    const band = TH.head === "band", right = TH.photoSide === "right";
+    const band = TH.head === "band" || TH.head === "diag", right = TH.photoSide === "right";
+    const top = TH.top || (TH.stripe ? 8.5 : 6), box = TH.head === "box", diag = TH.head === "diag", pin = box ? 5 : 0;
     if (draw) {
-      if (band) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, 210, H0, "F"); }
+      if (band) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, 210, H0, "F");
+        // Bulles de couleur dans le bandeau (Néon), coupées au bord du bandeau
+        if (TH.deco) { pdf.saveGraphicsState(); pdf.rect(0, 0, 210, H0, null); pdf.clip(); pdf.discardPath(); TH.deco.forEach(([cx, cy, r, col, op]) => { pdf.setGState(new pdf.GState({ opacity: op })); pdf.setFillColor(...col); pdf.circle(cx, cy, r, "F"); }); pdf.restoreGraphicsState(); } if (TH.stripe2) { pdf.setFillColor(...TH.stripe2); pdf.rect(0, H0, 210, 1.6, "F"); } }
+      // Diagonale : bandeau coupé en biais, souligné d'un trait de couleur
+      if (diag) { pdf.setFillColor(...TH.band2); pdf.lines([[210, 0], [0, 5], [-210, 9]], 0, H0 - 0.5, [1, 1], "F", true); pdf.setFillColor(...TH.band); pdf.lines([[210, 0], [0, H0], [-210, 10]], 0, 0, [1, 1], "F", true); }
+      if (box) { pdf.setFillColor(...TH.band); pdf.roundedRect(M - 3, 6, 210 - 2 * M + 6, H0 - 6, 5, 5, "F"); }
       if (TH.stripe) TH.stripe.forEach(([x0, x1, col]) => { pdf.setFillColor(...col); pdf.rect(x0, 0, x1 - x0, 3.2, "F"); });
-      if (photo) { const px = right ? 210 - M - PW : M, py = TH.stripe ? 8.5 : 6; pdf.setFillColor(...(band ? WHITE : TH.line)); pdf.rect(px - 0.5, py - 0.5, PW + 1, PH + 1, "F"); try { pdf.addImage(photo.url, photo.fmt, px, py, PW, PH); } catch {} }
+      if (photo) { const px = right ? 210 - M - PW - pin : M + pin, py = TH.round && H0 ? Math.max(top, (box ? 6 + (H0 - 6) / 2 : H0 / 2) - PW / 2) : top; photoAt(px, py, PW, PH, band ? WHITE : TH.line); }
     }
-    const top = TH.stripe ? 8.5 : 6, hx = photo && !right ? M + PW + 6 : M, hw = 210 - hx - M - (photo && right ? PW + 6 : 0); let y = top;
-    h = f("bold", s * 2.7, TH.name); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
-    const fw = pdf.getTextWidth(first + " "); f(TH.nameRest || "normal", s * 2.7, TH.name); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
-    if (title) { h = f("bold", s * 1.25, TH.title); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
+    const hx = (photo && !right ? M + PW + 6 : M) + pin, hw = 210 - hx - M - pin - (photo && right ? PW + 6 : 0); let y = top;
+    const NF = TH.nameFont || "helvetica", NS = s * (TH.nameFont ? 3.2 : 2.7);
+    h = f("bold", NS, TH.name, NF); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
+    const fw = pdf.getTextWidth(first + " "); f(TH.nameRest || "normal", NS, TH.name, NF); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
+    if (title) { h = f(TH.titleSt || "bold", s * (TH.titleFont ? 1.45 : 1.25), TH.title, TH.titleFont); split(title, hw).forEach((l) => { T(l, hx, y + h * 0.8); y += h * 1.25; }); y += 0.8; }
     h = f("normal", s * 0.98, TH.cText); contact.forEach((c) => { y += rich(contactSegs(c, TH.cText, TH.cLab), hx, y, hw, s * 0.98, h * 1.4, draw, h * 0.8); });
-    const H = Math.max(y + 3, photo ? top + PH + 4 : 0);
+    const H = Math.max(y + 3 + (box ? 2 : 0), photo ? top + PH + 4 : 0);
     if (draw && !band && TH.headLine) { pdf.setDrawColor(...TH.headLine); pdf.setLineWidth(0.4); pdf.line(M, H, 210 - M, H); }
-    y = H + 3;
+    if (draw && TH.headRule) { pdf.setFillColor(...TH.headRule); pdf.rect(M, H - 0.5, 210 - 2 * M, 2, "F"); }
+    y = H + 3 + (diag ? 11 : 0) + (TH.stripe2 ? 1.6 : 0) + (box ? 2 : 0);
     return { y: flow(body, M, W, y, s, draw), H };
   };
-  let s = 9.4; for (; s > 7; s -= 0.15) if (run(s, false).y <= BOTTOM) break;
+  let s = TH.smax || 9.4; for (; s > 7; s -= 0.15) if (run(s, false).y <= BOTTOM) break;
   run(s, true, run(s, false).H);
 }
 function drawLetter(pdf, d, { ACC, INK, GRAY }) {
