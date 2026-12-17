@@ -3063,8 +3063,8 @@ const CV_MODELES = [
   { id: "frise", nom: "Frise", visuel: true, desc: "Bandeau bleu canard et jaune, parcours sur une frise avec des points.", ats: "Lisible par les robots de tri" },
   { id: "pastel", nom: "Pastel", visuel: true, desc: "Cadre pêche, photo ronde, titres en pastilles lavande : idéal stage ou alternance.", ats: "Lisible par les robots de tri" },
   { id: "magazine", nom: "Magazine", visuel: true, desc: "Esprit éditorial : grand nom à empattements, titres surlignés jaune moutarde.", ats: "Lisible par les robots de tri" },
-  { id: "neon", nom: "Néon", visuel: true, desc: "Bandeau violet profond aux bulles magenta et orange, titres et pastilles multicolores.", ats: "Lisible par les robots de tri" },
-  { id: "mosaique", nom: "Mosaïque", visuel: true, desc: "Colonne bleu canard aux formes jaune et corail, chaque rubrique a sa couleur.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les colonnes)" },
+  { id: "eclat", nom: "Éclat", visuel: true, desc: "Bandeau en dégradé violet vers framboise, photo ronde, compétences en pastilles lavande.", ats: "Lisible par les robots de tri" },
+  { id: "atelier", nom: "Atelier", visuel: true, desc: "Marge bleu pétrole clair avec la photo et les titres de rubrique, une seule touche corail.", ats: "Lisible par la plupart des robots de tri (quelques anciens lisent mal les marges)" },
   { id: "diagonale", nom: "Diagonale", visuel: true, desc: "Bandeau bleu nuit coupé en biais d'un trait vert sapin, photo ronde, onglets colorés.", ats: "Lisible par les robots de tri" },
 ];
 function cvTheme(d) {
@@ -3081,14 +3081,14 @@ function cvTheme(d) {
     return { ...base, side: true, sideW: 66, band: PRUNE, round: true, sideLab: [255, 190, 172], sideChips: [88, 54, 118], name: PRUNE, title: CORAIL, hStyle: "bar", hText: PRUNE, line: CORAIL, acc: CORAIL, bullet: CORAIL }; }
   if (id === "frise") { const CANARD = [0, 88, 106], JAUNE = [255, 196, 61];
     return { ...base, head: "band", band: CANARD, stripe2: JAUNE, photoSide: "right", round: true, ring: JAUNE, pw: 27, top: 8, name: WHITE, nameRest: "bold", title: JAUNE, cText: WHITE, cLab: JAUNE, hStyle: "dot", hText: CANARD, line: [190, 214, 219], acc: CANARD, dot: JAUNE, bullet: CANARD, timeline: true, chips: [222, 238, 241], chipText: CANARD }; }
-  if (id === "pastel") { const VIOLET = [84, 58, 150], ROSE = [222, 92, 122];
-    return { ...base, head: "box", band: [255, 233, 222], photoSide: "left", round: true, ring: WHITE, pw: 28, top: 10, name: VIOLET, nameRest: "bold", title: ROSE, cText: [70, 64, 90], cLab: VIOLET, hStyle: "rpill", hText: VIOLET, hBg: [236, 230, 252], line: VIOLET, acc: VIOLET, bullet: ROSE, chips: [255, 233, 222], chipText: [120, 52, 70] }; }
+  if (id === "pastel") { const VIOLET = [84, 58, 150];
+    return { ...base, head: "box", band: [255, 233, 222], photoSide: "left", round: true, ring: WHITE, pw: 28, top: 10, name: VIOLET, nameRest: "bold", title: [128, 100, 200], cText: [70, 64, 90], cLab: VIOLET, hStyle: "rpill", hText: VIOLET, hBg: [236, 230, 252], line: VIOLET, acc: VIOLET, bullet: [128, 100, 200], chips: [255, 233, 222], chipText: VIOLET }; }
   if (id === "magazine") { const MOUTARDE = [245, 190, 40];
     return { ...base, head: "plain", photoSide: "right", nameFont: "times", hFont: "times", nameRest: "bold", pw: 22, ph: 29, name: INK, title: [60, 60, 60], titleFont: "times", titleSt: "italic", cText: [50, 50, 50], cLab: INK, headLine: null, headRule: MOUTARDE, hStyle: "marker", hText: INK, hBg: MOUTARDE, line: INK, acc: [150, 98, 0], bullet: INK, square: true }; }
-  if (id === "neon") { const VIO = [38, 14, 78], MAG = [236, 34, 128], ORA = [255, 128, 32], TUR = [0, 178, 170], JAU = [255, 214, 0], VIF = [124, 58, 237];
-    return { ...base, head: "band", band: VIO, deco: [[200, -4, 30, MAG, 0.9], [171, 47, 9, ORA, 0.9], [207, 50, 15, TUR, 0.85], [142, -1, 5, JAU, 0.95]], photoSide: "right", round: true, ring: JAU, pw: 30, top: 9, bg: [251, 247, 255], name: WHITE, nameRest: "bold", title: JAU, cText: WHITE, cLab: [255, 150, 200], hStyle: "rpill", hCycle: [MAG, VIF, ORA, TUR], hText: WHITE, line: MAG, acc: MAG, bullet: MAG, timeline: true, dot: JAU, chipCycle: [[MAG, WHITE], [VIF, WHITE], [ORA, WHITE], [TUR, WHITE]] }; }
-  if (id === "mosaique") { const CAN = [0, 76, 92], JAU = [255, 200, 40], COR = [255, 99, 88], TUR = [38, 196, 180], BLE = [52, 110, 230];
-    return { ...base, side: true, sideW: 66, band: CAN, round: true, ring: JAU, sideDeco: [[["circle", 52, 12, 20], JAU], [["tri", -6, 20, 30, 58, 0, 70], COR], [["circle", 8, 285, 16], TUR], [["circle", 58, 290, 9], COR]], sideLab: [140, 230, 220], sideChips: [20, 110, 125], name: CAN, title: COR, hStyle: "bar", hCycle: [COR, BLE, [230, 160, 0], TUR], hText: CAN, line: COR, acc: [0, 120, 130], bullet: COR, chipCycle: [[[255, 226, 222], [170, 40, 30]], [[221, 232, 255], [30, 70, 170]], [[255, 241, 200], [140, 95, 0]], [[214, 244, 240], [0, 110, 100]]] }; }
+  if (id === "eclat") { const VIO = [76, 36, 150], FRA = [208, 46, 112];
+    return { ...base, head: "band", band: VIO, grad: [VIO, FRA], photoSide: "right", round: true, ring: WHITE, pw: 29, top: 9, name: WHITE, nameRest: "bold", title: [255, 214, 230], cText: WHITE, cLab: [255, 214, 230], hStyle: "bar", hText: VIO, line: FRA, acc: FRA, bullet: FRA, timeline: true, dot: WHITE, chips: [241, 235, 252], chipText: VIO }; }
+  if (id === "atelier") { const PET = [16, 66, 82], COR = [228, 98, 76];
+    return { ...base, head: "plain", margin: 50, tint: [232, 241, 243], photoSide: "left", round: true, ring: WHITE, pw: 30, top: 12, name: PET, nameRest: "bold", title: COR, cText: [60, 70, 78], cLab: PET, hStyle: "margin", hText: PET, line: [200, 216, 221], acc: COR, bullet: COR, chips: [232, 241, 243], chipText: PET }; }
   if (id === "diagonale") {
     return { ...base, head: "diag", band: NUIT, band2: VERT, photoSide: "right", round: true, ring: WHITE, pw: 28, top: 8, name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "tab", hText: WHITE, line: VERT, acc: BLEU, tabBg: VERT, bullet: VERT, chips: [223, 243, 234], chipText: SAPIN }; }
   return { ...base, head: "band", band: NAVY, photoSide: "left", name: WHITE, nameRest: "normal", title: LIGHT, cText: WHITE, cLab: LIGHT, hStyle: "square", hText: INK, line: NAVY, acc: BLUE, bullet: BLUE };
@@ -3168,7 +3168,7 @@ async function drawCV(pdf, d) {
     let j = k + 1; const fo = [], la = []; while (j < body.length && body[j].k !== "h") { if (String(body[j].t || "").trim()) fo.push(body[j].t); j++; }
     if (/LANGUES?|LANGUAGES?/.test(b.t)) { fo.forEach((t, n) => { const P = t.split(" · "), q = P.findIndex((x) => LANG_RE.test(x)); if (q > 0) { fo[n] = P.slice(0, q).join(" · "); la.push(P.slice(q).join(" · ")); } }); }
     else if (body[j] && /^(LANGUES?|LANGUAGES?)\b/.test(body[j].t)) { let e = j + 1; while (e < body.length && body[e].k !== "h") { if (String(body[e].t || "").trim()) String(body[e].t).split(" · ").forEach((x) => { if (LANG_RE.test(x) || !la.length) la.push(x); else la[la.length - 1] += " · " + x; }); e++; } j = e; }
-    if (!la.length) continue;
+    if (!la.length || TH.margin) continue;
     body.splice(k, j - k, { k: "cols", fo, la: la.map((t) => t.replace(/^([^,·]+),\s*/, "$1 · ")) });
   }
   const LW = (s) => { f("bold", s, TH.acc); return Math.min(60, Math.max(30, ...body.filter((b) => b.k === "kv").map((b) => pdf.getTextWidth(pdfSafe(b.a)) + 4))); };
@@ -3200,6 +3200,9 @@ async function drawCV(pdf, d) {
     if (TH.hStyle === "square") { if (draw) { pdf.setFillColor(...TH.acc); pdf.rect(x, y + h * 0.18, h * 0.62, h * 0.62, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.3); pdf.line(x, y + h * 1.3, x + w, y + h * 1.3); }
       pdf.setCharSpace(0.9); T(pdfSafe(t), x + h * 1.05, y + h * 0.8); pdf.setCharSpace(0); return y + h * 1.3 + s * 0.3; }
     const tW = () => pdf.getTextWidth(pdfSafe(t));
+    // Titres dans la marge de gauche (Atelier) : le texte de la rubrique commence à la même hauteur
+    if (TH.hStyle === "margin") { y = Math.max(y, mEnd); f("bold", s * 0.9, TH.hText); const L = split(t, TH.margin - 12); let yy = y; L.forEach((l) => { T(l, 9, yy + h * 0.8); yy += h * 1.05; }); mEnd = yy + 1;
+      if (draw) { pdf.setFillColor(...TH.acc); pdf.rect(9, yy + 0.4, 8, 0.9, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.3); pdf.line(x, y - 0.6, x + w, y - 0.6); } return y + 0.8; }
     if (TH.hStyle === "bar") { if (HC) f("bold", s * 1.15, HC); T(pdfSafe(t), x, y + h * 0.8); if (draw) { pdf.setFillColor(...(HC || TH.line)); pdf.rect(x, y + h * 1.12, 14, 1.1, "F"); pdf.setDrawColor(232, 226, 236); pdf.setLineWidth(0.25); pdf.line(x + 15, y + h * 1.12 + 0.55, x + w, y + h * 1.12 + 0.55); } return y + h * 1.12 + 1.1 + s * 0.35; }
     if (TH.hStyle === "dot") { const ww = tW(); T(pdfSafe(t), x + 5, y + h * 0.8); if (draw) { pdf.setFillColor(...TH.acc); pdf.circle(x + 1.7, y + h * 0.5, 1.7, "F"); pdf.setFillColor(...TH.dot); pdf.circle(x + 1.7, y + h * 0.5, 0.7, "F"); pdf.setDrawColor(...TH.line); pdf.setLineWidth(0.4); pdf.line(x + 8 + ww, y + h * 0.5, x + w, y + h * 0.5); } return y + h * 1.2 + s * 0.35; }
     if (TH.hStyle === "rpill") { const ww = tW(); if (draw) { pdf.setFillColor(...(HC || TH.hBg)); pdf.roundedRect(x, y - h * 0.25, ww + 8, h * 1.5, h * 0.75, h * 0.75, "F"); } T(pdfSafe(t), x + 4, y + h * 0.8); return y + h * 1.25 + s * 0.4; }
@@ -3237,7 +3240,7 @@ async function drawCV(pdf, d) {
         b.la.forEach((t) => { const [a, c] = t.split(" · "); h = f("bold", s, TH.ink) * 1.36; T(pdfSafe(a), xr, yr + h * 0.75); if (c) { const aw = pdf.getTextWidth(pdfSafe(a) + " · "); f("normal", s, TH.ink); T(pdfSafe("· " + c), xr + aw - pdf.getTextWidth("· "), yr + h * 0.75); } yr += h; });
         y = Math.max(yl, yr); continue; }
       if (b.k === "li") { h = f("normal", s, TH.ink) * 1.3; if (draw) { pdf.setFillColor(...TH.bullet); if (TH.square) pdf.rect(X + 0.8, y + h * 0.5 - 0.5, 1, 1, "F"); else pdf.circle(X + 1.3, y + h * 0.5, 0.55, "F"); } y += rich(segs(b.t, "normal", TH.ink), X + 4.5, y, WW - 4.5, s, h, draw); y += 0.15; continue; }
-      if (b.k === "line" && / — /.test(b.t) && TH.side) { const q = b.t.indexOf(" — "); h = f("normal", s, TH.ink) * 1.36; y += rich([{ t: b.t.slice(0, q), st: "bold", col: TH.ink }, { t: b.t.slice(q), st: "normal", col: TH.ink }], X, y, WW, s, h, draw); continue; }
+      if (b.k === "line" && / — /.test(b.t) && (TH.side || TH.margin)) { const q = b.t.indexOf(" — "); h = f("normal", s, TH.ink) * 1.36; y += rich([{ t: b.t.slice(0, q), st: "bold", col: TH.ink }, { t: b.t.slice(q), st: "normal", col: TH.ink }], X, y, WW, s, h, draw); continue; }
       h = f("normal", s, TH.ink) * 1.36; y += rich(segs(b.t, "normal", TH.ink), X, y, WW, s, h, draw);
     }
     return y;
@@ -3245,6 +3248,7 @@ async function drawCV(pdf, d) {
   // Colonne de gauche (modèle « Colonne ») : photo, coordonnées, compétences, langues, en blanc sur fond coloré
   const sideFlow = (s, draw) => {
     const SW = TH.sideW, X = 7, WW = SW - 14, T = (txt, x, yy) => { if (draw) pdf.text(txt, x, yy); }; let y = 9, h;
+    if (draw && TH.sideTop) { pdf.setFillColor(...TH.sideTop); pdf.lines([[SW, 0], [0, 44], [-SW, 16]], 0, 0, [1, 1], "F", true); }
     if (draw && TH.sideDeco) TH.sideDeco.forEach(([g, col]) => { pdf.setFillColor(...col); if (g[0] === "circle") pdf.circle(g[1], g[2], g[3], "F"); else pdf.triangle(g[1], g[2], g[3], g[4], g[5], g[6], "F"); });
     if (photo && TH.round) { const pw = 38, px = (SW - pw) / 2; if (draw) photoAt(px, y + 1, pw, pw); y += pw + 8; }
     else if (photo) { const pw = 30, ph = 40, px = (SW - pw) / 2; if (draw) { pdf.setFillColor(...WHITE); pdf.rect(px - 0.7, y - 0.7, pw + 1.4, ph + 1.4, "F"); try { pdf.addImage(photo.url, photo.fmt, px, y, pw, ph); } catch {} } y += ph + 6; }
@@ -3264,8 +3268,8 @@ async function drawCV(pdf, d) {
     }
     return y;
   };
-  let hk = 0, kn = 0;
-  const run = (s, draw, H0) => { hk = 0; kn = 0;
+  let hk = 0, kn = 0, mEnd = 0;
+  const run = (s, draw, H0) => { hk = 0; kn = 0; mEnd = 0;
     if (draw && TH.bg) { pdf.setFillColor(...TH.bg); pdf.rect(0, 0, 210, 297, "F"); }
     const T = (txt, x, y, opt) => { if (draw) pdf.text(txt, x, y, opt); };
     let h;
@@ -3288,15 +3292,19 @@ async function drawCV(pdf, d) {
     const top = TH.top || (TH.stripe ? 8.5 : 6), box = TH.head === "box", diag = TH.head === "diag", pin = box ? 5 : 0;
     if (draw) {
       if (band) { pdf.setFillColor(...TH.band); pdf.rect(0, 0, 210, H0, "F");
+        // Dégradé horizontal (Éclat) : fines bandes qui se recouvrent légèrement
+        if (TH.grad) { const [A, B] = TH.grad, N = 70; for (let k = 0; k < N; k++) { const t = k / (N - 1); pdf.setFillColor(...A.map((v, i) => Math.round(v + (B[i] - v) * t))); pdf.rect(k * 210 / N, 0, 210 / N + 0.3, H0, "F"); } }
         // Bulles de couleur dans le bandeau (Néon), coupées au bord du bandeau
         if (TH.deco) { pdf.saveGraphicsState(); pdf.rect(0, 0, 210, H0, null); pdf.clip(); pdf.discardPath(); TH.deco.forEach(([cx, cy, r, col, op]) => { pdf.setGState(new pdf.GState({ opacity: op })); pdf.setFillColor(...col); pdf.circle(cx, cy, r, "F"); }); pdf.restoreGraphicsState(); } if (TH.stripe2) { pdf.setFillColor(...TH.stripe2); pdf.rect(0, H0, 210, 1.6, "F"); } }
       // Diagonale : bandeau coupé en biais, souligné d'un trait de couleur
       if (diag) { pdf.setFillColor(...TH.band2); pdf.lines([[210, 0], [0, 5], [-210, 9]], 0, H0 - 0.5, [1, 1], "F", true); pdf.setFillColor(...TH.band); pdf.lines([[210, 0], [0, H0], [-210, 10]], 0, 0, [1, 1], "F", true); }
       if (box) { pdf.setFillColor(...TH.band); pdf.roundedRect(M - 3, 6, 210 - 2 * M + 6, H0 - 6, 5, 5, "F"); }
       if (TH.stripe) TH.stripe.forEach(([x0, x1, col]) => { pdf.setFillColor(...col); pdf.rect(x0, 0, x1 - x0, 3.2, "F"); });
-      if (photo) { const px = right ? 210 - M - PW - pin : M + pin, py = TH.round && H0 ? Math.max(top, (box ? 6 + (H0 - 6) / 2 : H0 / 2) - PW / 2) : top; photoAt(px, py, PW, PH, band ? WHITE : TH.line); }
+      if (photo && !TH.margin) { const px = right ? 210 - M - PW - pin : M + pin, py = TH.round && H0 ? Math.max(top, (box ? 6 + (H0 - 6) / 2 : H0 / 2) - PW / 2) : top; photoAt(px, py, PW, PH, band ? WHITE : TH.line); }
     }
-    const hx = (photo && !right ? M + PW + 6 : M) + pin, hw = 210 - hx - M - pin - (photo && right ? PW + 6 : 0); let y = top;
+    const MG = TH.margin || 0;
+    if (MG && draw) { pdf.setFillColor(...TH.tint); pdf.rect(0, 0, MG, 297, "F"); if (photo) photoAt((MG - PW) / 2, top - 2, PW, PH); }
+    const hx = MG ? MG + 8 : (photo && !right ? M + PW + 6 : M) + pin, hw = 210 - hx - M - pin - (photo && right ? PW + 6 : 0); let y = top;
     const NF = TH.nameFont || "helvetica", NS = s * (TH.nameFont ? 3.2 : 2.7);
     h = f("bold", NS, TH.name, NF); const [first, ...rest] = pdfSafe(name).split(" "); T(first, hx, y + h * 0.8);
     const fw = pdf.getTextWidth(first + " "); f(TH.nameRest || "normal", NS, TH.name, NF); T(rest.join(" "), hx + fw, y + h * 0.8); y += h * 1.1;
@@ -3306,6 +3314,7 @@ async function drawCV(pdf, d) {
     if (draw && !band && TH.headLine) { pdf.setDrawColor(...TH.headLine); pdf.setLineWidth(0.4); pdf.line(M, H, 210 - M, H); }
     if (draw && TH.headRule) { pdf.setFillColor(...TH.headRule); pdf.rect(M, H - 0.5, 210 - 2 * M, 2, "F"); }
     y = H + 3 + (diag ? 11 : 0) + (TH.stripe2 ? 1.6 : 0) + (box ? 2 : 0);
+    if (MG) return { y: flow(body, MG + 8, 210 - MG - 8 - M, y + 2, s, draw), H };
     return { y: flow(body, M, W, y, s, draw), H };
   };
   let s = TH.smax || 9.4; for (; s > 7; s -= 0.15) if (run(s, false).y <= BOTTOM) break;
