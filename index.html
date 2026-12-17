@@ -1784,6 +1784,8 @@ function renderContacts() {
 
 /* Qui je suis, en une demi-phrase, pour une invitation LinkedIn (profil/main.accroche, sinon le métier de la fiche) */
 const accroche = () => { const pr = state.profil || {}; const a = String(pr.accroche || "").trim(); if (a) return a; const m = String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim(); return m ? m.charAt(0).toLowerCase() + m.slice(1) : "en recherche d'un nouveau poste"; };
+/* Prénom probablement féminin (Sandra, Claire, Sophie…), pour accorder « sollicitée » */
+const prenomFeminin = (fn) => { const n = normTxt(fn || "").split(" ")[0]; return !!n && !/^(luca|andrea|nicola|sacha|joshua|elia|mattia|jonathan|stephane|antoine|pierre|guillaume|jerome|maxime|baptiste|alexandre|philippe|christophe|dominique|claude|camille)$/.test(n) && /(a|ie|elle|ette|ine|enne|anne|ise|ice|aure|aire|ene|ude|ée|ee|yne|ys|is)$/.test(n) && !/(louis|denis|alexis|francis|curtis|mathis|chris)$/.test(n); };
 /* Messages LinkedIn */
 function liTemplates(p) {
   const pr = state.profil || {};
@@ -1807,7 +1809,7 @@ function liTemplates(p) {
   return {
     invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${accroche()}, je m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ravi d'échanger avec vous ${recruteur ? "sur vos recrutements en ingénierie" : "sur votre métier et vos projets"}. Cordialement`,
     message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\nJe recherche un poste d'${poste.replace(/^ingénieur/i, "ingénieur")} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
-    relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très sollicité. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? "de vos recrutements en ingénierie" : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
+    relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très ${prenomFeminin(fn) ? "sollicitée" : "sollicité"}. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? "de vos recrutements en ingénierie" : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
   };
 }
 const tplFor = (p) => ({ a_contacter: "invitation", invitation: "message", connecte: "message", message: "relance", relance: "relance" })[p.etape || "a_contacter"] || "message";
@@ -5490,6 +5492,13 @@ $("#overlay").addEventListener("click", async (e) => {
   const act = t.dataset.act;
   if (act === "close") return closeSheet();
   if (act === "ai-stop") return aiCtl?.abort();
+  /* Langue d'un contact LinkedIn : valable sur la fiche contact comme sur son résumé */
+  if (act === "cl-lang") {
+    const v = t.dataset.v, inEdit = !!$("#k-nom"); if (inEdit) readContact(); editing.langue = v;
+    const s0 = state.contacts.find((x) => x.id === editing.id); if (s0) s0.langue = v;
+    if (editing.id && state.db) state.db.collection("contacts").doc(editing.id).update({ langue: v, updatedAt: new Date().toISOString() }).catch(() => {});
+    return inEdit ? drawContact() : openContactSum(editing.id);
+  }
   if ((act === "sn-continue" || act === "sn-refus" || act === "sn-abandon") && editing?.id) {
     const c = editing, today = todayISO(), d = derniereNouvelle(c), n = sansNouvellesJ(c);
     if (act === "sn-continue") { c.refusAutoRepris = today; c.historique.push({ date: today, texte: `Sans nouvelles depuis ${n} jours : j'attends encore` }); }
@@ -5698,12 +5707,6 @@ $("#overlay").addEventListener("click", async (e) => {
       if (c.id) await saveCand(c); drawCandSum(); $(".relance-box .lang-row")?.scrollIntoView({ block: "center" }); return;
     }
     if (act === "rr-lang") { rr.lang = t.dataset.v; rr.draft = ""; return rrRedraw(); }
-    if (act === "cl-lang") {
-      const v = t.dataset.v, inEdit = !!$("#k-nom"); if (inEdit) readContact(); editing.langue = v;
-      const s0 = state.contacts.find((x) => x.id === editing.id); if (s0) s0.langue = v;
-      if (editing.id && state.db) state.db.collection("contacts").doc(editing.id).update({ langue: v, updatedAt: new Date().toISOString() }).catch(() => {});
-      return inEdit ? drawContact() : openContactSum(editing.id);
-    }
     if (act === "prepa-ai") return aiPrepa(t);
     if (act === "one-click") return oneClick(t);
     if (act === "ni-copy") return copyText($("#ni-msg").value, $("#ni-msg"), t);
