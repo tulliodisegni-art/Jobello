@@ -17,7 +17,7 @@
   .pe-it .pe-txt{font-size:.84rem;color:var(--muted);margin:8px 0 0}
   .pe-opt{display:flex;gap:8px;align-items:flex-start;font-size:.86rem;margin-top:8px;cursor:pointer}.pe-opt input{margin-top:3px;width:auto;flex:none;min-height:0}
   .pe-obj{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .pe-obj button{padding:10px 6px;border-radius:14px;line-height:1.25}
+  .pe-obj button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 6px;border-radius:14px;line-height:1.25;text-align:center}
   .pe-obj button b{display:block;font-size:.95rem}.pe-obj button span{font-size:.76rem;color:var(--muted)}
   .pe-obj button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -126,7 +126,7 @@
     scopes[scope] = { list, redraw };
     if (!list.length) list.push(vide(type));
     return `<div data-pe-scope="${scope}"><div class="pe-list">${list.map((p, i) => `<div class="pe-it" data-pe-i="${i}">
-      <div class="pe-top"><b>${p.type === "stage" ? "Stage" : "Alternance"}${list.length > 1 ? " " + (i + 1) : ""}</b><span>
+      <div class="pe-top"><b>${list.length > 1 ? "Période " + (i + 1) : "Ce que tu cherches"}</b><span>
         <select data-pe="type" aria-label="Type de période" style="width:auto;min-height:0;padding:4px 8px">${opts(["alternance", "stage"], p.type, (x) => (x === "stage" ? "Stage" : "Alternance"))}</select>
         ${list.length > 1 ? `<button type="button" class="small ghost" data-pe-del="${i}" aria-label="Retirer cette période">×</button>` : ""}</span></div>
       <div class="pe-row">
@@ -150,8 +150,11 @@
     if (k === "convention") p.convention = el.checked;
     else if (k === "duree") p.duree = Number(el.value) || 0;
     else p[k] = el.value;
-    if (k === "type") { p.duree = el.value === "stage" ? 6 : 24; p.convention = el.value === "stage"; if (el.value === "stage") p.rythme = ""; }
-    cur.redraw();
+    if (k === "type") { p.duree = el.value === "stage" ? 6 : 24; p.convention = el.value === "stage"; if (el.value === "stage") p.rythme = ""; return cur.redraw(); }
+    // le reste : on change seulement la phrase d'aperçu (redessiner pendant un « blur » ferait perdre le clic suivant)
+    const it = el.closest("[data-pe-i]"); let t = it.querySelector(".pe-txt");
+    if (!t) { t = document.createElement("p"); t.className = "pe-txt"; it.appendChild(t); }
+    t.textContent = `Dans tes CV et lettres : « ${phraseUne(p)} »`;
   });
   document.addEventListener("click", (e) => {
     const cur = scopeOf(e.target); if (!cur) return;
