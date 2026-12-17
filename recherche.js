@@ -27,7 +27,12 @@
   .rj-opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
   .rj-more{margin-top:8px}
   .rj-note{font-size:.82rem;color:var(--muted);margin:6px 0 0}
-  .rj-panel .rj-etat{display:flex;gap:10px;align-items:center}.rj-panel .rj-etat .rj-ic{font-size:1.4rem}`;
+  .rj-panel .rj-etat{display:flex;gap:10px;align-items:center}.rj-panel .rj-etat .rj-ic{font-size:1.4rem}
+  .rj-stop{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:14px;padding:10px 14px;margin:12px 0 4px;background:var(--surface)}
+  .rj-stop span{font-size:.88rem;color:var(--muted)}.rj-stop b{color:var(--fg)}
+  .rj-ban:has(.rj-btns){flex-wrap:wrap}.rj-ban .rj-btns{display:flex;gap:8px;flex:1 1 100%;padding-left:calc(1.6rem + 12px)}
+  .rj-ban .rj-alt{background:transparent!important;color:var(--hero-fg)!important;border:1px solid var(--hero-muted)!important}
+  .rj-recap{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.rj-recap li{display:flex;gap:8px;font-size:.9rem}.rj-recap li i{font-style:normal;flex:none}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   const MODES = {
@@ -35,7 +40,7 @@
     pause: { ic: "⏸️", t: "Mettre en pause", s: "Tout s'arrête jusqu'à une date (fin de période d'essai par exemple). Rien n'est supprimé." },
     douce: { ic: "🌙", t: "Une veille douce en fond", s: "Une fois par semaine, seulement les très belles offres. Rien ne part tout seul, pas de relance." },
     oeil: { ic: "🔭", t: "Garder un œil sur mon évolution", s: "Une veille ciblée et plus poussée sur le poste d'après : intitulés, sociétés, salaire. Un point par semaine ou par mois." },
-    arret: { ic: "⏹️", t: "Tout arrêter", s: "Plus de veille, plus d'agents, plus de relances. Tes données restent là, tu reprends quand tu veux." },
+    arret: { ic: "⏹️", t: "Tout arrêter", s: "Plus aucune candidature, plus de veilles, d'agents ni de relances. Tes données restent là, tu reprends quand tu veux." },
   };
   const R = () => state.profil?.recherche || {};
   const today = () => todayISO();
@@ -54,6 +59,34 @@
     if (m === "oeil") { const c = r.cible || {}; const q = [(c.postes || []).slice(0, 2).join(", "), (c.societes || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "); return `Un œil sur ton évolution${q ? " : " + q : ""}, un point par ${c.frequence === "mois" ? "mois" : "semaine"}.`; }
     if (m === "arret") return "Recherche arrêtée. Plus rien ne tourne tout seul.";
     return MODES.active.s;
+  }
+  /* ---------- Abonnement (17/12/2026, Tullio) : quand on a trouvé un job, proposer de mettre en pause ou d'arrêter l'abonnement,
+     et le relancer le jour où on reprend sa recherche. profil/main.abonnement = { formule: gratuit|coach|coach_plus, etat: actif|pause|arrete,
+     depuis, avant (formule avant l'arrêt), historique: [{le, etat, formule}] }. Le paiement n'est pas encore branché (bêta gratuite) :
+     le choix est gardé et sera appliqué par le paiement quand il ouvrira. */
+  const FORMULES = { gratuit: ["Gratuit", ""], coach: ["Coach", "14,90 €/mois"], coach_plus: ["Coach+", "34,90 €/mois"] };
+  const A = () => state.profil?.abonnement || {};
+  const formule = () => FORMULES[A().formule] ? A().formule : "gratuit";
+  const nomFormule = (f) => FORMULES[f][0] + (FORMULES[f][1] ? " · " + FORMULES[f][1] : "");
+  const aboDefaut = (m) => m === "pause" ? "pause" : m === "arret" ? "arreter" : "garder";
+  function aboPatch(choix) {
+    const a = A(), f = formule(), le = today(), hist = [...(a.historique || [])].slice(-9);
+    if (f === "gratuit" && a.etat !== "arrete" && a.etat !== "pause") return null;
+    if (choix === "pause" && a.etat !== "pause") return { ...a, formule: f, etat: "pause", depuis: le, historique: [...hist, { le, etat: "pause", formule: f }] };
+    if (choix === "arreter" && a.etat !== "arrete") return { ...a, formule: "gratuit", avant: f, etat: "arrete", depuis: le, historique: [...hist, { le, etat: "arrete", formule: f }] };
+    return null;
+  }
+  /* ---------- Veille : la recherche en pause ou arrêtée coupe aussi la veille (profil.veille.active), la reprise la relance avec rattrapage ---------- */
+  function veillePatch(m) {
+    const v = { ...(state.profil?.veille || {}) }, now = new Date().toISOString(), hist = [...(v.historique || [])].slice(-9);
+    if (m === "pause" || m === "arret") return v.active === false ? null : { ...v, active: false, arreteLe: now, parRecherche: true, historique: hist };
+    if (v.active !== false) return null;
+    if (m === "active") {
+      const arret = (v.arreteLe || now).slice(0, 10), min15 = addDays(today(), -15), depuis = arret < min15 ? arret : min15;
+      return { ...v, active: true, parRecherche: false, reprisLe: now, rattrapage: { depuis, demandeLe: now, fait: null }, historique: [...hist, { arret: v.arreteLe || null, reprise: now }].slice(-10) };
+    }
+    /* veille douce / œil : la veille repart, sans rattrapage (seulement les très belles offres ou la cible) */
+    return { ...v, active: true, parRecherche: false, reprisLe: now, historique: [...hist, { arret: v.arreteLe || null, reprise: now }].slice(-10) };
   }
   const posteTxt = () => { const n = R().nouveauPoste || {}; return [n.poste, n.entreprise].filter(Boolean).join(" chez "); };
 
@@ -95,7 +128,19 @@
       ${n ? `<section class="rj-step" id="rj-encours"${b.mode === "active" ? " hidden" : ""}><h3><i>3</i>${n > 1 ? `Tes ${n} candidatures en cours` : "Ta candidature en cours"}</h3><div class="rj-opts">
         ${[["garder", "Les laisser vivre", "Les réponses continuent d'arriver et tu décides au cas par cas."], ["pause", "Les mettre en pause", "Plus de relances ni d'envois. Tu les retrouves telles quelles si tu reprends."], ["clore", "Les clore", "Elles passent en « Abandonnée ». Rien n'est supprimé, tout revient si tu reprends."]]
           .map(([k, t, s]) => `<label class="rj-opt"><input type="radio" name="rj-enc" value="${k}"${b.enCours === k ? " checked" : ""}><div><b>${t}</b><span>${s}</span></div></label>`).join("")}</div></section>` : ""}
+      ${etapeAbo(n ? 4 : 3)}
       <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-rj="ok">Enregistrer</button><button type="button" class="ghost" data-act="close">Annuler</button></div></div>`, "recherche");
+  }
+  function etapeAbo(num) {
+    const b = brouillon, f = formule(), a = A();
+    const corps = f === "gratuit" && a.etat !== "pause"
+      ? `<p class="rj-note" style="margin:0">Tu es en formule Gratuite : rien à payer, rien à arrêter.</p>`
+      : `<div class="rj-opts">${[["pause", "⏸️ Mettre mon abonnement en pause", "Plus rien n'est prélevé. Il repart tout seul le jour où tu reprends ta recherche."],
+          ["arreter", "⏹️ Arrêter mon abonnement", "Tu repasses en Gratuit à la fin du mois déjà payé. Tes données restent, tu te réabonnes en un geste quand tu veux."],
+          ["garder", "Le garder", "Utile si tu gardes une veille douce ou un œil sur ton évolution."]]
+          .map(([k, t, s]) => `<label class="rj-opt"><input type="radio" name="rj-abo" value="${k}"${(b.abo || aboDefaut(b.mode)) === k ? " checked" : ""}><div><b>${t}</b><span>${s}</span></div></label>`).join("")}</div>
+        <p class="rj-note">Pendant la bêta, aucun paiement n'est demandé : ton choix est gardé et s'appliquera tout seul à l'ouverture des abonnements.</p>`;
+    return `<section class="rj-step" id="rj-abo"${b.mode === "active" ? " hidden" : ""}><h3><i>${num}</i>Ton abonnement <span class="muted" style="font-weight:400;font-size:.85rem">${esc(nomFormule(f === "gratuit" && a.avant ? a.avant : f))}</span></h3>${corps}</section>`;
   }
   const lignes = (id) => (document.getElementById(id)?.value || "").split("\n").map((x) => x.trim()).filter(Boolean);
 
@@ -131,7 +176,10 @@
     if (m === "pause") { r.jusqua = document.getElementById("rj-jusqua").value || addDays(today(), 120); } else delete r.jusqua;
     if (m === "oeil") r.cible = { postes: lignes("rj-postes"), societes: lignes("rj-socs"), salaireMin: document.getElementById("rj-sal").value.trim(), notes: document.getElementById("rj-notes").value.trim(), frequence: document.getElementById("rj-freq").value };
     if (m === "oeil" && !r.cible.postes.length && !r.cible.societes.length) return toast("Donne au moins un poste ou une société à surveiller");
-    const ok = await saveProfil({ recherche: r }, m === "active" ? "C'est reparti : Jobello cherche à fond" : `${MODES[m].t} : c'est noté`);
+    const patch = { recherche: r }, vp = veillePatch(m); if (vp) patch.veille = vp;
+    if (m === "active") { const ap = aboReprise(false); if (ap) patch.abonnement = ap; }
+    else { const ap = aboPatch(document.querySelector('input[name="rj-abo"]:checked')?.value || "garder"); if (ap) patch.abonnement = ap; }
+    const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobello cherche à fond" : `${MODES[m].t} : c'est noté`);
     if (!ok) return;
     if (np.candId && m !== "active") { const c = state.cands.find((x) => x.id === np.candId); if (c && !c.accepte) { c.statut = "offre"; c.accepte = today(); c.decision = "continuer"; c.historique = [...(c.historique || []), { date: today(), texte: "Offre acceptée : j'ai trouvé mon job 🎉" }]; await saveCand(c); } }
     if (m === "active") { const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`); }
@@ -139,10 +187,36 @@
     closeSheet(); try { render(); } catch {}
   }
 
+  /* Reprise de l'abonnement : une pause repart toute seule (c'était convenu), un arrêt ne se réabonne qu'avec la case cochée */
+  function aboReprise(reabonner) {
+    const a = A(), le = today(), hist = [...(a.historique || [])].slice(-9);
+    if (a.etat === "pause") return { ...a, etat: "actif", depuis: le, historique: [...hist, { le, etat: "actif", formule: formule() }] };
+    if (a.etat === "arrete" && reabonner && a.avant) return { ...a, formule: a.avant, etat: "actif", depuis: le, historique: [...hist, { le, etat: "actif", formule: a.avant }] };
+    return null;
+  }
+  function feuilleReprise() {
+    const a = A(), v = state.profil?.veille || {}, nC = state.cands.filter((x) => x.finRecherche).length;
+    const arret = (v.arreteLe || "").slice(0, 10), min15 = addDays(today(), -15), depuis = v.active === false ? (arret && arret < min15 ? arret : min15) : "";
+    const li = (i, t) => `<li><i>${i}</i><span>${t}</span></li>`;
+    openSheet(`<div class="sheet-head"><div><span class="label">Ma recherche</span><h2>Je recherche à nouveau</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
+      <p class="muted" style="margin:0">Un geste et tout repart comme avant :</p>
+      <ul class="rj-recap">
+        ${li("🔎", depuis ? `<b>La veille</b> reprend et rattrape les offres manquées depuis le ${esc(dayFr(depuis))}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
+        ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
+        ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
+        ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
+        ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}
+      </ul>
+      ${a.etat === "arrete" && a.avant ? `<label class="rj-opt" style="margin-top:10px"><input type="checkbox" id="rj-reabo"><div><b>💳 Me réabonner à ${esc(nomFormule(a.avant))}</b><span>Tu avais arrêté ton abonnement. Sans cette case, tu restes en Gratuit.</span></div></label>` : ""}
+      <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-rj="go">▶ C'est reparti</button><button type="button" class="ghost" data-act="close">Pas maintenant</button></div></div>`, "recherche");
+  }
   async function reprendre() {
-    const ok = await saveProfil({ recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } }, "C'est reparti : Jobello cherche à fond");
+    const patch = { recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
+    const vp = veillePatch("active"); if (vp) patch.veille = vp;
+    const ap = aboReprise(!!document.getElementById("rj-reabo")?.checked); if (ap) patch.abonnement = ap;
+    const ok = await saveProfil(patch, "C'est reparti : Jobello cherche à fond");
     if (!ok) return; const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`);
-    try { render(); } catch {}
+    try { closeSheet(); } catch {} try { render(); } catch {}
   }
 
   /* ---------- Accueil : bandeau ---------- */
@@ -151,13 +225,22 @@
     let el = document.getElementById("rj-ban");
     if (!el) { el = document.createElement("div"); el.id = "rj-ban"; home.querySelector(".home-head")?.insertAdjacentElement("afterend", el); }
     const m = mode(), r = R();
+    lienStop(home, m === "active" && !pauseFinie());
+    const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
       const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);
       el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre de ${esc(offre.entreprise || "cette société")} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
       return;
     }
     const titre = pauseFinie() ? "Ta pause est finie" : r.nouveauPoste?.entreprise ? `Bravo pour ${esc(r.nouveauPoste.entreprise)} !` : MODES[m].t;
-    el.innerHTML = `<div class="rj-ban"><span class="rj-ic">${pauseFinie() ? "⏰" : MODES[m].ic}</span><div class="rj-tx"><b>${titre}</b><span>${esc(resume())}</span></div>${pauseFinie() ? `<button type="button" class="small" data-rj="reprendre">Reprendre</button><button type="button" class="small" data-rj="ouvrir" style="background:transparent;color:var(--hero-fg);border:1px solid var(--hero-muted)">Prolonger</button>` : `<button type="button" class="small" data-rj="ouvrir">Changer</button>`}</div>`;
+    el.innerHTML = `<div class="rj-ban"><span class="rj-ic">${pauseFinie() ? "⏰" : MODES[m].ic}</span><div class="rj-tx"><b>${titre}</b><span>${esc(resume())}</span></div><div class="rj-btns"><button type="button" class="small" data-rj="reprendre">▶ Je recherche à nouveau</button><button type="button" class="small rj-alt" data-rj="ouvrir">${pauseFinie() ? "Prolonger" : "Changer"}</button></div></div>`;
+  }
+  /* Un bouton toujours visible sur l'accueil pour dire qu'on a trouvé (17/12/2026) */
+  function lienStop(home, voir) {
+    let el = document.getElementById("rj-stop");
+    if (!voir) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "rj-stop"; el.className = "rj-stop"; const ref = document.getElementById("home-foot"); ref ? ref.insertAdjacentElement("beforebegin", el) : home.appendChild(el); }
+    el.innerHTML = `<span><b>J'ai trouvé un poste 🎉</b><br>Arrêter de postuler, les veilles et l'abonnement. Tu reprends quand tu veux.</span><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button>`;
   }
   /* ---------- CV & lettres : panneau « Ma recherche » ---------- */
   function panneau() {
@@ -205,11 +288,14 @@
     if (b.dataset.rjJours) { const i = document.getElementById("rj-jusqua"), d = document.getElementById("rj-debut")?.value; if (i) i.value = addDays(d && d > today() ? d : today(), +b.dataset.rjJours); return; }
     if (b.dataset.rj === "ouvrir") return ouvrir();
     if (b.dataset.rj === "ok") return enregistrer();
-    if (b.dataset.rj === "reprendre") return reprendre();
+    if (b.dataset.rj === "reprendre") return feuilleReprise();
+    if (b.dataset.rj === "go") return reprendre();
   });
   document.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.name === "rj-mode") { ["pause", "oeil"].forEach((k) => { const el = document.getElementById("rj-" + k); if (el) el.hidden = t.value !== k; }); const ec = document.getElementById("rj-encours"); if (ec) ec.hidden = t.value === "active"; }
+    if (t.name === "rj-mode") { ["pause", "oeil"].forEach((k) => { const el = document.getElementById("rj-" + k); if (el) el.hidden = t.value !== k; }); const ec = document.getElementById("rj-encours"); if (ec) ec.hidden = t.value === "active";
+      const ab = document.getElementById("rj-abo"); if (ab) { ab.hidden = t.value === "active"; if (brouillon && !brouillon.aboTouche) { const r0 = ab.querySelector(`input[name="rj-abo"][value="${aboDefaut(t.value)}"]`); if (r0) r0.checked = true; } } }
+    if (t.name === "rj-abo" && brouillon) brouillon.aboTouche = true;
     if (t.id === "rj-cand") { const c = state.cands.find((x) => x.id === t.value); if (c) { document.getElementById("rj-ent").value = c.entreprise || ""; document.getElementById("rj-poste").value = c.poste || ""; } }
   });
   window.jobelloTrouveJob = ouvrir;
