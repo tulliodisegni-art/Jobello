@@ -270,14 +270,15 @@
     if (!c || !sh || sheetKind !== "candsum") return r;
     try {
       const brief = sh.querySelector(".brief"); if (!brief) return r;
-      let html = "";
+      // 17/12 : fiche rangée en tiroirs : « Mes chances » va dans « Préparer l'entretien », « Qui contacter » dans « Le poste et la société »
+      const poser = (sel, html) => { const el = sh.querySelector(sel); if (el) el.insertAdjacentHTML("beforeend", html); else brief.insertAdjacentHTML("afterend", html); };
       if (avecChances(c)) {
         const ch = chances(c);
-        brief.insertAdjacentHTML("beforeend", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`);
-        html += `<details class="sec" id="sec-chances"><summary>Mes chances <small>${esc(ch.label)}</small></summary><div class="body">${chancesBody(c, ch)}</div></details>`;
+        brief.querySelector(".fiche-acts") ? brief.querySelector(".fiche-acts").insertAdjacentHTML("beforebegin", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`)
+          : brief.insertAdjacentHTML("beforeend", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`);
+        poser("#tir-prepa-plus", `<details class="sec" id="sec-chances"><summary>Mes chances <small>${esc(ch.label)}</small></summary><div class="body">${chancesBody(c, ch)}</div></details>`);
       }
-      if (!archivedCand(c) && !viaContact(c) && c.entreprise && !["offre"].includes(c.statut)) html += `<details class="sec" id="sec-reseau"><summary>Qui contacter chez ${esc(societe(c))} <small>messages prêts</small></summary><div class="body">${reseauHTML(c)}</div></details>`;
-      if (html) brief.insertAdjacentHTML("afterend", html);
+      if (!archivedCand(c) && !viaContact(c) && c.entreprise && !["offre"].includes(c.statut)) poser("#tir-poste-plus", `<details class="sec" id="sec-reseau"><summary>Qui contacter chez ${esc(societe(c))} <small>messages prêts</small></summary><div class="body">${reseauHTML(c)}</div></details>`);
     } catch (e) {}
     return r;
   };
@@ -285,7 +286,7 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-chances],[data-rs-found],[data-ch-why]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    if (b.dataset.chWhy) { const f = document.getElementById("sec-chances"); if (f) { f.open = true; f.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
+    if (b.dataset.chWhy) { const f = document.getElementById("sec-chances"); if (f) { for (let d = f; d; d = d.parentElement && d.parentElement.closest("details")) d.open = true; f.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
     if (b.dataset.chances != null) return ouvrirOffre(b.dataset.chances);
     if (b.dataset.rsFound) return trouve(b.dataset.rsFound);
   }, true);

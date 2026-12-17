@@ -1,6 +1,7 @@
 /* Jobolino hors claude.ai : remplace window.claude par des équivalents
    - db : base de données (sur ce téléphone, ou en ligne si configurée)
-   - sample : Claude via la clé Anthropic enregistrée sur ce téléphone
+   - sample : Claude par le serveur de Jobolino (fonction « ia » de Supabase), sans clé sur le téléphone ;
+     une clé Anthropic enregistrée dans ⚙︎ ne sert plus qu'en secours
    - assets : fichiers (PDF de CV, lettres) rangés sur ce téléphone
    - downloads : téléchargement direct */
 (function () {
@@ -111,7 +112,7 @@
       }
       const d = document.createElement("div"); d.id = "jb-ia"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "jb-ia-t");
       d.innerHTML = `<div class="b"><h3 id="jb-ia-t">Utiliser Claude pour t'aider ?</h3>
-        <p>Pour écrire tes lettres, adapter ton CV ou préparer tes entretiens, Jobolino envoie à <b>Claude</b> (Anthropic, États-Unis) ce dont il a besoin :</p>
+        <p>Pour écrire tes lettres, adapter ton CV ou préparer tes entretiens, Jobolino envoie à <b>Claude</b> (Anthropic, États-Unis) ce dont il a besoin, ou à Gemini (Google) en secours si Claude ne répond pas :</p>
         <ul><li>ton CV et ta fiche (métier, compétences, ville) ;</li><li>l'annonce ou les notes concernées.</li></ul>
         <p>Rien ne part sans ton accord. Tu peux le retirer à tout moment dans Réglages › Claude. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p>
         <div class="r"><button type="button" class="no">Pas maintenant</button><button type="button" class="ok">J'accepte</button></div></div>`;
@@ -127,12 +128,40 @@
   async function iaAccord() { if (!(await iaDemander())) throw { code: "ai_refused", message: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }; }
   window.jobelloIA = { ok: iaYes, set: iaSet, demander: iaDemander };
 
-  /* ---------- Claude (clé Anthropic de ce téléphone) ---------- */
+  /* ---------- Claude par le serveur (16/12/2026) ----------
+     La fonction « ia » du projet Supabase garde la clé côté serveur : Claude Haiku pour les textes courants,
+     Claude Opus pour les textes soignés (modelTier « complex » : lettre, CV, dossier, entretien), Gemini en secours.
+     Plus besoin de clé Anthropic sur le téléphone, ni de passer par le compte Claude de chacun. */
+  const CFG = window.JOBELLO_CONFIG || {};
+  const iaServeur = () => !!(CFG.url && CFG.key);
+  // Vrai quand les boutons Claude répondent tout de suite dans l'appli (serveur, ou clé Anthropic en secours)
+  window.jobelloIADirecte = () => iaServeur() || !!ls.get("aiKey", "");
+  const enDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => res(""); r.readAsDataURL(blob); });
+  async function viaServeur(input, opts) {
+    const prompt = typeof input === "string" ? input
+      : input.map((m) => (m.role === "assistant" ? "(Ta réponse précédente)\n" : "") + (typeof m.content === "string" ? m.content : (m.content || []).filter((c) => c && c.type === "text").map((c) => c.text).join("\n"))).join("\n\n");
+    const images = opts.images && opts.images.length ? (await Promise.all(opts.images.slice(0, 6).map(enDataURL))).filter(Boolean) : [];
+    const tier = opts.modelTier || "";
+    const body = { prompt, ...(images.length ? { images } : {}), ...(tier === "complex" ? { qualite: true } : tier === "quick" ? { rapide: true } : {}) };
+    let res;
+    try { res = await origFetch(CFG.url + "/functions/v1/ia", { method: "POST", signal: opts.signal, headers: { "content-type": "application/json", apikey: CFG.key }, body: JSON.stringify(body) }); }
+    catch (e) { if (opts.signal && opts.signal.aborted) throw { code: "cancelled", message: "Annulé" }; throw { code: "error", message: "Pas de réseau : Claude n'a pas pu répondre." }; }
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || typeof j.text !== "string") throw { code: res.status === 429 ? "rate_limited" : "error", message: res.status === 429 ? "Tu as beaucoup demandé à Claude aujourd'hui : réessaie demain." : "Claude ne répond pas pour le moment. Réessaie dans un instant." };
+    if (opts.onText) { try { opts.onText({ text: j.text, delta: j.text }); } catch (e) {} }
+    return { text: j.text, truncated: !!j.truncated };
+  }
+
+  /* ---------- Claude avec une clé Anthropic de ce téléphone (secours seulement) ---------- */
   const MODEL = "claude-opus-5-5";
   const toB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
   async function call(input, opts = {}) {
     await iaAccord();
     const key = ls.get("aiKey", "");
+    if (iaServeur()) {
+      try { return await viaServeur(input, opts); }
+      catch (e) { if (!key || (e && e.code === "cancelled")) throw e; /* le serveur n'a pas répondu : la clé de ce téléphone prend le relais */ }
+    }
     if (!key && window.jobelloParRelais && window.jobelloParRelais()) return window.jobelloRelais(input, opts);
     if (!key) { throw { code: "not_granted", message: "Demande-le à Claude dans ton projet Jobello" }; }
     let messages = typeof input === "string" ? [{ role: "user", content: input }] : input.map((m) => ({ role: m.role, content: m.content }));
@@ -151,7 +180,7 @@
   }
   const sample = (input, opts) => call(input, opts);
   sample.json = async (input, opts = {}) => { const { text } = await call(input, opts); const m = text.match(/```(?:json)?\s*([\s\S]*?)```/); const s = (m ? m[1] : text).trim(); const a = s.search(/[\[{]/); const t = s.slice(a); try { return JSON.parse(t); } catch { const end = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]")); return JSON.parse(t.slice(0, end + 1)); } };
-  sample.limits = async () => ({ images: { maxCount: 10, mediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"] } });
+  sample.limits = async () => ({ images: { maxCount: iaServeur() ? 6 : 10, mediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"] } });
 
   const downloads = { async save({ filename, data }) { const b = data instanceof Blob ? data : new Blob([data]); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); return { ok: true }; } };
 
