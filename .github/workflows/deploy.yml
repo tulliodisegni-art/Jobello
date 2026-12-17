@@ -30,6 +30,8 @@ jobs:
           node-version: 22
       - name: Code de l'appli pour la mise à jour express (appli/maj.json, voir APPLI-MOBILE.md)
         run: node scripts/paquet_appli.mjs .
+      - name: Extension Chrome Jobolino à télécharger (robot Coach+, en attendant le Chrome Web Store)
+        run: cd extension && zip -qr ../jobolino-robot.zip . && cd ..
       - name: Garder seulement le site (les fichiers de l'appli mobile ne sont pas mis en ligne)
         run: rm -rf ios android assets scripts www native.js package.json package-lock.json capacitor.config.json
       - uses: actions/upload-pages-artifact@v3

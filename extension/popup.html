@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Jobolino</title>
+<style>
+  :root { --sapin: #1f6f5c; --bleu: #1e5aa8; --fond: #f6f8f7; --texte: #1d2b27; --doux: #5c6b66; --ligne: #dfe6e3; --rouge: #b3412e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 340px; font: 14px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texte); background: var(--fond); }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: linear-gradient(135deg, var(--bleu), var(--sapin)); color: #fff; }
+  header img { width: 32px; height: 32px; border-radius: 8px; background: #fff; }
+  header b { font-size: 16px; display: block; }
+  header small { opacity: .9; }
+  main { padding: 12px 14px 14px; }
+  .carte { background: #fff; border: 1px solid var(--ligne); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+  .carte h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); }
+  .ok { color: var(--sapin); font-weight: 600; }
+  .ko { color: var(--rouge); font-weight: 600; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 9px 12px; cursor: pointer; background: var(--sapin); color: #fff; font-weight: 600; width: 100%; margin-top: 6px; }
+  button.second { background: #fff; color: var(--sapin); border: 1px solid var(--sapin); }
+  button.petit { width: auto; padding: 5px 10px; font-size: 12px; margin: 0; }
+  button:disabled { opacity: .5; cursor: default; }
+  .ligne { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .heure { display: inline-flex; align-items: center; gap: 4px; background: var(--fond); border: 1px solid var(--ligne); border-radius: 999px; padding: 3px 4px 3px 10px; }
+  .heure button { background: none; color: var(--doux); padding: 0 6px; margin: 0; width: auto; font-size: 14px; }
+  input[type=time] { font: inherit; border: 1px solid var(--ligne); border-radius: 8px; padding: 4px 6px; }
+  ul { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow: auto; }
+  li { padding: 5px 0; border-top: 1px solid var(--ligne); font-size: 13px; }
+  li:first-child { border-top: 0; }
+  li small { color: var(--doux); display: block; }
+  .encours { background: #eef6f3; border-color: #bfe0d5; }
+  p { margin: 4px 0; }
+  .doux { color: var(--doux); font-size: 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icone-48.png" alt="">
+  <div><b>Jobolino</b><small>Envoi automatique des candidatures</small></div>
+</header>
+<main>
+  <div class="carte" id="c-lien">
+    <h3>Compte</h3>
+    <p id="lien-etat">…</p>
+    <button id="b-relier" hidden>Relier à mon compte Jobolino</button>
+    <p class="doux" id="lien-aide" hidden>Jobolino s'ouvre : connecte-toi si besoin, puis touche « Relier ».</p>
+  </div>
+
+  <div class="carte" id="c-autor" hidden>
+    <h3>Autorisation</h3>
+    <p>Pour remplir les formulaires des sites d'offres, Chrome doit autoriser l'extension à agir sur ces pages.</p>
+    <button id="b-autoriser">Autoriser</button>
+  </div>
+
+  <div class="carte" id="c-abo" hidden>
+    <h3>Mon Coach+</h3>
+    <p id="abo-etat">…</p>
+  </div>
+
+  <div class="carte encours" id="c-encours" hidden>
+    <h3>En ce moment</h3>
+    <p id="encours-txt"></p>
+    <button class="second" id="b-arreter">Arrêter</button>
+  </div>
+
+  <div class="carte" id="c-actions" hidden>
+    <h3>Envois</h3>
+    <button id="b-lancer">Envoyer maintenant</button>
+    <button class="second" id="b-tester" hidden>Tester sans envoyer</button>
+    <p class="doux">Seules les candidatures que tu as validées dans Jobolino partent. Garde Chrome ouvert aux heures choisies.</p>
+  </div>
+
+  <div class="carte" id="c-heures" hidden>
+    <h3>Heures de passage</h3>
+    <div class="ligne" id="heures"></div>
+    <div class="ligne" style="margin-top:8px">
+      <input type="time" id="nouvelle" value="12:00">
+      <button class="petit" id="b-ajouter">Ajouter</button>
+    </div>
+  </div>
+
+  <div class="carte" id="c-histo" hidden>
+    <h3>Derniers passages</h3>
+    <ul id="histo"></ul>
+  </div>
+
+  <p class="doux" style="text-align:center"><a href="#" id="b-delier" hidden>Délier cette extension</a></p>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

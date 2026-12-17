@@ -64,7 +64,7 @@
      et le relancer le jour où on reprend sa recherche. profil/main.abonnement = { formule: gratuit|coach|coach_plus, etat: actif|pause|arrete,
      depuis, avant (formule avant l'arrêt), historique: [{le, etat, formule}] }. Le paiement n'est pas encore branché (bêta gratuite) :
      le choix est gardé et sera appliqué par le paiement quand il ouvrira. */
-  const FORMULES = { gratuit: ["Gratuit", ""], coach: ["Coach", "14,90 €/mois"], coach_plus: ["Coach+", "34,90 €/mois"] };
+  const FORMULES = { gratuit: ["Gratuit", ""], coach: ["Coach", "14,90 €/mois"], coach_plus: ["Coach+", "dès 29,90 €/mois"] };
   const A = () => state.profil?.abonnement || {};
   const formule = () => FORMULES[A().formule] ? A().formule : "gratuit";
   const nomFormule = (f) => FORMULES[f][0] + (FORMULES[f][1] ? " · " + FORMULES[f][1] : "");
@@ -139,7 +139,7 @@
           ["arreter", "⏹️ Arrêter mon abonnement", "Tu repasses en Gratuit à la fin du mois déjà payé. Tes données restent, tu te réabonnes en un geste quand tu veux."],
           ["garder", "Le garder", "Utile si tu gardes une veille douce ou un œil sur ton évolution."]]
           .map(([k, t, s]) => `<label class="rj-opt"><input type="radio" name="rj-abo" value="${k}"${(b.abo || aboDefaut(b.mode)) === k ? " checked" : ""}><div><b>${t}</b><span>${s}</span></div></label>`).join("")}</div>
-        <p class="rj-note">Pendant la bêta, aucun paiement n'est demandé : ton choix est gardé et s'appliquera tout seul à l'ouverture des abonnements.</p>`;
+        <p class="rj-note">${window.jobelloRobot && window.jobelloRobot.payant() ? "Ton paiement Coach+ suit ce choix tout seul." : "Pendant la bêta, aucun paiement n'est demandé : ton choix est gardé et s'appliquera tout seul à l'ouverture des abonnements."}</p>`;
     return `<section class="rj-step" id="rj-abo"${b.mode === "active" ? " hidden" : ""}><h3><i>${num}</i>Ton abonnement <span class="muted" style="font-weight:400;font-size:.85rem">${esc(nomFormule(f === "gratuit" && a.avant ? a.avant : f))}</span></h3>${corps}</section>`;
   }
   const lignes = (id) => (document.getElementById(id)?.value || "").split("\n").map((x) => x.trim()).filter(Boolean);
@@ -181,6 +181,7 @@
     else { const ap = aboPatch(document.querySelector('input[name="rj-abo"]:checked')?.value || "garder"); if (ap) patch.abonnement = ap; }
     const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobello cherche à fond" : `${MODES[m].t} : c'est noté`);
     if (!ok) return;
+    if (patch.abonnement && window.jobelloRobot) window.jobelloRobot.suivre(patch.abonnement.etat); // paiement Coach+ (robot.js)
     if (np.candId && m !== "active") { const c = state.cands.find((x) => x.id === np.candId); if (c && !c.accepte) { c.statut = "offre"; c.accepte = today(); c.decision = "continuer"; c.historique = [...(c.historique || []), { date: today(), texte: "Offre acceptée : j'ai trouvé mon job 🎉" }]; await saveCand(c); } }
     if (m === "active") { const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`); }
     else await appliquerCands(r.enCours, np.candId);
@@ -215,6 +216,7 @@
     const vp = veillePatch("active"); if (vp) patch.veille = vp;
     const ap = aboReprise(!!document.getElementById("rj-reabo")?.checked); if (ap) patch.abonnement = ap;
     const ok = await saveProfil(patch, "C'est reparti : Jobello cherche à fond");
+    if (ok && patch.abonnement && window.jobelloRobot) window.jobelloRobot.suivre(patch.abonnement.etat); // paiement Coach+ (robot.js)
     if (!ok) return; const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`);
     try { closeSheet(); } catch {} try { render(); } catch {}
   }
