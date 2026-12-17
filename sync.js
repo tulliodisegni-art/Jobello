@@ -264,13 +264,23 @@
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
     $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
     if ($(d, "#jb-ia")) $(d, "#jb-ia").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
+    if (user) $(d, "#jb-me").onclick = () => {
+      if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }
+      d.remove();
+      window.Compte.open({ sb, email: user.email, app: "Jobello", shared: true, link: C.lien || "https://tulliodisegni-art.github.io/Jobello/", minLen: 8, accent: "#0E7A5A",
+        signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); },
+        deleteAccount: async () => {
+          if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobolino et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
+          try { await deleteAccount(); } catch (x) { alert("La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."); }
+        } });
+    };
     if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobolino et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;

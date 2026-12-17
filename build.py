@@ -31,6 +31,7 @@ head = '''<!doctype html>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
+<script src="compte.js"></script>
 <script src="sync.js"></script>
 </head>
 <body>
