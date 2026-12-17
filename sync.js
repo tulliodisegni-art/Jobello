@@ -16,6 +16,8 @@
   .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.82rem}
   .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
   .jb-card .err.ok{color:#0E7A5A}
+  .jb-card button.jb-soc{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#0e1f2b;border:1px solid #d5e5df}
+  .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.82rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
   .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
@@ -180,6 +182,7 @@
     return new Promise((res) => {
       try { window.mesure && mesure("ecran_connexion"); } catch (e) {} 
       const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
+        <div id="jb-soc" style="display:grid;gap:10px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
@@ -193,6 +196,21 @@
         if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }
         d.remove(); res(r.data.user);
       };
+      /* « Continuer avec Google » : le bouton n'apparaît que si Google est activé dans Supabase (Authentication › Providers).
+         Pas dans l'appli iPhone / Android : Google refuse les connexions dans une appli emballée. */
+      if (!window.JB_NATIVE) (async () => {
+        try {
+          const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
+          if (!(j && j.external && j.external.google)) return;
+          const box = $(d, "#jb-soc");
+          box.innerHTML = '<button type="button" class="jb-soc" id="jb-google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continuer avec Google</button><div class="jb-or">ou avec ton e-mail</div>';
+          $(d, "#jb-google").onclick = async () => {
+            const err = $(d, "#jb-err"); err.className = "err ok"; err.textContent = "Un instant…";
+            const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+            if (r.error) { err.className = "err"; err.textContent = "Connexion avec Google impossible pour l'instant."; }
+          };
+        } catch (e) {}
+      })();
       $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
       $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
       $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
@@ -237,10 +255,10 @@
       ${window.jobelloIsOwner() ? `<h2>Partager Jobolino</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
       <h2>Langue</h2><div id="jb-lang-slot"></div>
       <h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
-      ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Facultatif. Sans clé, Claude fait ce travail depuis ton projet et le range ici. Avec une clé Anthropic (payante), les boutons Claude marchent aussi dans l'appli.</p>
+      ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Claude est branché sur le serveur de Jobolino : les boutons Claude marchent sans clé. Une clé Anthropic ici ne sert plus qu'en secours, tu peux l'effacer.</p>
       <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est déjà branché pour toi : il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul. Tu n'as rien à connecter.</p>
       <details style="text-align:left"><summary style="cursor:pointer;font-size:.85rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}
-      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.88rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude.</label>
+      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.88rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas).</label>
       <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tout ce que Jobolino garde sur toi, fiches et fichiers, en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>

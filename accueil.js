@@ -74,7 +74,8 @@
 
   /* ---------- Outils ---------- */
   const ls = window.jobelloStore || { get: (k, d) => d, set() {} };
-  const aiKey = () => !!ls.get("aiKey", "");
+  // 16/12/2026 : vrai dès que Claude répond tout de suite dans l'appli (serveur de Jobolino, ou clé Anthropic en secours)
+  const aiKey = () => !!(window.jobelloIADirecte ? window.jobelloIADirecte() : ls.get("aiKey", ""));
   const nt = (s) => " " + normTxt(s) + " ";
   const uniq = (xs) => { const seen = new Set(); return xs.map((x) => String(x || "").trim()).filter((x) => x && !seen.has(normTxt(x)) && seen.add(normTxt(x))); };
   const opts = (xs, v) => xs.map((o) => `<option value="${esc(o)}"${(v || "") === o ? " selected" : ""}>${esc(o || "À préciser")}</option>`).join("");
@@ -265,7 +266,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><span class="lbl">Sites d'emploi</span><div class="fi-chips" role="group">${plats().map((x) => `<button type="button" data-fi-cpt="${esc(x.id)}" aria-pressed="${F.comptes.includes(x.id)}">${esc(x.nom)}</button>`).join("")}</div></div>
       <div class="field"><span class="lbl">Sites carrière d'entreprises</span><p class="fi-note">Les grandes entreprises ont leur propre espace candidat (Safran, Thales, L'Oréal…). Note celles où tu as un compte : Claude s'y connectera avant de postuler.</p>${chips("sites", [], "ex. Safran, Airbus")}</div>
       <p class="fi-found">Le bon réflexe : sur ton ordinateur, connecte-toi une fois à chacun de ces sites dans Chrome en cochant « Rester connecté ». C'est ce qui permet à Claude d'aller jusqu'au bout sans t'attendre.</p>`;
-    if (step === I_CLAUDE && INVITE_AUTO && !owner()) return `<p class="fi-lead">Rien à faire ici : Claude est déjà branché pour toi. Il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul, sans compte ni clé à créer. Tu demandes depuis l'appli, le résultat arrive dans l'heure.</p>`;
+    if (step === I_CLAUDE && INVITE_AUTO && !owner()) return `<p class="fi-lead">Rien à faire ici : Claude est déjà branché pour toi. Il refait ton CV, écrit tes lettres et prépare tes entretiens, sans compte ni clé à créer. Tu touches un bouton Claude dans l'appli, le résultat arrive tout de suite.</p>`;
     if (step === I_CLAUDE) return `<p class="fi-lead">Jobolino travaille avec Claude, l'assistant d'Anthropic, et avec ton propre compte : rien à payer à Jobolino. C'est Claude qui écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens.</p>
       <div class="fi-cl" role="group" aria-label="Ton Claude">${CLAUDES.map(([v, t, d, tag]) => `<button type="button" data-fi-claude="${v}" aria-pressed="${F.claude === v}"><b>${esc(t)}${tag ? `<span class="fi-tag">${esc(tag)}</span>` : ""}</b><span>${esc(d)}</span></button>`).join("")}</div>
       ${(F.claude === "chrome" || F.claude === "gratuit") && !owner() ? blocConnexion() : ""}
@@ -424,7 +425,7 @@ Garde toutes les expériences et tous les faits. N'ajoute aucune compétence, au
 FICHE : métier ${p.titre || ""} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
 
 CV ACTUEL :
-${base.contenu.slice(0, 12000)}`, { cache: false });
+${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
           if (String(text || "").trim().length > 200) texte = String(text).replace(/^```\w*\n?|```$/g, "").trim();
         } catch (e) { toast(aiError(e)); }
         btn.disabled = false; btn.textContent = "Refaire mon CV";
