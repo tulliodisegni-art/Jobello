@@ -81,6 +81,8 @@
   const opts = (xs, v) => xs.map((o) => `<option value="${esc(o)}"${(v || "") === o ? " selected" : ""}>${esc(o || "À préciser")}</option>`).join("");
   const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
   const fiche = () => state.profil?.fiche || null;
+  const PE = () => window.jobelloPeriodes || null; // etudiant.js
+  const etu = () => !!F && F.objectif && F.objectif !== "emploi";
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
   /* Brouillon de la fiche, pré-rempli avec ce qui existe déjà */
@@ -97,6 +99,8 @@
       langues: [...(f.langues || [])], contrats: [...(f.contrats || ["CDI"])], typeEntreprise: p.prestataires === "non" ? "jamais" : p.prestataires === "oui" && f.typeEntreprise === "jamais" ? "direct" : f.typeEntreprise || "direct", teletravail: f.teletravail || "",
       adresse: p.adresse || "", codePostal: p.codePostal || "", comptes: Object.keys(p.comptes || {}), sites: [...(f.sitesCarriere || [])], claude: f.claude || "",
       trajetMax: c.trajetMax || "", deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "",
+      // alternants et stagiaires (17/12/2026, etudiant.js)
+      objectif: PE() ? PE().objectif(f) : "emploi", ecole: f.ecole || "", diplome: f.diplome || "", periodes: JSON.parse(JSON.stringify(p.periodes || [])),
     };
     // un brouillon en cours (fiche fermée avant la fin) l'emporte, sauf si la fiche a été enregistrée depuis
     return brouillon && !(f.faite && (f.version || 1) >= 2) ? { ...base, ...brouillon } : base;
@@ -251,7 +255,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
       ${champ("linkedin", "Ton profil LinkedIn (si tu en as un)", "linkedin.com/in/…")}
       <p class="fi-note">Les formulaires de candidature demandent souvent l'adresse : Claude la recopie pour toi. Elle n'est jamais montrée ailleurs.</p>`; }
-    if (step === 2) return `<div class="grid2">${champ("titre", "Ton métier", "ex. Ingénieur mécanique, comptable, aide-soignante…")}${choix("experience", "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}</div>
+    if (step === 2) return `${!owner() && PE() ? PE().choixHTML(F.objectif || "emploi") : ""}
+      <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Technicien méthodes, assistant RH, développeur web…")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP, Master génie mécanique")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${champ("titre", "Ton métier", "ex. Ingénieur mécanique, comptable, aide-soignante…")}${choix("experience", "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
       <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Ingénieur bureau d'études")}</div>
       <div class="field"><span class="lbl">Les secteurs qui t'intéressent</span>${chips("secteurs", SECTEURS, "Autre secteur")}</div>`;
     if (step === 3) return `<p class="fi-lead">Garde seulement ce que tu sais vraiment faire : l'appli ne t'attribuera jamais une compétence que tu n'as pas. Tu pourras préciser ton niveau dans « Mes compétences ».</p>
@@ -260,7 +265,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><span class="lbl">Tes langues</span>${chips("langues", ["Anglais (courant)", "Anglais (notions)", "Espagnol (notions)", "Allemand (notions)"], "ex. Italien (courant)")}</div>`;
     if (step === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}</div>
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
-      <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${choix("disponibilite", "Disponible", DISPO)}${champ("salaire", "Salaire visé", "ex. 42 000 € brut / an")}</div>
+      ${etu() && PE() ? `<div class="field"><span class="lbl">${F.objectif === "stage" ? "Ton stage" : "Ton alternance"} : quand, combien de temps, à quel rythme</span><p class="fi-note">Tes CV et tes lettres le diront tout seuls, et se mettront à jour si tu changes les dates.</p>${PE().html(F.periodes, () => { garder(); draw(); }, F.objectif)}</div>` : ""}
+      <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 42 000 € brut / an")}</div>
       ${champ("eviter", "Ce que tu ne veux pas (métiers, secteurs, mots dans les annonces)", "ex. électronique, travail de nuit")}`;
     if (step === I_COMPTES) return `<p class="fi-lead">Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur.</p>
       <div class="field"><span class="lbl">Sites d'emploi</span><div class="fi-chips" role="group">${plats().map((x) => `<button type="button" data-fi-cpt="${esc(x.id)}" aria-pressed="${F.comptes.includes(x.id)}">${esc(x.nom)}</button>`).join("")}</div></div>
@@ -332,6 +338,13 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (d.fiSug) { F[d.fiSug] = uniq([...F[d.fiSug], d.v]); garder(); return draw(); }
     if (d.fiCpt) { F.comptes = F.comptes.includes(d.fiCpt) ? F.comptes.filter((x) => x !== d.fiCpt) : [...F.comptes, d.fiCpt]; garder(); return draw(); }
     if (d.fiClaude) { F.claude = d.fiClaude; garder(); return draw(); }
+    if (d.fiObj) { // l'objectif coche le bon contrat (et rend le CDI à qui revient à « Un emploi »)
+      F.objectif = d.fiObj;
+      if (d.fiObj === "alternance") F.contrats = ["Alternance"]; else if (d.fiObj === "stage") F.contrats = ["Stage"];
+      else if (!F.contrats.some((x) => x !== "Alternance" && x !== "Stage")) F.contrats = ["CDI"];
+      if (d.fiObj !== "emploi") { F.periodes = (F.periodes || []).filter((x) => x.debut || x.rythme); if (!F.periodes.length && PE()) F.periodes.push(PE().vide(d.fiObj)); if (!F.experience) F.experience = EXP[1]; }
+      garder(); return draw();
+    }
     if ("fiConnect" in d) { return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then(() => { if (ovEl) draw(); panneaux(); }); }
     if (d.fiTog) { const k = d.fiTog; F[k] = F[k].includes(d.v) ? F[k].filter((x) => x !== d.v) : [...F[k], d.v]; garder(); return draw(); }
     if (d.fiAdd) return ajout(d.fiAdd);
@@ -358,7 +371,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const fiche = { version: 2, faite: f0.faite || now, maj: now, source: cvFile ? "cv" : cvText ? "texte" : "main", cvDocId,
         ville: F.ville, experience: F.experience, etudes: F.etudes, secteurs: F.secteurs, competences: F.competences, logiciels: F.logiciels, langues: F.langues,
         contrats: F.contrats, typeEntreprise: F.typeEntreprise, teletravail: F.teletravail, disponibilite: F.disponibilite, eviter: F.eviter,
-        sitesCarriere: F.sites, claude: F.claude };
+        sitesCarriere: F.sites, claude: F.claude, objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "" };
       // comptes cochés : même format que « Plateformes » (id → date de création notée)
       const comptes = { ...(p.comptes || {}) };
       plats().forEach((x) => { if (F.comptes.includes(x.id)) comptes[x.id] = comptes[x.id] || todayISO(); else delete comptes[x.id]; });
@@ -368,6 +381,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       if (F.ville && !p.ville) patch.ville = F.ville.replace(/\s*\(.*\)\s*/g, "").trim();
       if (F.disponibilite && !p.disponibilite) patch.disponibilite = F.disponibilite === "Tout de suite" ? "Disponible immédiatement" : "Disponible " + F.disponibilite.toLowerCase();
       if (!(await saveProfil(patch, "Ta fiche est enregistrée"))) { btn.disabled = false; btn.textContent = "Enregistrer ma fiche"; return; }
+      if (etu() && PE()) await PE().enregistrer(F.periodes); // périodes de stage / alternance → profil, disponibilité, CV et lettres
       cvFile = null; cvText = "";
       const premiere = !f0.version || f0.version < 2, cl = F.claude;
       fermer(); ls.set("fiche.brouillon", null);
@@ -378,6 +392,17 @@ ${text.slice(0, 12000)}`, { cache: false });
   /* ---------- Chercher des offres avec la fiche (liens directs, sans clé) ---------- */
   function liens(q, ville) {
     const e = encodeURIComponent, v = String(ville || "").replace(/\s*\(.*\)\s*/g, "").trim(), cdi = (fiche()?.contrats || []).length === 1 && fiche().contrats[0] === "CDI";
+    const obj = PE() ? PE().objectif() : "emploi";
+    if (obj !== "emploi") { // alternants et stagiaires : le mot « alternance » ou « stage » dans la recherche, et les sites faits pour eux
+      const alt = obj === "alternance", qq = new RegExp(alt ? "alternan|apprenti" : "stage", "i").test(q) ? q : `${q} ${alt ? "alternance" : "stage"}`;
+      return [["Indeed", `https://fr.indeed.com/jobs?q=${e(qq)}&l=${e(v)}&fromage=14`],
+        alt ? ["La bonne alternance", "https://labonnealternance.apprentissage.beta.gouv.fr/recherche"] : ["1jeune1solution", `https://www.1jeune1solution.gouv.fr/stages?offre-de-stage%5Bquery%5D=${e(q)}`],
+        ["LinkedIn", `https://www.linkedin.com/jobs/search/?keywords=${e(qq)}&location=${e(v || "France")}&f_TPR=r1209600${alt ? "" : "&f_JT=I"}`],
+        ["HelloWork", `https://www.hellowork.com/fr-fr/emploi/recherche.html?k=${e(qq)}&l=${e(v)}`],
+        ["France Travail", `https://candidat.francetravail.fr/offres/recherche?motsCles=${e(qq)}&offresPartenaires=true&tri=1`],
+        ["JobTeaser", `https://www.jobteaser.com/fr/job-offers?q=${e(q)}`],
+        ["Welcome to the Jungle", `https://www.welcometothejungle.com/fr/jobs?query=${e(qq)}`]];
+    }
     return [["Indeed", `https://fr.indeed.com/jobs?q=${e(q)}&l=${e(v)}&fromage=7${cdi ? "&sc=0kf%3Ajt%28permanent%29%3B" : ""}`],
       ["LinkedIn", `https://www.linkedin.com/jobs/search/?keywords=${e(q)}&location=${e(v || "France")}&f_TPR=r604800`],
       ["France Travail", `https://candidat.francetravail.fr/offres/recherche?motsCles=${e(q)}&offresPartenaires=true&tri=1`],
@@ -393,6 +418,11 @@ ${text.slice(0, 12000)}`, { cache: false });
     const bloc = (k) => (sec[k] || []).filter(Boolean).join("\n");
     const contact = [p.telephone && "Tél. : " + p.telephone, p.email && "E-mail : " + p.email, (f.ville || p.mobilite) && "Lieu : " + (f.ville || p.mobilite), p.linkedin && "LinkedIn : " + p.linkedin.replace(/^https?:\/\/(www\.)?/, "")].filter(Boolean).join(" · ");
     const comp = [f.competences?.length && "Savoir-faire : " + f.competences.join(", "), f.logiciels?.length && "Logiciels : " + f.logiciels.join(", ")].filter(Boolean).join("\n");
+    if (PE() && PE().etudiant()) { // CV étudiant : la formation d'abord, puis les projets et les stages, sur une page
+      const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || f.etudes || "";
+      return [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || "", PE().ligneCV(), contact, "", "PROFIL", bloc("profil") || [f.diplome ? "Étudiant en " + f.diplome : p.titre, f.ecole].filter(Boolean).join(", ") + ".", "",
+        "FORMATION", forma, "", "PROJETS ET EXPÉRIENCES", bloc("experience") || "Stage, projet d'école ou job · Entreprise ou école · 2025\n(ce que tu as fait)", "", "COMPÉTENCES", comp || bloc("competences"), "", "LANGUES", (f.langues || []).join(" · ") || bloc("langues")].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
     return [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || "", contact, "", "PROFIL", bloc("profil") || [p.titre, f.experience && f.experience.toLowerCase().replace(/^d/, "D") ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ") + ".", "",
       "EXPÉRIENCE PROFESSIONNELLE", bloc("experience") || "Poste · Entreprise · 2020 - 2024\n(ce que tu as fait)", "", "FORMATION", bloc("formation") || f.etudes || "", "", "COMPÉTENCES", comp || bloc("competences"), "", "LANGUES", (f.langues || []).join(" · ") || bloc("langues")].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
@@ -406,7 +436,9 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (!aiKey() && !owner()) {
       const d = await demandeCV();
       if (d && (d.statut === "en_attente" || d.statut === "en_cours")) return toast("C'est déjà demandé : ton nouveau CV arrive dans Mes CV d'ici une heure environ.");
-      try { await state.db.doc("demandes/cv").set({ statut: "en_attente", demandeLe: new Date().toISOString() }); }
+      const et = PE() && PE().etudiant() ? { etudiant: { objectif: PE().objectif(), diplome: fiche()?.diplome || "", ecole: fiche()?.ecole || "", ligne3: PE().ligneCV(), periode: PE().phrase() },
+        consigne: "CV d'étudiant : ligne 3 = la ligne « ligne3 », puis les coordonnées ; rubriques dans l'ordre PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES ; une page." } : {};
+      try { await state.db.doc("demandes/cv").set({ statut: "en_attente", demandeLe: new Date().toISOString(), ...et }); }
       catch { return toast("La demande n'a pas pu partir. Réessaie."); }
       cvDem = { statut: "en_attente" }; panneaux();
       return toast("C'est envoyé à Claude : ton CV refait arrive dans Mes CV d'ici une heure environ. Tu n'as rien d'autre à faire.");
@@ -418,8 +450,10 @@ ${text.slice(0, 12000)}`, { cache: false });
         btn.disabled = true; btn.textContent = "Claude refait ton CV…";
         try {
           const { text } = await state.sample(`Réécris ce CV au propre, en français, pour qu'il passe les logiciels de tri (ATS) et tienne sur une page.
-Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES : PROFIL, EXPÉRIENCE PROFESSIONNELLE, FORMATION, COMPÉTENCES, LANGUES.
-Chaque expérience : une ligne « Intitulé · Société · AAAA - AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.
+${PE() && PE().etudiant() ? `C'est le CV d'un étudiant qui cherche ${PE().objectif() === "stage" ? "un stage" : "une alternance"}${f.diplome ? " (" + f.diplome + (f.ecole ? ", " + f.ecole : "") + ")" : ""}.
+Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 exactement « ${PE().ligneCV()} » ; ligne 4 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES, dans cet ordre : PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES.
+La formation en premier (diplôme préparé, école, années). Chaque stage, projet d'école ou job : une ligne « Intitulé · Entreprise ou école · AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.` : `Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES : PROFIL, EXPÉRIENCE PROFESSIONNELLE, FORMATION, COMPÉTENCES, LANGUES.
+Chaque expérience : une ligne « Intitulé · Société · AAAA - AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.`}
 Garde toutes les expériences et tous les faits. N'ajoute aucune compétence, aucun chiffre ni aucun fait absent du CV ou de la fiche. Réponds uniquement par le texte du CV.
 
 FICHE : métier ${p.titre || ""} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
@@ -444,7 +478,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `Remplie le ${esc(fmt(String(f.maj || f.faite).slice(0, 10)) || "")}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
-      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button></div>`;
+      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button><button type="button" class="small ghost" data-ec-open>🤖 Envoi automatique${state.profil?.envoiChrome?.actif ? " ✓" : ""}</button>` : ""}</div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
       el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
@@ -458,7 +492,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     if (!s) { off.insertAdjacentHTML("afterbegin", `<details class="fold" id="fi-offres"><summary><span class="fold-t">Chercher avec ma fiche</span><span class="fold-s" id="fi-offres-s"></span></summary><div class="fold-b" id="fi-offres-b"></div></details>`); s = document.getElementById("fi-offres"); }
     const montrer = !!f && !owner() && (p.postes || []).length;
     s.hidden = !montrer; if (!montrer) return;
-    $("#fi-offres-s").textContent = "7 derniers jours";
+    $("#fi-offres-s").textContent = PE() && PE().objectif() !== "emploi" ? (PE().objectif() === "stage" ? "Stages, 14 derniers jours" : "Alternances, 14 derniers jours") : "7 derniers jours";
     $("#fi-offres-b").innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Les recherches toutes prêtes pour chacun de tes postes visés, autour de ${esc(f.ville || p.mobilite || "chez toi")}. Quand une offre te plaît, ajoute-la dans « Candidatures ».</p>${recherche()}`;
   }
   document.addEventListener("click", (e) => {
@@ -484,9 +518,9 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
       ["👉", "2. Tu swipes", `<p class="vi-t">À droite, je la garde. À gauche, je passe. C'est le seul choix que tu as vraiment à faire.</p>`],
       ["✍️", "3. Claude prépare ton dossier", `<p class="vi-t">Pour chaque offre gardée, Claude écrit la lettre et adapte ton CV au poste${!owner() && INVITE_AUTO ? ", tout seul : rien à copier, rien à coller. Ton dossier arrive dans Suivi dans l'heure." : ", avec ton compte Claude. Jobolino ouvre Claude, tu valides, et le dossier revient tout seul dans l'appli."} Il n'invente jamais une compétence que tu n'as pas.</p>`],
       chrome ? ["🚀", "4. Claude postule à ta place", `<p class="vi-t">Sur ton ordinateur, dans la fiche de l'offre : « Copier la consigne pour Chrome », puis colle-la dans Claude (l'icône en haut à droite de Chrome). Il ouvre l'offre, se connecte avec ta session, remplit tout et joint ton CV. Toi, tu tapes seulement les codes reçus par e-mail.</p>`]
-        : ["📨", "4. Tu envoies en 2 minutes", `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »). Avec Claude payant et Chrome, Claude pourra même postuler à ta place.</p>`],
+        : ["📨", "4. L'envoi : toi en 1 minute, ou ton Claude Pro tout seul", owner() ? `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »).</p>` : `<p class="vi-t">Sans Claude Pro, c'est toi qui envoies, sur ton ordi : le favori « Remplir avec Jobolino » remplit le formulaire, tu joins CV et lettre et tu cliques sur « Envoyer ». Avec ton Claude Pro, son Claude dans Chrome envoie tout seul aux heures que tu choisis (CV & lettres, « Envoi automatique »). Dans les deux cas, tes comptes sur les sites, c'est toi qui les crées.</p>`],
       ["📅", "5. Jobolino suit tout", `<p class="vi-t">Relance proposée au bon moment, réponses des recruteurs, entretiens dans l'agenda, préparation d'entretien avec Claude, et « Qui contacter » pour écrire au bon recruteur sur LinkedIn. Tu vois où tu en es d'un coup d'œil.</p>`],
-      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
+      ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}${!owner() && mobile() ? `<li>Installe aussi Jobolino sur ton ordinateur : je te donne le lien juste après.</li>` : ""}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
     ];
   }
   function viDraw() {
@@ -506,12 +540,68 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     viEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vi]"); if (!b) return;
       const v = b.dataset.vi;
-      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(guideClaude, 400); if (v === "go") location.hash = "#plateformes"; return; }
+      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(() => (ordiAuto() || guideClaude()), 400); if (v === "go") location.hash = "#plateformes"; return; }
       viStep = Math.max(0, Math.min(viSlides.length - 1, viStep + Number(v))); viDraw();
     });
   }
   window.jobelloVisite = visite;
   document.addEventListener("jobello:claude-connecte", () => { try { panneaux(); } catch {} });
+
+  /* ---------- Jobolino sur mon ordi (17/12/2026) ----------
+     Pour les invités : après la fiche (et une fois pour ceux déjà inscrits), l'appli propose de l'installer aussi sur l'ordinateur.
+     Le lien porte le code de l'invitation de ce téléphone (Gate.lienAppareil → app_add_device, 3 appareils max) : l'ordi entre sans redemander de code.
+     Rien de promis qui n'existe pas : l'envoi tout seul après le swipe (agents dans Chrome) reste réservé au propriétaire. */
+  const mobile = () => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (window.matchMedia && matchMedia("(pointer:coarse)").matches && innerWidth < 900);
+  let ordiEl = null, ordiLien = null, installEvt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+  function ordiAuto() {
+    if (owner() || ordiEl || ovEl || viEl || !mobile() || ls.get("ordi.vu", "")) return false;
+    ordi(); return true;
+  }
+  function ordiCorps() {
+    const mail = (state.profil?.email || "").trim(), l = ordiLien;
+    const bloque = l && l.erreur === "max" ? `<p class="fi-found">Ton invitation est déjà ouverte sur 3 appareils. Si tu as changé d'ordinateur, demande une nouvelle invitation à la personne qui t'a invité.</p>` : l && l.erreur === "revoked" ? `<p class="fi-found">Ton invitation n'est plus valable.</p>` : "";
+    if (!mobile()) return `<p class="fi-lead">Tu es déjà sur ton ordinateur. Pour garder Jobolino à portée de clic, installe-le comme une appli.</p>
+      ${installEvt ? `<div class="row"><button type="button" class="primary" data-ordi="installer">Installer Jobolino sur cet ordi</button></div>` : `<p class="fi-note">Dans Chrome ou Edge : clique sur l'icône « Installer » au bout de la barre d'adresse. Sur Mac avec Safari : menu Fichier, « Ajouter au Dock ».</p>`}
+      ${ordiPlus()}`;
+    return `<p class="fi-lead">Installe aussi Jobolino sur ton ordinateur. Tu retrouves tout, avec le même compte, et c'est sur grand écran que tu postules le plus vite.</p>
+      <ul style="line-height:1.5;padding-left:20px;margin:0 0 10px"><li>Tu swipes tes offres et Claude prépare ton CV et ta lettre, comme sur le téléphone.</li><li>Tes CV et lettres se téléchargent d'un clic, prêts à joindre.</li><li>Le favori « Remplir avec Jobolino » remplit les formulaires des sites en un seul geste.</li></ul>
+      ${bloque}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${mail ? `<button type="button" class="primary" data-ordi="mail"${l ? "" : " disabled"}>M'envoyer le lien par e-mail</button>` : ""}<button type="button" class="${mail ? "" : "primary"}" data-ordi="copier"${l ? "" : " disabled"}>Copier le lien</button>${navigator.share ? `<button type="button" class="ghost" data-ordi="partager"${l ? "" : " disabled"}>Envoyer autrement</button>` : ""}</div>
+      ${l ? "" : `<p class="fi-note" role="status">Préparation du lien…</p>`}
+      <ol style="line-height:1.5;padding-left:20px;margin:12px 0 10px"><li>Sur ton ordi, ouvre le lien dans Chrome (ou Edge, ou Safari).</li><li>Connecte-toi avec le même compte que sur ton téléphone.</li><li>Clique sur l'icône « Installer » au bout de la barre d'adresse : Jobolino s'ouvre alors comme une vraie appli.</li></ol>
+      ${ordiPlus()}`;
+  }
+  const ordiPlus = () => `<h3 style="margin:14px 0 4px;font-size:1rem">Avec ou sans Claude Pro : ce qui change</h3>${window.jobelloNuance ? window.jobelloNuance(false) : ""}
+      <div class="fi-act"><button type="button" class="small" data-ec-open>🤖 J'ai Claude Pro : activer l'envoi automatique</button></div>`;
+  function ordiDraw() {
+    if (!ordiEl) return;
+    ordiEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Jobolino sur ton ordi">
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Encore plus simple</span><h2>💻 Jobolino sur ton ordi</h2></div><button type="button" class="ghost" data-ordi="fermer">${mobile() ? "Plus tard" : "Fermer"}</button></div>
+      ${ordiCorps()}</div>`;
+  }
+  async function ordi() {
+    if (ordiEl || owner()) return;
+    ls.set("ordi.vu", todayISO());
+    ordiEl = document.createElement("div"); ordiEl.className = "overlay fi-ov"; document.body.appendChild(ordiEl); lockScroll(); ordiDraw();
+    ordiEl.addEventListener("click", ordiClic);
+    if (mobile() && !ordiLien) { const base = (window.GATE_CFG && GATE_CFG.link) || location.origin + location.pathname;
+      try { ordiLien = window.Gate && Gate.lienAppareil ? await Gate.lienAppareil() : { url: base }; } catch { ordiLien = { url: base }; }
+      ordiDraw(); }
+  }
+  async function ordiClic(e) {
+    const b = e.target.closest("[data-ordi]"); if (!b) return;
+    const a = b.dataset.ordi, url = ordiLien?.url || "";
+    const texte = `Mon lien pour installer Jobolino sur mon ordinateur : ouvre-le dans Chrome, connecte-toi avec le même compte, puis clique sur « Installer » au bout de la barre d'adresse.\n\n${url}`;
+    if (a === "fermer") { ordiEl.remove(); ordiEl = null; unlockScroll(); return; }
+    if (a === "installer" && installEvt) { installEvt.prompt(); try { await installEvt.userChoice; } catch {} installEvt = null; ordiDraw(); return; }
+    if (!url) return;
+    if (a === "mail") { location.href = `mailto:${encodeURIComponent((state.profil?.email || "").trim())}?subject=${encodeURIComponent("Jobolino sur mon ordinateur")}&body=${encodeURIComponent(texte)}`; return toast("Envoie le mail à toi-même, puis ouvre-le sur ton ordi"); }
+    if (a === "copier") { try { await navigator.clipboard.writeText(url); toast("Lien copié : ouvre-le sur ton ordi"); } catch { prompt("Copie ce lien :", url); } return; }
+    if (a === "partager") { try { await navigator.share({ title: "Jobolino sur mon ordi", text: texte }); } catch {} return; }
+  }
+  window.jobelloOrdi = ordi;
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-ordi-open]")) ordi(); if (ordiEl && e.target.closest("[data-ec-open]")) { ordiEl.remove(); ordiEl = null; unlockScroll(); } });
 
   /* ---------- Première ouverture : la fiche s'ouvre seule si le profil est vide ---------- */
   const _render = render;
@@ -543,7 +633,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     vu = true;
     const p = state.profil;
     if (!owner()) demandeCV().then(() => { try { panneaux(); } catch {} });
-    if (!owner() && fiche()) { setTimeout(() => { if (!document.querySelector(".gt-ov,.jb-ov")) guideClaude(); }, 1500); return; }
+    if (!owner() && fiche()) { setTimeout(() => { if (!document.querySelector(".gt-ov,.jb-ov")) ordiAuto() || guideClaude(); }, 1500); return; }
     if (owner() || fiche() || !vide(p) || state.cands.length > 3) return;
     if (ls.get("fiche.plusTard", "") === todayISO()) return;
     // attendre que les écrans d'invitation et de connexion soient fermés

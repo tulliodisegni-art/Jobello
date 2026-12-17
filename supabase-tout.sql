@@ -177,3 +177,23 @@ grant select, insert on public.gf_profiles to authenticated;
 grant update (handle, name) on public.gf_profiles to authenticated;
 grant select, insert, update, delete on public.gf_follows to authenticated;
 grant select, insert, update, delete on public.gf_shared to authenticated;
+
+-- 17/12/2026 : ajouter un appareil (l'ordinateur) à une invitation déjà utilisée sur le téléphone.
+-- Seul un appareil déjà reconnu peut le demander ; 3 appareils au plus par invitation ; retirer l'invitation ferme tous les appareils.
+create or replace function public.app_add_device(p_app text, p_device text) returns text
+language plpgsql security definer set search_path = public as $$
+declare c text; inv app_invites;
+begin
+  if p_device is null or length(p_device) < 8 then return 'invalid'; end if;
+  select d.code into c from app_devices d where d.device = p_device and d.app = p_app;
+  if c is null then return 'invalid'; end if;
+  select * into inv from app_invites where code = c for update;
+  if not found then return 'invalid'; end if;
+  if inv.revoked then return 'revoked'; end if;
+  if inv.uses >= inv.max_uses then
+    if inv.max_uses >= 3 then return 'max'; end if;
+    update app_invites set max_uses = max_uses + 1 where code = c;
+  end if;
+  return c;
+end $$;
+grant execute on function public.app_add_device(text, text) to anon, authenticated;

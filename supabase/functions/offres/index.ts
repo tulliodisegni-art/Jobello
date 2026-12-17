@@ -160,6 +160,10 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
+  // alternants et stagiaires (17/12/2026) : on ajoute « alternance » ou « stage » aux mots cherchés
+  const etu = fiche.objectif === "alternance" || fiche.objectif === "stage" ? fiche.objectif
+    : contrats.length && contrats.every((x) => x === "Alternance" || x === "Stage") ? (contrats.includes("Alternance") ? "alternance" : "stage") : "";
+  const motEtu = (q: string) => !etu || (etu === "alternance" ? /alternan|apprenti/i : /stage/i).test(q) ? q : `${q} ${etu}`;
   const alertes = (test ? null : await getDoc(owner, "alertes/jour")) || { offres: [], vus: [] };
   const vus = new Set<string>([...(alertes.vus || []), ...((alertes.offres || []) as Offre[]).map((o) => o.url)]);
   const cands = test ? [] : (await rest(`docs?owner=eq.${owner}&col=eq.candidatures&select=data->>lien`)) || [];
@@ -167,7 +171,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const limite = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
   const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { HelloWork: 0, "France Travail": 0 };
   for (const q of postes) {
-    const res = [...(await chercherHelloWork(q, ville)), ...(await chercherFranceTravail(q, ville, rayon))];
+    const res = [...(await chercherHelloWork(motEtu(q), ville)), ...(await chercherFranceTravail(motEtu(q), ville, rayon))];
     await attendre(800);
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;

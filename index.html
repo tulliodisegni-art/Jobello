@@ -2330,7 +2330,7 @@ function renderKit() {
     ${item("Titre du profil", k.titre || pr.titre, false, "k:titre")}${item("Titre court (champ limité)", k.titreCourt, false, "k:titreCourt")}
     ${item("Résumé / À propos", k.resume || pr.pitch, true, "k:resume")}${item("Résumé court (300 caractères)", k.resumeCourt, false, "k:resumeCourt")}
     ${item("Compétences", k.competences, true, "k:competences")}
-    ${item("Prétentions salariales", k.pretentions || pr.salaire, false, "k:pretentions")}${item("Disponibilité", dispo(), false, "p:disponibilite")}${item("Poste recherché", k.recherche, false, "k:recherche")}${item("Langues", k.langues, false, "k:langues")}
+    ${item(window.jobelloPeriodes?.etudiant() ? "Rémunération souhaitée" : "Prétentions salariales", k.pretentions || pr.salaire, false, "k:pretentions")}${item("Disponibilité", dispo(), false, "p:disponibilite")}${item("Poste recherché", k.recherche, false, "k:recherche")}${item("Langues", k.langues, false, "k:langues")}
     ${blocks("experiences", "Expériences", k.experiences || [], (x, i) => block("experiences", x, i, x.poste || "Poste ?", [x.societe, x.contrat, x.dates].filter(Boolean).join(" · "), `${mini("Poste", x.poste)}${mini("Société", x.societe)}${mini("Dates", x.dates)}${mini("Description", x.desc)}`))}
     ${blocks("formations", "Formation", k.formations || [], (x, i) => block("formations", x, i, x.diplome || "Diplôme ?", [x.ecole, x.dates].filter(Boolean).join(" · "), `${mini("Diplôme", x.diplome)}${mini("École", x.ecole)}${mini("Dates", x.dates)}`))}
     ${cv ? `<div class="row"><a class="btn small" href="/_blob/${esc(cv.assetId)}" target="_blank" rel="noopener">Ouvrir mon CV (PDF) à déposer</a><a class="btn small" href="#documents">Choisir un autre CV</a></div>` : ""}`;
@@ -2786,7 +2786,7 @@ function aiError(e) {
   return ({ not_granted: window.jobelloStore ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
     cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: "Demande-le à Claude dans ton projet Jobello.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
 }
-const dispo = () => state.profil?.disponibilite || "Disponible sous 1 mois (préavis)";
+const dispo = () => { const E = window.jobelloPeriodes; return (E && E.etudiant() && E.dispo()) || state.profil?.disponibilite || (E && E.etudiant() ? "Disponible rapidement" : "Disponible sous 1 mois (préavis)"); }; // alternants et stagiaires : leurs périodes (etudiant.js)
 function profileText() {
   const p = state.profil || {};
   const cv = state.docs.find((d) => d.id === editing?.cv) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
@@ -2802,14 +2802,14 @@ const humanStyle = () => `STYLE (le texte doit sembler écrit par le candidat lu
 - Formules interdites : « C'est avec un grand intérêt », « Fort de », « dynamique », « rigoureux et motivé », « je suis convaincu que », « véritable », « au cœur de », « levier », « synergie », « valeur ajoutée », « n'hésitez pas », « en somme », « par ailleurs » en début de phrase, « je me permets de ».
 - Un fait précis et réel du CV (une entreprise, un produit, un essai, un outil) vaut mieux que trois qualités générales.
 - ${estMecanique() ? "Vocabulaire d'ingénieur mécanique, précis et technique : un recruteur technique doit reconnaître un ingénieur, pas un texte générique. Décris ce qu'il a fait avec les vrais termes du métier quand le CV les justifie : conception et reconception de pièces et de sous-ensembles, rétroconception, modélisation 3D et mises en plan en CAO (SolidWorks, CATIA V5), cotation fonctionnelle ISO GPS, tolérancement et chaînes de cotes, dimensionnement, choix des matériaux et des procédés (injection, surmoulage, usinage), prototypage, plans de validation, essais de qualification, dossiers de définition et de justification, industrialisation, suivi fournisseurs. Toujours dans des phrases naturelles, jamais en liste." : `Vocabulaire précis du métier du candidat (${metierProfil() || "voir son CV"}) : un recruteur du métier doit le reconnaître, pas un texte générique. Décris ce qu'il a fait avec les vrais termes de son métier, ceux que le CV justifie (missions, outils, dossiers, résultats). Toujours dans des phrases naturelles, jamais en liste.`}
-- Les mots-clés de l'offre : glisses-en quelques-uns naturellement dans les phrases, jamais en liste ni recopiés à la suite.`;
+- Les mots-clés de l'offre : glisses-en quelques-uns naturellement dans les phrases, jamais en liste ni recopiés à la suite.${window.jobelloPeriodes?.regle() ? "\n" + window.jobelloPeriodes.regle() : ""}`;
 /* CV adapté à une offre : on remplace la ligne de titre et le paragraphe PROFIL, le reste du CV ne bouge pas */
 const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim() === l.trim().toUpperCase();
 function tailorCV(text, titre, profil, poste, ville) {
   const L = String(text || "").replace(/\r/g, "").split("\n");
   if (titre && L.length > 1) L[1] = titre;
   const p = String(poste || "").replace(/\s*[\(\[]?\b[HF]\s*\/\s*[HF]\b[\)\]]?/gi, "").replace(/\s*-\s*$/, "").trim();
-  if (p && /^recherche/i.test(L[2] || "")) L[2] = `Recherche un poste ${dePoste(p)}${ville ? " · " + String(ville).replace(/\s*\(\d+\)/, "") : ""}`;
+  if (p && /^recherche/i.test(L[2] || "")) L[2] = window.jobelloPeriodes?.etudiant() ? window.jobelloPeriodes.ligneCV() : `Recherche un poste ${dePoste(p)}${ville ? " · " + String(ville).replace(/\s*\(\d+\)/, "") : ""}`;
   const i = L.findIndex((l) => /^(PROFIL|R[ÉE]SUM[ÉE]|[ÀA] PROPOS)/.test(l.trim()));
   if (profil && i >= 0) { let j = i + 1; while (j < L.length && !isHead(L[j])) j++; L.splice(i + 1, j - i - 1, profil); }
   return L.join("\n");
@@ -4271,12 +4271,19 @@ function societeHTML(c) {
     ${ppl.length ? `<span class="lbl">Tes contacts</span><div class="row">${ppl.map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom)}${p.role ? " · " + esc(p.role.split(",")[0]) : ""}</button>`).join("")}</div>` : ""}
     ${links}</div></details>`;
 }
+/* Fourchette de salaire demandée dans « Qui sont-ils ? » : selon le profil (plus jamais le parcours du propriétaire pour les autres) */
+function salaireConsigne() {
+  const E = window.jobelloPeriodes, f = state.profil?.fiche || {};
+  if (E && E.etudiant()) return `rémunération habituelle d'un ${E.objectif() === "stage" ? "stagiaire (gratification)" : "alternant (pourcentage du SMIC selon l'âge et l'année)"} pour ce poste`;
+  if (window.jobelloIsOwner && window.jobelloIsOwner()) return "fourchette habituelle pour ce poste avec ~5 ans d'expérience en Île-de-France";
+  return `fourchette habituelle pour ce poste${f.experience ? " avec une expérience de " + String(f.experience).toLowerCase().replace(/\s*\(.*\)/, "") : ""}${villeProfil() ? " autour de " + villeProfil() : ""}`;
+}
 async function aiSociete(btn) {
   if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
   const c = editing; btn.disabled = true; btn.textContent = "Claude prépare la fiche…";
   try {
     const r = await state.sample.json(`Fais une fiche société en français pour un candidat ${metierProfil() || "en recherche d'emploi"}. Société : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}, ${c.ville || ""}. Poste visé : ${c.poste || ""}.
-Réponds uniquement en JSON : {"nom":"","activite":"2-3 phrases","produits":["..."],"clients":["..."],"actualite":["..."],"taille":"","sites":"sites en Île-de-France","salaire":"fourchette habituelle pour ce poste avec ~5 ans d'expérience en Île-de-France","avis":"","entretien":"comment se passent généralement les entretiens","mode":"direct si la société embauche pour ses propres produits ou projets, prestataire si c'est une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients"}
+Réponds uniquement en JSON : {"nom":"","activite":"2-3 phrases","produits":["..."],"clients":["..."],"actualite":["..."],"taille":"","sites":"sites en Île-de-France","salaire":"${salaireConsigne()}","avis":"","entretien":"comment se passent généralement les entretiens","mode":"direct si la société embauche pour ses propres produits ou projets, prestataire si c'est une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients"}
 N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas d'actualité au-delà de ce que tu sais avec certitude.`, { cache: false });
     if (!r?.nom && !r?.activite) throw { code: "invalid_json" };
     const id = socKey(c.groupe || c.entreprise).replace(/ /g, "-") || "societe";
@@ -4763,8 +4770,8 @@ function roundsHTML(c, plat) {
   return `<details class="sec"><summary>Mes entretiens passés <small>${R.length}</small></summary><div class="body">${R.map((r) => `<div class="round"><b>${r.n}. ${esc(roundTxt(r))}</b>${r.merci ? ` <span class="muted" style="font-size:.8rem">· remerciement envoyé</span>` : ""}${r.notes ? `<p style="margin:2px 0 0;white-space:pre-wrap;font-size:.9rem">${esc(r.notes)}</p>` : ""}</div>`).join("")}</div></details>`;
 }
 function negoText(c) {
-  const o = c.offre || {}, min = state.profil?.salaire || "45 k€", pr = state.profil || {};
-  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation) et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
+  const o = c.offre || {}, min = state.profil?.salaire || (window.jobelloIsOwner && window.jobelloIsOwner() ? "45 k€" : "…"), pr = state.profil || {};
+  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
 }
 function offreHTML(c) {
   if (c.statut !== "offre") return "";
@@ -5972,6 +5979,9 @@ render();
 <script src="plus.js"></script>
 <script src="ciblage.js"></script>
 <script src="accueil.js"></script>
+<script src="parcours.js"></script>
+<script src="etudiant.js"></script>
+<script src="envoi-chrome.js"></script>
 <script src="portfolio.js"></script>
 <script src="offres-auto.js"></script>
 <script src="postuler.js"></script>
