@@ -14,7 +14,7 @@ const out = join(root, "www");
 rmSync(out, { recursive: true, force: true });
 // tout ce qui n'est pas l'appli web reste dehors
 const skip = new Set([
-  ".git", ".github", ".gitignore", ".pub", "node_modules", "www", "ios", "android", "assets", "scripts", "supabase", "claude-ia",
+  ".git", ".github", ".gitignore", ".pub", "node_modules", "www", "ios", "android", "assets", "scripts", "supabase", "claude-ia", "extension", "jobolino-robot.zip",
   "package.json", "package-lock.json", "capacitor.config.json", "build.py",
   "sw.js", "gate.js", "manifest.webmanifest",
   "appli", "appli-natifs.json", // mise à jour express : paquet publié avec le site (scripts/paquet_appli.mjs)

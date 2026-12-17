@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Jobolino : envoi automatique",
+  "short_name": "Jobolino",
+  "version": "0.1.0",
+  "description": "Envoie tes candidatures Jobolino toutes seules, depuis ton Chrome, aux heures que tu choisis (abonnement Coach+).",
+  "icons": { "16": "icone-16.png", "48": "icone-48.png", "128": "icone-128.png" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icone-16.png", "48": "icone-48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage", "alarms", "tabs", "scripting"],
+  "host_permissions": ["https://vvxkkqcmjrwytagbxdfg.supabase.co/*", "https://tulliodisegni-art.github.io/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "content_scripts": [
+    { "matches": ["https://tulliodisegni-art.github.io/Jobello/*"], "js": ["lien.js"], "run_at": "document_idle" }
+  ]
+}
