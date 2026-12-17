@@ -239,7 +239,7 @@
   const _draw = drawCandSum;
   drawCandSum = function () {
     const r = _draw.apply(this, arguments), c = editing, sh = document.querySelector("#overlay .sheet");
-    try { const brief = sh && sh.querySelector(".brief"), h = c && atsHTML(c); if (brief && h) brief.insertAdjacentHTML("beforeend", h); } catch (e) {}
+    try { const brief = sh && (sh.querySelector("#tir-dossier-plus") || sh.querySelector(".brief")), h = c && atsHTML(c); if (brief && h) brief.insertAdjacentHTML("beforeend", h); } catch (e) {}
     return r;
   };
 

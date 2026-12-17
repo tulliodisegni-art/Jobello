@@ -394,6 +394,21 @@ details.sec > summary { list-style: none; cursor: pointer; padding: 12px 14px; f
 details.sec > summary::-webkit-details-marker { display: none; }
 details.sec > summary small { font-family: var(--body); font-weight: 500; color: var(--muted); font-size: 0.82rem; text-align: right; }
 details.sec > .body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+/* Fiche candidature rangée (17/12) : où j'en suis, 4 boutons, tiroirs */
+.ou-jen-suis { background: var(--hero); color: var(--hero-fg); border-radius: 14px; padding: 11px 14px; }
+.ou-jen-suis b { font-family: var(--display); font-size: 1.02rem; display: block; }
+.ou-jen-suis p { margin: 4px 0 0; font-size: .88rem; color: var(--hero-muted); }
+.ou-jen-suis button { margin-left: 4px; }
+.fiche-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fiche-acts button { width: 100%; justify-content: center; min-height: 44px; padding: 8px 6px; font-size: .9rem; }
+.tiroirs { display: flex; flex-direction: column; gap: 8px; }
+details.tir > summary { padding: 13px 14px; }
+details.tir > summary .tir-t { display: flex; flex-direction: column; font-size: 1rem; min-width: 0; }
+details.tir > summary .tir-t small { text-align: left; margin-top: 2px; }
+details.tir > summary .tir-c { color: var(--muted); font-size: 1.3rem; transition: transform .15s; flex: none; }
+details.tir[open] > summary .tir-c { transform: rotate(90deg); }
+details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.fil-mail summary { cursor: pointer; color: var(--accent); font-size: .84rem; font-weight: 600; }
 .status-chips { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 2px; }
 .status-chips button { white-space: nowrap; font-size: 0.82rem; padding: 6px 10px; border-radius: 999px; color: var(--st); border-color: color-mix(in srgb, var(--st) 40%, var(--line)); }
 .status-chips button[aria-pressed="true"] { background: var(--st); color: var(--surface); border-color: var(--st); }
@@ -2383,7 +2398,7 @@ function openSheet(html, kind) {
 }
 function cheminEl(el, racine) { const p = []; while (el && el !== racine) { const par = el.parentElement; if (!par) break; p.unshift(`:scope > :nth-child(${[...par.children].indexOf(el) + 1})`); el = par; } return p.join(" ").replace(/ :scope/g, ""); }
 let docBack = null;
-function closeSheet() { suiteMode = ""; hadCallOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; }
+function closeSheet() { suiteMode = ""; hadCallOpen = false; stopOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; }
 const opts = (arr, v) => arr.map((x) => Array.isArray(x) ? x : [x, x]).map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
 const datalist = (id, arr) => `<datalist id="${id}">${arr.map((x) => `<option value="${esc(x)}"></option>`).join("")}</datalist>`;
 const uniq = (f) => [...new Set(state.cands.map((c) => (c[f] || "").trim()).filter(Boolean))];
@@ -4014,6 +4029,7 @@ function openCand(id, task, obj) {
   editing = structuredClone(c); editing.historique = editing.historique || [];
   if (rangeAncienEntretien(editing)) saveCand(editing);
   const rs = relanceRoutes(editing), li = rs.findIndex((r) => r.k === "li");
+  stopOpen = false;
   sumRoute = (task === "li" || (needsRecruiter(editing) && !isDue(editing))) && li >= 0 ? li : 0;
   drawCandSum();
 }
@@ -4029,13 +4045,11 @@ function drawCandSum() {
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre);
   const poste = (c.resume ? `<p style="margin:0">${esc(c.resume)}</p>` : `<p class="muted" style="margin:0">Pas encore de résumé du poste : « Modifier les infos » puis colle le texte de l'offre.</p>`)
     + ((c.motsCles || []).length ? `<div class="kw">${c.motsCles.map((k) => `<i>${esc(k)}</i>`).join("")}</div>` : "")
-    + ((c.preparation || []).length ? `<span class="lbl">Pense-bête pour l'entretien</span><ul style="margin:0">${c.preparation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "")
     + (c.conseilRelance ? `<div class="tip">${esc(c.conseilRelance)}</div>` : "")
     + salaryLine(c, societeOf(c))
     + `<details class="annonce" id="annonce"><summary>${c.description || c.annonce ? "Lire l'annonce complète" : "Annonce non gardée"}</summary>${c.description || c.annonce ? annonceHTML(c) : `<p class="muted" style="margin:0;font-size:.88rem">Ouvre l'offre tant qu'elle est en ligne, copie son texte et colle-le dans « Modifier les infos » (Texte de l'offre) : tu pourras la relire ici même quand l'annonce aura disparu.</p>`}</details>`
     + `<div class="row">${offerLinks(c, false)}</div>`;
-  const stopRow = `<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span><button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button><button type="button" class="small" data-act="rel-pause">En pause</button><button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div>`;
-  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${stopRow}${rt.k !== "contact" ? langBtns(relLang(c), "rl-lang") : ""}
+  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${rt.k !== "contact" ? langBtns(relLang(c), "rl-lang") : ""}
       ${routes.length > 1 ? `<div class="seg" role="group" aria-label="Comment relancer">${routes.map((x, i) => `<button type="button" data-route="${i}" aria-pressed="${x === rt}">${esc(x.label)}</button>`).join("")}</div>` : ""}
       <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
@@ -4044,35 +4058,72 @@ function drawCandSum() {
       <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser avec Claude</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
+  /* 17/12/2026 (Tullio) : fiche rangée en une page : où j'en suis + 4 boutons en haut, ce qui presse juste dessous, puis 5 tiroirs fermés. Rien n'a disparu. */
+  const today = todayISO(), arch = archivedCand(c), R = c.reponseMail, ma = c.mailAuto;
+  const repFait = !!(R && R.envoye && R.envoyeAuto), merciFait = !!(ma && ma.statut === "envoye");
+  const entAVenir = !!c.dateEntretien && c.dateEntretien >= today;
+  const tir = (id, ico, t, sub, body) => body && body.trim() ? `<details class="sec tir" id="${id}"><summary><span class="tir-t">${ico} ${t}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="tir-c" aria-hidden="true">›</span></summary><div class="body">${body}</div></details>` : "";
+  const ico = (d) => `<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const I_TEL = ico('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>');
+  const I_OK = ico('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'), I_MAIL = ico('<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 5L2 7"/>');
+  const I_PAUSE = ico('<circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/>'), I_EDIT = ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
+  // Où j'en suis : une phrase
+  const jours = (d) => d ? Math.max(0, Math.round((Date.parse(today) - Date.parse(String(d).slice(0, 10))) / 864e5)) : 0;
+  const quand = (d, h) => fmt(d, { weekday: "long", day: "numeric", month: "long" }) + (h ? " à " + String(h).replace(":", " h ") : "");
+  const nEnt = (c.entretiens || []).length + (c.dateEntretien ? 1 : 0);
+  let ouTitre = LABEL[c.statut] || "Candidature";
+  if (c.statut === "a_envoyer") ouTitre = c.dossierPret ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
+  else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
+  else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
+    : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
+  else if (c.statut === "offre") ouTitre = "Offre reçue : à toi de répondre";
+  else if (c.statut === "refus") ouTitre = `Refus reçu${c.dateReponse ? " le " + fmt(c.dateReponse) : ""}`;
+  else if (c.statut === "abandon") ouTitre = "Candidature abandonnée";
+  if (c.decision === "pause" && !arch) ouTitre = "En pause · " + ouTitre;
+  const ouSous = [c.statut === "entretien" && (merciFait || c.remerciement) && !entAVenir ? `Remerciement envoyé le ${fmt(merciFait && ma.envoyeLe ? ma.envoyeLe.slice(0, 10) : c.remerciement)}` : "", next].filter(Boolean).join(" · ");
+  // 4 boutons
+  const b1 = afterInterview(c) && !c.attente ? `<button type="button" class="primary" data-act="go-suite">${I_OK} Entretien fait, et ensuite ?</button>`
+    : !arch && c.statut !== "offre" ? `<button type="button" class="primary" data-act="hc-open">${I_TEL} J'ai eu un contact</button>` : "";
+  const b2 = `<button type="button"${b1 ? "" : ' class="primary"'} data-act="go-ech">${I_MAIL} ${arch ? "Répondre" : "Relancer / répondre"}</button>`;
+  const b3 = arch ? "" : `<button type="button" data-act="go-stop" aria-expanded="${stopOpen}">${I_PAUSE} Pause ou arrêter</button>`;
+  const b4 = `<button type="button" data-act="sum-edit">${I_EDIT} Modifier</button>`;
+  const stopPanel = stopOpen && !arch ? `<div class="relance-box" id="stop-box">${c.decision === "pause" ? `<div class="row stop-row"><span class="muted">En pause :</span><button type="button" class="small primary" data-act="rel-reprendre">Reprendre les relances</button></div>` : ""}<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span>${canRel ? `<button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button>` : ""}${c.decision === "pause" ? "" : `<button type="button" class="small" data-act="rel-pause">En pause</button>`}<button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div></div>` : "";
+  // Fil des échanges : mails reçus et historique fusionnés (un mail n'apparaît qu'une fois)
+  const debut = (t) => norm(String(t || "")).slice(0, 40);
+  const mailsEv = (c.mails || []).map((m) => ({ date: m.date || "", html: `📩 <b>${esc(MAILTYPES[m.type] || "Mail reçu")}</b>${m.de ? ` <span class="muted">de ${esc(m.de)}</span>` : ""} : ${esc(m.resume || "")}${m.auto ? ` <span class="muted" style="font-size:.8rem">(lu par Claude)</span>` : ""}${m.texte ? `<details class="fil-mail"><summary>Lire le mail</summary><p style="white-space:pre-wrap;margin:4px 0 0">${esc(m.texte)}</p></details>` : ""}`, cle: debut(m.resume) }));
+  const histEv = (c.historique || []).filter((h) => !(/^Mail reçu/i.test(h.texte || "") && mailsEv.some((m) => m.date === h.date && m.cle && debut(String(h.texte).replace(/^[^:]*:\s*/, "")).slice(0, 25) === m.cle.slice(0, 25)))).map((h) => ({ date: h.date || "", html: esc(h.texte) }));
+  const fil = mailsEv.concat(histEv).map((e, i) => ({ ...e, i })).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
+  const filHTML = fil.length ? `<span class="lbl">Tout le fil, du plus récent au plus ancien</span><div class="timeline">${fil.map((e) => `<div><span class="mono muted">${fmt(e.date)}</span> ${e.html}</div>`).join("")}</div>` : "";
+  // Contenu des tiroirs
+  const tEnt = tir("tir-entretiens", "🗓", "Mes entretiens", [(c.entretiens || []).length ? `${(c.entretiens || []).length} passé${(c.entretiens || []).length > 1 ? "s" : ""}` : "", c.dateEntretien && !entAVenir ? "dernier le " + fmt(c.dateEntretien) : ""].filter(Boolean).join(" · "),
+    (c.dateEntretien && !entAVenir ? visioBox(c) : "") + roundsHTML(c, true));
+  const tEch = tir("tir-echanges", "💬", "Échanges et relances", [(c.mails || []).length ? `${c.mails.length} mail${c.mails.length > 1 ? "s" : ""} reçu${c.mails.length > 1 ? "s" : ""}` : "", fil[0] ? "dernier le " + fmt(fil[0].date) : ""].filter(Boolean).join(" · "),
+    (repFait ? replyBoxHTML(c) : "") + (merciFait ? mailAutoHTML(c) : "") + liAutoDoneHTML(c) + relanceMailDoneHTML(c) + (!urgent && relBox ? relBox : "") + (arch && c.statut !== "refus" ? "" : rrHTML(c)) + filHTML);
+  const penseBete = (c.preparation || []).length ? `<div class="tip"><b>Pense-bête pour l'entretien</b><ul style="margin:4px 0 0">${c.preparation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  const tPrep = tir("tir-prepa", "🎯", "Préparer l'entretien", [c.prepa ? "prépa prête" : "", (c.questionsEntretien || []).length ? (c.questionsEntretien || []).length + " question" + ((c.questionsEntretien || []).length > 1 ? "s" : "") : "", c.analyse ? "mes chances" : ""].filter(Boolean).join(" · "),
+    penseBete + prepaHTML(c) + qPosteHTML(c) + fitSummaryHTML(c) + `<div id="tir-prepa-plus"></div>`);
+  const tPoste = tir("sec-poste", "📄", "Le poste et la société", [c.analyse ? `${c.analyse.score} % · ${VERD[c.analyse.verdict] || ""}` : c.ville, societeOf(c) ? "qui sont-ils" : ""].filter(Boolean).join(" · "),
+    poste + (c.contact ? `<p class="muted" style="margin:0;font-size:.88rem">Contact : ${esc(c.contact)}</p>` : "")
+    + (md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.85rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : "")
+    + societeHTML(c) + `<div id="tir-poste-plus"></div>`);
+  const tDos = tir("tir-dossier", "📎", "Mon dossier", [cv && "CV", lt && "lettre", c.notes && "notes"].filter(Boolean).join(" + ") || "CV, lettre, notes",
+    (arch || c.statut === "a_envoyer" ? "" : dossierDocsHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.88rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + "% adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? " · " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-    ${refusAutoBox(c)}${sansNouvellesBox(c)}<div class="brief"><div class="meta">${chips.map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
-      ${next ? `<p style="margin:0"><b>${esc(next)}</b>${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}
-      ${c.contact ? `<p class="muted" style="margin:0;font-size:.88rem">Contact : ${esc(c.contact)}</p>` : ""}
-      ${afterInterview(c) ? `<div class="row"><button type="button" class="primary" data-act="go-suite"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> Entretien fait, et ensuite ?</button></div>` : hadCallHTML(c)}
-      <div class="row brief-offre"><button type="button" class="small" data-act="go-soc"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg> Qui sont-ils ?</button>${c.statut !== "a_envoyer" ? `${c.description ? `<button type="button" class="small" data-act="sum-annonce">Relire l'annonce</button>` : ""}${offerLinks(c, false)}` : ""}</div>
-      ${md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.85rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : ""}</div>
-    ${replyBoxHTML(c)}
-    ${mailAutoHTML(c)}${mailCandHTML(c)}${dcRepHTML(c)}${liAutoDoneHTML(c)}${relanceMailDoneHTML(c)}
-    ${archivedCand(c) && c.statut !== "refus" ? "" : rrHTML(c)}
+    ${refusAutoBox(c)}${sansNouvellesBox(c)}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
+      <div class="ou-jen-suis"><b>${esc(ouTitre)}</b>${ouSous ? `<p>${esc(ouSous)}${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}</div>
+      <div class="fiche-acts">${b1}${b2}${b3}${b4}</div>
+      ${stopPanel}${hadCallOpen ? hadCallHTML(c) : ""}</div>
+    ${repFait ? "" : replyBoxHTML(c)}
+    ${merciFait ? "" : mailAutoHTML(c)}${mailCandHTML(c)}${dcRepHTML(c)}
     ${applyBoxHTML(c)}
     ${offreHTML(c)}
     ${nextRoundHTML(c)}
-    ${visioBox(c)}
+    ${entAVenir ? visioBox(c) : ""}
     ${suiviHTML(c)}
-    ${roundsHTML(c)}
     ${urgent ? relBox : ""}
-    ${prepaHTML(c)}
-    ${qPosteHTML(c)}
-    ${fold("Le poste", c.analyse ? `${c.analyse.score} % · ${VERD[c.analyse.verdict] || ""}` : c.ville || "", poste, false, "sec-poste")}
-    ${fitSummaryHTML(c)}
-    ${!urgent && relBox ? fold("Relancer", next, relBox, false) : ""}
-    ${archivedCand(c) || c.statut === "a_envoyer" ? "" : fold("Ma candidature", [cv && "CV", lt && "lettre"].filter(Boolean).join(" + ") || "à préparer", dossierDocsHTML(c), false)}
-    ${societeHTML(c)}
-    ${fold("Mes notes", "", c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : "", false)}
-    ${fold("Mails reçus", String((c.mails || []).length), (c.mails || []).slice().reverse().map((m) => `<div><span class="mono muted">${fmt(m.date)}</span> <b>${esc(MAILTYPES[m.type] || "")}</b> ${esc(m.resume || "")}${m.auto ? ` <span class="muted" style="font-size:.8rem">(lu par Claude)</span>` : ""}</div>`).join(""), false)}
-    ${fold("Historique", hist[0] ? fmt(hist[0].date) : "", hist.length ? `<div class="timeline">${hist.map((h) => `<div><span class="mono muted">${fmt(h.date)}</span> ${esc(h.texte)}</div>`).join("")}</div>` : "", false)}
-    <div class="sheet-foot"><div class="row"><button type="button" data-act="sum-edit">Modifier les infos</button><button type="button" class="ghost" data-act="close">Fermer</button></div></div>`, "candsum");
+    <div class="tiroirs">${tEnt}${tEch}${tPrep}${tPoste}${tDos}</div>
+    <div class="sheet-foot"><div class="row"><button type="button" class="ghost" data-act="close">Fermer</button></div></div>`, "candsum");
   freshIndeed(c);
 }
 // Indeed ne fournit que des liens courts provisoires : on en redemande un frais pour aller droit sur l'offre
@@ -4611,7 +4662,9 @@ function dcRepHTML(c) {
     <div class="row"><button type="button" class="small primary" data-act="dc-ok">Valider et envoyer depuis mon Gmail</button><button type="button" class="small ghost" data-act="dc-no">Je réponds moi-même</button></div></div>`;
 }
 /* ---------- Suite d'une candidature après un entretien, jusqu'au point final ---------- */
-let suiteMode = "", hadCallOpen = false;
+let suiteMode = "", hadCallOpen = false, stopOpen = false;
+/* Ouvre tous les tiroirs/parties qui contiennent l'élément, puis le montre */
+function ouvrirJusqua(el, bloc) { if (!el) return; for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true; if (el.tagName === "DETAILS") el.open = true; el.scrollIntoView({ behavior: "smooth", block: bloc || "start" }); }
 /* Appel ou entretien imprévu : on le note d'un geste, puis « Et ensuite ? » */
 function hadCallHTML(c) {
   if (archivedCand(c) || c.statut === "offre") return "";
@@ -4683,8 +4736,10 @@ function nextRoundHTML(c) {
     <div class="field"><label for="nr-lieu">Adresse ou lien visio</label><input id="nr-lieu" value="${esc(c.lieuEntretien || "")}" placeholder="ex. adresse de leurs locaux"></div>
     <div class="row"><button type="button" class="small primary" data-act="nr-save">Enregistrer la date</button><button type="button" class="small" data-act="nr-done">Je l'ai déjà passé</button></div></div>`;
 }
-function roundsHTML(c) {
+function roundsHTML(c, plat) {
   const R = c.entretiens || []; if (!R.length) return "";
+  const L = R.slice().reverse().map((r) => `<div class="round"><b>${r.n}. ${esc(roundTxt(r))}</b>${r.merci ? ` <span class="muted" style="font-size:.8rem">· remerciement envoyé</span>` : ""}${r.notes ? `<p style="margin:2px 0 0;white-space:pre-wrap;font-size:.9rem">${esc(r.notes)}</p>` : ""}</div>`).join("");
+  if (plat) return `<span class="lbl">Entretiens passés</span>${L}`;
   return `<details class="sec"><summary>Mes entretiens passés <small>${R.length}</small></summary><div class="body">${R.map((r) => `<div class="round"><b>${r.n}. ${esc(roundTxt(r))}</b>${r.merci ? ` <span class="muted" style="font-size:.8rem">· remerciement envoyé</span>` : ""}${r.notes ? `<p style="margin:2px 0 0;white-space:pre-wrap;font-size:.9rem">${esc(r.notes)}</p>` : ""}</div>`).join("")}</div></details>`;
 }
 function negoText(c) {
@@ -5493,7 +5548,7 @@ $("#overlay").addEventListener("click", async (e) => {
   }
   if (sheetKind === "candsum") {
     if (act === "sum-edit") return openDossier(editing.id);
-    if (act === "sum-annonce") { const d = $("#sec-poste"), a = $("#annonce"); if (d) d.open = true; if (a) { a.open = true; a.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
+    if (act === "sum-annonce") { ouvrirJusqua($("#annonce")); return; }
     if (act === "sum-relanced") return markRelanced();
     if (act === "rel-mail") return openMail();
     if (act === "rel-later" || act === "rel-pause" || act === "rel-stop" || act === "rel-refus") {
@@ -5596,8 +5651,11 @@ $("#overlay").addEventListener("click", async (e) => {
       if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? "C'est noté. Ton remerciement est prêt à valider, dis-moi la suite" : "C'est noté. Dis-moi la suite"); drawCandSum(); $("#apres-entretien")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
       return;
     }
-    if (act === "go-soc") { const el = $("#sec-societe"); if (el) { el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
-    if (act === "go-suite") { const el = $("#apres-entretien"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (act === "go-soc") { ouvrirJusqua($("#sec-societe")); return; }
+    if (act === "go-ech") { const d = $("#tir-echanges"); if (!d) return; d.open = true; ouvrirJusqua(d.querySelector(".relance-box") || d.querySelector("details.sec") || d); const rr = d.querySelector("details.sec"); if (rr && !d.querySelector(".relance-box")) rr.open = true; return; }
+    if (act === "go-stop") { stopOpen = !stopOpen; drawCandSum(); if (stopOpen) $("#stop-box")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (act === "rel-reprendre") { const c = editing; c.decision = "continuer"; if (!archivedCand(c) && ["envoyee", "relancee"].includes(c.statut)) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Reprise : les relances recommencent" }); stopOpen = false; if (await saveCand(c)) { toast("C'est reparti"); drawCandSum(); } return; }
+    if (act === "go-suite") { ouvrirJusqua($("#apres-entretien")); return; }
     if (act === "suite-mode") { const sc = $("#overlay .sheet")?.scrollTop; editing.notesEntretien = $("#ni-notes")?.value ?? editing.notesEntretien; suiteMode = suiteMode === t.dataset.mode ? "" : t.dataset.mode; drawCandSum(); const sh = $("#overlay .sheet"); if (sh && sc != null) sh.scrollTop = sc; return; }
     if (act.startsWith("suite-") || act === "nr-save" || act === "nr-done" || act === "offre-ok" || act === "offre-non") {
       const c = editing, today = todayISO(); if ($("#ni-notes")) c.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) c.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); let msg = "Enregistré";
