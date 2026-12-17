@@ -65,7 +65,10 @@
 
   const ENVOI_URL = "https://tulliodisegni-art.github.io/Jobello/";
   /* Passages de la tâche « Agents Jobello » : toutes les heures, de 8h17 à 21h17 (heure de Paris) */
-  const AG_SLOTS = Array.from({ length: 14 }, (_, i) => (8 + i) * 60 + 17);
+  const AG_SLOTS_TULLIO = Array.from({ length: 14 }, (_, i) => (8 + i) * 60 + 17);
+  // Invité qui a programmé Claude dans Chrome sur son ordi (envoi-chrome.js) : ses propres horaires
+  const chromeAuto = () => { try { return window.jobelloEnvoiChrome ? window.jobelloEnvoiChrome() : null; } catch { return null; } };
+  const slots = () => { const g = chromeAuto(); const h = g && (g.heures || []).map((x) => { const m = /^(\d{1,2}):(\d{2})$/.exec(x); return m ? +m[1] * 60 + +m[2] : null; }).filter((x) => x != null).sort((a, b) => a - b); return h && h.length ? h : AG_SLOTS_TULLIO; };
   const ready = () => !!(state && state.loaded && state.db);
   let cfg = { valider: false };
   let lien = null; // départ immédiat : état du lien téléphone ↔ ordi (fonction agents_status de la base)
@@ -73,7 +76,7 @@
   const lancerMode = () => !!(lien && lien.lancer); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
   const occupe = () => lancerMode() && !!lien.enCours; // un passage des agents est en cours
   const cand = (id) => state.cands.find((c) => c.id === id);
-  const nextSlot = () => { const m = parisMin(), s = AG_SLOTS.find((x) => x > m); return s != null ? hhmm(s) : "demain " + hhmm(AG_SLOTS[0]); };
+  const nextSlot = () => { const S = slots(), m = parisMin(), s = S.find((x) => x > m); return s != null ? hhmm(s) : "demain " + hhmm(S[0]); };
   const quand = () => relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
@@ -122,7 +125,7 @@
   /* ---------- Le deck ---------- */
   let deck = null;
   // Utilisateur sans agents (pas le propriétaire) : à droite = Claude prépare le dossier avec SON compte Claude (relais.js)
-  const parRelais = () => { try { return !!(window.jobelloParRelais && window.jobelloParRelais()); } catch { return false; } };
+  const parRelais = () => { try { return !!(window.jobelloParRelais && window.jobelloParRelais()) && !chromeAuto(); } catch { return false; } };
   function openDeck() {
     if (!ready()) return toast("Connecte-toi d'abord");
     const list = aDefiler();
@@ -201,7 +204,7 @@
         <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : "Plus d'offre à trier pour l'instant"}</b>
         <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute chaque matin. Reviens demain !"}</span>${masquesHTML()}
         ${lanc ? `<a class="btn primary" href="${tacheURL()}" target="_blank" rel="noopener" data-lancer><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> Lancer mes agents maintenant</a>` : ""}
-        ${deck.oui && !parRelais() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
+        ${deck.oui && !parRelais() && !chromeAuto() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
         <button type="button" class="${deck.oui ? "ghost" : "primary"}" data-sw="close">${deck.oui ? "Voir mes agents" : "Fermer"}</button></div>`;
       return;
     }
@@ -278,7 +281,7 @@
     const pc = cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
     return go + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.retirer ? `<button type="button" class="small ghost" data-sw="retirer" data-url="${esc(x.retirer)}">Retirer</button>` : ""}</div>`).join("")}</div>
-      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
+      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
       <label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
   }
   /* ---------- Départ immédiat : relier le téléphone et l'ordi ---------- */

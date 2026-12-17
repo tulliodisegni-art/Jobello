@@ -444,7 +444,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `Remplie le ${esc(fmt(String(f.maj || f.faite).slice(0, 10)) || "")}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
-      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button>` : ""}</div>`;
+      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button><button type="button" class="small ghost" data-ec-open>🤖 Envoi automatique${state.profil?.envoiChrome?.actif ? " ✓" : ""}</button>` : ""}</div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
       el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
@@ -540,7 +540,8 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   }
   const ordiPlus = () => `<details><summary class="fi-note" style="cursor:pointer">Pour aller plus loin : Claude remplit tes candidatures</summary>
       <p class="fi-note">Avec un abonnement Claude payant (Pro ou plus) et l'extension Claude dans Chrome sur ton ordi, chaque offre a un bouton « Copier la consigne pour Chrome » : tu la colles dans Claude, il ouvre l'offre et remplit le formulaire pour toi. Tu restes aux commandes : tu t'occupes des connexions, des codes reçus par e-mail et du dernier clic.</p>
-      <div class="fi-act"><a class="btn small" href="${URL_CHROME}" target="_blank" rel="noopener">Découvrir Claude dans Chrome</a></div></details>`;
+      <div class="fi-act"><a class="btn small" href="${URL_CHROME}" target="_blank" rel="noopener">Découvrir Claude dans Chrome</a></div>
+      <p class="fi-note">Tu as déjà Claude Pro ? Il peut même postuler tout seul après chaque swipe, comme pour Tullio.</p><div class="fi-act"><button type="button" class="small primary" data-ec-open>🤖 Activer l'envoi automatique</button></div></details>`;
   function ordiDraw() {
     if (!ordiEl) return;
     ordiEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Jobolino sur ton ordi">
@@ -568,7 +569,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     if (a === "partager") { try { await navigator.share({ title: "Jobolino sur mon ordi", text: texte }); } catch {} return; }
   }
   window.jobelloOrdi = ordi;
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-ordi-open]")) ordi(); });
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-ordi-open]")) ordi(); if (ordiEl && e.target.closest("[data-ec-open]")) { ordiEl.remove(); ordiEl = null; unlockScroll(); } });
 
   /* ---------- Première ouverture : la fiche s'ouvre seule si le profil est vide ---------- */
   const _render = render;
