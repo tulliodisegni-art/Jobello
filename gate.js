@@ -73,11 +73,12 @@
       try {
         const r = await rpc("app_redeem", { p_app: C.app, p_code: code, p_device: dev() });
         if (r === "ok") { try { window.mesure && mesure("invitation_validee"); } catch (e) {} ls.set("ok", "1"); ls.set("code", code); unlock(); return; }
-        err.textContent = r === "used" ? "Ce code a déjà été utilisé sur un autre téléphone." : r === "revoked" ? "Ce code n'est plus valable." : "Code inconnu. Vérifie les lettres et les chiffres.";
+        err.textContent = r === "used" ? "Ce code a déjà été utilisé sur un autre appareil. Pour ajouter cet ordinateur, demande le lien depuis l'appli sur ton téléphone." : r === "revoked" ? "Ce code n'est plus valable." : "Code inconnu. Vérifie les lettres et les chiffres.";
       } catch (e) { err.textContent = "Pas de connexion. Réessaie avec du réseau."; }
       go.disabled = false;
     };
     go.onclick = submit; inp.onkeydown = (e) => { if (e.key === "Enter") submit(); };
+    if (fromUrl && fromUrl.length >= 6) setTimeout(submit, 400); // lien « Jobolino sur mon ordi » : le code est déjà dans le lien
     if (q(lockEl, "#gt-own")) q(lockEl, "#gt-own").onclick = () => ownerLogin().then((ok) => { if (ok) unlock(); });
   }
   function unlock() { if (lockEl) { lockEl.remove(); lockEl = null; } try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} document.dispatchEvent(new Event("gate-open")); }
@@ -140,7 +141,16 @@
     draw();
   }
 
-  window.Gate = { isOwner, invite, ownerLogin, allowed };
+  /* Lien pour ouvrir l'appli sur un autre appareil (l'ordinateur) : le code de l'invitation de CE téléphone, accepté sur 3 appareils au plus */
+  async function lienAppareil() {
+    if (isOwner()) return { url: C.link };
+    try {
+      const r = await rpc("app_add_device", { p_app: C.app, p_device: dev() });
+      if (typeof r === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(r)) return { url: C.link + "?invite=" + encodeURIComponent(r), code: r };
+      return { url: C.link, erreur: r || "" };
+    } catch (e) { return { url: C.link, erreur: missing(e) ? "" : "reseau" }; }
+  }
+  window.Gate = { isOwner, invite, ownerLogin, allowed, lienAppareil };
 
   /* ---------- démarrage ---------- */
   const start = () => {

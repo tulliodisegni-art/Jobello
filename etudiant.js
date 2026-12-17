@@ -113,7 +113,7 @@
     const nouveau = phrase(propre);
     const patch = { ...(extra || {}), periodes: propre, periodesTexte: nouveau };
     if (nouveau) patch.disponibilite = dispo(propre);
-    if (!(await saveProfil(patch, "Tes périodes sont enregistrées"))) return false;
+    if (!(await saveProfil(patch, "C'est enregistré"))) return false;
     const n = await majDocs(ancien, nouveau);
     if (n) toast(`${n} CV et lettre${n > 1 ? "s" : ""} mis à jour avec tes nouvelles dates`);
     return true;
@@ -174,8 +174,8 @@
     if (!force && el.contains(document.activeElement)) return; // ne pas effacer une saisie en cours
     if (!brouillon) brouillon = JSON.parse(JSON.stringify(state.profil?.periodes || []));
     const ph = phrase();
-    el.innerHTML = `<h2 style="margin:0">Mes périodes de ${objectif() === "stage" ? "stage" : "stage et d'alternance"}</h2>
-      <p class="muted" style="margin:2px 0 0;font-size:.86rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand commences-tu, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls."}</p>
+    el.innerHTML = `<h2 style="margin:0">${objectif() === "stage" ? "Le stage que je cherche" : objectif() === "alternance" ? "L'alternance que je cherche" : "Le stage ou l'alternance que je cherche"}</h2>
+      <p class="muted" style="margin:2px 0 0;font-size:.86rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand peux-tu commencer, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls. (Tes stages et alternances déjà faits vont dans « Mes stages et alternances ».)"}</p>
       ${html(brouillon, () => panneau(true), objectif(), "panneau")}
       <div class="row" style="margin-top:10px"><button type="button" class="small primary" data-pe-save>Enregistrer et mettre à jour mes CV et lettres</button></div>`;
   }
