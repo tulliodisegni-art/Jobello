@@ -478,7 +478,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `Remplie le ${esc(fmt(String(f.maj || f.faite).slice(0, 10)) || "")}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
-      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button><button type="button" class="small ghost" data-ec-open>🤖 Envoi automatique${state.profil?.envoiChrome?.actif ? " ✓" : ""}</button>` : ""}</div>`;
+      <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `${window.JB_NATIVE ? "" : `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button>`}<button type="button" class="small ghost" data-ec-open>🤖 Envoi automatique${state.profil?.envoiChrome?.actif ? " ✓" : ""}</button>` : ""}</div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
       el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
@@ -555,7 +555,8 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   let ordiEl = null, ordiLien = null, installEvt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
   function ordiAuto() {
-    if (owner() || ordiEl || ovEl || viEl || !mobile() || ls.get("ordi.vu", "")) return false;
+    // appli des stores : le site est sur invitation et a d'autres comptes, on ne le propose pas
+    if (window.JB_NATIVE || owner() || ordiEl || ovEl || viEl || !mobile() || ls.get("ordi.vu", "")) return false;
     ordi(); return true;
   }
   function ordiCorps() {
@@ -581,7 +582,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
       ${ordiCorps()}</div>`;
   }
   async function ordi() {
-    if (ordiEl || owner()) return;
+    if (ordiEl || owner() || window.JB_NATIVE) return;
     ls.set("ordi.vu", todayISO());
     ordiEl = document.createElement("div"); ordiEl.className = "overlay fi-ov"; document.body.appendChild(ordiEl); lockScroll(); ordiDraw();
     ordiEl.addEventListener("click", ordiClic);
