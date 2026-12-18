@@ -1,0 +1,21 @@
+# Hébergement Fly.io à Paris. Le serveur s'éteint tout seul quand il n'a plus rien à faire
+# et Fly le rallume quand la base appelle /reveil : on ne paie que les minutes de travail.
+app = "jobolino-agents"
+primary_region = "cdg"
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_start_machines = true
+  auto_stop_machines = "off"
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"
+
+[[restart]]
+  policy = "on-failure"
+  retries = 3

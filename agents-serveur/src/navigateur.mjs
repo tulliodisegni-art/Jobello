@@ -1,0 +1,192 @@
+// Coach+ : le navigateur de l'agent (Playwright, Chromium sans écran).
+// Lit la page sous forme de texte (champs numérotés) et exécute les actions décidées par Claude.
+// Les garde-fous sont ici, dans le code : ils ne dépendent pas de ce que Claude décide.
+
+import { chromium } from "playwright";
+
+// Sites où l'on ne peut rien envoyer sans le compte de la personne : on s'arrête tout de suite.
+const SITES_COMPTE = [/(^|\.)linkedin\.com$/i, /(^|\.)indeed\.(com|fr)$/i, /(^|\.)apec\.fr$/i, /(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i, /(^|\.)hellowork\.com$/i];
+// Défis « je ne suis pas un robot » visibles : on ne les résout jamais.
+const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challenge|hcaptcha\.html#frame=challenge)|challenges\.cloudflare\.com|arkoselabs|funcaptcha|geo\.captcha-delivery\.com/i;
+
+export const siteACompte = (url) => { try { const h = new URL(url).hostname; return SITES_COMPTE.some((r) => r.test(h)); } catch { return false; } };
+
+export async function ouvrirNavigateur() {
+  const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const context = await browser.newContext({
+    locale: "fr-FR", timezoneId: "Europe/Paris", viewport: { width: 1280, height: 900 },
+    acceptDownloads: false, permissions: [],
+  });
+  context.setDefaultTimeout(15000);
+  // Jamais de paiement, jamais de pop-up de permission
+  const page = await context.newPage();
+  return { browser, context, page };
+}
+
+// Script injecté dans chaque cadre : numérote les éléments utiles et renvoie une description compacte.
+const LIRE = (prefixe) => {
+  const vis = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0"; };
+  const txt = (s, n = 140) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
+  const labelDe = (el) => {
+    let l = el.getAttribute("aria-label") || "";
+    if (!l && el.id) { const lb = document.querySelector(`label[for="${CSS.escape(el.id)}"]`); if (lb) l = lb.innerText; }
+    if (!l) { const lb = el.closest("label"); if (lb) l = lb.innerText; }
+    if (!l && el.getAttribute("aria-labelledby")) l = el.getAttribute("aria-labelledby").split(/\s+/).map((i) => document.getElementById(i)?.innerText || "").join(" ");
+    if (!l) { const f = el.closest("fieldset"); const lg = f && f.querySelector("legend"); if (lg) l = lg.innerText; }
+    if (!l) { // texte juste avant le champ (formulaires sans <label>)
+      let p = el.previousElementSibling, n = 0; while (p && n < 3 && !txt(p.innerText)) { p = p.previousElementSibling; n++; }
+      if (p) l = p.innerText; else if (el.parentElement) { const pp = el.parentElement.previousElementSibling; if (pp) l = pp.innerText; }
+    }
+    return txt(l || el.getAttribute("placeholder") || el.getAttribute("name") || el.getAttribute("title") || "");
+  };
+  const out = []; let n = 0;
+  const els = document.querySelectorAll('input, textarea, select, button, a[href], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="combobox"], [role="option"], [contenteditable="true"]');
+  for (const el of els) {
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const fichier = el.tagName === "INPUT" && type === "file";
+    if (!fichier && !vis(el)) continue;
+    if (el.tagName === "INPUT" && type === "hidden") continue;
+    const ref = prefixe + (++n); el.setAttribute("data-jb-ref", ref);
+    const o = { ref, tag: el.tagName.toLowerCase() };
+    if (type) o.type = type;
+    if (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.getAttribute("contenteditable") === "true" || /combobox|checkbox|radio/.test(el.getAttribute("role") || "")) {
+      o.label = labelDe(el);
+      if (el.required || el.getAttribute("aria-required") === "true") o.obligatoire = true;
+      if (el.tagName === "SELECT") { o.valeur = txt(el.options[el.selectedIndex]?.text, 60); o.options = [...el.options].slice(0, 40).map((x) => txt(x.text, 50)); }
+      else if (type === "checkbox" || type === "radio" || /checkbox|radio/.test(el.getAttribute("role") || "")) o.coche = !!(el.checked || el.getAttribute("aria-checked") === "true");
+      else if (fichier) { o.fichiers = [...(el.files || [])].map((f) => f.name); o.accepte = el.getAttribute("accept") || ""; }
+      else if (type !== "password") o.valeur = txt(el.value ?? el.innerText, 80);
+      if (el.disabled) o.desactive = true;
+    } else {
+      o.texte = txt(el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("title"), 80);
+      if (el.tagName === "A") { try { o.lien = new URL(el.href).hostname + new URL(el.href).pathname.slice(0, 50); } catch {} }
+      if (!o.texte && !o.lien) { el.removeAttribute("data-jb-ref"); n--; continue; }
+    }
+    out.push(o);
+    if (out.length >= 220) break;
+  }
+  const titres = [...document.querySelectorAll("h1, h2, h3, [role=alert], .error, .errors, [aria-invalid=true]")].filter(vis).slice(0, 30).map((h) => txt(h.innerText || h.getAttribute("aria-label"), 120)).filter(Boolean);
+  const texte = txt(document.body ? document.body.innerText : "", 2500);
+  return { elements: out, titres, texte };
+};
+
+// Lit la page principale et ses cadres (beaucoup de formulaires sont dans un iframe : Greenhouse, Lever…)
+export async function lirePage(page) {
+  const cadres = [];
+  const frames = page.frames();
+  let i = 0;
+  for (const f of frames) {
+    const url = f.url();
+    if (!url || url === "about:blank" || CAPTCHA.test(url) || /recaptcha|hcaptcha|googletagmanager|doubleclick|facebook\.com\/tr/i.test(url)) continue;
+    try {
+      const r = await f.evaluate(LIRE, f === page.mainFrame() ? "e" : `c${i}-`);
+      if (f === page.mainFrame() || r.elements.length || r.titres.length || r.texte.length > 20) cadres.push({ url, ...r });
+    } catch {}
+    i++;
+  }
+  return { url: page.url(), titre: await page.title().catch(() => ""), cadres };
+}
+
+// Défi captcha visible ? (le reCAPTCHA invisible, qui ne demande rien, n'est pas un défi)
+export async function captchaVisible(page) {
+  for (const f of page.frames()) {
+    if (!CAPTCHA.test(f.url())) continue;
+    try { const el = await f.frameElement(); const b = await el.boundingBox(); if (b && b.width > 120 && b.height > 120) return true; } catch {}
+  }
+  return false;
+}
+
+export async function champsSensibles(page) {
+  for (const f of page.frames()) {
+    try {
+      const r = await f.evaluate(() => {
+        const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        return {
+          motDePasse: [...document.querySelectorAll('input[type="password"]')].some(vis),
+          carte: [...document.querySelectorAll('input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvv" i], input[name*="iban" i]')].some(vis),
+        };
+      });
+      if (r.motDePasse || r.carte) return r;
+    } catch {}
+  }
+  return { motDePasse: false, carte: false };
+}
+
+async function element(page, ref) {
+  if (!/^(e|c\d+-)\d+$/.test(String(ref))) throw new Error("référence inconnue");
+  for (const f of page.frames()) {
+    const loc = f.locator(`[data-jb-ref="${ref}"]`);
+    if (await loc.count().catch(() => 0)) return loc.first();
+  }
+  throw new Error("élément introuvable (la page a peut-être changé) : relis la page");
+}
+
+// Exécute une action. Renvoie un court texte pour Claude. Les refus sont des refus du code, pas de Claude.
+export async function agir(page, a, fichiers) {
+  const t = a.nom, i = a.entree || {};
+  if (t === "remplir") {
+    const el = await element(page, i.ref);
+    const type = (await el.getAttribute("type") || "").toLowerCase();
+    if (type === "password") return "REFUSÉ : jamais de mot de passe. Termine avec bloquee / connexion.";
+    const ac = (await el.getAttribute("autocomplete") || "") + (await el.getAttribute("name") || "");
+    if (/cc-|card|cvv|iban/i.test(ac)) return "REFUSÉ : jamais de moyen de paiement. Termine avec bloquee.";
+    const ce = await el.getAttribute("contenteditable");
+    if (ce === "true") { await el.click(); await el.fill(String(i.texte || "")); }
+    else await el.fill(String(i.texte || ""));
+    // Champs à suggestions (ville, école…) : on laisse la liste s'ouvrir
+    if ((await el.getAttribute("role")) === "combobox" || (await el.getAttribute("aria-autocomplete"))) await page.waitForTimeout(800);
+    return "rempli";
+  }
+  if (t === "choisir") {
+    const el = await element(page, i.ref);
+    const tag = await el.evaluate((e) => e.tagName);
+    if (tag === "SELECT") {
+      try { await el.selectOption({ label: String(i.valeur) }); }
+      catch { const opts = await el.evaluate((e) => [...e.options].map((o) => o.text.trim())); const m = opts.find((o) => o.toLowerCase().includes(String(i.valeur).toLowerCase())); if (!m) return "option introuvable. Options : " + opts.slice(0, 40).join(" | "); await el.selectOption({ label: m }); }
+      return "choisi";
+    }
+    await el.click(); await page.waitForTimeout(600);
+    const opt = page.getByRole("option", { name: String(i.valeur) }).first();
+    if (await opt.count()) { await opt.click(); return "choisi dans la liste"; }
+    const txtLoc = page.getByText(String(i.valeur), { exact: false }).first();
+    if (await txtLoc.count()) { await txtLoc.click(); return "choisi (par le texte)"; }
+    return "liste ouverte mais option introuvable : relis la page";
+  }
+  if (t === "cocher") {
+    const el = await element(page, i.ref);
+    const lab = (await el.evaluate((e) => (e.closest("label")?.innerText || e.getAttribute("aria-label") || "") + " " + (e.id ? document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.innerText || "" : ""))).toLowerCase();
+    if (/newsletter|offres commerciales|marketing|partenaires|promotional|news and offers/.test(lab) && i.coche) return "REFUSÉ : pas de newsletter ni d'offres commerciales.";
+    if (i.coche) await el.check({ force: true }).catch(async () => el.click());
+    else await el.uncheck({ force: true }).catch(async () => el.click());
+    return i.coche ? "coché" : "décoché";
+  }
+  if (t === "joindre") {
+    const f = fichiers[i.fichier];
+    if (!f) return `REFUSÉ : pas de fichier « ${i.fichier} » pour cette candidature.`;
+    const el = await element(page, i.ref);
+    const type = (await el.getAttribute("type") || "").toLowerCase();
+    if (type === "file") { await el.setInputFiles({ name: f.nom, mimeType: "application/pdf", buffer: f.buffer }); }
+    else {
+      // Bouton « Importer » qui ouvre le sélecteur de fichiers
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 6000 }), el.click()]);
+      await chooser.setFiles({ name: f.nom, mimeType: "application/pdf", buffer: f.buffer });
+    }
+    await page.waitForTimeout(1500);
+    return `${f.nom} joint`;
+  }
+  if (t === "cliquer") {
+    const el = await element(page, i.ref);
+    const href = await el.getAttribute("href");
+    if (href) { try { const u = new URL(href, page.url()); if (siteACompte(u.href)) return "REFUSÉ : ce lien mène à un site qui exige ton compte. Termine avec bloquee / connexion."; } catch {} }
+    const pages = page.context().pages().length;
+    await el.click({ timeout: 10000 });
+    await page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1800);
+    // Un clic qui ouvre un nouvel onglet : on continue dans le nouvel onglet
+    const ctxPages = page.context().pages();
+    if (ctxPages.length > pages) return { message: "nouvel onglet ouvert", nouvellePage: ctxPages[ctxPages.length - 1] };
+    return "cliqué";
+  }
+  if (t === "attendre") { await page.waitForTimeout(Math.min(8000, Math.max(1000, (+i.secondes || 3) * 1000))); return "attendu"; }
+  return "action inconnue";
+}
