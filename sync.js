@@ -178,51 +178,121 @@
     if (!user) { window.__jbStep = "connexion"; user = await login(); sessionOk = true; }
     ouvrir();
   }
+  /* Code reçu par e-mail (6 chiffres) : confirmer l'inscription, se connecter sans mot de passe, ou choisir un nouveau
+     mot de passe, sans quitter l'appli. Le même mail garde un lien pour le site ; dans l'appli iPhone / Android, ce lien
+     ouvrirait le site (sur invitation) au lieu de l'appli. */
+  let codeRecovery = false; // « mot de passe oublié » par code : l'écran du code demande lui-même le nouveau mot de passe
+  const isMail = (m) => /.+@.+\..+/.test(m);
+  const tooSoon = (m) => /security purposes|only request this after|rate limit|too many/i.test(m || "");
+  const offline = (m) => /network|fetch/i.test(m || "");
+  const escH = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function login() {
     return new Promise((res) => {
       try { window.mesure && mesure("ecran_connexion"); } catch (e) {} 
-      const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
+      const d = ov("");
+      const card = $(d, ".jb-card");
+      const lien = () => (window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname);
+      const meta = () => ({ app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() });
+      const sayer = () => { const err = $(d, "#jb-err"); return (t, ok) => { err.textContent = t; err.className = "err" + (ok ? " ok" : ""); }; };
+      const finish = (u) => { d.remove(); res(u); };
+      let lastMail = "";
+      function main() {
+        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
         <div id="jb-soc" style="display:grid;gap:10px"></div>
-        <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email"></label>
+        <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
-        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`);
-      const go = async (up) => {
-        const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; $(d, "#jb-err").textContent = "";
-        if (!email || password.length < 6) { $(d, "#jb-err").textContent = "E-mail et mot de passe (6 caractères minimum)"; return; }
-        const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname, data: { app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() } } }) : await sb.auth.signInWithPassword({ email, password });
-        if (r.error) { $(d, "#jb-err").textContent = /Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le mail reçu" : r.error.message; return; }
-        try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
-        if (!r.data.session) { $(d, "#jb-err").textContent = "Compte créé : clique sur le lien reçu par mail, puis connecte-toi."; return; }
-        d.remove(); res(r.data.user);
-      };
-      /* « Continuer avec Google » : le bouton n'apparaît que si Google est activé dans Supabase (Authentication › Providers).
-         Pas dans l'appli iPhone / Android : Google refuse les connexions dans une appli emballée. */
-      if (!window.JB_NATIVE) (async () => {
-        try {
-          const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
-          if (!(j && j.external && j.external.google)) return;
-          const box = $(d, "#jb-soc");
-          box.innerHTML = '<button type="button" class="jb-soc" id="jb-google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continuer avec Google</button><div class="jb-or">ou avec ton e-mail</div>';
-          $(d, "#jb-google").onclick = async () => {
-            const err = $(d, "#jb-err"); err.className = "err ok"; err.textContent = "Un instant…";
-            const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-            if (r.error) { err.className = "err"; err.textContent = "Connexion avec Google impossible pour l'instant."; }
-          };
-        } catch (e) {}
-      })();
-      $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
-      $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
-      $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
-      // Mot de passe oublié : un lien arrive par e-mail ; en le suivant, l'appli demande le nouveau mot de passe (PASSWORD_RECOVERY plus bas).
-      $(d, "#jb-fg").onclick = async () => {
-        const email = $(d, "#jb-mail").value.trim(), err = $(d, "#jb-err"); err.className = "err";
-        if (!/.+@.+\..+/.test(email)) { err.textContent = "Entre d'abord ton adresse e-mail."; $(d, "#jb-mail").focus(); return; }
-        err.textContent = "Envoi…";
-        const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" });
-        err.className = r.error ? "err" : "err ok";
-        err.textContent = r.error ? "Envoi impossible, réessaie dans un moment." : "E-mail envoyé : suis le lien pour choisir un nouveau mot de passe.";
-      };
+        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
+        const say = sayer();
+        const go = async (up) => {
+          const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; lastMail = email; say("");
+          if (!email || password.length < 6) { say("E-mail et mot de passe (6 caractères minimum)"); return; }
+          const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: lien(), data: meta() } }) : await sb.auth.signInWithPassword({ email, password });
+          if (r.error) {
+            if (!up && /not confirmed/i.test(r.error.message)) { // compte jamais confirmé : on renvoie un code
+              const s = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: lien() } });
+              if (!s.error || tooSoon(s.error.message)) return codeStep("inscription", email);
+            }
+            say(/Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le code reçu par mail" : offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : r.error.message); return;
+          }
+          // adresse déjà inscrite : Supabase ne le dit pas et n'envoie rien
+          if (up && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) { say("Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."); return; }
+          try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
+          if (!r.data.session) return codeStep("inscription", email);
+          finish(r.data.user);
+        };
+        /* « Continuer avec Google » : le bouton n'apparaît que si Google est activé dans Supabase (Authentication › Providers).
+           Pas dans l'appli iPhone / Android : Google refuse les connexions dans une appli emballée. */
+        if (!window.JB_NATIVE) (async () => {
+          try {
+            const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
+            if (!(j && j.external && j.external.google) || !$(d, "#jb-soc")) return;
+            const box = $(d, "#jb-soc");
+            box.innerHTML = '<button type="button" class="jb-soc" id="jb-google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continuer avec Google</button><div class="jb-or">ou avec ton e-mail</div>';
+            $(d, "#jb-google").onclick = async () => {
+              say("Un instant…", true);
+              const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+              if (r.error) say("Connexion avec Google impossible pour l'instant.");
+            };
+          } catch (e) {}
+        })();
+        // Envoie un code (connexion sans mot de passe, ou mot de passe oublié) puis passe à l'écran du code
+        const sendCode = async (kind) => {
+          const email = $(d, "#jb-mail").value.trim(); lastMail = email;
+          if (!isMail(email)) { say("Entre d'abord ton adresse e-mail."); $(d, "#jb-mail").focus(); return; }
+          say("Envoi du code…", true);
+          const r = kind === "oubli" ? await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" }) : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: lien(), data: meta() } });
+          if (r.error && !tooSoon(r.error.message)) { say(offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : "Envoi impossible, réessaie dans un moment."); return; }
+          codeStep(kind, email);
+        };
+        $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
+        $(d, "#jb-otp").onclick = () => sendCode("connexion"); $(d, "#jb-fg").onclick = () => sendCode("oubli");
+        $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
+        $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
+      }
+      // kind : "inscription" (confirmer l'adresse), "connexion" (sans mot de passe) ou "oubli" (nouveau mot de passe)
+      function codeStep(kind, email) {
+        const oubli = kind === "oubli";
+        card.innerHTML = `<h1>Code reçu par e-mail</h1>
+        <p>On vient d'envoyer un code à 6 chiffres à <b>${escH(email)}</b>. ${oubli ? "Tape-le, puis choisis ton nouveau mot de passe." : "Tape-le ici pour continuer."} Regarde aussi dans les indésirables.</p>
+        <label>Code<input id="jb-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" autocapitalize="off"></label>
+        ${oubli ? `<label>Nouveau mot de passe (8 caractères minimum)<span class="jb-pw"><input id="jb-np" type="password" autocomplete="new-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-np">Afficher</button></span></label>` : ""}
+        <div class="err" id="jb-err" role="alert"></div>
+        <button id="jb-ok">Valider</button><button type="button" class="jb-link" id="jb-again">Renvoyer le code</button><button type="button" class="jb-link" id="jb-back">Retour</button>`;
+        const say = sayer(), code = $(d, "#jb-code"), np = $(d, "#jb-np"); setTimeout(() => code.focus(), 100);
+        const ok = async () => {
+          const token = code.value.replace(/\D/g, "");
+          if (token.length < 6) { say("Entre le code à 6 chiffres reçu par e-mail."); return; }
+          if (oubli && np.value.length < 8) { say("Nouveau mot de passe : 8 caractères minimum."); return; }
+          say("Un instant…", true);
+          if (oubli) codeRecovery = true;
+          let r = await sb.auth.verifyOtp({ email, token, type: oubli ? "recovery" : "email" });
+          if (r.error && kind === "inscription") r = await sb.auth.verifyOtp({ email, token, type: "signup" });
+          if (r.error) { codeRecovery = false; say(offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : "Code incorrect ou expiré. Vérifie-le, ou demande un nouveau code."); return; }
+          try { window.mesure && mesure(kind === "inscription" ? "compte_confirme" : "connexion"); } catch (e) {} 
+          if (oubli) {
+            const u = await sb.auth.updateUser({ password: np.value }); codeRecovery = false;
+            if (u.error) { say("Tu es connecté. Ce mot de passe n'a pas été accepté : tu pourras le changer dans les Réglages."); setTimeout(() => finish(r.data.user), 2500); return; }
+          }
+          finish(r.data.user);
+        };
+        $(d, "#jb-ok").onclick = ok;
+        code.onkeydown = (e) => { if (e.key === "Enter") (np ? np.focus() : ok()); };
+        code.oninput = () => { const t = code.value.replace(/\D/g, ""); if (t.length === 6 && !np) ok(); };
+        if (np) {
+          np.onkeydown = (e) => { if (e.key === "Enter") ok(); };
+          $(d, "#jb-eye").onclick = () => { const b = $(d, "#jb-eye"), show = np.type === "password"; np.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); np.focus(); };
+        }
+        $(d, "#jb-again").onclick = async () => {
+          say("Envoi d'un nouveau code…", true);
+          const r = kind === "oubli" ? await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" })
+            : kind === "inscription" ? await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: lien() } })
+            : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: lien(), data: meta() } });
+          say(!r.error ? "Nouveau code envoyé." : tooSoon(r.error.message) ? "Attends une minute avant de redemander un code." : "Envoi impossible, réessaie dans un moment.", !r.error);
+        };
+        $(d, "#jb-back").onclick = () => main();
+      }
+      main();
     });
   }
   // Lien « nouveau mot de passe » reçu par e-mail : on demande le nouveau mot de passe dans l'appli.
@@ -243,7 +313,7 @@
     };
     $(d, "#jb-nok").onclick = ok; inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };
   }
-  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") setTimeout(nouveauMotDePasse, 300); });
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY" && !codeRecovery) setTimeout(nouveauMotDePasse, 300); });
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
 
   /* ---------- Réglages ---------- */
