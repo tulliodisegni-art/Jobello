@@ -1,0 +1,70 @@
+{
+ "bundleId": "fr.officinadisegni.jobolino",
+ "version": "1.0",
+ "langue": "fr-FR",
+ "droitsContenu": "USES_THIRD_PARTY_CONTENT",
+ "fiche": {
+  "subtitle": "CV, relances et entretiens",
+  "privacyPolicyUrl": "https://tulliodisegni-art.github.io/Jobello/confidentialite.html",
+  "primaryCategory": "PRODUCTIVITY",
+  "secondaryCategory": "BUSINESS"
+ },
+ "age": {
+  "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+  "contests": "NONE",
+  "gamblingSimulated": "NONE",
+  "gunsOrOtherWeapons": "NONE",
+  "horrorOrFearThemes": "NONE",
+  "matureOrSuggestiveThemes": "NONE",
+  "medicalOrTreatmentInformation": "NONE",
+  "profanityOrCrudeHumor": "NONE",
+  "sexualContentGraphicAndNudity": "NONE",
+  "sexualContentOrNudity": "NONE",
+  "violenceCartoonOrFantasy": "NONE",
+  "violenceRealistic": "NONE",
+  "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+  "advertising": false,
+  "ageAssurance": false,
+  "datingAndRelationships": false,
+  "gambling": false,
+  "healthOrWellnessTopics": false,
+  "lootBox": false,
+  "messagingAndChat": false,
+  "parentalControls": false,
+  "sharedLocation": false,
+  "socialMedia": false,
+  "socialMediaAgeRestricted": false,
+  "unrestrictedWebAccess": false,
+  "userGeneratedContent": false
+ },
+ "versionApp": {
+  "copyright": "2026 OFFICINA DISEGNI",
+  "releaseType": "MANUAL"
+ },
+ "textes": {
+  "promotionalText": "Toutes tes candidatures au même endroit : relances au bon moment, CV et lettres adaptés à chaque offre, entretiens préparés. Gratuit.",
+  "description": "Jobolino mène ta recherche d'emploi comme un vrai projet : chaque candidature suivie, chaque relance au bon moment, chaque entretien préparé. Tu gardes la main, il fait le travail répétitif.\n\nTOUT AU MÊME ENDROIT\n• Tes candidatures, de l'offre gardée à la réponse, avec leur statut.\n• Les relances au bon moment, et les entretiens dans l'agenda avec ton antisèche.\n• Les contacts de chaque entreprise : recruteur, futur responsable, collègue.\n• Un bilan de la semaine : tes envois, tes réponses, tes entretiens, comparés à ton propre rythme.\n\nDES DOSSIERS PRÊTS\n• Ajoute ton CV en PDF : Jobolino le lit et remplit ta fiche (métier, postes visés, compétences, lieu, contrat).\n• Un CV et une lettre adaptés à chaque offre, qui reprennent le vocabulaire de l'annonce sans jamais inventer une compétence.\n• Pour chaque offre, qui contacter et une invitation LinkedIn de 200 caractères, prête à copier. Rien ne part tout seul.\n• « Mes chances », honnêtement : ton profil face à l'annonce, le moment où tu postules, ton accès à quelqu'un chez eux.\n\nLES OFFRES ET LES ENTRETIENS\n• Des offres récentes chaque matin, que tu gardes ou passes d'un geste.\n• L'entraînement technique par métier (mécanique, industrie, aéronautique), du niveau 1 au niveau 3, avec la correction.\n• L'entretien blanc, avec les questions propres à la société.\n\nL'INTELLIGENCE ARTIFICIELLE, AVEC TON ACCORD\nPour lire ton CV et préparer lettres et CV, Jobolino utilise Claude, l'IA d'Anthropic, et Google Gemini en secours. Avant le premier envoi, l'appli te demande ton accord, et tu peux le retirer dans les Réglages.\n\nGratuit, sans publicité, 100 % en français. Une appli d'Officina Disegni, faite en France.",
+  "keywords": "emploi,job,CV,lettre de motivation,recherche d'emploi,relance,offres,alternance,stage,recrutement",
+  "supportUrl": "https://tulliodisegni-art.github.io/Jobello/mentions-legales.html"
+ },
+ "relecture": {
+  "contactFirstName": "Tullio",
+  "contactLastName": "Disegni",
+  "contactPhone": "+33 6 51 75 37 77",
+  "contactEmail": "contact@officinadisegni.fr",
+  "notes": "Jobolino helps job seekers run their search: applications, follow-ups, interviews, and a CV and cover letter tailored to each job offer.\n\n- Sign-in is required (data is saved to the user's account). Demo account: revue@officinadisegni.fr (the password is in the sign-in information). It contains a sample job search for a fictional person (Camille Martin, engineer in Lyon): applications, CVs, cover letters and contacts. Please do not delete this account.\n- New accounts can be created in the app with any email address (a 6-digit code is sent by email).\n- Before anything is sent to AI, the app asks for consent. CVs, cover letters and interview preparation use Anthropic Claude, with Google Gemini as a fallback. Consent can be withdrawn in Réglages.\n- Job offers come from public sources (France Travail and job boards) and open on the original website. Nothing is sent to employers automatically: the user copies or sends documents themselves.\n- Account deletion: Réglages › Supprimer mon compte.\n- No in-app purchases, no ads, no tracking. Notifications are not in the app yet: the Notifications screen says so."
+ },
+ "testflight": {
+  "groupe": "Testeurs",
+  "limite": 100,
+  "connexion": true,
+  "aTester": "Merci de tester Jobolino ! À essayer : ajouter ton CV en PDF, garder une offre, suivre une candidature jusqu'à la relance, préparer un entretien, et la connexion avec un code reçu par e-mail.\nPour un retour : fais une capture d'écran dans l'appli, TestFlight te propose de l'envoyer avec un commentaire."
+ },
+ "prix": {
+  "gratuit": true,
+  "pays": "tous sauf la Chine continentale",
+  "exclure": [
+   "CHN"
+  ]
+ }
+}
