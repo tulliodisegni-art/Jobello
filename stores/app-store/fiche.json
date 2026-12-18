@@ -52,6 +52,7 @@
   "contactLastName": "Disegni",
   "contactPhone": "+33 6 51 75 37 77",
   "contactEmail": "contact@officinadisegni.fr",
+  "compteDemo": "revue@officinadisegni.fr",
   "notes": "Jobolino helps job seekers run their search: applications, follow-ups, interviews, and a CV and cover letter tailored to each job offer.\n\n- Sign-in is required (data is saved to the user's account). Demo account: revue@officinadisegni.fr (the password is in the sign-in information). It contains a sample job search for a fictional person (Camille Martin, engineer in Lyon): applications, CVs, cover letters and contacts. Please do not delete this account.\n- New accounts can be created in the app with any email address (a 6-digit code is sent by email).\n- Before anything is sent to AI, the app asks for consent. CVs, cover letters and interview preparation use Anthropic Claude, with Google Gemini as a fallback. Consent can be withdrawn in Réglages.\n- Job offers come from public sources (France Travail and job boards) and open on the original website. Nothing is sent to employers automatically: the user copies or sends documents themselves.\n- Account deletion: Réglages › Supprimer mon compte.\n- No in-app purchases, no ads, no tracking. Notifications are not in the app yet: the Notifications screen says so."
  },
  "testflight": {
