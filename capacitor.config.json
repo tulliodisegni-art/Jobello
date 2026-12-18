@@ -16,17 +16,6 @@
       "launchAutoHide": true,
       "backgroundColor": "#f4f8f7",
       "showSpinner": false
-    },
-    "CapacitorUpdater": {
-      "autoUpdate": false,
-      "statsUrl": "",
-      "updateUrl": "",
-      "channelUrl": "",
-      "httpsOnly": true,
-      "appReadyTimeout": 15000,
-      "autoDeleteFailed": true,
-      "autoDeletePrevious": true,
-      "resetWhenUpdate": true
     }
   }
 }
