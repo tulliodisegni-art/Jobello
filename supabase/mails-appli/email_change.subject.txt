@@ -1,0 +1,1 @@
+Ton code pour changer d'adresse e-mail : {{ .Token }}

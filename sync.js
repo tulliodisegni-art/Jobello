@@ -344,16 +344,16 @@
     if (user) $(d, "#jb-me").onclick = () => {
       if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }
       d.remove();
-      window.Compte.open({ sb, email: user.email, app: "Jobello", shared: true, link: C.lien || "https://tulliodisegni-art.github.io/Jobello/", minLen: 8, accent: "#0E7A5A",
+      window.Compte.open({ sb, email: user.email, app: "Jobello", shared: !window.JB_NATIVE, link: C.lien || "https://tulliodisegni-art.github.io/Jobello/", minLen: 8, accent: "#0E7A5A",
         signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); },
         deleteAccount: async () => {
-          if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobolino et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
+          if (!confirm(confSuppr())) return;
           try { await deleteAccount(); } catch (x) { alert("La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."); }
         } });
     };
     if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
-      if (!confirm("Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés, sur Jobolino et sur les autres applis qui utilisent ce compte. Exporte tes données avant si tu veux les garder.")) return;
+      if (!confirm(confSuppr())) return;
       const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
       try { await deleteAccount(); }
       catch (x) { err.style.color = "#c0392b"; err.textContent = "La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."; }
@@ -379,8 +379,14 @@
     };
   };
   /* ---------- Suppression du compte (RGPD) ----------
-     Le compte est commun à toutes les applis : on efface d'abord tous les fichiers de la personne (dossier « fichiers »,
-     sous-dossiers compris), puis delete_my_account supprime le compte et, en cascade, toutes ses lignes en base. */
+     Sur le site, le compte est commun à plusieurs applis ; dans l'appli des stores, il ne sert qu'à Jobolino.
+     On efface d'abord tous les fichiers de la personne (dossier « fichiers », sous-dossiers compris),
+     puis delete_my_account supprime le compte et, en cascade, toutes ses lignes en base. */
+  function confSuppr() {
+    return "Supprimer ton compte pour de bon ? Tes candidatures, ton CV, tes lettres et tes documents en ligne sont effacés"
+      + (window.JB_NATIVE ? "" : ", sur Jobolino et sur les autres applis qui utilisent ce compte")
+      + ". Exporte tes données avant si tu veux les garder.";
+  }
   async function wipeDir(bucket, prefix) {
     const st = sb.storage.from(bucket);
     for (let guard = 0; guard < 50; guard++) {

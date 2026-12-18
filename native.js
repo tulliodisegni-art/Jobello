@@ -13,6 +13,14 @@
   if (!native) return;
   const platform = Cap.getPlatform(); // "ios" ou "android"
   const SITE = "https://tulliodisegni-art.github.io/Jobello/";
+  /* ---------- comptes propres à l'appli des stores (18/12/2026) ----------
+     L'appli a sa base à elle (« Jobolino ») : un compte créé ici ne sert qu'à Jobolino, pas à Mijonote ni aux autres.
+     config.js reprend cette configuration. Claude (fonction « ia ») reste servi par la base Jobello : il ne lit aucun compte. */
+  window.JOBELLO_STORE_CONFIG = {
+    url: "https://plfxbkyxgjeovxlahasg.supabase.co", key: "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv",
+    ia: "https://vvxkkqcmjrwytagbxdfg.supabase.co", iaKey: "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",
+    lien: SITE, appli: true
+  };
   const plugin = (n) => (Cap.Plugins && Cap.Plugins[n]) || (Cap.registerPlugin ? Cap.registerPlugin(n) : null);
   document.documentElement.classList.add("native", "native-" + platform);
 

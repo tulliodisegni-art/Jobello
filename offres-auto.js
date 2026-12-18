@@ -5,8 +5,10 @@
    - Propriétaire : panneau d'état (plus rien à brancher).
    Chargé après accueil.js ; utilise state, esc, toast, $ d'index.html. */
 (() => {
-  const FN = "https://vvxkkqcmjrwytagbxdfg.supabase.co/functions/v1/offres";
-  const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
+  // la fonction « offres » de la base du compte (site : Jobello ; appli des stores : Jobolino)
+  const FN = ((window.JOBELLO_CONFIG && window.JOBELLO_CONFIG.url) || "https://vvxkkqcmjrwytagbxdfg.supabase.co") + "/functions/v1/offres";
+  // dans l'appli des stores, le propriétaire a la même recherche automatique que tout le monde (sa veille Claude reste sur le site)
+  const owner = () => { try { return !window.JB_NATIVE && !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
   const supa = () => (window.jobelloSupa ? window.jobelloSupa() : null);
   const heure = (iso) => new Date(iso).toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" });
   let busy = false, etat = null;
