@@ -1,9 +1,21 @@
-// Fonction Supabase « notifications » : envoie les notifications programmées des applis (Jobello d'abord)
+// Fonction Supabase « notifications » : envoie les notifications programmées des applis (Jobello, Cozy Spots…)
 // et fabrique les fichiers « Ajouter au calendrier ». Aucune dépendance : tout est fait avec WebCrypto.
 // Réglage à faire une fois dans Supabase : désactiver « Verify JWT » pour cette fonction (voir NOTIFICATIONS.md).
+//
+// Trois façons d'envoyer, selon le téléphone enregistré dans push_subs.sub :
+// - navigateur (Web Push, VAPID) : comme avant ;
+// - { type: "apns", token } : iPhone avec l'appli de l'App Store. Secret Supabase : APNS_KEY (contenu du fichier .p8).
+//   APNS_KEY_ID, APNS_TEAM_ID et APNS_TOPIC ont une valeur par défaut plus bas (pas secrets) ; un secret du même nom la remplace ;
+// - { type: "fcm", token } : Android avec l'appli de Google Play. Secret Supabase : FCM_SERVICE_ACCOUNT (le fichier JSON du compte de service Firebase).
+// Tant qu'un secret manque, les téléphones concernés sont simplement sautés (rien ne casse).
 
 const SB_URL = Deno.env.get("SUPABASE_URL") || "https://vvxkkqcmjrwytagbxdfg.supabase.co";
-const SB_KEY = "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo"; // clé publique : les fonctions serveur sont protégées par le code secret
+// clé publique du projet où tourne la fonction : les fonctions serveur sont protégées par le code secret
+// (projet « Good Food » pour l'appli Cozy Spots des stores, projet « Jobolino » pour l'appli Jobolino des stores,
+// projet « Jobello » pour le site et les autres applis)
+const SB_KEY = SB_URL.includes("lgccirvrgrghlczdabch") ? "sb_publishable_3Kki5YC0p_5aShv3ISVG3Q_EYlGiD-0"
+  : SB_URL.includes("plfxbkyxgjeovxlahasg") ? "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv"
+  : "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo";
 const CONTACT = "https://tulliodisegni-art.github.io/Jobello/";
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, x-cron", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" };
 
@@ -13,22 +25,27 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
   const t = await r.text(); return t ? JSON.parse(t) : null;
 };
 
+type Item = { key: string; kind: string; title: string; body: string; url: string; subs: { endpoint: string; sub: { endpoint?: string; type?: string; token?: string; keys?: { p256dh: string; auth: string } } }[] };
+
 async function envoyer(secret: string) {
   let keys = await rpc("push_server_keys", { p_secret: secret });
   if (!keys.public) { const k = await generateVapid(); keys = await rpc("push_server_keys", { p_secret: secret, p_public: k.publicKey, p_private: k.privateJwk }); }
-  const items = await rpc("push_server_due", { p_secret: secret }) as { key: string; kind: string; title: string; body: string; url: string; subs: { endpoint: string; sub: { endpoint: string; keys: { p256dh: string; auth: string } } }[] }[];
-  const gone: string[] = []; let ok = 0, ko = 0;
+  const items = await rpc("push_server_due", { p_secret: secret }) as Item[];
+  const gone: string[] = []; let ok = 0, ko = 0, sautees = 0;
   for (const it of items) {
     const payload = JSON.stringify({ title: it.title, body: it.body || "", url: it.url || "./", tag: it.key });
     for (const s of it.subs) {
       try {
-        const st = await sendPush(s.sub, payload, { publicKey: keys.public, privateJwk: keys.private, subject: CONTACT });
-        if (st === 404 || st === 410) gone.push(s.endpoint); else if (st >= 200 && st < 300) ok++; else { ko++; console.log("refus", st, s.endpoint.slice(0, 40)); }
+        const st = s.sub.type === "apns" ? await sendApns(s.sub.token!, it)
+          : s.sub.type === "fcm" ? await sendFcm(s.sub.token!, it)
+          : await sendPush(s.sub as { endpoint: string; keys: { p256dh: string; auth: string } }, payload, { publicKey: keys.public, privateJwk: keys.private, subject: CONTACT });
+        if (st === 0) sautees++;
+        else if (st === 404 || st === 410) gone.push(s.endpoint); else if (st >= 200 && st < 300) ok++; else { ko++; console.log("refus", st, s.endpoint.slice(0, 40)); }
       } catch (e) { ko++; console.log("erreur", String(e)); }
     }
   }
   if (gone.length) await rpc("push_server_gone", { p_secret: secret, p_endpoints: gone });
-  return { notifications: items.length, envoyees: ok, echecs: ko, appareils_retires: gone.length };
+  return { notifications: items.length, envoyees: ok, echecs: ko, sautees, appareils_retires: gone.length };
 }
 
 /* ---------- Web Push (RFC 8291 aes128gcm + VAPID RFC 8292), avec WebCrypto ---------- */
@@ -72,6 +89,70 @@ async function sendPush(sub: { endpoint: string; keys: { p256dh: string; auth: s
   const body = await encrypt(sub, te.encode(text));
   const r = await fetch(sub.endpoint, { method: "POST", headers: { Authorization: await vapid(sub.endpoint, v), TTL: "86400", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream" }, body });
   await r.body?.cancel();
+  return r.status;
+}
+
+/* ---------- Clés privées au format PEM (fichier .p8 d'Apple, compte de service Google) ---------- */
+const pemToDer = (pem: string) => Uint8Array.from(atob(pem.replace(/-----[^-]+-----/g, "").replace(/\\n/g, "").replace(/\s/g, "")), (c) => c.charCodeAt(0));
+const jwt = async (header: unknown, claims: unknown, key: CryptoKey, algo: AlgorithmIdentifier | EcdsaParams) => {
+  const enc = (o: unknown) => b64u(te.encode(JSON.stringify(o)));
+  const unsigned = enc(header) + "." + enc(claims);
+  return unsigned + "." + b64u(new Uint8Array(await crypto.subtle.sign(algo, key, te.encode(unsigned))));
+};
+
+/* ---------- iPhone : Apple Push Notification service (HTTP/2, jeton ES256 valable 1 h) ---------- */
+// Identifiants Apple (pas secrets) : équipe OFFICINA DISEGNI et clé APNs « Notifications Cozy Spots » (18/12/2026,
+// Sandbox & Production, valable pour toutes les applis de l'équipe). Le sujet par défaut dépend du projet :
+// Good Food = Cozy Spots, Jobolino = l'appli Jobolino des stores ; aucun dans le projet Jobello (site : Web Push seulement).
+const APNS_KEY_ID = Deno.env.get("APNS_KEY_ID") || "DB5F4WFZY8";
+const APNS_TEAM_ID = Deno.env.get("APNS_TEAM_ID") || "P5NW5SQ9Q9";
+const APNS_TOPIC = Deno.env.get("APNS_TOPIC") || (SB_URL.includes("lgccirvrgrghlczdabch") ? "fr.officinadisegni.goodfood"
+  : SB_URL.includes("plfxbkyxgjeovxlahasg") ? "fr.officinadisegni.jobolino" : "");
+let apnsJwt: { v: string; at: number } | null = null;
+async function apnsToken() {
+  if (apnsJwt && Date.now() - apnsJwt.at < 45 * 60e3) return apnsJwt.v;
+  const key = await crypto.subtle.importKey("pkcs8", pemToDer(Deno.env.get("APNS_KEY")!), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const v = await jwt({ alg: "ES256", kid: APNS_KEY_ID }, { iss: APNS_TEAM_ID, iat: Math.floor(Date.now() / 1000) }, key, { name: "ECDSA", hash: "SHA-256" });
+  apnsJwt = { v, at: Date.now() }; return v;
+}
+async function sendApns(token: string, it: Item, host = Deno.env.get("APNS_HOST") || "api.push.apple.com"): Promise<number> {
+  if (!Deno.env.get("APNS_KEY") || !APNS_TOPIC) return 0;
+  const r = await fetch(`https://${host}/3/device/${token}`, {
+    method: "POST",
+    headers: { authorization: "bearer " + await apnsToken(), "apns-topic": APNS_TOPIC, "apns-push-type": "alert", "apns-priority": "10", "apns-collapse-id": it.key.slice(0, 64) },
+    body: JSON.stringify({ aps: { alert: { title: it.title, body: it.body || "" }, sound: "default" }, url: it.url || "", kind: it.kind }),
+  });
+  const reason = r.ok ? "" : ((await r.json().catch(() => ({}))) as { reason?: string }).reason || "";
+  if (!r.ok) await r.body?.cancel().catch(() => {});
+  // Appli installée depuis Xcode (pas TestFlight ni l'App Store) : le jeton est celui du serveur de test d'Apple.
+  if (reason === "BadDeviceToken" && host === "api.push.apple.com" && !Deno.env.get("APNS_HOST")) return sendApns(token, it, "api.sandbox.push.apple.com");
+  if (reason === "BadDeviceToken" || reason === "Unregistered") return 410;
+  return r.status;
+}
+
+/* ---------- Android : Firebase Cloud Messaging (API v1, jeton OAuth du compte de service) ---------- */
+let fcmAuth: { v: string; until: number; project: string } | null = null;
+async function fcmToken() {
+  if (fcmAuth && Date.now() < fcmAuth.until) return fcmAuth;
+  const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!);
+  const key = await crypto.subtle.importKey("pkcs8", pemToDer(sa.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = await jwt({ alg: "RS256", typ: "JWT" }, { iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }, key, { name: "RSASSA-PKCS1-v1_5" });
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }) });
+  const j = await r.json();
+  if (!j.access_token) throw new Error("Firebase : " + JSON.stringify(j).slice(0, 200));
+  fcmAuth = { v: j.access_token, until: Date.now() + 50 * 60e3, project: sa.project_id }; return fcmAuth;
+}
+async function sendFcm(token: string, it: Item): Promise<number> {
+  if (!Deno.env.get("FCM_SERVICE_ACCOUNT")) return 0;
+  const a = await fcmToken();
+  const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project}/messages:send`, {
+    method: "POST", headers: { authorization: "Bearer " + a.v, "content-type": "application/json" },
+    body: JSON.stringify({ message: { token, notification: { title: it.title, body: it.body || "" }, data: { url: it.url || "", kind: it.kind }, android: { priority: "high", collapse_key: it.key.slice(0, 64) } } }),
+  });
+  const err = r.ok ? "" : JSON.stringify(await r.json().catch(() => ({})));
+  if (r.ok) await r.body?.cancel().catch(() => {});
+  if (/UNREGISTERED|registration-token-not-registered/.test(err)) return 404;
   return r.status;
 }
 

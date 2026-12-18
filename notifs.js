@@ -130,12 +130,21 @@
   const pushOK = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const unb64 = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
   const appareil = () => isIOS ? (/ipad/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && !/iphone/i.test(navigator.userAgent) ? "iPad" : "iPhone") : /android/i.test(navigator.userAgent) ? "Android" : /mac/i.test(navigator.platform) ? "Mac" : "Ordinateur";
-  const currentSub = async () => { if (!pushOK) return null; const reg = await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; };
+  // appli des stores (iPhone) : le « téléphone inscrit » est le jeton APNs donné par native.js (window.JBPush)
+  const subNatif = (t) => ({ endpoint: "ios:" + t, toJSON: () => ({ type: "apns", token: t }), unsubscribe: async () => true });
+  const currentSub = async () => { if (window.JB_NATIVE) { const t = ls.get("notifJeton", ""); return t ? subNatif(t) : null; } if (!pushOK) return null; const reg = await navigator.serviceWorker.getRegistration(); return reg ? reg.pushManager.getSubscription() : null; };
 
   async function etat() {
     if (!supa()) return { k: "compte", m: "Connecte-toi à ton compte Jobolino pour recevoir des notifications." };
-    // appli des stores : les notifications du téléphone viendront avec la prochaine version (APNs / Firebase)
-    if (window.JB_NATIVE) return { k: "non", m: "Dans l'appli, les notifications arrivent avec la prochaine version. En attendant, tes relances et entretiens restent dans « À faire » et dans l'onglet Agenda." };
+    // appli des stores : notifications de l'iPhone (APNs) ; Android viendra avec Firebase
+    if (window.JB_NATIVE) {
+      const P = window.JBPush;
+      if (!P) return { k: "non", m: "Sur Android, les notifications arrivent avec une prochaine version. En attendant, tes relances et entretiens restent dans « À faire » et dans l'onglet Agenda." };
+      const perm = await P.permission().catch(() => "prompt");
+      if (perm === "denied") return { k: "refuse", m: "Les notifications sont bloquées : Réglages de l'iPhone › Notifications › Jobolino › Autoriser." };
+      if (perm === "granted" && ls.get("notifOn", false) && ls.get("notifJeton", "")) return { k: "on", m: "Activées sur cet iPhone." };
+      return { k: "off", m: "Touche le bouton pour que Jobolino te prévienne, même appli fermée." };
+    }
     if (isIOS && !standalone) return { k: "installer", m: "Sur iPhone, les notifications marchent quand Jobolino est installée : dans Safari, touche Partager puis « Sur l'écran d'accueil », et ouvre Jobolino depuis son icône." };
     if (!pushOK) return { k: "non", m: "Ce navigateur ne sait pas recevoir de notifications. Sur iPhone, installe Jobolino sur l'écran d'accueil (iOS 16.4 ou plus récent)." };
     if (Notification.permission === "denied") return { k: "refuse", m: isIOS ? "Les notifications sont bloquées : Réglages de l'iPhone › Notifications › Jobolino › Autoriser." : "Les notifications sont bloquées pour ce site dans les réglages du navigateur." };
@@ -145,6 +154,7 @@
   }
   async function activer() {
     const s = supa(); if (!s) throw new Error("Connecte-toi d'abord.");
+    if (window.JB_NATIVE) return activerNatif(s);
     const perm = await Notification.requestPermission();
     if (perm !== "granted") throw new Error(isIOS ? "Autorise les notifications quand l'iPhone le demande (ou dans Réglages › Notifications › Jobolino)." : "Autorise les notifications pour continuer.");
     const { data: key, error } = await s.sb.rpc("push_public_key");
@@ -156,6 +166,25 @@
     await enregistrer(sub);
     ls.set("notifOn", true); hasSubs = true; lastHash = ""; await syncNow();
   }
+  async function activerNatif(s) {
+    const P = window.JBPush; if (!P) throw new Error("Sur Android, les notifications arrivent avec une prochaine version.");
+    let perm = await P.permission();
+    if (perm !== "granted" && perm !== "denied") perm = await P.demander();
+    if (perm !== "granted") throw new Error("Autorise les notifications : Réglages de l'iPhone › Notifications › Jobolino › Autoriser.");
+    const t = await P.jeton(), ancien = ls.get("notifJeton", "");
+    if (ancien && ancien !== t) await s.sb.from("push_subs").delete().eq("endpoint", "ios:" + ancien);
+    await enregistrer(subNatif(t));
+    ls.set("notifJeton", t); ls.set("notifOn", true); ls.set("notifCoupe", false); hasSubs = true; lastHash = ""; await syncNow();
+  }
+  // appli iPhone : à l'ouverture, on réinscrit le téléphone (le jeton peut changer) ; la 1re fois, on propose les notifications
+  async function natifAuDemarrage() {
+    const P = window.JBPush; if (!P) return;
+    await window.jobelloReady; const s = supa(); if (!s) return;
+    const perm = await P.permission();
+    // autorisé sur l'iPhone et pas coupé dans Jobolino : on (ré)inscrit le téléphone, même si l'essai précédent avait échoué
+    if (perm === "granted" && (ls.get("notifOn", false) || !ls.get("notifCoupe", false))) return activerNatif(s);
+    if (String(perm).startsWith("prompt") && !ls.get("notifPropose", false)) { ls.set("notifPropose", true); await activerNatif(s).catch(() => {}); }
+  }
   async function enregistrer(sub) {
     const s = supa(); if (!s || !sub) return;
     const { error } = await s.sb.rpc("push_register", { p_app: APP, p_endpoint: sub.endpoint, p_sub: sub.toJSON(), p_prefs: prefs(), p_appareil: appareil() });
@@ -164,10 +193,10 @@
   async function couper() {
     const s = supa(), sub = await currentSub();
     if (sub) { if (s) await s.sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
-    ls.set("notifOn", false); hasSubs = null;
+    ls.set("notifOn", false); ls.set("notifJeton", ""); ls.set("notifCoupe", true); hasSubs = null;
   }
   // l'abonnement d'un appareil peut changer tout seul : on le remet à jour à chaque ouverture
-  addEventListener("load", () => setTimeout(async () => { try { if (ls.get("notifOn", false) && Notification.permission === "granted") { await window.jobelloReady; const sub = await currentSub(); if (sub) await enregistrer(sub); } } catch (e) {} majCloche(); }, 3000));
+  addEventListener("load", () => setTimeout(async () => { try { if (window.JB_NATIVE) await natifAuDemarrage(); else if (ls.get("notifOn", false) && Notification.permission === "granted") { await window.jobelloReady; const sub = await currentSub(); if (sub) await enregistrer(sub); } } catch (e) {} majCloche(); }, 3000));
 
   /* ---------- Écran « Notifications » ---------- */
   const css = `
@@ -294,4 +323,7 @@
   }
   if (new URLSearchParams(location.search).has("ouvrir")) { const u = location.href; try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} ouvrir(u); }
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "jobello-ouvrir") ouvrir(e.data.url); });
+  // appli iPhone : notification touchée (native.js)
+  window.jobelloOuvrir = ouvrir;
+  if (window.jobelloOuvrirPlusTard) { const u = window.jobelloOuvrirPlusTard; window.jobelloOuvrirPlusTard = null; ouvrir(u); }
 })();
