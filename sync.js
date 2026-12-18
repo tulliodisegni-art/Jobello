@@ -236,6 +236,34 @@
             };
           } catch (e) {}
         })();
+        /* « Continuer avec Apple » dans l'appli iPhone : module natif (ios/App/App/AppleConnexion.swift), sans mot de passe.
+           Le bouton n'apparaît que si Apple est activé dans Supabase. Le nonce brut va à Supabase, sa version hachée chez Apple.
+           Même e-mail vérifié qu'un compte existant (« Partager mon adresse e-mail ») : Supabase rattache Apple à ce compte. */
+        const AppleCo = (() => { try { return window.JB_NATIVE && window.Capacitor.getPlatform() === "ios" && window.Capacitor.Plugins.AppleConnexion; } catch (e) { return null; } })();
+        if (AppleCo) (async () => {
+          try {
+            const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
+            if (!(j && j.external && j.external.apple) || !$(d, "#jb-soc")) return;
+            const box = $(d, "#jb-soc");
+            box.innerHTML = '<button type="button" class="jb-soc" id="jb-apple"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.2 3-2.4 1-1.4 1.3-2.7 1.4-2.8-.1 0-2.6-1-2.4-4.2zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>Continuer avec Apple</button><div class="jb-or">ou avec ton e-mail</div>';
+            $(d, "#jb-apple").onclick = async () => {
+              say("Un instant…", true);
+              try {
+                const brut = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+                const a = await AppleCo.connecter({ nonce: brut });
+                const r = await sb.auth.signInWithIdToken({ provider: "apple", token: a.identityToken, nonce: brut });
+                if (r.error) throw r.error;
+                const nom = [a.givenName, a.familyName].filter(Boolean).join(" "); // Apple ne le donne qu'à la toute première connexion
+                if (nom && !(r.data.user.user_metadata || {}).full_name) { try { await sb.auth.updateUser({ data: Object.assign({ full_name: nom }, meta()) }); } catch (e) {} }
+                try { window.mesure && mesure("connexion"); } catch (e) {}
+                finish(r.data.user);
+              } catch (e) {
+                const m = String((e && (e.code || e.message)) || "");
+                say(/ANNULE/.test(m) ? "" : offline(m) ? "Pas de connexion. Réessaie avec du réseau." : "Connexion avec Apple impossible pour l'instant.");
+              }
+            };
+          } catch (e) {}
+        })();
         // Envoie un code (connexion sans mot de passe, ou mot de passe oublié) puis passe à l'écran du code
         const sendCode = async (kind) => {
           const email = $(d, "#jb-mail").value.trim(); lastMail = email;
