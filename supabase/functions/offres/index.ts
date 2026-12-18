@@ -13,7 +13,11 @@
 // - « Jobolino » (l'appli des stores, comptes à part) : tout le monde a la recherche automatique.
 const SB_URL = Deno.env.get("SUPABASE_URL") || "https://vvxkkqcmjrwytagbxdfg.supabase.co";
 const SITE = SB_URL.includes("vvxkkqcmjrwytagbxdfg");
-const SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+// clé secrète du serveur : la nouvelle (SUPABASE_SECRET_KEYS « default »), sinon l'ancienne service_role
+const SRV = (() => {
+  try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"); if (k && k.default) return String(k.default); } catch { /* ancienne clé */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+})();
 const PUB = SITE ? "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo" : "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv";
 const PROPRIO = SITE ? "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2" : ""; // Tullio : sa veille passe par Claude (site seulement)
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info, x-cron", "Access-Control-Allow-Methods": "POST, OPTIONS" };
