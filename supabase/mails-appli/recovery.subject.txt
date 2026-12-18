@@ -1,0 +1,1 @@
+Ton code pour changer de mot de passe : {{ .Token }}
