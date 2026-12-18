@@ -200,7 +200,7 @@
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
         <div id="jb-soc" style="display:grid;gap:10px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
-        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
+        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
         <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
         const say = sayer();
@@ -213,7 +213,7 @@
               const s = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: lien() } });
               if (!s.error || tooSoon(s.error.message)) return codeStep("inscription", email);
             }
-            say(/Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect" : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le code reçu par mail" : offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : r.error.message); return;
+            say(/Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect. Pas sûr de ton mot de passe ? Touche « Me connecter sans mot de passe » : tu recevras un code par e-mail." : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le code reçu par mail" : offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : r.error.message); return;
           }
           // adresse déjà inscrite : Supabase ne le dit pas et n'envoie rien
           if (up && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) { say("Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."); return; }
@@ -256,7 +256,7 @@
         card.innerHTML = `<h1>Code reçu par e-mail</h1>
         <p>On vient d'envoyer un code à 6 chiffres à <b>${escH(email)}</b>. ${oubli ? "Tape-le, puis choisis ton nouveau mot de passe." : "Tape-le ici pour continuer."} Regarde aussi dans les indésirables.</p>
         <label>Code<input id="jb-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" autocapitalize="off"></label>
-        ${oubli ? `<label>Nouveau mot de passe (8 caractères minimum)<span class="jb-pw"><input id="jb-np" type="password" autocomplete="new-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-np">Afficher</button></span></label>` : ""}
+        ${oubli ? `<label>Nouveau mot de passe (8 caractères minimum)<span class="jb-pw"><input id="jb-np" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-np">Afficher</button></span></label>` : ""}
         <div class="err" id="jb-err" role="alert"></div>
         <button id="jb-ok">Valider</button><button type="button" class="jb-link" id="jb-again">Renvoyer le code</button><button type="button" class="jb-link" id="jb-back">Retour</button>`;
         const say = sayer(), code = $(d, "#jb-code"), np = $(d, "#jb-np"); setTimeout(() => code.focus(), 100);
@@ -299,7 +299,7 @@
   function nouveauMotDePasse() {
     if (document.getElementById("jb-np")) return;
     const d = ov(`<h1>Nouveau mot de passe</h1><p>Choisis un mot de passe d'au moins 8 caractères.</p>
-      <label>Nouveau mot de passe<input id="jb-np" type="password" autocomplete="new-password"></label>
+      <label>Nouveau mot de passe<input id="jb-np" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="new-password"></label>
       <div class="err" id="jb-nerr" role="alert"></div><button id="jb-nok">Enregistrer</button><button class="ghost" id="jb-nx">Plus tard</button>`);
     const inp = $(d, "#jb-np"), err = $(d, "#jb-nerr"); setTimeout(() => inp.focus(), 100);
     $(d, "#jb-nx").onclick = () => d.remove();
