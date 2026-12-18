@@ -16,7 +16,9 @@ language sql stable security definer set search_path = '' as $$
     'm', coalesce(o.metadata->>'mimetype', ''), 'u', o.updated_at) order by o.name), '[]'::jsonb)
   from storage.objects o
   where o.bucket_id = 'fichiers' and o.name like '36cd7f8d-6cb5-4dcc-8a44-b915f98212f2/%'
-    and o.name not like '%/.emptyFolderPlaceholder';
+    and o.name not like '%/.emptyFolderPlaceholder'
+    -- seulement Jobolino : pas les photos de Mijonote ni les fichiers des autres applis
+    and substr(o.name, 38) !~ '^(mijonote|goodfood|repz|qg|rc|rl|gf|mj|mach1|reparloc|cozyspots)(/|$)';
 $$;
 revoke all on function public.synchro_fichiers_cle_ok(text), public.synchro_fichiers_liste() from public, anon, authenticated;
 grant execute on function public.synchro_fichiers_cle_ok(text), public.synchro_fichiers_liste() to service_role;

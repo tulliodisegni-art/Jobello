@@ -27,7 +27,9 @@ const json = (o: unknown, status = 200) => Response.json(o, { status });
 
 type Fichier = { n: string; t: number; m: string; u: string }; // nom complet, taille, type, mis à jour le
 
-const cheminOk = (c: string) => c.startsWith(TULLIO + "/") && !c.includes("..") && c.length < 500;
+// seulement Jobolino : pas les photos de Mijonote ni les fichiers des autres applis rangés dans le même dossier
+const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf|mj|mach1|reparloc|cozyspots)(\/|$)/;
+const cheminOk = (c: string) => c.startsWith(TULLIO + "/") && !c.includes("..") && c.length < 500 && !AUTRES_APPLIS.test(c.slice(TULLIO.length + 1));
 const chemin = (c: string) => c.split("/").map(encodeURIComponent).join("/");
 
 async function rpc(fn: string, args: Record<string, unknown>) {
