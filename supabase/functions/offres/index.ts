@@ -3,19 +3,24 @@
 // les offres viennent des pages de résultats publiques de HelloWork et de France Travail (7 derniers jours),
 // cherchées d'après la fiche de chacun (postes visés, ville, trajet, contrats, mots à éviter), notées par mots-clés,
 // puis rangées dans alertes/jour. (Adzuna abandonné : son API demande désormais une carte bancaire.)
-// Le déclencheur push_jobello_offres envoie ensuite la notification « N nouvelles offres pour toi ».
+// Sur le site, le déclencheur push_jobello_offres envoie ensuite la notification « N nouvelles offres pour toi ».
 // Appels : chaque matin par pg_cron (en-tête x-cron = push_config.cron_secret), ou par l'appli pour un seul
 // utilisateur (« Chercher maintenant », avec son jeton de connexion, une fois par heure au plus).
 // « Verify JWT » est désactivé : la fonction vérifie elle-même le code du réveil ou le jeton.
 
+// Le même code sert aux deux bases (18/12/2026) :
+// - « Jobello » (le site sur invitation) : la veille de Tullio passe par Claude, il n'est pas dans la recherche automatique ;
+// - « Jobolino » (l'appli des stores, comptes à part) : tout le monde a la recherche automatique.
 const SB_URL = Deno.env.get("SUPABASE_URL") || "https://vvxkkqcmjrwytagbxdfg.supabase.co";
+const SITE = SB_URL.includes("vvxkkqcmjrwytagbxdfg");
 const SRV = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const PUB = "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo";
-const PROPRIO = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2"; // Tullio : sa veille passe par Claude
+const PUB = SITE ? "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo" : "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv";
+const PROPRIO = SITE ? "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2" : ""; // Tullio : sa veille passe par Claude (site seulement)
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info, x-cron", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-const H = () => ({ apikey: SRV, Authorization: `Bearer ${SRV}`, "Content-Type": "application/json" });
+// clé serveur : ancienne forme (jeton) ou nouvelle (sb_secret_…, à mettre seulement dans « apikey »)
+const H = () => (SRV.startsWith("sb_") ? { apikey: SRV, "Content-Type": "application/json" } : { apikey: SRV, Authorization: `Bearer ${SRV}`, "Content-Type": "application/json" });
 async function rest(path: string, init: RequestInit = {}) {
   const r = await fetch(`${SB_URL}/rest/v1/${path}`, { ...init, headers: { ...H(), ...(init.headers || {}) } });
   if (!r.ok) throw new Error(`${path} : ${r.status} ${await r.text()}`);

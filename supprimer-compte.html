@@ -22,7 +22,7 @@
 <li>Vos documents et pièces jointes, vos réglages et vos préparations d'entretien.</li>
 <li>Les appareils enregistrés pour les notifications.</li>
 </ul>
-<p>La suppression est immédiate et définitive. Le même compte sert aussi aux applis Repz, Mijonote et au site Cozy Spots : leurs données sont supprimées en même temps.</p>
+<p>La suppression est immédiate et définitive. Un compte de l'appli Jobolino (App Store, Google Play) ne sert qu'à Jobolino. Un compte créé sur le site Jobolino (accès sur invitation) sert aussi aux applis Repz, Mijonote et au site Cozy Spots : leurs données sont supprimées en même temps.</p>
 
 <h2>Le faire dans l'application</h2>
 <p>Réglages (⚙︎) › <b>Supprimer mon compte</b>.</p>
@@ -30,6 +30,10 @@
 <h2>Le faire ici</h2>
 <div class="card">
 <form id="del">
+  <fieldset class="ou"><legend>Où avez-vous créé ce compte ?</legend>
+    <label class="check"><input type="radio" name="base" value="appli" checked> Dans l'appli Jobolino (App Store, Google Play)</label>
+    <label class="check"><input type="radio" name="base" value="site"> Sur le site Jobolino (accès sur invitation)</label>
+  </fieldset>
   <label>E-mail du compte<input type="email" id="mail" autocomplete="username" required></label>
   <label>Mot de passe<input type="password" id="pass" autocomplete="current-password" required></label>
   <label class="check"><input type="checkbox" id="sure" required> Je comprends que la suppression est définitive.</label>
@@ -46,18 +50,23 @@
 <script src="vendor/supabase.js"></script>
 <script>
 (function () {
-  // Projet de comptes commun aux applis (clé publique : les droits sont contrôlés par Supabase).
-  const URL_SB = "https://vvxkkqcmjrwytagbxdfg.supabase.co", CLE = "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo";
+  // Deux bases de comptes (clés publiques : les droits sont contrôlés par Supabase) :
+  // l'appli des stores a ses propres comptes ; le site (sur invitation) partage les siens avec Repz, Mijonote et le site Cozy Spots.
+  const BASES = {
+    appli: { url: "https://plfxbkyxgjeovxlahasg.supabase.co", cle: "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv", seau: ["fichiers"], mj: false },
+    site: { url: "https://vvxkkqcmjrwytagbxdfg.supabase.co", cle: "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo", seau: ["fichiers", "mj-public", "mj-envois"], mj: true }
+  };
   const $ = (id) => document.getElementById(id), msg = $("msg");
   const say = (t, ok) => { msg.textContent = t; msg.className = "msg " + (ok ? "ok" : "err"); };
   $("del").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!$("sure").checked) return;
     $("go").disabled = true; say("Vérification…", true);
-    const sb = window.supabase.createClient(URL_SB, CLE, { auth: { persistSession: false, storageKey: "suppr.compte" } });
+    const B = BASES[(document.querySelector('input[name="base"]:checked') || {}).value] || BASES.appli;
+    const sb = window.supabase.createClient(B.url, B.cle, { auth: { persistSession: false, storageKey: "suppr.compte" } });
     try {
       const { data, error } = await sb.auth.signInWithPassword({ email: $("mail").value.trim(), password: $("pass").value });
-      if (error || !data.user) throw new Error(/invalid/i.test((error && error.message) || "") ? "E-mail ou mot de passe incorrect." : "Connexion impossible, réessayez.");
+      if (error || !data.user) throw new Error(/invalid/i.test((error && error.message) || "") ? "E-mail ou mot de passe incorrect. Vérifiez aussi où le compte a été créé (appli ou site)." : "Connexion impossible, réessayez.");
       const uid = data.user.id;
       say("Suppression des fichiers…", true);
       // mêmes étapes que « Supprimer mon compte » dans les applis : d'abord les fichiers, puis le compte et ses données
@@ -73,8 +82,8 @@
           if (re) return;
         }
       };
-      await wipeDir("fichiers", uid); await wipeDir("mj-public", uid); await wipeDir("mj-envois", uid);
-      try { const { data: fams } = await sb.from("mj_membres").select("famille").eq("membre", uid); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); } catch (x) {}
+      for (const s of B.seau) await wipeDir(s, uid);
+      if (B.mj) { try { const { data: fams } = await sb.from("mj_membres").select("famille").eq("membre", uid); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); } catch (x) {} }
       say("Suppression du compte…", true);
       const { error: de } = await sb.rpc("delete_my_account");
       if (de) throw new Error("La suppression a échoué. Écrivez-nous à contact@officinadisegni.fr.");

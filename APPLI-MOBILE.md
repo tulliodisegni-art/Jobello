@@ -5,6 +5,13 @@ identifiant `fr.officinadisegni.jobolino`). Elle se fabrique sur les serveurs de
 
 ## Différences avec le site
 - **Pas de code d'invitation** : l'appli des stores est ouverte à tous, avec un compte (e-mail + mot de passe).
+- **Ses propres comptes** (depuis le 18/12/2026) : l'appli utilise la base Supabase « Jobolino » (`native.js` →
+  `JOBELLO_STORE_CONFIG`, repris par `config.js`), séparée de la base « Jobello » du site, que le site partage avec Repz,
+  Mijonote et le site Cozy Spots. Un compte créé dans l'appli ne sert qu'à Jobolino. Claude (fonction `ia`) reste servi
+  par la base Jobello (il ne lit aucun compte) ; la recherche automatique des offres tourne dans chaque base (fonction
+  `offres`, même code). Schéma de la base de l'appli : `supabase/jobolino-appli.sql`. Le compte de Tullio et le compte de
+  revue y ont été copiés le jour de la séparation (même identifiant, mêmes mots de passe) ; les tâches automatiques de
+  Tullio (veilles, agents, envois) restent sur la base du site.
 - **Fichiers** (PDF de CV et de lettre, export des données, rendez-vous `.ics`, pièces jointes) : feuille de partage
   du téléphone (Enregistrer dans Fichiers, Mail, AirDrop…) au lieu de « Téléchargements » (`native.js`).
 - **Pages légales et liens externes** : ouverts dans le navigateur, sur le site.
@@ -84,9 +91,10 @@ Images des fiches (icône 512 × 512 en PNG 32 bits, captures aux tailles Apple 
    ci-dessus (appli dans App Store Connect, clé d'API, secrets).
 4. **Compte Google Play** (organisation, D-U-N-S d'OFFICINA DISEGNI) : en cours. Ensuite : créer l'appli, la clé
    d'envoi, première version à la main.
-5. **Compte de revue** pour les vérificateurs d'Apple et de Google : à créer dans Supabase › projet Jobello ›
+5. **Compte de revue** pour les vérificateurs d'Apple et de Google : créé le 17/12/2026 dans Supabase › projet Jobello ›
    Authentication › Users › Add user (e-mail `revue@officinadisegni.fr`, mot de passe choisi par Tullio, « Auto Confirm
-   User » coché). Le même compte sert pour Mijonote. Claude y ajoute ensuite un profil, un CV, une lettre et quelques
+   User » coché), puis copié le 18/12/2026 dans la base « Jobolino » de l'appli (même mot de passe). Sur la base Jobello,
+   le même compte sert pour Mijonote. Claude y ajoute ensuite un profil, un CV, une lettre et quelques
    candidatures fictives (`docs`). À donner dans App Store Connect (« Informations de connexion ») et dans la Play
    Console (« Accès aux applis »).
 6. Fiche du store : textes et réponses « confidentialité » prêts (document « Fiches des stores ») ; images dans les

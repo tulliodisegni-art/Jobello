@@ -144,7 +144,7 @@
     const tier = opts.modelTier || "";
     const body = { prompt, ...(images.length ? { images } : {}), ...(tier === "complex" ? { qualite: true } : tier === "quick" ? { rapide: true } : {}) };
     let res;
-    try { res = await origFetch(CFG.url + "/functions/v1/ia", { method: "POST", signal: opts.signal, headers: { "content-type": "application/json", apikey: CFG.key }, body: JSON.stringify(body) }); }
+    try { res = await origFetch((CFG.ia || CFG.url) + "/functions/v1/ia", { method: "POST", signal: opts.signal, headers: { "content-type": "application/json", apikey: CFG.iaKey || CFG.key }, body: JSON.stringify(body) }); }
     catch (e) { if (opts.signal && opts.signal.aborted) throw { code: "cancelled", message: "Annulé" }; throw { code: "error", message: "Pas de réseau : Claude n'a pas pu répondre." }; }
     const j = await res.json().catch(() => ({}));
     if (!res.ok || typeof j.text !== "string") throw { code: res.status === 429 ? "rate_limited" : "error", message: res.status === 429 ? "Tu as beaucoup demandé à Claude aujourd'hui : réessaie demain." : "Claude ne répond pas pour le moment. Réessaie dans un instant." };
