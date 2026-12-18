@@ -427,8 +427,19 @@
       if (rmErr) return;
     }
   }
+  /* Compte créé avec « Continuer avec Apple » : avant de le supprimer, Apple demande de couper le lien (règle 5.1.1(v)).
+     L'iPhone redemande un code à Apple (une touche) et la fonction « apple-revoque » le fait révoquer. Si ça échoue, la suppression continue. */
+  async function appleRevoque() {
+    try {
+      const prov = (user && user.app_metadata && user.app_metadata.providers) || [];
+      if (prov.indexOf("apple") < 0 || !(window.JB_NATIVE && window.Capacitor && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "ios" && window.Capacitor.Plugins && window.Capacitor.Plugins.AppleConnexion)) return;
+      const a = await window.Capacitor.Plugins.AppleConnexion.connecter({});
+      if (a && a.authorizationCode) await sb.functions.invoke("apple-revoque", { body: { code: a.authorizationCode } });
+    } catch (e) {}
+  }
   async function deleteAccount() {
     if (!sb || !user) throw new Error("pas connecté");
+    await appleRevoque();
     await wipeDir("fichiers", user.id);
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error(error.message);
