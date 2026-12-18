@@ -1583,11 +1583,17 @@ function renderCands() {
   const key = state.groupBy;
   const groups = new Map();
   list.forEach((c) => { let g = key === "mode" ? (modeOf(c) === "prestataire" ? "Sociétés de prestation (2e choix)" : "Embauche en direct") : key === "statut" ? LABEL[c.statut] : key === "canal" ? canalLabel(c) : (c[key] || "").trim(); if (!g) g = key === "groupe" ? "Sans groupe" : key === "domaine" ? "Domaine non précisé" : "Société non précisée"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(c); });
-  const order = Object.fromEntries(STATUTS.map(([k, l], i) => [l, i]));
+  // Suivi par étape : les entretiens et les offres d'abord (le plus important), puis le reste
+  const ORDRE_SUIVI = ["offre", "entretien", "a_envoyer", "envoyee", "relancee", "refus", "abandon"];
+  const order = Object.fromEntries(ORDRE_SUIVI.map((k, i) => [LABEL[k], i]));
+  const today0 = todayISO();
+  // entretien à venir le plus proche d'abord, puis ceux sans date, puis ceux déjà passés (le plus récent d'abord)
+  const entRank = (c) => { const d = c.dateEntretien || ""; return d && d >= today0 ? [0, d + " " + (c.heureEntretien || "")] : !d ? [1, ""] : [2, d]; };
+  const entCmp = (a, b) => { const [ra, da] = entRank(a), [rb, db] = entRank(b); return ra - rb || (ra === 2 ? db.localeCompare(da) : da.localeCompare(db)); };
   const names = [...groups.keys()].sort((a, b) => key === "statut" ? order[a] - order[b] : key === "mode" ? (a > b ? 1 : -1) : a.localeCompare(b, "fr"));
   $("#groups").classList.toggle("kanban", key === "statut" && state.filter === "tous" && !hist);
   $("#groups").innerHTML = names.map((g) => {
-    const cs = groups.get(g).sort((a, b) => urg(a) - urg(b) || (b.dateEnvoi || b.createdAt || "").localeCompare(a.dateEnvoi || a.createdAt || ""));
+    const cs = groups.get(g).sort((a, b) => (key === "statut" && g === LABEL.entretien ? entCmp(a, b) : 0) || urg(a) - urg(b) || (b.dateEnvoi || b.createdAt || "").localeCompare(a.dateEnvoi || a.createdAt || ""));
     const nd = cs.filter(isDue).length;
     return `<details class="group" open><summary>${ICON.chev}<span class="gname">${esc(g)}</span>
       ${nd ? `<span class="flag">${nd} à relancer</span>` : ""}<span class="dots">${key === "statut" ? "" : cs.slice(0, 8).map((c) => `<i class="st-${esc(c.statut)}"></i>`).join("")}</span><span class="gcount">${cs.length}</span></summary>
