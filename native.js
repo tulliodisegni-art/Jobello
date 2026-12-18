@@ -4,7 +4,7 @@
    - enregistre et partage les fichiers (PDF de CV et de lettre, export des données, rendez-vous .ics,
      pièces jointes rangées) avec la feuille de partage du téléphone : une appli n'a pas de « Téléchargements » ;
    - ouvre les pages légales et les liens externes dans le navigateur ;
-   - gère le bouton retour d'Android, la barre d'état et la mesure d'audience. */
+   - gère le bouton retour d'Android, la barre d'état, les notifications de l'iPhone et la mesure d'audience. */
 (function () {
   const Cap = window.Capacitor;
   const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -131,6 +131,33 @@
   syncBar();
   new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncBar); } catch (e) {}
+
+  /* ---------- notifications du téléphone (iPhone : APNs) ----------
+     notifs.js s'en sert à la place des notifications du navigateur (Web Push n'existe pas dans une appli).
+     Le serveur (fonction « notifications » de la base Jobolino) envoie aux jetons rangés dans push_subs. */
+  const Push = plugin("PushNotifications");
+  const pushOK = !!Push && platform === "ios"; // Android : il faudra le fichier Firebase (google-services.json)
+  const attente = [];
+  if (pushOK) {
+    Push.addListener("registration", (t) => { attente.splice(0).forEach((f) => f.ok(t.value)); });
+    Push.addListener("registrationError", (e) => { attente.splice(0).forEach((f) => f.ko(new Error((e && e.error) || "L'iPhone a refusé l'inscription aux notifications."))); });
+    // notification touchée : on ouvre la bonne candidature (notifs.js, ou plus tard s'il n'est pas encore prêt)
+    Push.addListener("pushNotificationActionPerformed", (a) => {
+      const d = (a && a.notification && a.notification.data) || {};
+      if (!d.url) return;
+      if (typeof window.jobelloOuvrir === "function") window.jobelloOuvrir(d.url); else window.jobelloOuvrirPlusTard = d.url;
+    });
+  }
+  window.JBPush = pushOK ? {
+    appareil: "iPhone",
+    permission: async () => (await Push.checkPermissions()).receive, // "granted", "denied", "prompt"…
+    demander: async () => (await Push.requestPermissions()).receive,
+    jeton: () => new Promise((ok, ko) => {
+      const f = { ok, ko }; attente.push(f);
+      setTimeout(() => { const i = attente.indexOf(f); if (i >= 0) { attente.splice(i, 1); ko(new Error("L'iPhone n'a pas répondu : réessaie dans un instant.")); } }, 20000);
+      Push.register().catch((e) => { const i = attente.indexOf(f); if (i >= 0) attente.splice(i, 1); ko(e); });
+    }),
+  } : null;
 
   /* ---------- mesure d'audience : distinguer l'appli des stores du site ---------- */
   addEventListener("load", () => {
