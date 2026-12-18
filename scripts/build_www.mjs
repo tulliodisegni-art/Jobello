@@ -33,6 +33,11 @@ cut(/<script>if \("serviceWorker" in navigator\) navigator\.serviceWorker\.regis
 const first = html.indexOf("<script");
 if (first < 0 || first > html.indexOf("</head>")) throw new Error("index.html : aucun script dans <head>");
 html = html.slice(0, first) + '<script src="native.js"></script>\n' + html.slice(first);
+// iPhone : pas de zoom automatique quand on touche un champ (texte < 16 px). Sinon l'appli restait zoomée,
+// car Capacitor bloque le pincement : on ne pouvait plus dézoomer (signalé le 18/12/2026).
+const VIEWPORT = '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">';
+const sansZoom = (h) => { const re = /<meta name="?viewport"? content="[^"]*">/; if (!re.test(h)) throw new Error("index.html : balise viewport introuvable"); return h.replace(re, VIEWPORT); };
+html = sansZoom(html);
 writeFileSync(page, html);
 
 // chaque script et feuille de style appelé par la page doit être dans l'appli
