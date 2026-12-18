@@ -1,0 +1,104 @@
+// Coach+ : le serveur des agents. Il se réveille quand la base l'appelle (/reveil), envoie les candidatures
+// en attente une par une, écrit l'avancement dans l'écran « En direct », puis s'éteint quand il n'y a plus rien.
+//
+// Variables d'environnement (secrets de l'hébergeur, jamais dans le code) :
+//   SUPABASE_URL            https://plfxbkyxgjeovxlahasg.supabase.co
+//   SUPABASE_SECRET_KEY     clé secrète (service_role) de la base Jobolino
+//   ANTHROPIC_API_KEY       clé Claude d'OFFICINA DISEGNI
+//   COACHPLUS_CLE           secret partagé avec la base (Vault « coachplus_cle ») pour /reveil
+//   AGENTS_EN_PARALLELE     (facultatif) 2 par défaut
+
+import http from "node:http";
+import { createClient } from "@supabase/supabase-js";
+import { ouvrirNavigateur } from "./navigateur.mjs";
+import { envoyerCandidature, MODELE } from "./agent.mjs";
+
+const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
+const cp = sb.schema("coachplus");
+const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
+const ARRET_INACTIF_MS = 4 * 60e3;
+let dernierTravail = Date.now(), boucle = null;
+
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+async function telecharger(f) {
+  const r = await fetch(f.url);
+  if (!r.ok) throw new Error("PDF illisible (" + r.status + ")");
+  const buffer = Buffer.from(await r.arrayBuffer());
+  if (buffer.length > 15e6) throw new Error("PDF trop lourd");
+  return { nom: f.nom || (f.type === "cv" ? "CV.pdf" : "Lettre.pdf"), buffer };
+}
+
+// Écran « En direct » : docs path direct/<id> (même forme que les agents de Tullio, lue par direct.js)
+function directeur(owner, candId, c) {
+  const path = "direct/" + candId, journal = [];
+  const base = { entreprise: c.entreprise || "", poste: c.poste || "", agent: "coachplus" };
+  let n = 0, chaine = Promise.resolve();
+  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
+  return {
+    ligne: (t) => { journal.push({ le: new Date().toISOString(), qui: "postuleur", n: ++n, t: String(t).slice(0, 120) }); return ecrire(); },
+    fin: () => ecrire({ fin: new Date().toISOString() }),
+  };
+}
+
+async function traiterUne() {
+  const { data: job, error } = await cp.rpc("prendre");
+  if (error) { console.error("prendre :", error.message); return false; }
+  if (!job) return false;
+  dernierTravail = Date.now();
+  const { envoi_id, owner, path, data: c } = job, candId = path.split("/")[1];
+  const dir = directeur(owner, candId, c);
+  console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
+  let nav = null, res;
+  try {
+    const fichiers = {};
+    for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f);
+    nav = await ouvrirNavigateur();
+    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers }, nav, dir.ligne);
+  } catch (e) {
+    console.error(`[${envoi_id}]`, e);
+    res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true };
+  } finally { try { await nav?.browser.close(); } catch {} }
+
+  const maintenant = new Date().toISOString(), d = today();
+  const ok = res.resultat === "envoyee";
+  const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
+  const patch = ok
+    ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
+    : res.action === "offre_fermee"
+      ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
+      : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
+  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : "Ton agent Coach+ s'est arrêté : " + res.raison }];
+  const suivi = { resultat: res.erreur ? "erreur" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
+  const { error: e2 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
+  if (e2) console.error(`[${envoi_id}] finir :`, e2.message);
+  if (!ok) await dir.ligne("Arrêt : " + res.raison);
+  await dir.fin();
+  console.log(`[${envoi_id}] ${res.resultat} (${res.action}) en ${res.etapes} étapes, ${res.coutUsd} $`);
+  dernierTravail = Date.now();
+  return true;
+}
+
+async function travailler() {
+  if (boucle) return boucle;
+  boucle = (async () => {
+    const lanes = Array.from({ length: PARALLELE }, async () => { while (await traiterUne()) { /* suivante */ } });
+    await Promise.all(lanes);
+  })().finally(() => { boucle = null; });
+  return boucle;
+}
+
+http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/reveil") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    travailler();
+    res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
+  if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
+  res.writeHead(404).end();
+}).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
+
+// Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
+setInterval(() => { if (!boucle && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

@@ -138,6 +138,8 @@
   /* Prépare un par un les dossiers des offres gardées, avec le Claude de la personne */
   async function preparerGardees() {
     const liste = deck ? deck.garde.slice() : []; closeDeck();
+    // Coach+ : ces offres, une fois leur dossier prêt, partent chez l'agent sur serveur (coachplus.js)
+    try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: liste })); } catch {}
     // 11/12 : sans clé, chaque offre part dans la file ; Claude (tâche des invités) prépare les dossiers tout seul
     if (typeof sansCle === "function" && sansCle() && typeof demanderDossier === "function") {
       for (const o of liste) { if (state.cands.some((c) => c.lien === o.url)) continue; try { await demanderDossier(o); } catch {} }
@@ -210,7 +212,7 @@
     }
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
       <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
-      <p class="sw-help">${parRelais() ? "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi." : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")}</p>`;
+      <p class="sw-help">${parRelais() ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")}</p>`;
     bindSwipe(ov.querySelector(".sw-card:not(.back)"));
   }
   function bindSwipe(el) {

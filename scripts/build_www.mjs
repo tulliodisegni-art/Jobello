@@ -13,7 +13,7 @@ const out = join(root, "www");
 rmSync(out, { recursive: true, force: true });
 // tout ce qui n'est pas l'appli web reste dehors
 const skip = new Set([
-  ".git", ".github", ".gitignore", ".pub", "node_modules", "www", "ios", "android", "assets", "scripts", "supabase", "claude-ia",
+  ".git", ".github", ".gitignore", ".pub", "node_modules", "www", "ios", "android", "assets", "scripts", "supabase", "claude-ia", "agents-serveur",
   "package.json", "package-lock.json", "capacitor.config.json", "build.py",
   "sw.js", "gate.js", "manifest.webmanifest",
   "stores", // fiches et captures de l'App Store (outil GitHub), pas dans l'appli
