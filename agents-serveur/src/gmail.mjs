@@ -1,0 +1,375 @@
+// Coach+ : « Connecter mon Gmail » (22/12/2026, choix de Tullio). Pour les testeurs et les abonnés, comme pour Tullio :
+// - toutes les heures, le serveur lit les nouveaux mails de leur Gmail, garde ceux des recruteurs (entretien, refus,
+//   demande, offre…), met la candidature à jour et prépare la réponse quand il en faut une ;
+// - il envoie depuis leur Gmail SEULEMENT ce qu'ils ont validé dans l'appli (« Valider et envoyer ») : réponse à un
+//   recruteur, remerciement, candidature par e-mail. Le texte validé part tel quel. Rien d'autre, jamais.
+// Le jeton Google est chiffré (même clé que les connexions gardées) : la base ne garde qu'un texte illisible.
+
+import crypto from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
+import { chiffrer, dechiffrer } from "./sessions.mjs";
+import { cout } from "./agent.mjs";
+
+const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
+const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
+const SCOPES = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send";
+const MAX_MAILS = 40;      // mails regardés au plus par personne et par passage
+const MAX_ENVOIS = 5;      // mails envoyés au plus par personne et par passage
+const APPLI = (process.env.APPLI_URL || "https://tulliodisegni-art.github.io/Jobello/index.html").replace(/\?.*$/, "");
+
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const b64url = (b) => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const deB64url = (s) => Buffer.from(String(s || "").replace(/-/g, "+").replace(/_/g, "/"), "base64");
+const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const okMail = (a) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(String(a || "").trim());
+// adresses relais des plateformes : on n'y répond jamais (le message n'arriverait à personne)
+const relais = (a) => /no-?reply|ne-?pas-?repondre|noreply|donotreply|notification|mailer-daemon|@(.*\.)?(indeed|linkedin|hellowork|welcometothejungle|apec|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
+
+export const cles = () => ({ id: process.env.GOOGLE_CLIENT_ID || "", secret: process.env.GOOGLE_CLIENT_SECRET || "" });
+const signer = (txt) => crypto.createHmac("sha256", process.env.COACHPLUS_CLE || "x").update(txt).digest("hex").slice(0, 32);
+
+// ---------- Connexion (OAuth Google) ----------
+export function lienConnexion(owner, adresse) {
+  const etat = b64url(JSON.stringify({ o: owner, e: Date.now() + 15 * 60e3 }));
+  const p = new URLSearchParams({ client_id: cles().id, redirect_uri: adresse + "/gmail/retour", response_type: "code", scope: SCOPES,
+    access_type: "offline", prompt: "consent", include_granted_scopes: "true", state: etat + "." + signer(etat) });
+  return "https://accounts.google.com/o/oauth2/v2/auth?" + p;
+}
+
+async function jetonGoogle(params) {
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: cles().id, client_secret: cles().secret, ...params }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error_description || j.error || "jeton refusé"); e.code = j.error; throw e; }
+  return j;
+}
+
+// Retour de Google : on garde le jeton (chiffré) puis on renvoie la personne dans l'appli
+export async function retourConnexion(cp, url, adresse) {
+  const q = new URL(url, "https://x").searchParams;
+  const aller = (r) => APPLI + "?gmail=" + r;
+  if (q.get("error")) return aller("annule");
+  const [etat, sig] = String(q.get("state") || "").split(".");
+  if (!etat || sig !== signer(etat)) return aller("erreur");
+  let o; try { o = JSON.parse(deB64url(etat).toString("utf8")); } catch { return aller("erreur"); }
+  if (!o || !o.o || o.e < Date.now()) return aller("expire");
+  const scope = String(q.get("scope") || "");
+  if (!/gmail\.readonly/.test(scope) || !/gmail\.send/.test(scope)) return aller("incomplet");
+  try {
+    const j = await jetonGoogle({ code: q.get("code"), grant_type: "authorization_code", redirect_uri: adresse + "/gmail/retour" });
+    if (!j.refresh_token) return aller("erreur");
+    const prof = await (await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { authorization: "Bearer " + j.access_token } })).json();
+    const jeton = chiffrer({ r: j.refresh_token });
+    if (!jeton || !prof.emailAddress) return aller("erreur");
+    const { error } = await cp.from("gmail").upsert({ owner: o.o, email: prof.emailAddress, jeton, depuis: new Date().toISOString(),
+      lu_jusqua: new Date(Date.now() - 3 * 864e5).toISOString(), traites: [], erreur: null, maj: new Date().toISOString() });
+    if (error) throw error;
+    return aller("ok");
+  } catch (e) { console.error("gmail retour :", e.message); return aller("erreur"); }
+}
+
+export async function deconnecter(cp, owner) {
+  const { data } = await cp.from("gmail").select("jeton").eq("owner", owner).maybeSingle();
+  const j = dechiffrer(data?.jeton);
+  if (j?.r) { try { await fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(j.r), { method: "POST" }); } catch {} }
+  await cp.from("gmail").delete().eq("owner", owner);
+}
+
+// ---------- Appels Gmail ----------
+function boite(acces) {
+  const appel = async (chemin, opt = {}) => {
+    const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + chemin, { ...opt, headers: { authorization: "Bearer " + acces, ...(opt.headers || {}) } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Gmail " + r.status + " " + (j.error?.message || ""));
+    return j;
+  };
+  return {
+    lister: (q, n) => appel("messages?" + new URLSearchParams({ q, maxResults: String(n) })),
+    lire: (id) => appel("messages/" + id + "?format=full"),
+    chercher: (q) => appel("messages?" + new URLSearchParams({ q, maxResults: "5" })),
+    envoyer: (brut, threadId) => appel("messages/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ raw: b64url(brut), ...(threadId ? { threadId } : {}) }) }),
+  };
+}
+
+const entete = (m, n) => ((m.payload?.headers || []).find((h) => h.name.toLowerCase() === n.toLowerCase()) || {}).value || "";
+function corps(p) {
+  if (!p) return { t: "", h: "" };
+  if (p.mimeType === "text/plain" && p.body?.data) return { t: deB64url(p.body.data).toString("utf8"), h: "" };
+  if (p.mimeType === "text/html" && p.body?.data) return { t: "", h: deB64url(p.body.data).toString("utf8") };
+  let t = "", h = "";
+  for (const x of p.parts || []) { const r = corps(x); t = t || r.t; h = h || r.h; }
+  return { t, h };
+}
+const sansHtml = (h) => h.replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ").replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, "\n").replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)").replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+const adresseDe = (de) => { const m = String(de).match(/<([^>]+)>/); return (m ? m[1] : String(de)).trim(); };
+const nomDe = (de) => String(de).replace(/<[^>]+>/, "").replace(/"/g, "").trim();
+
+// Encodage MIME (accents dans l'objet et le texte, pièces jointes PDF)
+const motEnc = (s) => /^[\x20-\x7e]*$/.test(s) ? s : "=?UTF-8?B?" + Buffer.from(s, "utf8").toString("base64") + "?=";
+const lignes76 = (b) => b.toString("base64").replace(/.{76}/g, "$&\r\n");
+export function mime({ a, objet, texte, pj = [], enReponseA = "" }) {
+  const h = [`To: ${a}`, `Subject: ${motEnc(objet)}`, "MIME-Version: 1.0"];
+  if (enReponseA) h.push(`In-Reply-To: ${enReponseA}`, `References: ${enReponseA}`);
+  const texteP = ["Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", lignes76(Buffer.from(texte, "utf8"))].join("\r\n");
+  if (!pj.length) return [...h, texteP].join("\r\n");
+  const f = "jobolino" + crypto.randomBytes(8).toString("hex");
+  const parts = [texteP, ...pj.map((p) => [`Content-Type: application/pdf; name="${motEnc(p.nom)}"`, `Content-Disposition: attachment; filename="${motEnc(p.nom)}"`, "Content-Transfer-Encoding: base64", "", lignes76(p.buffer)].join("\r\n"))];
+  return [...h, `Content-Type: multipart/mixed; boundary="${f}"`, "", ...parts.map((p) => `--${f}\r\n${p}`), `--${f}--`].join("\r\n");
+}
+
+// ---------- Claude : trier puis lire ----------
+const outil = (name, description, schema) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, ...schema } });
+const TRI = outil("trier", "Dit quels mails viennent d'un recruteur au sujet d'une candidature.", {
+  properties: { recrutement: { type: "array", items: { type: "string" }, description: "Les identifiants des mails liés à une candidature de la personne : réponse d'une entreprise, d'un cabinet ou d'une plateforme de recrutement (accusé de réception, refus, invitation ou confirmation d'entretien, demande d'information, proposition d'embauche, nouvelles). PAS les alertes d'offres, newsletters, publicités, notifications de réseau social." } },
+  required: ["recrutement"],
+});
+const TYPES = ["accuse", "refus", "entretien", "relance", "demande", "offre", "autre"];
+const s = { type: "string" };
+const LIRE = outil("lire_mail", "Ce que dit le mail et la candidature concernée.", {
+  properties: {
+    type: { type: "string", enum: TYPES }, entreprise: s, poste: s, match: { type: "string", description: "id de la candidature de la LISTE, ou vide" },
+    dateMail: s, canal: s, plateforme: s, expediteur: s, emailExpediteur: s, ville: s, refOffre: s, lienOffre: s,
+    dateEntretien: s, heureEntretien: s, typeEntretien: s, lienVisio: s, lieu: s, resume: s, conseil: s, objetMail: s, salutation: s, reponse: s,
+  },
+  required: ["type", "entreprise", "poste", "match", "dateMail", "canal", "plateforme", "expediteur", "emailExpediteur", "ville", "refOffre", "lienOffre", "dateEntretien", "heureEntretien", "typeEntretien", "lienVisio", "lieu", "resume", "conseil", "objetMail", "salutation", "reponse"],
+});
+
+// Mêmes règles que « Importer un mail » de l'appli (index.html, readMail) : même qualité que pour Tullio
+function consigneLecture(cands, mail, profil) {
+  const LABEL = { a_envoyer: "À envoyer", envoyee: "Envoyée", relancee: "Relancée", entretien: "Entretien", offre: "Offre reçue", refus: "Refus", abandon: "Abandonnée" };
+  const list = cands.map((c) => `${c.id} | ${c.entreprise || ""} | ${c.groupe || ""} | ${c.poste || ""} | ${LABEL[c.statut] || c.statut} | envoyée ${c.dateEnvoi || "?"}`).join("\n");
+  return `Tu aides un candidat à suivre ses candidatures. Lis ce mail reçu d'une entreprise ou d'une plateforme de recrutement et dis à quelle candidature il se rapporte.
+Aujourd'hui : ${today()}.
+Règles :
+- "accuse" = accusé de réception ou confirmation de candidature ; "refus" = réponse négative ; "entretien" = invitation ou confirmation d'entretien ; "relance" = nouvelles sans décision ; "demande" = on lui demande un document ou une info ; "offre" = proposition d'embauche ; "autre" sinon.
+- "match" : choisis dans la LISTE l'id de la même candidature (même société ou même groupe, poste proche). Laisse vide si aucune ne correspond vraiment. Une même société peut avoir plusieurs postes : départage par l'intitulé.
+- Dates au format AAAA-MM-JJ, heures HH:MM. typeEntretien : Visio Teams, Visio Zoom, Visio Google Meet, Téléphone, Sur place, ou vide. canal : site, plateforme, recruteur, spontanee ou vide.
+- Recopie les liens exactement, sans les modifier. N'invente rien : laisse vide ce que le mail ne dit pas.
+- Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
+- "resume" : 1 à 2 phrases en tutoiement sur ce que dit le mail. "conseil" : 1 phrase, ce que le candidat doit faire maintenant.
+- "salutation" : Bonjour Madame X, / Bonjour Monsieur Y, / Bonjour Prénom, (comme l'expéditeur s'adresse à lui) ou Bonjour,
+- "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question, sinon vide. Sans salutation ni signature. Vouvoiement, 2 à 5 phrases, dans la langue du mail. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
+STYLE de la réponse : écrite par le candidat lui-même, simple, direct, chaleureux ; aucun tiret cadratin, aucune liste, aucune formule toute faite (« n'hésitez pas », « je me permets de », « c'est avec un grand intérêt »).
+LE CANDIDAT : ${profil.nom || ""}${profil.titre ? " · " + profil.titre : ""}
+
+LISTE DES CANDIDATURES (id | société | groupe | poste | statut | date d'envoi) :
+${list || "(aucune)"}
+
+MAIL :
+De : ${mail.de}
+Objet : ${mail.objet}
+Date : ${mail.date}
+
+${mail.texte.slice(0, 12000)}`;
+}
+
+// Même effet que « Mettre à jour la fiche » dans l'appli (mailChanges + applyMail)
+export function appliquer(c, r, mail) {
+  const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
+  const set = (k, v) => { if (v && c[k] !== v) c[k] = v; };
+  if (c.refusAuto && c.statut === "refus") {
+    if (r.type === "refus") c.refusAuto = null;
+    else { if (!["entretien", "offre"].includes(r.type)) c.statut = c.refusAuto.avant || "relancee"; c.refusAuto = null; c.refusAutoRepris = r.dateMail || today(); }
+  }
+  if (r.type === "refus") set("statut", "refus");
+  if (r.type === "offre") set("statut", "offre");
+  if (r.type === "entretien") {
+    set("statut", "entretien"); set("dateEntretien", r.dateEntretien); set("heureEntretien", r.heureEntretien); set("typeEntretien", r.typeEntretien);
+    set("lienVisio", r.lienVisio); set("lieuEntretien", r.lieu);
+    if (r.lienVisio) c.lieuEntretien = "";
+    if (r.dateEntretien) c.entretienAConfirmer = false;
+  }
+  if (r.type === "accuse" && (!c.statut || c.statut === "a_envoyer")) c.statut = "envoyee";
+  if (r.type === "accuse" && !c.dateEnvoi) c.dateEnvoi = r.dateMail || today();
+  if (!c.lien) set("lien", r.lienOffre);
+  if (!c.refOffre) set("refOffre", r.refOffre);
+  if (!c.ville) set("ville", r.ville);
+  if (!c.contact && r.expediteur) c.contact = r.expediteur + (r.emailExpediteur ? " · " + r.emailExpediteur : "");
+  if (["refus", "entretien", "offre"].includes(r.type) && !c.dateReponse) c.dateReponse = r.dateMail || today();
+  if (["envoyee", "relancee"].includes(c.statut) && !c.prochaineRelance && !c.relancePar) c.prochaineRelance = plusJours(c.dateEnvoi || r.dateMail || today(), 7);
+  const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
+  histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
+  c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
+    hash: "g" + mail.id, gmailId: mail.id, auto: true }].slice(-12);
+  const a = okMail(r.emailExpediteur) ? r.emailExpediteur : mail.adresse;
+  if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
+    c.reponseMail = { type: r.type, a: relais(a) ? "" : a, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
+      dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui", gmailId: mail.id, gmailThread: mail.thread, messageId: mail.messageId };
+  }
+  return c;
+}
+
+// ---------- Une personne ----------
+async function acces(cp, g) {
+  const j = dechiffrer(g.jeton);
+  if (!j?.r) throw Object.assign(new Error("jeton illisible"), { code: "invalid_grant" });
+  return (await jetonGoogle({ refresh_token: j.r, grant_type: "refresh_token" })).access_token;
+}
+
+async function lireCands(sb, owner) {
+  const { data } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures");
+  return (data || []).map((d) => ({ ...d.data, id: d.path.split("/")[1] }));
+}
+async function ecrireCand(sb, owner, c) {
+  const { id, ...data } = c;
+  data.updatedAt = new Date().toISOString();
+  const { error } = await sb.from("docs").upsert({ owner, path: "candidatures/" + id, col: "candidatures", data, updated_at: data.updatedAt });
+  if (error) throw error;
+}
+const nouvelId = () => crypto.randomBytes(12).toString("base64").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 18).padEnd(16, "0");
+const pousser = (sb, owner, key, title, body, url) => sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key, kind: "mails", send_at: new Date().toISOString(), title, body, url }, { onConflict: "user_id,app,key", ignoreDuplicates: true }).then(() => {}, () => {});
+
+export async function lireBoite(sb, cp, g, client, gm) {
+  const usage = {};
+  const compter = (m, u) => { const x = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); x.e += u.input_tokens || 0; x.s += u.output_tokens || 0; x.cl += u.cache_read_input_tokens || 0; x.ce += u.cache_creation_input_tokens || 0; };
+  const debut = new Date();
+  const apres = Math.floor((Date.parse(g.lu_jusqua) - 3600e3) / 1000);
+  const liste = await gm.lister(`after:${apres} -in:sent -in:chats -in:spam -category:promotions -category:social -category:forums`, MAX_MAILS);
+  const deja = new Set(g.traites || []);
+  const ids = (liste.messages || []).map((m) => m.id).filter((id) => !deja.has(id));
+  const mails = [];
+  for (const id of ids) {
+    try {
+      const m = await gm.lire(id), { t, h } = corps(m.payload);
+      const de = entete(m, "From");
+      mails.push({ id, thread: m.threadId, de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
+    } catch (e) { console.error("gmail lire :", e.message); }
+  }
+  let rangés = 0;
+  if (mails.length) {
+    const cands = await lireCands(sb, g.owner);
+    const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
+    const profil = prof?.data || {};
+    const societes = [...new Set(cands.map((c) => c.entreprise).filter(Boolean))].slice(0, 200).join(", ");
+    const r1 = await client.messages.create({ model: TRIEUR, max_tokens: 1500, tools: [TRI], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: `Voici les nouveaux mails d'une personne qui cherche un emploi. Ses candidatures en cours : ${societes || "(aucune encore)"}.\nAppelle l'outil trier avec les identifiants des mails liés à ses candidatures.\n\n` +
+        mails.map((m) => `[${m.id}] De : ${m.de} | Objet : ${m.objet}\n${m.texte.slice(0, 500).replace(/\s+/g, " ")}`).join("\n\n") }] });
+    compter(TRIEUR, r1.usage);
+    const garder = new Set((r1.content.find((b) => b.type === "tool_use")?.input?.recrutement) || []);
+    for (const mail of mails.filter((m) => garder.has(m.id))) {
+      try {
+        const r2 = await client.messages.create({ model: LECTEUR, max_tokens: 3000, tools: [LIRE], tool_choice: { type: "auto" }, messages: [{ role: "user", content: consigneLecture(cands, mail, profil) + "\n\nAppelle l'outil lire_mail." }] });
+        compter(LECTEUR, r2.usage);
+        const r = r2.content.find((b) => b.type === "tool_use")?.input;
+        if (!r || !TYPES.includes(r.type)) continue;
+        // fraîche : relue juste avant d'écrire (l'appli a pu la changer entre-temps)
+        const toutes = await lireCands(sb, g.owner);
+        let c = r.match && toutes.find((x) => x.id === r.match);
+        if (!c && r.entreprise) { const e = normTxt(r.entreprise); const m = toutes.filter((x) => { const a = normTxt(x.entreprise), gr = normTxt(x.groupe); return a && (a.includes(e) || e.includes(a) || (gr && (gr.includes(e) || e.includes(gr)))); }); if (m.length === 1) c = m[0]; }
+        if (c && (c.mails || []).some((x) => x.gmailId === mail.id)) continue;
+        if (!c) {
+          if (r.type === "autre" || !r.entreprise) continue;
+          c = { id: nouvelId(), poste: r.poste || "", entreprise: r.entreprise, groupe: "", ville: r.ville || "", source: r.plateforme || "", canal: r.canal || "", lien: r.lienOffre || "", contact: "",
+            statut: { refus: "refus", entretien: "entretien", offre: "offre" }[r.type] || "envoyee", decision: "continuer", dateEnvoi: r.type === "accuse" ? (r.dateMail || "") : "", historique: [{ date: today(), texte: "Dossier créé depuis un mail (lu dans ton Gmail)" }], createdAt: new Date().toISOString() };
+        } else c = structuredClone(c);
+        appliquer(c, r, mail);
+        await ecrireCand(sb, g.owner, c);
+        rangés++;
+        const tit = { entretien: `Entretien avec ${r.entreprise || "une entreprise"}`, refus: `Réponse de ${r.entreprise || "une entreprise"}`, offre: `Proposition d'embauche de ${r.entreprise || "une entreprise"} 🎉`, demande: `${r.entreprise || "Un recruteur"} te demande quelque chose` }[r.type];
+        if (tit) await pousser(sb, g.owner, "gmail:" + mail.id, tit, (r.resume || "") + (c.reponseMail && c.reponseMail.gmailId === mail.id ? " Ta réponse est prête : relis-la et valide-la." : ""), "./?ouvrir=" + c.id);
+      } catch (e) { console.error("gmail mail :", e.message); }
+    }
+  }
+  const traites = [...ids, ...(g.traites || [])].slice(0, 400);
+  await cp.from("gmail").update({ lu_jusqua: debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
+  const c = +Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
+  if (c > 0) await cp.from("envois").insert({ owner: g.owner, cand_id: "mails", fin: new Date().toISOString(), resultat: "mails", raison: `${mails.length} mails lus, ${rangés} rangés`, modele: TRIEUR + "+" + LECTEUR, jetons: usage, cout_usd: c });
+  return { lus: mails.length, ranges: rangés, coutUsd: c };
+}
+
+async function telechargerPdf(f) {
+  const r = await fetch(f.url); if (!r.ok) throw new Error("PDF illisible");
+  const buffer = Buffer.from(await r.arrayBuffer());
+  if (buffer.length > 15e6 || buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("PDF illisible");
+  return { nom: f.nom || (f.type === "cv" ? "CV.pdf" : "Lettre.pdf"), buffer };
+}
+
+// Envoie ce que la personne a validé dans l'appli, EXACTEMENT tel quel (règle de Tullio du 17/12/2026)
+export async function envoyerValides(sb, cp, g, gm) {
+  const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "candidatures")
+    .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours)");
+  let n = 0; const faits = [];
+  for (const d of data || []) {
+    if (n >= MAX_ENVOIS) break;
+    const id = d.path.split("/")[1];
+    const relire = async () => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", d.path).maybeSingle(); return x ? { ...x.data, id } : null; };
+    let c = await relire(); if (!c) continue;
+    const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
+    // 1. Réponse au recruteur validée
+    const R = c.reponseMail;
+    if (R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
+      try {
+        c.reponseMail = { ...R, enCours: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
+        await gm.envoyer(mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" }), R.gmailThread || undefined);
+        c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
+        histo(`Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
+        await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
+      } catch (e) { console.error("gmail réponse :", e.message); c = await relire(); if (c) { c.reponseMail = { ...c.reponseMail, enCours: null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+      c = await relire(); if (!c) continue;
+    }
+    // 2. Remerciement validé
+    const M = c.mailAuto;
+    if (M && ["a_envoyer", "envoi_en_cours"].includes(M.statut) && M.valide === true && String(M.texteVoulu || "").trim()) {
+      if (!okMail(M.a) || relais(M.a)) { c.mailAuto = { ...M, statut: "sans_adresse", valide: false }; await ecrireCand(sb, g.owner, c); continue; }
+      try {
+        c.mailAuto = { ...M, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        const en = /^(dear|hello|hi)\b/i.test(M.texteVoulu.trim());
+        await gm.envoyer(mime({ a: M.a, objet: en ? `Thank you for our conversation, ${c.poste || ""}`.trim() : `Merci pour notre échange, ${c.poste || ""}`.trim(), texte: M.texteVoulu }));
+        c = await relire(); c.mailAuto = { ...c.mailAuto, statut: "envoye", envoyeLe: new Date().toISOString(), texte: M.texteVoulu }; c.remerciement = today(); c.messageMerci = M.texteVoulu;
+        histo(`Mail de remerciement envoyé à ${M.a} depuis ton Gmail (validé par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("merci:" + id);
+        await pousser(sb, g.owner, "auto-merci:" + id + ":" + (M.appelLe || ""), `Ton remerciement à ${c.entreprise || "l'entreprise"} est parti`, `Envoyé à ${M.a}, comme tu l'as validé.`, "./?ouvrir=" + id);
+      } catch (e) { console.error("gmail merci :", e.message); c = await relire(); if (c) { c.mailAuto = { ...c.mailAuto, statut: "erreur", valide: false, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+      c = await relire(); if (!c) continue;
+    }
+    // 3. Candidature par e-mail validée (CV et lettre en PDF joints)
+    const C = c.mailCandidature;
+    if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
+      if (c.statut === "envoyee") { c.mailCandidature = { ...C, statut: "envoye" }; await ecrireCand(sb, g.owner, c); continue; }
+      const fichiers = (c.envoi?.fichiers || []).filter((f) => f.url && ["cv", "lettre"].includes(f.type));
+      if (fichiers.length < 2) { await pousser(sb, g.owner, "mail-cand-pdf:" + id + ":" + (C.valideLe || ""), "Ouvre Jobolino pour créer tes PDF", `Ta candidature à ${c.entreprise || "l'entreprise"} est validée : j'attends ton CV et ta lettre en PDF, ils se créent quand tu ouvres l'appli.`, "./?ouvrir=" + id); continue; }
+      try {
+        const deja = await gm.chercher(`in:sent to:${C.a} newer_than:30d`);
+        if ((deja.messages || []).length && C.statut === "envoi_en_cours") { c.mailCandidature = { ...C, statut: "envoye", envoyeLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c); continue; }
+        c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f));
+        await gm.envoyer(mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj }));
+        c = await relire();
+        c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };
+        Object.assign(c, { statut: "envoyee", canal: "email", contact: C.a, dateEnvoi: today(), prochaineRelance: plusJours(today(), 7) });
+        const { action, raison, page, attente, ...env } = c.envoi || {}; c.envoi = { ...env, statut: "envoyee", fin: new Date().toISOString(), via: `e-mail (Gmail) à ${C.a}, validé par toi` };
+        histo(`Candidature envoyée par e-mail à ${C.a} depuis ton Gmail (CV et lettre joints), validée par toi`); await ecrireCand(sb, g.owner, c); n++; faits.push("candidature:" + id);
+        await cp.from("envois").insert({ owner: g.owner, cand_id: id, fin: new Date().toISOString(), resultat: "envoyee", action: "email", raison: "Envoyée depuis Gmail", cout_usd: 0 });
+        await pousser(sb, g.owner, "mail-cand:" + id + ":" + (C.valideLe || ""), `Ta candidature à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée par e-mail à ${C.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
+      } catch (e) { console.error("gmail candidature :", e.message); c = await relire(); if (c) { c.mailCandidature = { ...c.mailCandidature, statut: "erreur", valide: false, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+    }
+  }
+  return faits;
+}
+
+// ---------- Toutes les boîtes connectées ----------
+export async function courrierTous(sb, cp, client = new Anthropic()) {
+  const { data: boites } = await cp.from("gmail").select("*").is("erreur", null);
+  const bilan = [];
+  for (const g of boites || []) {
+    const { data: actif } = await cp.rpc("abonne_actif", { p_owner: g.owner });
+    if (!actif) continue;
+    try {
+      const gm = boite(await acces(cp, g));
+      const envois = await envoyerValides(sb, cp, g, gm);
+      const lu = await lireBoite(sb, cp, g, client, gm);
+      bilan.push({ owner: g.owner.slice(0, 8), ...lu, envois: envois.length });
+    } catch (e) {
+      console.error("gmail", g.owner.slice(0, 8), ":", e.message);
+      if (e.code === "invalid_grant") {
+        await cp.from("gmail").update({ erreur: "reconnecter", maj: new Date().toISOString() }).eq("owner", g.owner);
+        await pousser(sb, g.owner, "gmail-reconnecter:" + today(), "Reconnecte ton Gmail", "Google a retiré l'accès de Jobolino à ton Gmail. Touche « Connecter mon Gmail » dans Coach+ pour que je lise à nouveau les réponses des recruteurs.", "./");
+      }
+    }
+  }
+  return bilan;
+}
+
+export const _pourEssais = { mime, corps, sansHtml, relais, appliquer, consigneLecture, signer };

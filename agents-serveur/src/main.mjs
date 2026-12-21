@@ -53,7 +53,7 @@ function pageActive(m) {
 
 // Vérifie le jeton de la personne auprès de Supabase (petit cache d'une minute)
 const cacheJetons = new Map();
-async function proprietaire(sb, req) {
+export async function proprietaire(sb, req) {
   const jwt = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!jwt || jwt.length > 4000) return null;
   const c = cacheJetons.get(jwt);
