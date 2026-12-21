@@ -24,16 +24,20 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.85rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobolino",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobolino",pitch:"Toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre.",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
 <script src="relais.js"></script>
 <script src="compte.js"></script>
 <script src="sync.js"></script>
+<title>Jobolino – Candidatures, relances, CV et lettres au même endroit</title>
+<link rel="canonical" href="https://tulliodisegni-art.github.io/Jobello/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Jobolino", "url": "https://tulliodisegni-art.github.io/Jobello/", "applicationCategory": "BusinessApplication", "operatingSystem": "iOS, Android, Web", "inLanguage": "fr", "description": "Toutes vos candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre de motivation.", "publisher": {"@type": "Organization", "name": "OFFICINA DISEGNI", "url": "https://officinadisegni.fr/"}}</script>
 </head>
 <body>
-<title>Jobolino</title>
+<noscript><p>Jobolino : toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre. <a href="decouvrir.html">Découvrir Jobolino</a>.</p></noscript>
+
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Layout : une appli calme. Accueil = ce qu'il faut faire aujourd'hui ; chaque candidature est un dossier rangé par société, groupe, domaine ou statut ; onglets en bas sur téléphone, en haut sur ordinateur */
