@@ -3739,7 +3739,7 @@ function replyBoxHTML(c) {
   const R = c.reponseMail;
   if (R && R.envoye && R.envoyeAuto) return `<div class="tip ok-tip">✉️ <b>J'ai répondu pour toi</b> le ${esc(fmt(R.envoye))}${R.a ? " à " + esc(R.a) : ""}${R.type === "entretien" && R.dateProp ? ` : entretien confirmé le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}` : ""}.${R.draft || R.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details>` : ""}</div>`;
   if (!R || R.envoye) return "";
-  if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (chaque heure à h 07, de 8 h à 21 h).<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
+  if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (toutes les heures, en journée).<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
   const ent = R.type === "entretien" && R.dateProp;
   const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}`);
   if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c, R.type === "entretien" && R.dateProp && R.mode !== "autre" ? 0 : 3); R.draft = ""; }
@@ -4385,7 +4385,9 @@ N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas 
    à ses passages (8h27, 12h27, 18h27) ou tout de suite si tu touches « Exécuter maintenant » sur sa page,
    et range le résultat dans la candidature (prepa, questionsEntretien). */
 const IA_SLOTS = [8 * 60 + 27, 12 * 60 + 27, 18 * 60 + 27];
-const iaTache = () => { const t = state.ia && state.ia.tache; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : window.jobelloParRelais && window.jobelloParRelais() ? "trig_invites" : ""; };
+const iaTache = () => { const t = state.ia && state.ia.tache; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : window.jobelloParRelais && window.jobelloParRelais() ? "trig_invites" : window.jobelloCoachPlus && window.jobelloCoachPlus() ? "trig_coachplus" : ""; };
+/* Coach+ (22/12/2026) : chez les testeurs et abonnés, c'est le serveur des agents qui traite demandes/ia ; on le prévient tout de suite. */
+const iaServeur = () => { if (iaTache() === "trig_coachplus" && window.jobelloIaServeur) window.jobelloIaServeur(); };
 const iaURL = () => "https://claude.ai/code/routines/" + iaTache();
 const iaParClaude = () => sansCle() && !!iaTache();
 const iaDemande = (cand, type) => (state.ia?.liste || []).filter((d) => d.cand === cand && d.type === type && (d.statut === "en_attente" || d.statut === "en_cours")).pop();
@@ -4404,7 +4406,7 @@ async function demanderIA(type, c, auto) {
   try { const sn = await state.db.doc("demandes/ia").get(); if (sn.exists) cur = sn.data(); } catch {}
   const liste = (cur.liste || []).filter((d) => !(d.cand === c.id && d.type === type && d.statut !== "fait")).concat({ id: Math.random().toString(36).slice(2, 12), type, cand: c.id, entreprise: c.entreprise || "", poste: c.poste || "", ...(type === "societe" ? { groupe: c.groupe || "", ville: c.ville || "", societeId: (societeOf(c) || {}).id || socKey(c.groupe || c.entreprise).replace(/ /g, "-") || "societe" } : {}), statut: "en_attente", ...(auto ? { auto: true } : {}), demandeLe: new Date().toISOString() }).slice(-60);
   const doc = { ...cur, liste };
-  try { await state.db.doc("demandes/ia").set(doc); state.ia = doc; return true; } catch { toast("La demande n'a pas pu partir. Réessaie."); return false; }
+  try { await state.db.doc("demandes/ia").set(doc); state.ia = doc; iaServeur(); return true; } catch { toast("La demande n'a pas pu partir. Réessaie."); return false; }
 }
 /* Préparation automatique (26/11) : plus besoin de toucher « Préparer ».
    Pour chaque candidature en cours, l'appli demande d'elle-même à Claude ce qui manque :
@@ -4447,7 +4449,7 @@ async function iaAutoRun() {
     const garde = liste.filter((d) => d.statut === "en_attente" || d.statut === "en_cours");
     const vieux = liste.filter((d) => !(d.statut === "en_attente" || d.statut === "en_cours"));
     const doc = { ...cur, liste: vieux.slice(-Math.max(10, 60 - garde.length - nouv.length)).concat(garde, nouv) };
-    await state.db.doc("demandes/ia").set(doc); state.ia = doc; iaRafraichir();
+    await state.db.doc("demandes/ia").set(doc); state.ia = doc; iaRafraichir(); iaServeur();
   } catch {} finally { iaAutoBusy = false; }
 }
 /* Ouvrir une partie vide de la fiche suffit : la demande part toute seule (ou, avec une clé, Claude prépare tout de suite). */

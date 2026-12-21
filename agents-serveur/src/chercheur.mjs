@@ -93,7 +93,7 @@ ANALYSE : score 0 à 100 honnête, verdict fonce (70+), tente (50-69), bof ; ana
 
 Réponds seulement avec l'outil « dossier ».`;
 
-function texteProfil(p) {
+export function texteProfil(p) {
   const f = p.fiche || {};
   return [
     `Nom : ${p.nom || ""}`, `E-mail : ${p.email || ""}`, `Téléphone : ${p.telephone || ""}`, `LinkedIn : ${p.linkedin || ""}`,
@@ -104,7 +104,7 @@ function texteProfil(p) {
   ].join("\n");
 }
 
-function cvDeBase(docs, profil) {
+export function cvDeBase(docs, profil) {
   const cvs = docs.filter((d) => d.data && d.data.type === "cv");
   const parId = profil.fiche && profil.fiche.cvDocId && cvs.find((d) => d.path === "documents/" + profil.fiche.cvDocId);
   const actuel = cvs.find((d) => /mon cv actuel/i.test(d.data.nom || ""));

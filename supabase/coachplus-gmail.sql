@@ -45,7 +45,8 @@ declare u text; k text;
 begin
   select decrypted_secret into u from vault.decrypted_secrets where name = 'coachplus_url';
   select decrypted_secret into k from vault.decrypted_secrets where name = 'coachplus_cle';
-  if u is null or k is null or not exists (select 1 from coachplus.gmail g where g.erreur is null and coachplus.abonne_actif(g.owner)) then return; end if;
+  -- 22/12 : aussi sans Gmail, pour les préparations d'entretien (demandes/ia) des testeurs et abonnés
+  if u is null or k is null or not exists (select 1 from coachplus.abonnes a where coachplus.abonne_actif(a.owner)) then return; end if;
   perform net.http_post(url := u || '/mails', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
 end $$;
 revoke all on function coachplus.courrier() from public, anon, authenticated;

@@ -1,0 +1,170 @@
+// Réponses automatiques aux recruteurs et relances par e-mail, pour les testeurs / abonnés Coach+ (22/12/2026, demande de Tullio :
+// « que tout soit pareil que pour moi, dans les moindres détails »). Les textes sont ceux de l'appli (replyText, relanceText dans index.html).
+//
+// - Réponses : SEULEMENT si la personne a coché « Répondre tout seul aux recruteurs » (profil.coachplus.reponsesAuto, décochée par défaut).
+//   Entretien proposé et jour libre → on accepte ; déjà un entretien ce jour-là → on propose 3 autres moments ; jamais pour une
+//   proposition d'embauche (offre) ni un mail « autre ». Sans la case, rien ne change : la réponse attend « Valider et envoyer ».
+// - Relances : comme chez Tullio (seuls mails qui partent tout seuls, règle du 17/12), à la date de relance de la fiche, par e-mail
+//   seulement quand on a la vraie adresse du recruteur (jamais une adresse relais), 2 relances au plus, puis on arrête.
+//
+// Le Gmail de Tullio n'est jamais branché ici (ses propres tâches Claude gardent sa règle : rien sans validation sauf les relances).
+
+export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+export const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const okMail = (a) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(String(a || "").trim());
+export const relais = (a) => /no-?reply|ne-?pas-?repondre|noreply|donotreply|notification|mailer-daemon|@(.*\.)?(indeed|linkedin|hellowork|welcometothejungle|apec|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
+const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const jour = (d) => new Date(d + "T12:00:00Z");
+const dayFr = (d) => d ? `${JOURS[jour(d).getUTCDay()]} ${jour(d).getUTCDate()} ${MOIS[jour(d).getUTCMonth()]}` : "";
+const jourMois = (d) => d ? `${jour(d).getUTCDate()} ${MOIS[jour(d).getUTCMonth()]}` : "";
+const dayEn = (d) => d ? jour(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }) : "";
+const dateEnL = (d) => d ? jour(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }) : "";
+const hFr = (h) => h ? String(h).replace(/^0(\d)/, "$1").replace(":", " h ").replace(/ h 00$/, " h") : "";
+const hEn = (h) => { const [H, M] = String(h).split(":").map(Number), h12 = H % 12 || 12; return `${h12}${M ? ":" + String(M).padStart(2, "0") : ""} ${H < 12 ? "am" : "pm"}`; };
+const dePoste = (x) => (/^[aeiouyéèêàâîôûh]/i.test(x) ? "d'" : "de ") + x;
+const posteNet = (c) => String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim();
+
+/* Créneaux (appli : dispoRule / rpCreneaux). Sans horaires dans le profil, une personne en recherche est libre en journée. */
+function dispoRule(profil) {
+  const d = profil.dispos;
+  if (!d) return { soir: "09:00", tt: [1, 2, 3, 4, 5] };
+  return { soir: d.soir || "17:00", tt: Array.isArray(d.teletravail) ? d.teletravail.map(Number) : [5] };
+}
+const occupe = (d, c, cands) => cands.some((x) => x.id !== c.id && x.dateEntretien === d && !["refus", "abandon"].includes(x.statut));
+function creneaux(c, profil, cands, pre = 3) {
+  const { tt } = dispoRule(profil), out = []; let d = today(), n = 0;
+  while (out.length < 9 && n++ < 30) {
+    d = plusJours(d, 1); const wd = jour(d).getUTCDay();
+    if (wd >= 1 && wd <= 5 && d !== c.reponseMail?.dateProp && !/-(12-25|01-01|05-01|07-14|08-15|11-01|11-11)$/.test(d)) out.push({ d, p: tt.includes(wd) ? "journee" : "soir", on: false });
+  }
+  let k = 0; out.forEach((x) => { if (k < pre && !occupe(x.d, c, cands)) { x.on = true; k++; } });
+  return out;
+}
+const rpEn = (R) => /^(dear|hello|hi)\b/i.test(R.salut || "") || /\b(thank you|available|interview|please)\b/i.test(R.texte || "");
+function slotLabel(x, en, profil) {
+  const { soir } = dispoRule(profil);
+  if (en) return `on ${dayEn(x.d)} ${x.p === "journee" ? "between 9 am and 6 pm" : "from " + hEn(soir)}`;
+  return `le ${dayFr(x.d)} ${x.p === "journee" ? "entre 9 h et 18 h" : "à partir de " + hFr(soir)}`;
+}
+const rpJoin = (a, en) => a.length > 1 ? a.slice(0, -1).join(", ") + (en ? " or " : " ou ") + a[a.length - 1] : a[0] || "";
+const signature = (profil, mail) => [profil.nom || "", profil.telephone, mail ? profil.email : ""].filter(Boolean).join("\n");
+
+/** Texte de la réponse, comme replyText dans l'appli. */
+export function texteReponse(c, profil) {
+  const R = c.reponseMail, en = rpEn(R), besoin = R.mode === "autre" || R.type === "entretien";
+  let body = R.texte;
+  if (besoin) {
+    const dispo = rpJoin((R.creneaux || []).filter((x) => x.on).map((x) => slotLabel(x, en, profil)), en);
+    const t = c.typeEntretien || "", via = /teams/i.test(t) ? (en ? " on Teams" : " sur Teams") : /zoom/i.test(t) ? (en ? " on Zoom" : " sur Zoom") : /meet/i.test(t) ? (en ? " on Google Meet" : " sur Google Meet") : /phone|t.l.phone/i.test(t) ? (en ? " by phone" : " par téléphone") : "";
+    if (R.mode === "autre") {
+      const prop = R.dateProp ? (en ? ` on ${dayEn(R.dateProp)}${R.heureProp ? " at " + hEn(R.heureProp) : ""}` : ` le ${dayFr(R.dateProp)}${R.heureProp ? " à " + hFr(R.heureProp) : ""}`) : (en ? " at the proposed time" : " au moment proposé");
+      body = en ? `Thank you very much for your message, I would be glad to talk with you. Unfortunately I am not available${prop}.` + (dispo ? ` I could however make myself available ${dispo}.` : " Could you suggest another time?")
+        : `Merci beaucoup pour votre message, je suis ravi de pouvoir échanger avec vous. Je ne suis malheureusement pas disponible${prop}.` + (dispo ? ` Je pourrais en revanche me libérer ${dispo}.` : " Pourriez-vous me proposer un autre moment ?");
+    } else if (R.type === "entretien" && R.dateProp) {
+      body = R.texte + (dispo ? (en ? ` Should this time no longer suit you, I would also be available ${dispo}.` : ` Si ce créneau ne vous convenait plus, je suis aussi disponible ${dispo}.`) : "");
+    } else body = en ? `Thank you for your message, I would be glad to talk with you${via}. ` + (dispo ? `I am available ${dispo}. Please let me know which slot suits you best.` : "Could you suggest a few slots that suit you?")
+      : `Merci beaucoup pour votre message, je serais ravi d'échanger avec vous${via}. ` + (dispo ? `Je suis disponible ${dispo}. Dites-moi le moment qui vous convient le mieux.` : "Pourriez-vous me proposer quelques créneaux ?");
+  }
+  return `${R.salut || "Bonjour,"}\n\n${body}\n\n${en ? "Best regards" : "Bien cordialement"},\n${signature(profil)}`;
+}
+
+/**
+ * Case cochée : la réponse préparée pour ce mail est validée toute seule (elle part dans le même passage).
+ * @returns {boolean} vrai si la réponse est validée
+ */
+export function validerSeul(c, profil, cands) {
+  const R = c.reponseMail;
+  if (!(profil.coachplus && profil.coachplus.reponsesAuto) || !R || R.valide || R.envoye || !String(R.texte || "").trim()) return false;
+  if (["offre", "autre", "accuse"].includes(R.type) || !okMail(R.a) || relais(R.a)) return false;
+  if (R.type === "entretien" && R.dateProp && R.dateProp < today()) return false;
+  const conflit = R.type === "entretien" && R.dateProp && occupe(R.dateProp, c, cands);
+  if (conflit) R.mode = "autre";
+  if (R.mode === "autre" || R.type === "entretien") R.creneaux = creneaux(c, profil, cands, R.type === "entretien" && R.dateProp && R.mode !== "autre" ? 0 : 3);
+  const draft = texteReponse(c, profil).trim();
+  const slots = (R.creneaux || []).filter((x) => x.on).map((x) => slotLabel(x, false, profil).replace(/^le /, ""));
+  c.reponseMail = { ...R, draft, valide: true, valideLe: new Date().toISOString(), auto: true, envoyeAuto: true, creneauxProposes: slots };
+  if (conflit && c.dateEntretien === R.dateProp) { c.dateEntretien = ""; c.heureEntretien = ""; c.entretienAConfirmer = true; }
+  c.historique = [...(c.historique || []), { date: today(), texte: R.type === "entretien" ? (R.mode === "autre" ? `Réponse automatique : tu avais déjà un entretien ce jour-là, autres moments proposés (${slots.join(", ")})` : `Réponse automatique : entretien du ${jourMois(R.dateProp)} accepté`) : "Réponse automatique préparée" }];
+  return true;
+}
+
+/* ---------- Relances (appli : relanceText, relanceTextEn, relLang, recruiterOf) ---------- */
+function langue(c) {
+  for (const k of ["langueRelance", "langueMerci"]) if (c[k] === "en" || c[k] === "fr") return c[k];
+  if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr")) return "en";
+  if (c.langue === "fr") return "fr";
+  const m = [...(c.mails || [])].reverse().find((x) => x.texte && !relais(x.email || "")) || [...(c.mails || [])].reverse().find((x) => x.texte);
+  const t = " " + normTxt(m?.texte || "") + " ";
+  const en = (t.match(/ (?:the|and|your|you|we|our|interview|thank|regards|would|with)(?= )/g) || []).length, fr = (t.match(/ (?:le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour)(?= )/g) || []).length;
+  return en > fr + 2 ? "en" : "fr";
+}
+/** La vraie adresse du recruteur (jamais une adresse relais de plateforme). */
+export function adresseRecruteur(c) {
+  const ok = (a) => okMail(a) && !relais(a);
+  if (ok(c.recruteur?.email)) return c.recruteur.email.trim();
+  const m = [...(c.mails || [])].reverse().find((x) => ok(x.email)); if (m) return m.email.trim();
+  if (c.mailCandidature && c.mailCandidature.envoyeLe && ok(c.mailCandidature.a)) return c.mailCandidature.a.trim();
+  const t = [c.email, c.contact].join(" ").match(/[^\s@<>,;:()"']+@[^\s@<>,;:()"']+\.[a-z]{2,}/gi) || [];
+  return t.find(ok) || "";
+}
+const nbRelances = (c) => (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+const apresEntretien = (c) => c.statut === "entretien" && !!c.dateEntretien && c.dateEntretien < today();
+
+export function texteRelance(c, profil) {
+  const sig = signature(profil, true), deja = nbRelances(c), ref = c.refOffre;
+  if (langue(c) === "en") {
+    const salut = c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Hello,";
+    const poste = posteNet(c) || "engineering", soc = c.entreprise || "your company", r = ref ? ` (ref. ${ref})` : "", quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
+    if (apresEntretien(c)) return `${salut}\n\nI am following up after our interview on ${dateEnL(c.dateEntretien)} for the ${poste} position. I would be glad to hear how the process is moving forward.\n\nThe role still interests me very much, and I remain available for the next step whenever it suits you.\n\nBest regards,\n${sig}`;
+    if (deja >= 1) return `${salut}\n\nI am getting back to you one last time about my application for the ${poste} position at ${soc}${r}.\n\nIf the position has already been filled, a short reply would be enough. Otherwise, I am still very interested and happy to talk whenever it suits you.\n\nBest regards,\n${sig}`;
+    return `${salut}\n\nI applied${quand} for the ${poste} position at ${soc}${r}, and I wanted to ask where the recruitment process stands.\n\nThe role still interests me very much. If it helps, I would be happy to have a call or a video meeting.\n\nBest regards,\n${sig}`;
+  }
+  const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
+  const quand = c.dateEnvoi ? ` le ${jourMois(c.dateEnvoi)}` : "", poste = c.poste || "…", soc = c.entreprise || "votre société", r = ref ? ` (réf. ${ref})` : "";
+  const kw = (c.motsCles || []).filter((k) => String(k).length < 40).slice(0, 1).map((k) => { const w = String(k).trim(); return /^[A-ZÀ-Ý][a-zà-ÿ'’-]*$/.test(w.split(/\s+/)[0]) && !/^[A-Z0-9]{2,}/.test(w) ? w[0].toLowerCase() + w.slice(1) : w; });
+  if (apresEntretien(c)) return `${qui}\n\nJe reviens vers vous après notre entretien du ${jourMois(c.dateEntretien)} pour le poste ${dePoste(posteNet(c))}. J'aimerais savoir où en est la suite du processus.\n\nCe poste m'intéresse toujours beaucoup et je reste disponible pour la prochaine étape, au moment qui vous arrange.\n\nBien cordialement,\n${sig}`;
+  if (deja >= 1) return `${qui}\n\nJe reviens une dernière fois vers vous au sujet de ma candidature au poste ${dePoste(poste)} chez ${soc}${r}.\n\nSi le poste est déjà pourvu, un mot de votre part me suffit. Sinon, je reste très intéressé et disponible pour en parler quand cela vous arrange.\n\nBien cordialement,\n${sig}`;
+  return `${qui}\n\nJ'ai postulé${quand} au poste ${dePoste(poste)} chez ${soc}${r} et je voulais savoir où en était le recrutement.\n\nLe poste m'intéresse toujours beaucoup${kw.length ? `, en particulier pour la partie ${kw[0]}` : ""}. Si cela peut vous être utile, je suis disponible pour un échange au téléphone ou en visio.\n\nBien cordialement,\n${sig}`;
+}
+
+/** Les candidatures à relancer aujourd'hui (même règle que « Relancer X » dans l'appli). */
+export function aRelancer(cands, profil) {
+  const rech = profil.recherche || {};
+  if (["pause", "arret", "oeil"].includes(rech.mode)) return [];
+  const t = today();
+  return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
+    && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c)
+    && !(c.relanceAuto && c.relanceAuto.enCours));
+}
+
+/** Envoie les relances du jour depuis le Gmail de la personne. */
+export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 5 }) {
+  const faits = [];
+  for (const c0 of aRelancer(await lireCands(), profil)) {
+    if (faits.length >= max) break;
+    let c = await relire(c0.id); if (!c || !aRelancer([c], profil).length) continue;
+    const a = adresseRecruteur(c), dernier = nbRelances(c) >= 1, en = langue(c) === "en";
+    try {
+      const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
+      if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }
+      const texte = texteRelance(c, profil);
+      c.relanceAuto = { enCours: new Date().toISOString() }; await ecrire(c);
+      const fil = [...(c.mails || [])].reverse().find((m) => m.gmailThread && (m.email || "").toLowerCase() === a.toLowerCase());
+      await gm.envoyer(mime({ a, objet: en ? `My application for the ${posteNet(c) || c.poste || ""} position`.replace(/\s+/g, " ") : `Ma candidature au poste ${dePoste(c.poste || "")}`.trim(), texte }), fil ? fil.gmailThread : undefined);
+      c = await relire(c.id);
+      if (c.statut !== "entretien") c.statut = "relancee";
+      c.prochaineRelance = dernier ? "" : plusJours(today(), 7);
+      c.relanceAuto = { le: new Date().toISOString(), a, texte };
+      c.historique = [...(c.historique || []), { date: today(), texte: `Relance envoyée (e-mail à ${a}, depuis ton Gmail)${dernier ? " : dernière relance" : ""}` }];
+      await ecrire(c); faits.push("relance:" + c.id);
+      await pousser(sb, owner, "relance:" + c.id + ":" + today(), `J'ai relancé ${c.entreprise || "le recruteur"}`, `Relance envoyée à ${a} depuis ton Gmail.${dernier ? " C'était la dernière." : " Prochaine dans 7 jours s'il ne répond pas."}`, "./?ouvrir=" + c.id);
+    } catch (e) {
+      console.error("relance :", e.message);
+      c = await relire(c.id); if (c) { c.relanceAuto = { erreur: String(e.message).slice(0, 120), le: new Date().toISOString() }; c.prochaineRelance = plusJours(today(), 1); await ecrire(c); }
+    }
+  }
+  return faits;
+}

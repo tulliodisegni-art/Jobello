@@ -11,6 +11,7 @@
 //   ADRESSE_PUBLIQUE        (facultatif) https://jobolino-agents.fly.dev, l'adresse que l'appli appelle pour « Prends la main »
 
 import http from "node:http";
+import { iaPour, iaTous } from "./ia.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
@@ -25,6 +26,7 @@ const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
 let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null;
+const iaEnCours = new Set();
 
 // Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
 // Ainsi l'hébergeur n'a besoin que de 3 secrets (ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY).
@@ -172,8 +174,22 @@ http.createServer(async (req, res) => {
   // Toutes les heures : lit les mails des recruteurs et envoie ce que les personnes ont validé
   if (req.method === "POST" && req.url === "/mails") {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
-    if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
+    if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e))
+      .then(() => iaTous(sb, cp)).then((b) => b.length && console.log("ia :", JSON.stringify(b))).catch((e) => console.error("ia :", e)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
+  // Prépa d'entretien, 5 questions, « Qui sont-ils ? » : l'appli prévient dès qu'elle a mis une demande dans demandes/ia
+  if ((req.url || "").split("?")[0] === "/ia") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const owner = await proprietaire(sb, req);
+      const { data: actif } = owner ? await cp.rpc("abonne_actif", { p_owner: owner }) : { data: false };
+      if (!owner || !actif) { res.writeHead(403, CORS).end(); return; }
+      if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
+      res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
+    } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
   if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
@@ -181,4 +197,4 @@ http.createServer(async (req, res) => {
 }).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
