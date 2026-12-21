@@ -4,12 +4,15 @@
 
 import { chromium } from "playwright";
 
-// Sites où l'on ne peut rien envoyer sans le compte de la personne : on s'arrête tout de suite.
-const SITES_COMPTE = [/(^|\.)linkedin\.com$/i, /(^|\.)indeed\.(com|fr)$/i, /(^|\.)apec\.fr$/i, /(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i, /(^|\.)hellowork\.com$/i];
+// LinkedIn interdit toute automatisation (même avec la personne connectée) : on s'arrête toujours.
+const SITES_INTERDITS = [/(^|\.)linkedin\.com$/i];
+// Sites où l'on ne peut rien envoyer sans le compte de la personne : elle se connecte (« Prends la main »), puis l'agent continue.
+const SITES_COMPTE = [/(^|\.)indeed\.(com|fr)$/i, /(^|\.)apec\.fr$/i, /(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i, /(^|\.)hellowork\.com$/i];
 // Défis « je ne suis pas un robot » visibles : on ne les résout jamais.
 const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challenge|hcaptcha\.html#frame=challenge)|challenges\.cloudflare\.com|arkoselabs|funcaptcha|geo\.captcha-delivery\.com/i;
 
 export const siteACompte = (url) => { try { const h = new URL(url).hostname; return SITES_COMPTE.some((r) => r.test(h)); } catch { return false; } };
+export const siteInterdit = (url) => { try { const h = new URL(url).hostname; return SITES_INTERDITS.some((r) => r.test(h)); } catch { return false; } };
 
 // etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
 export async function ouvrirNavigateur(etatSession) {
@@ -179,7 +182,7 @@ export async function agir(page, a, fichiers) {
   if (t === "cliquer") {
     const el = await element(page, i.ref);
     const href = await el.getAttribute("href");
-    if (href) { try { const u = new URL(href, page.url()); if (siteACompte(u.href)) return "REFUSÉ : ce lien mène à un site qui exige ton compte. Termine avec bloquee / connexion."; } catch {} }
+    if (href) { try { const u = new URL(href, page.url()); if (siteInterdit(u.href)) return "REFUSÉ : ce lien mène à LinkedIn, où l'agent n'a pas le droit d'agir. Termine avec bloquee / site."; } catch {} }
     const pages = page.context().pages().length;
     await el.click({ timeout: 10000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});

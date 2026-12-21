@@ -5,8 +5,11 @@ import http from "node:http";
 import assert from "node:assert/strict";
 import { ouvrirNavigateur } from "../src/navigateur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
+import { ouvrirMain, routeMain } from "../src/main.mjs";
+import { chiffrer, dechiffrer, fusionner } from "../src/sessions.mjs";
+import crypto from "node:crypto";
 
-const recu = [];
+const recu = [], connexions = [];
 const FORM = `<!doctype html><meta charset=utf-8><form id=f method=post action="/envoyer">
 <label for=p>Prénom *</label><input id=p name=first required>
 <label for=n>Nom *</label><input id=n name=last required>
@@ -21,7 +24,8 @@ const srv = http.createServer((req, res) => {
   if (req.url === "/offre") return res.end(`<!doctype html><meta charset=utf-8><h1>Chef de projet</h1><p>Super poste.</p><a href="/postuler">Postuler</a>`);
   if (req.url === "/postuler") return res.end(`<!doctype html><meta charset=utf-8><h1>Candidature</h1><iframe src="/form" width=800 height=700></iframe>`);
   if (req.url === "/form") return res.end(FORM);
-  if (req.url === "/login") return res.end(`<!doctype html><meta charset=utf-8><h1>Connexion</h1><input type=email><input type=password><button>Se connecter</button>`);
+  if (req.url === "/login") return res.end(`<!doctype html><meta charset=utf-8><h1>Connexion</h1><form action="/connecte"><input type=email name=u><input type=password name=p><button>Se connecter</button></form>`);
+  if (req.url.startsWith("/connecte")) { connexions.push(req.url); res.writeHead(302, { location: "/postuler" }); return res.end(); }
   if (req.url === "/envoyer") { let b = []; req.on("data", (d) => b.push(d)); req.on("end", () => { recu.push(Buffer.concat(b).toString("latin1")); res.end(`<!doctype html><meta charset=utf-8><h1>Merci, votre candidature a bien été reçue</h1>`); }); return; }
   res.writeHead(404).end();
 }).listen(0);
@@ -75,10 +79,51 @@ await nav.browser.close();
 console.log("Connexion :", r.resultat, r.action);
 assert.equal(r.resultat, "bloquee"); assert.equal(r.action, "connexion");
 
-// 3. LinkedIn / Indeed : arrêt immédiat, sans ouvrir le site ni appeler Claude
+// 3. LinkedIn : arrêt immédiat, sans ouvrir le site ni appeler Claude (même avec « Prends la main »)
 nav = await ouvrirNavigateur();
-r = await envoyerCandidature({ consigne: "x", lien: "https://www.linkedin.com/jobs/view/1", fichiers: {} }, nav, direct, { beta: { messages: { create: () => { throw new Error("ne doit pas appeler Claude"); } } } });
+r = await envoyerCandidature({ consigne: "x", lien: "https://www.linkedin.com/jobs/view/1", fichiers: {}, main: async () => ({ ok: true }) }, nav, direct, { beta: { messages: { create: () => { throw new Error("ne doit pas appeler Claude"); } } } });
 await nav.browser.close();
-assert.equal(r.action, "connexion");
+assert.equal(r.resultat, "bloquee"); assert.equal(r.action, "site");
+
+// 4. « Prends la main » de bout en bout : l'agent tombe sur la connexion, la personne la fait depuis son « téléphone »
+//    (requêtes HTTP vers /main/<id>/…, jeton vérifié), appuie « C'est bon, continue », l'agent finit et envoie.
+const proprio = "11111111-1111-1111-1111-111111111111";
+const fauxSb = { auth: { getUser: async (jwt) => (jwt === "jeton-ok" ? { data: { user: { id: proprio } } } : { data: null, error: new Error("non") }) } };
+const appli = http.createServer(async (req, res) => { if (!(await routeMain(fauxSb, req, res))) res.writeHead(404).end(); }).listen(0);
+const A = `http://127.0.0.1:${appli.address().port}`;
+let prevenu = null;
+const personne = async (id) => {
+  const h = { authorization: "Bearer jeton-ok", "content-type": "application/json" };
+  assert.equal((await fetch(`${A}/main/${id}/etat`, { headers: { authorization: "Bearer pirate" } })).status, 403, "jeton d'un autre refusé");
+  const etat = await (await fetch(`${A}/main/${id}/etat`, { headers: h })).json();
+  assert.equal(etat.action, "connexion"); assert.equal(etat.largeur, 412, "vue téléphone");
+  const img = await fetch(`${A}/main/${id}/image`, { headers: h });
+  assert.equal(img.headers.get("content-type"), "image/jpeg"); assert.ok((await img.arrayBuffer()).byteLength > 1000, "capture");
+  const act = (a) => fetch(`${A}/main/${id}/action`, { method: "POST", headers: h, body: JSON.stringify(a) }).then((r) => r.json());
+  // la personne touche le champ e-mail (en haut de la page), tape, passe au mot de passe, tape, Entrée
+  await act({ type: "toucher", x: 0.1, y: 0.12 }); await act({ type: "taper", texte: "marie@example.com" });
+  await act({ type: "touche", touche: "Tab" }); await act({ type: "taper", texte: "motdepasse" }); await act({ type: "touche", touche: "Enter" });
+  await new Promise((ok) => setTimeout(ok, 1200));
+  assert.deepEqual(await act({ type: "fini" }), { ok: true, fini: true });
+  assert.equal((await fetch(`${A}/main/${id}/etat`, { headers: h })).status, 410, "page fermée après « continue »");
+};
+nav = await ouvrirNavigateur();
+let appelsClaude = 0;
+const faux = fauxClaude(); const compte = { beta: { messages: { create: async (req) => { appelsClaude++; assert.ok(!/motdepasse/.test(JSON.stringify(req)), "le mot de passe n'arrive jamais chez Claude"); return faux.beta.messages.create(req); } } } };
+r = await envoyerCandidature({ consigne: "Prénom : Marie", lien: base + "/login", entreprise: "Acme", poste: "Chef de projet", fichiers: { cv: { nom: "CV Marie.pdf", buffer: pdf } },
+  main: ({ action, raison, page }) => ouvrirMain({ owner: proprio, action, raison, page, prevenir: async (m) => { prevenu = m; setTimeout(() => personne(m.id).catch((e) => { console.error(e); process.exit(1); }), 50); } }) }, nav, direct, compte);
+await nav.browser.close(); appli.close();
+console.log("Prends la main :", r.resultat, r.etapes, "étapes", connexions);
+assert.ok(prevenu && /^[a-f0-9]{32}$/.test(prevenu.id));
+assert.equal(connexions.length, 1); assert.match(connexions[0], /u=marie%40example\.com/); assert.match(connexions[0], /p=motdepasse/);
+assert.equal(r.resultat, "envoyee"); assert.equal(recu.length, 2);
+
+// 5. Connexions gardées : chiffrées, illisibles sans la clé, fusionnées
+const k = crypto.randomBytes(32);
+const etat1 = { cookies: [{ name: "s", domain: "a.fr", path: "/", expires: -1, value: "1" }], origins: [] };
+const c1 = chiffrer(etat1, k); assert.ok(!c1.includes("a.fr")); assert.deepEqual(dechiffrer(c1, k), etat1);
+assert.equal(dechiffrer(c1, crypto.randomBytes(32)), null, "autre clé : illisible");
+const f = fusionner(etat1, { cookies: [{ name: "s", domain: "a.fr", path: "/", expires: -1, value: "2" }, { name: "vieux", domain: "b.fr", path: "/", expires: 1, value: "x" }], origins: [] });
+assert.equal(f.cookies.length, 1); assert.equal(f.cookies[0].value, "2");
 console.log("Tous les essais sont passés ✓");
 srv.close();
