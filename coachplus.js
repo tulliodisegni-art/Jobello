@@ -230,9 +230,24 @@
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
   function boiteMail() {
-    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, et je range chaque mail dans la bonne fiche. Je n'envoie rien sans ton « Valider et envoyer ».</span><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
+    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche ton Gmail"}</b><br><span class="muted">Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Elles partent de ton Gmail seulement quand tu les valides.</span><div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Connecter mon Gmail</button></div><span class="muted" style="font-size:.8rem">Google affichera « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés » puis « Accéder à Jobolino », et coche bien les deux cases (lire et envoyer).</span></div>`;
   }
+  // Case « Répondre tout seul aux recruteurs » (22/12/2026, Tullio) : décochée par défaut. Cochée, la réponse préparée
+  // (accepter l'entretien proposé, ou proposer d'autres moments si tu as déjà un entretien ce jour-là) part sans attendre
+  // ton « Valider et envoyer ». Jamais pour une proposition d'embauche. Réglage : profil.coachplus.reponsesAuto.
+  const repAutoOn = () => !!(state && state.profil && state.profil.coachplus && state.profil.coachplus.reponsesAuto);
+  function caseAuto() {
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.85rem">${repAutoOn() ? "Activé : j'accepte les entretiens proposés (ou je propose d'autres moments si tu as déjà un entretien ce jour-là) et je réponds aux autres mails sans attendre ta validation. Jamais pour une proposition d'embauche." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
+  }
+  async function basculerAuto(on) {
+    const cp = { ...((state.profil && state.profil.coachplus) || {}), reponsesAuto: !!on, reponsesAutoLe: new Date().toISOString() };
+    if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cp }, on ? "Je répondrai tout seul aux recruteurs" : "Je te laisse valider chaque réponse"))) state.profil.coachplus = cp;
+    panneau();
+  }
+  document.addEventListener("change", (e) => { if (e.target && e.target.dataset && e.target.dataset.cppAuto) basculerAuto(e.target.checked); });
+  // Prépa d'entretien, 5 questions, « Qui sont-ils ? » : le serveur traite demandes/ia (voir agents-serveur/src/ia.mjs)
+  window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   async function gmailOn() {
     try {
       const r = await fetch(SERVEUR + "/gmail/lien", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });

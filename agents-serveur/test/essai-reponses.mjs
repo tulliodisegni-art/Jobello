@@ -1,0 +1,108 @@
+// Essai sans réseau : réponse automatique (case cochée ou non), relances par e-mail, préparations d'entretien par le serveur.
+import assert from "node:assert/strict";
+const R = await import("../src/reponses.mjs");
+const { iaPour } = await import("../src/ia.mjs");
+const J = (n) => R.plusJours(R.today(), n);
+const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@exemple.fr" };
+
+// ---------- 1. Réponse automatique ----------
+{
+  const base = () => ({ id: "c1", entreprise: "Acme", poste: "Ingénieure méthodes", statut: "entretien", dateEntretien: J(3), historique: [],
+    reponseMail: { type: "entretien", a: "rh@acme.fr", objet: "Entretien", salut: "Bonjour Madame Durand,", texte: "Merci pour votre invitation, je serai ravie de vous rencontrer le jour proposé.", dateProp: J(3), heureProp: "10:00", mode: "oui", gmailId: "m1" } });
+  let c = base();
+  assert.equal(R.validerSeul(c, profil, [c]), false, "case décochée : rien ne part tout seul");
+  assert.ok(!c.reponseMail.valide);
+  const p2 = { ...profil, coachplus: { reponsesAuto: true } };
+  assert.equal(R.validerSeul(c, p2, [c]), true);
+  assert.ok(c.reponseMail.valide && c.reponseMail.envoyeAuto && c.reponseMail.mode === "oui");
+  assert.match(c.reponseMail.draft, /^Bonjour Madame Durand,\n\nMerci pour votre invitation/);
+  assert.match(c.reponseMail.draft, /Bien cordialement,\nLéa Martin\n06/);
+  assert.ok(!/disponible le/.test(c.reponseMail.draft), "jour libre : on accepte sans proposer d'autres moments");
+  // déjà un entretien ce jour-là : autres moments
+  c = base(); const autre = { id: "c2", entreprise: "Beta", statut: "entretien", dateEntretien: J(3) };
+  assert.equal(R.validerSeul(c, p2, [c, autre]), true);
+  assert.equal(c.reponseMail.mode, "autre");
+  assert.match(c.reponseMail.draft, /Je ne suis malheureusement pas disponible le .* à 10 h\. Je pourrais en revanche me libérer le /);
+  assert.equal(c.reponseMail.creneauxProposes.length, 3);
+  assert.equal(c.dateEntretien, "", "l'entretien en conflit n'est plus noté comme fixé");
+  // jamais pour une offre, jamais vers une adresse relais
+  c = base(); c.reponseMail.type = "offre"; assert.equal(R.validerSeul(c, p2, [c]), false);
+  c = base(); c.reponseMail.a = "noreply@myworkday.com"; assert.equal(R.validerSeul(c, p2, [c]), false);
+  // demande de disponibilités sans date : 3 moments proposés (journée, pas d'horaires dans le profil)
+  c = base(); c.reponseMail = { ...c.reponseMail, type: "relance", dateProp: "", mode: "autre", texte: "Merci." }; delete c.dateEntretien;
+  assert.equal(R.validerSeul(c, p2, [c]), true);
+  assert.match(c.reponseMail.draft, /entre 9 h et 18 h/);
+  console.log("✓ Réponse automatique : seulement si la case est cochée, accepte ou propose d'autres moments, jamais une offre");
+}
+
+// ---------- 2. Relances ----------
+{
+  const cands = [
+    { id: "r1", entreprise: "Acme", poste: "Ingénieure méthodes", statut: "envoyee", dateEnvoi: J(-8), prochaineRelance: J(-1), recruteur: { email: "paul@acme.fr" }, historique: [] },
+    { id: "r2", entreprise: "Indeed Corp", poste: "X", statut: "envoyee", prochaineRelance: J(-1), mails: [{ email: "noreply@indeed.com", texte: "x" }], historique: [] },
+    { id: "r3", entreprise: "Gamma", poste: "Y", statut: "envoyee", prochaineRelance: J(2), recruteur: { email: "a@gamma.fr" }, historique: [] },
+    { id: "r4", entreprise: "Delta", poste: "Z", statut: "relancee", prochaineRelance: J(0), recruteur: { email: "a@delta.fr" }, historique: [{ texte: "Relance envoyée" }, { texte: "Relance envoyée" }] },
+    { id: "r5", entreprise: "GE", poste: "Mechanical Engineer (H/F)", langue: "en", statut: "relancee", prochaineRelance: J(0), contact: "Anna", recruteur: { email: "anna@ge.com" }, historique: [{ texte: "Relance envoyée" }] },
+  ];
+  assert.deepEqual(R.aRelancer(cands, profil).map((c) => c.id), ["r1", "r5"], "adresse relais, pas encore la date, déjà 2 relances : pas de relance");
+  assert.deepEqual(R.aRelancer(cands, { recherche: { mode: "pause" } }), [], "recherche en pause : pas de relance");
+  const db = new Map(cands.map((c) => [c.id, structuredClone(c)])), envoyes = [], notifs = [];
+  const gm = { chercher: async () => ({ messages: [] }), envoyer: async (raw, fil) => envoyes.push({ raw, fil }) };
+  const faits = await R.relancer({ sb: null, owner: "o", gm, mime: (m) => m, profil, lireCands: async () => [...db.values()].map((c) => structuredClone(c)),
+    relire: async (id) => structuredClone(db.get(id)), ecrire: async (c) => db.set(c.id, structuredClone(c)), pousser: async (...a) => notifs.push(a) });
+  assert.equal(faits.length, 2);
+  assert.equal(envoyes[0].raw.a, "paul@acme.fr");
+  assert.match(envoyes[0].raw.texte, /^Bonjour,\n\nJ'ai postulé le .* au poste d'Ingénieure méthodes chez Acme/);
+  assert.match(envoyes[0].raw.texte, /Léa Martin\n06 00 00 00 00\nlea@exemple\.fr$/);
+  assert.match(envoyes[1].raw.texte, /^Dear Anna,\n\nI am getting back to you one last time .*Mechanical Engineer position at GE/);
+  const r1 = db.get("r1"), r5 = db.get("r5");
+  assert.equal(r1.statut, "relancee"); assert.equal(r1.prochaineRelance, J(7)); assert.match(r1.historique.at(-1).texte, /^Relance envoyée \(e-mail à paul@acme\.fr/);
+  assert.equal(r5.prochaineRelance, "", "après la 2e relance, on arrête");
+  assert.equal(notifs.length, 2);
+  // relancée cette semaine à la main : on ne renvoie pas
+  db.set("r1", { ...db.get("r1"), prochaineRelance: J(-1) }); envoyes.length = 0;
+  await R.relancer({ sb: null, owner: "o", gm: { ...gm, chercher: async () => ({ messages: [{ id: "x" }] }) }, mime: (m) => m, profil, lireCands: async () => [db.get("r1")], relire: async (id) => structuredClone(db.get(id)), ecrire: async (c) => db.set(c.id, c), pousser: async () => {} });
+  assert.equal(envoyes.length, 0); assert.equal(db.get("r1").prochaineRelance, J(7));
+  console.log("✓ Relances : par e-mail à la vraie adresse, texte de l'appli (français / anglais), 2 au plus, jamais en double");
+}
+
+// ---------- 3. Préparations par le serveur ----------
+{
+  const docs = [
+    { owner: "o", path: "profil/main", col: "profil", data: { nom: "Léa", postes: ["Ingénieure méthodes"] } },
+    { owner: "o", path: "documents/cv1", col: "documents", data: { type: "cv", nom: "Mon CV actuel", contenu: "Ingénieure méthodes, 5 ans chez Airbus" } },
+    { owner: "o", path: "candidatures/c1", col: "candidatures", data: { entreprise: "Acme", poste: "Ingénieure méthodes", statut: "entretien", dateEntretien: J(2) } },
+    { owner: "o", path: "demandes/ia", col: "demandes", data: { liste: [
+      { id: "d1", type: "prepa", cand: "c1", statut: "en_attente" }, { id: "d2", type: "questions", cand: "c1", statut: "en_attente" },
+      { id: "d3", type: "societe", cand: "c1", societeId: "acme", statut: "en_attente" }, { id: "d4", type: "prepa", cand: "c1", statut: "fait" } ] } },
+  ];
+  const push = [], envois = [];
+  const table = (rows, cle) => {
+    let f = []; const b = { select: () => b, eq: (k, v) => (f.push((r) => r[k] === v), b), or: () => b,
+      maybeSingle: async () => ({ data: rows.filter((r) => f.every((x) => x(r)))[0] || null }),
+      upsert: async (v) => { const i = rows.findIndex((r) => cle.every((k) => r[k] === v[k])); if (i < 0) rows.push(v); else rows[i] = { ...rows[i], ...v }; return {}; },
+      insert: async (v) => (envois.push(v), {}), then: (ok) => Promise.resolve({ data: rows.filter((r) => f.every((x) => x(r))) }).then(ok) };
+    return b;
+  };
+  const sb = { from: (n) => n === "docs" ? table(docs, ["owner", "path"]) : { upsert: (v) => (push.push(v), Promise.resolve({})) } };
+  const cp = { from: () => table([], []) };
+  const vus = [];
+  const client = { messages: { create: async ({ model, messages }) => {
+    const t = messages[0].content; vus.push({ model, t });
+    const txt = /^Prépare un candidat/.test(t) ? JSON.stringify({ pitch: "Je suis Léa", techniques: [{ q: "AMDEC ?", r: "Chez Airbus…" }], rh: [{ q: "Pourquoi nous ?", r: "…" }], aPoser: ["Équipe ?"], attention: [] })
+      : /^Prépare 5 questions/.test(t) ? "```json\n" + JSON.stringify([{ q: "Q1", a: "R1" }, { q: "Q2", a: "R2" }]) + "\n```" : JSON.stringify({ nom: "Acme", activite: "Pièces", mode: "direct" });
+    return { content: [{ type: "text", text: txt }], usage: { input_tokens: 1000, output_tokens: 500 } };
+  } } };
+  const r = await iaPour(sb, cp, "o", client);
+  assert.equal(r.faites, 3);
+  const c1 = docs.find((d) => d.path === "candidatures/c1").data;
+  assert.equal(c1.prepa.pitch, "Je suis Léa"); assert.equal(c1.prepa.techniques[0].q, "AMDEC ?");
+  assert.equal(c1.questionsEntretien.length, 2);
+  assert.equal(docs.find((d) => d.path === "societes/acme").data.activite, "Pièces");
+  assert.ok(docs.find((d) => d.path === "demandes/ia").data.liste.filter((d) => d.id !== "d4").every((d) => d.statut === "fait"));
+  assert.match(vus[0].t, /5 ans chez Airbus/, "la prépa s'appuie sur le CV de la personne");
+  assert.equal(vus[2].model, "claude-haiku-5-5");
+  assert.equal(push.length, 1); assert.equal(envois[0].cand_id, "ia");
+  assert.equal((await iaPour(sb, cp, "o", client)).faites, 0, "rien deux fois");
+  console.log("✓ Prépa d'entretien, 5 questions et fiche société faites par le serveur, rangées comme chez Tullio");
+}

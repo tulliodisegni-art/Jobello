@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "Agents Coach+ de Jobolino : envoient les candidatures gardées depuis un navigateur sur serveur",
-  "scripts": { "start": "node src/index.mjs", "test": "node test/essai-local.mjs && node test/essai-gmail.mjs" },
+  "scripts": { "start": "node src/index.mjs", "test": "node test/essai-local.mjs && node test/essai-gmail.mjs && node test/essai-reponses.mjs" },
   "dependencies": {
     "@anthropic-ai/sdk": "1.23.0",
     "@supabase/supabase-js": "2.120.1",

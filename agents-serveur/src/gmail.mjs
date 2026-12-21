@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
+import { validerSeul, relancer } from "./reponses.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
@@ -238,7 +239,7 @@ export async function lireBoite(sb, cp, g, client, gm) {
       mails.push({ id, thread: m.threadId, boite: g.email || "", de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
     } catch (e) { console.error("gmail lire :", e.message); }
   }
-  let rangés = 0;
+  let rangés = 0, auto = 0;
   if (mails.length) {
     const cands = await lireCands(sb, g.owner);
     const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
@@ -266,10 +267,12 @@ export async function lireBoite(sb, cp, g, client, gm) {
             statut: { refus: "refus", entretien: "entretien", offre: "offre" }[r.type] || "envoyee", decision: "continuer", dateEnvoi: r.type === "accuse" ? (r.dateMail || "") : "", historique: [{ date: today(), texte: "Dossier créé depuis un mail (lu dans ton Gmail)" }], createdAt: new Date().toISOString() };
         } else c = structuredClone(c);
         appliquer(c, r, mail);
+        const seul = c.reponseMail && c.reponseMail.gmailId === mail.id && validerSeul(c, profil, toutes);
+        if (seul) auto++;
         await ecrireCand(sb, g.owner, c);
         rangés++;
         const tit = { entretien: `Entretien avec ${r.entreprise || "une entreprise"}`, refus: `Réponse de ${r.entreprise || "une entreprise"}`, offre: `Proposition d'embauche de ${r.entreprise || "une entreprise"} 🎉`, demande: `${r.entreprise || "Un recruteur"} te demande quelque chose` }[r.type];
-        if (tit) await pousser(sb, g.owner, "gmail:" + mail.id, tit, (r.resume || "") + (c.reponseMail && c.reponseMail.gmailId === mail.id ? " Ta réponse est prête : relis-la et valide-la." : ""), "./?ouvrir=" + c.id);
+        if (tit) await pousser(sb, g.owner, "gmail:" + mail.id, tit, (r.resume || "") + (seul ? " Je réponds pour toi (réponse automatique activée)." : c.reponseMail && c.reponseMail.gmailId === mail.id ? " Ta réponse est prête : relis-la et valide-la." : ""), "./?ouvrir=" + c.id);
       } catch (e) { console.error("gmail mail :", e.message); }
     }
   }
@@ -277,7 +280,7 @@ export async function lireBoite(sb, cp, g, client, gm) {
   await cp.from("gmail").update({ lu_jusqua: debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
   const c = +Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
   if (c > 0) await cp.from("envois").insert({ owner: g.owner, cand_id: "mails", fin: new Date().toISOString(), resultat: "mails", raison: `${mails.length} mails lus, ${rangés} rangés`, modele: TRIEUR + "+" + LECTEUR, jetons: usage, cout_usd: c });
-  return { lus: mails.length, ranges: rangés, coutUsd: c };
+  return { lus: mails.length, ranges: rangés, auto, coutUsd: c };
 }
 
 async function telechargerPdf(f, owner) {
@@ -308,8 +311,8 @@ export async function envoyerValides(sb, cp, g, gm) {
         const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
         await gm.envoyer(mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" }), R.gmailThread || undefined);
         c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
-        histo(`Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
-        await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
+        histo(R.envoyeAuto ? `Réponse automatique envoyée à ${R.a} depuis ton Gmail` : `Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
+        await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, R.envoyeAuto ? `Réponse automatique envoyée à ${R.a}. Tu peux la relire sur la fiche.` : `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
       } catch (e) { console.error("gmail réponse :", e.message); c = await relire(); if (c) { c.reponseMail = { ...c.reponseMail, enCours: null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
       c = await relire(); if (!c) continue;
     }
@@ -352,6 +355,12 @@ export async function envoyerValides(sb, cp, g, gm) {
   return faits;
 }
 
+async function relancesDe(sb, g, gm) {
+  const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
+  const relire = async (id) => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "candidatures/" + id).maybeSingle(); return x ? { ...x.data, id } : null; };
+  return relancer({ sb, owner: g.owner, gm, mime, profil: prof?.data || {}, lireCands: () => lireCands(sb, g.owner), relire, ecrire: (c) => ecrireCand(sb, g.owner, c), pousser, max: MAX_ENVOIS });
+}
+
 // ---------- Toutes les boîtes connectées ----------
 export async function courrierTous(sb, cp, client = new Anthropic()) {
   const { data: boites } = await cp.from("gmail").select("*").is("erreur", null);
@@ -363,7 +372,9 @@ export async function courrierTous(sb, cp, client = new Anthropic()) {
       const gm = boite(await acces(cp, g));
       const envois = await envoyerValides(sb, cp, g, gm);
       const lu = await lireBoite(sb, cp, g, client, gm);
-      bilan.push({ owner: g.owner.slice(0, 8), ...lu, envois: envois.length });
+      if (lu.auto) envois.push(...(await envoyerValides(sb, cp, g, gm)));   // réponses automatiques : parties dans le même passage
+      const relances = await relancesDe(sb, g, gm);
+      bilan.push({ owner: g.owner.slice(0, 8), ...lu, envois: envois.length, relances: relances.length });
     } catch (e) {
       console.error("gmail", g.owner.slice(0, 8), ":", e.message);
       if (e.code === "invalid_grant") {
