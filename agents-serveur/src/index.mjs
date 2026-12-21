@@ -12,7 +12,7 @@
 
 import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
-import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
+import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
@@ -38,8 +38,9 @@ try {
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-async function telecharger(f) {
-  const r = await fetch(f.url);
+async function telecharger(f, owner) {
+  if (!lienFichierAutorise(f.url, owner)) throw new Error("lien de fichier refusé");
+  const r = await fetch(f.url, { redirect: "error" });
   if (!r.ok) throw new Error("PDF illisible (" + r.status + ")");
   const buffer = Buffer.from(await r.arrayBuffer());
   if (buffer.length > 15e6) throw new Error("PDF trop lourd");
@@ -82,7 +83,7 @@ async function traiterUne() {
   let nav = null, res;
   try {
     const fichiers = {};
-    for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f);
+    for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
     const main = async ({ action, raison, page }) => {
