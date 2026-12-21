@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
+import { lienFichierAutorise } from "./navigateur.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
@@ -279,8 +280,10 @@ export async function lireBoite(sb, cp, g, client, gm) {
   return { lus: mails.length, ranges: rangés, coutUsd: c };
 }
 
-async function telechargerPdf(f) {
-  const r = await fetch(f.url); if (!r.ok) throw new Error("PDF illisible");
+async function telechargerPdf(f, owner) {
+  // même garde que les agents (PR #159) : seulement les fichiers de la personne, dans son dossier de la base
+  if (!lienFichierAutorise(f.url, owner)) throw new Error("lien de fichier refusé");
+  const r = await fetch(f.url, { redirect: "error" }); if (!r.ok) throw new Error("PDF illisible");
   const buffer = Buffer.from(await r.arrayBuffer());
   if (buffer.length > 15e6 || buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("PDF illisible");
   return { nom: f.nom || (f.type === "cv" ? "CV.pdf" : "Lettre.pdf"), buffer };
@@ -334,7 +337,7 @@ export async function envoyerValides(sb, cp, g, gm) {
         const deja = await gm.chercher(`in:sent to:${C.a} newer_than:30d`);
         if ((deja.messages || []).length && C.statut === "envoi_en_cours") { c.mailCandidature = { ...C, statut: "envoye", envoyeLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c); continue; }
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
-        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f));
+        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
         await gm.envoyer(mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj }));
         c = await relire();
         c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };

@@ -39,7 +39,7 @@ $$;
 revoke all on function coachplus.cles_serveur() from public, anon, authenticated;
 grant execute on function coachplus.cles_serveur() to service_role;
 
--- Toutes les heures de 8 h à 21 h (Paris) : le serveur lit les boîtes connectées et envoie les mails validés
+-- Toutes les heures de 8 h à 20 h (Paris, choix de Tullio le 22/12) : le serveur lit les boîtes connectées et envoie les mails validés
 create or replace function coachplus.courrier() returns void language plpgsql security definer set search_path = public, coachplus, extensions as $$
 declare u text; k text;
 begin
@@ -51,4 +51,4 @@ end $$;
 revoke all on function coachplus.courrier() from public, anon, authenticated;
 grant execute on function coachplus.courrier() to service_role;
 select cron.unschedule('coachplus-mails') where exists (select 1 from cron.job where jobname = 'coachplus-mails');
-select cron.schedule('coachplus-mails', '23 7-20 * * *', $$ select coachplus.courrier() $$);
+select cron.schedule('coachplus-mails', '0 7-19 * * *', $$ select coachplus.courrier() $$);

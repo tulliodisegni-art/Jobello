@@ -60,7 +60,7 @@ globalThis.fetch = async (url, opt = {}) => {
   if (u.includes("/users/me/messages/send")) { envoyes.push(JSON.parse(opt.body)); return rep({ id: "s" + envoyes.length }); }
   if (u.includes("/users/me/messages?")) return rep(new URL(u).searchParams.get("q").startsWith("in:sent") ? {} : { messages: [{ id: "m1" }, { id: "m2" }] });
   if (u.includes("/users/me/messages/m")) return rep(MAILS[u.match(/messages\/(m\d)/)[1]]);
-  if (u.startsWith("https://stockage/")) return rep("%PDF-1.4 faux pdf " + "x".repeat(2000));
+  if (u.startsWith("https://x.supabase.co/storage/")) return rep("%PDF-1.4 faux pdf " + "x".repeat(2000));
   throw new Error("appel inattendu " + u);
 };
 
@@ -79,7 +79,7 @@ const lien = new URL(G.lienConnexion(OWNER, "https://srv"));
 assert.equal(lien.searchParams.get("redirect_uri"), "https://srv/gmail/retour");
 assert.match(lien.searchParams.get("scope"), /gmail\.readonly.*gmail\.send/);
 const etat = lien.searchParams.get("state");
-assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + etat.replace(/.$/, "0") + "&scope=gmail.readonly%20gmail.send", "https://srv"), /gmail=erreur/, "signature fausse refusée");
+assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + etat.split(".")[0] + ".faussesignature" + "&scope=gmail.readonly%20gmail.send", "https://srv"), /gmail=erreur/, "signature fausse refusée");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + "&scope=gmail.readonly", "https://srv"), /gmail=incomplet/, "envoi non coché");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + "&scope=" + encodeURIComponent("email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send"), "https://srv"), /gmail=ok/);
 const row = tables.gmail[0];
@@ -122,7 +122,7 @@ console.log("✓ Envoi seulement de ce qui est validé, texte exact, sans doublo
 
 // 4. Candidature par e-mail validée : CV et lettre en PDF joints
 tables.docs.push({ owner: OWNER, path: "candidatures/c2", col: "candidatures", data: { entreprise: "Beta SA", poste: "Technicien", statut: "a_envoyer", historique: [],
-  envoi: { fichiers: [{ type: "cv", nom: "CV Jean Dupont.pdf", url: "https://stockage/cv" }, { type: "lettre", nom: "Lettre.pdf", url: "https://stockage/l" }] },
+  envoi: { fichiers: [{ type: "cv", nom: "CV Jean Dupont.pdf", url: `https://x.supabase.co/storage/v1/object/sign/fichiers/${OWNER}/envois/c2-cv.pdf` }, { type: "lettre", nom: "Lettre.pdf", url: `https://x.supabase.co/storage/v1/object/sign/fichiers/${OWNER}/envois/c2-lettre.pdf` }] },
   mailCandidature: { statut: "valide", valide: true, a: "rh@beta.fr", objet: "Candidature Technicien", texte: "Madame, Monsieur,\nVeuillez trouver ma candidature.", valideLe: "x" } } });
 await G.courrierTous(sb, cp, client);
 assert.equal(envoyes.length, 2);
