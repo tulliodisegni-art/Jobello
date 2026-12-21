@@ -205,7 +205,7 @@ section.view { display: flex; flex-direction: column; gap: 18px; }
 .between { justify-content: space-between; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.empty { text-align: center; color: var(--muted); padding: 22px 14px; border: 1px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.empty { text-align: left; color: var(--muted); padding: 22px 14px; border: 1px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .notice { background: var(--warn-bg); color: var(--warn-fg); border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; }
 
 /* Hero */
@@ -956,14 +956,14 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
       <div class="home-acts"><button type="button" class="icon-btn" data-action="import-mail" aria-label="Importer un mail" title="Importer un mail"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button><button type="button" class="icon-btn primary" data-action="new-cand" aria-label="Ajouter une candidature" title="Ajouter une candidature"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>
     </header>
     <div class="row" id="hero-join" hidden></div>
-    <div class="kpis" id="kpis"></div>
+    <div class="kpis" id="kpis" data-cascade></div>
     <section class="home-block news" id="news-panel" hidden><div class="row between"><h2 class="home-h">Nouvelles réponses</h2><button type="button" class="news-all" data-news-vu="*">Tout vu</button></div><div class="tasks" id="news"></div><p class="news-note">Elles restent ici 12 h, puis tu les retrouves dans Suivi.</p></section>
     <div class="veille-bar off" id="veille-top" hidden></div>
     <div id="focus" hidden></div>
     <section class="home-block prep-panel" id="prep-panel" hidden><div class="row between"><h2 class="home-h">Dossiers demandés à Claude</h2><span class="home-more" id="prep-meta"></span></div><div class="prep-list" id="prep-list"></div></section>
     <div class="home-grid">
       <div class="home-main"><section class="home-block" id="venir-panel" hidden><div class="row between"><h2 class="home-h">À venir</h2><a href="#agenda" class="home-more">Planning ›</a></div><div class="venir" id="venir"></div></section>
-      <section class="home-block" id="todo-panel"><div class="row between"><h2 class="home-h">À faire</h2><span class="home-more" id="todo-n"></span></div><div class="tasks" id="todo"></div></section></div>
+      <section class="home-block" id="todo-panel"><div class="row between"><h2 class="home-h">À faire</h2><span class="home-more" id="todo-n"></span></div><div class="tasks" id="todo" data-cascade></div></section></div>
       <div class="home-side2">
         <section class="home-block"><div class="row between"><h2 class="home-h">Ma semaine</h2><a href="#agenda" class="home-more">Planning ›</a></div><div class="wk-strip" id="home-week"></div><div class="home-day" id="home-day"></div></section>
         <section class="home-block"><div class="row between"><h2 class="home-h">Où j'en suis</h2><a href="#candidatures" class="home-more">Suivi ›</a></div><div class="funnel" id="funnel"></div></section>
@@ -984,7 +984,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
       <div class="fold-b"><div class="row"><span class="muted" style="font-size:0.85rem">Ranger par</span><div class="seg" id="groupby" role="group" aria-label="Ranger par"></div></div>
       <div class="chips" id="filters" role="group" aria-label="Filtrer par statut"></div></div></details>
     <section class="prep-panel" id="prep-panel2" hidden><h3 class="ag-h">Dossiers demandés à Claude</h3><div class="prep-list" id="prep-list2"></div></section>
-    <div class="groups" id="groups"></div>
+    <div class="groups" id="groups" data-cascade></div>
     <details class="fold" id="sec-stats"><summary><span class="fold-t">Mes chiffres</span><span class="fold-s" id="fs-stats"></span></summary>
       <div class="fold-b">
         <div class="stats" id="stats"></div>
@@ -1002,7 +1002,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <details class="fold slim"><summary><span class="fold-t">Trier et filtrer</span></summary>
       <div class="fold-b"><div class="row"><span class="muted" style="font-size:0.85rem">Ranger par</span><div class="seg" id="cgroupby" role="group" aria-label="Ranger par"></div></div>
       <div class="chips" id="cfilters" role="group" aria-label="Filtrer par étape"></div></div></details>
-    <div class="groups" id="contacts-list"></div>
+    <div class="groups" id="contacts-list" data-cascade></div>
     <details class="panel" id="cibles-panel"><summary style="cursor:pointer;list-style:none" class="panel-head"><h2>Sociétés cibles <span class="muted" id="cibles-count" style="font-size:.9rem;font-weight:500"></span></h2><span class="muted" style="font-size:.85rem">Trouver qui contacter sur LinkedIn</span></summary>
       <div class="row between" style="margin-top:10px"><input id="cib-q" type="search" placeholder="Filtrer les sociétés" aria-label="Filtrer les sociétés" style="flex:1 1 200px"><button type="button" class="small" data-action="new-cible">+ Société</button></div>
       <div class="cible-grid" id="cibles"></div></details>
@@ -1014,7 +1014,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <div id="ag-top" class="ag2-top"></div>
     <section class="ag2-week">
       <div class="pl-nav"><button type="button" class="pl-arrow" data-plweek="-1" aria-label="Semaine précédente">‹</button><b id="pl-title"></b><button type="button" class="pl-arrow" data-plweek="1" aria-label="Semaine suivante">›</button><button type="button" class="small" data-plweek="0" id="pl-today">Revenir</button><button type="button" class="small ghost" id="ag-all" data-agall>Tout ouvrir</button></div>
-      <div class="groups" id="agenda-list"></div>
+      <div class="groups" id="agenda-list" data-cascade></div>
     </section>
     <div id="ag-later"></div>
   </section>
@@ -1462,7 +1462,7 @@ function renderHome() {
 
   const sentN = all.filter((c) => c.statut !== "a_envoyer").length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
   const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => ["entretien", "offre"].includes(c.statut)).length;
-  const kpi = (n, l, href, cls) => `<a class="kpi ${cls || ""}" href="${href}"><b>${n}</b><span>${l}</span></a>`;
+  const kpi = (n, l, href, cls) => `<a class="kpi ${cls || ""}" href="${href}"><b data-compteur="kpi-${href}-${cls || l}">${n}</b><span>${l}</span></a>`;
   $("#kpis").innerHTML = state.loaded ? kpi(nDue, nDue > 1 ? "urgentes" : "urgente", "#accueil", nDue ? "hot" : "") + kpi(act.filter((c) => c.statut !== "a_envoyer").length, "en cours", "#candidatures") + kpi(nEnt, nEnt > 1 ? "entretiens" : "entretien", "#candidatures", nEnt ? "ent" : "") + kpi(act.filter((c) => c.statut === "a_envoyer").length, "à envoyer", "#candidatures") : "";
   // semaine : 7 jours à partir d'aujourd'hui
   const evs = agendaEvents();
@@ -1792,7 +1792,7 @@ function renderContacts() {
   const q = norm(cq);
   const list = (hist ? every.filter(archivedC) : all).filter((p) => match(p, cfilter)).filter((p) => !q || norm([p.nom, p.entreprise, p.role, p.type, p.email, p.telephone, p.notes].join(" ")).includes(q));
   if (!list.length && hist) { $("#contacts-list").innerHTML = `<div class="empty">L'historique est vide.<br>Quand quelqu'un ne répond jamais, ouvre sa fiche et appuie sur « Ne répondra pas » : il vient ici et disparaît des relances.</div>`; return; }
-  if (!list.length) { $("#contacts-list").innerHTML = `<div class="empty">${all.length ? "Personne ne correspond." : "Ton réseau est vide pour l'instant.<br>Ouvre « Sociétés cibles » pour trouver des recruteurs sur LinkedIn, puis ajoute-les ici, un par un ou en liste."}<div class="row" style="justify-content:center"><button type="button" data-action="bulk-contacts">Ajouter une liste</button><button class="primary" type="button" data-action="new-contact">+ Personne</button></div></div>`; return; }
+  if (!list.length) { $("#contacts-list").innerHTML = `<div class="empty">${all.length ? "Personne ne correspond." : "Ton réseau est vide pour l'instant.<br>Ouvre « Sociétés cibles » pour trouver des recruteurs sur LinkedIn, puis ajoute-les ici, un par un ou en liste."}<div class="row"><button type="button" data-action="bulk-contacts">Ajouter une liste</button><button class="primary" type="button" data-action="new-contact">+ Personne</button></div></div>`; return; }
   const groups = new Map();
   const keyOf = (p) => hist ? ((p.entreprise || "").trim() || "Société non précisée") : cgroup === "etape" ? (p.etape || "a_contacter") : cgroup === "type" ? (p.type || "Type non précisé") : ((p.entreprise || "").trim() || "Société non précisée");
   list.forEach((p) => { const g = keyOf(p); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); });
