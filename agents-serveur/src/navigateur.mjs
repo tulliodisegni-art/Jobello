@@ -12,6 +12,31 @@ const SITES_COMPTE = [/(^|\.)indeed\.(com|fr)$/i, /(^|\.)apec\.fr$/i, /(^|\.)fra
 const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challenge|hcaptcha\.html#frame=challenge)|challenges\.cloudflare\.com|arkoselabs|funcaptcha|geo\.captcha-delivery\.com/i;
 
 export const siteACompte = (url) => { try { const h = new URL(url).hostname; return SITES_COMPTE.some((r) => r.test(h)); } catch { return false; } };
+export function adresseInterne(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:") return false;
+    if (u.protocol !== "http:" && u.protocol !== "https:") return true;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h.endsWith(".flycast")) return true;
+    if (h.includes(":")) return h === "::1" || /^(fc|fd|fe80)/i.test(h) || h.startsWith("::ffff:"); // IPv6 local ou privée
+    const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (!ip) return /^\d+$/.test(h) || /^0x/i.test(h); // adresses écrites en un seul nombre
+    const [a, b] = [+ip[1], +ip[2]];
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  } catch { return true; }
+}
+// Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge
+// que des liens signés du stockage Supabase, dans le dossier de CETTE personne (fichiers/<owner>/…) : jamais le CV d'un autre
+// compte, ni une adresse interne de l'hébergeur.
+export function lienFichierAutorise(url, owner) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && /\.supabase\.co$/i.test(u.hostname) && !u.username && !u.password
+      && decodeURIComponent(u.pathname).startsWith(`/storage/v1/object/sign/fichiers/${owner}/`) && !decodeURIComponent(u.pathname).includes("..");
+  } catch { return false; }
+}
+
 export const siteInterdit = (url) => { try { const h = new URL(url).hostname; return SITES_INTERDITS.some((r) => r.test(h)); } catch { return false; } };
 
 // etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
@@ -26,6 +51,10 @@ export async function ouvrirNavigateur(etatSession) {
     acceptDownloads: false, permissions: [],
   });
   context.setDefaultTimeout(15000);
+  // Garde (contrôle de sécurité du 21/12/2026) : le lien de l'offre vient des données de la personne. Le navigateur ne va jamais
+  // vers le réseau interne de l'hébergeur (localhost, adresses privées, *.internal) ni vers autre chose que http(s).
+  // (Seul l'essai local, qui imite un site sur 127.0.0.1, coupe cette garde : variable AGENTS_ESSAI_LOCAL=1.)
+  if (process.env.AGENTS_ESSAI_LOCAL !== "1") await context.route("**/*", (route) => (adresseInterne(route.request().url()) ? route.abort("blockedbyclient") : route.continue()));
   // Jamais de paiement, jamais de pop-up de permission
   const page = await context.newPage();
   return { browser, context, page };

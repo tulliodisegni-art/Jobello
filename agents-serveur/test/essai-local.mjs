@@ -1,3 +1,4 @@
+process.env.AGENTS_ESSAI_LOCAL = "1"; // le faux site tourne sur 127.0.0.1 (voir la garde de navigateur.mjs)
 // Essai sans réseau ni clé Claude : un faux site d'emploi (annonce + formulaire dans un cadre, comme Greenhouse)
 // et un « faux Claude » qui choisit les actions d'après la page décrite. Vérifie la lecture de page,
 // le remplissage, le PDF joint, l'envoi, et les garde-fous (mot de passe, captcha, newsletter).
@@ -206,4 +207,19 @@ console.log("Chercheur : tous les essais sont passés ✓");
     assert.ok(/Marie/.test(e.consigne) && /marie@exemple\.fr/.test(e.consigne) && /Message de candidature/.test(e.consigne), "consigne de l'appli avec les infos de la personne");
     console.log("PDF serveur : tous les essais sont passés ✓");
   } finally { await nav.close(); stat.close(); }
+}
+
+// Gardes de sécurité (21/12/2026) : liens de fichiers et réseau interne
+{
+  const { lienFichierAutorise, adresseInterne } = await import("../src/navigateur.mjs");
+  const moi = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2", autre = "11111111-2222-3333-4444-555555555555";
+  const lien = (o) => `https://plfxbkyxgjeovxlahasg.supabase.co/storage/v1/object/sign/fichiers/${o}/envois/a-cv.pdf?token=x`;
+  assert.equal(lienFichierAutorise(lien(moi), moi), true);
+  assert.equal(lienFichierAutorise(lien(autre), moi), false);
+  assert.equal(lienFichierAutorise(`https://plfxbkyxgjeovxlahasg.supabase.co/storage/v1/object/sign/fichiers/${moi}/../${autre}/cv.pdf`, moi), false);
+  assert.equal(lienFichierAutorise("http://169.254.169.254/latest/meta-data", moi), false);
+  assert.equal(lienFichierAutorise(`https://exemple.com/storage/v1/object/sign/fichiers/${moi}/cv.pdf`, moi), false);
+  for (const u of ["http://127.0.0.1:8080/", "http://10.0.0.5/", "http://169.254.169.254/", "http://_api.internal:4280/", "file:///etc/passwd", "http://[::1]/"]) assert.equal(adresseInterne(u), true, u);
+  for (const u of ["https://www.welcometothejungle.com/fr/jobs", "https://boards.greenhouse.io/acme/jobs/1", "data:text/html,x"]) assert.equal(adresseInterne(u), false, u);
+  console.log("✓ gardes : liens de fichiers et réseau interne");
 }
