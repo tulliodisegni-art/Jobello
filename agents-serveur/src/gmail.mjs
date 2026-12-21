@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
+import { lienFichierAutorise } from "./navigateur.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
@@ -192,7 +193,7 @@ export function appliquer(c, r, mail) {
   const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
   c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
-    hash: "g" + mail.id, gmailId: mail.id, auto: true }].slice(-12);
+    hash: "g" + mail.id, gmailId: mail.id, gmailThread: mail.thread, boite: mail.boite || "", auto: true }].slice(-12);
   const a = okMail(r.emailExpediteur) ? r.emailExpediteur : mail.adresse;
   if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
     c.reponseMail = { type: r.type, a: relais(a) ? "" : a, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
@@ -234,7 +235,7 @@ export async function lireBoite(sb, cp, g, client, gm) {
     try {
       const m = await gm.lire(id), { t, h } = corps(m.payload);
       const de = entete(m, "From");
-      mails.push({ id, thread: m.threadId, de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
+      mails.push({ id, thread: m.threadId, boite: g.email || "", de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
     } catch (e) { console.error("gmail lire :", e.message); }
   }
   let rangés = 0;
@@ -279,8 +280,10 @@ export async function lireBoite(sb, cp, g, client, gm) {
   return { lus: mails.length, ranges: rangés, coutUsd: c };
 }
 
-async function telechargerPdf(f) {
-  const r = await fetch(f.url); if (!r.ok) throw new Error("PDF illisible");
+async function telechargerPdf(f, owner) {
+  // même garde que les agents (PR #159) : seulement les fichiers de la personne, dans son dossier de la base
+  if (!lienFichierAutorise(f.url, owner)) throw new Error("lien de fichier refusé");
+  const r = await fetch(f.url, { redirect: "error" }); if (!r.ok) throw new Error("PDF illisible");
   const buffer = Buffer.from(await r.arrayBuffer());
   if (buffer.length > 15e6 || buffer.subarray(0, 5).toString() !== "%PDF-") throw new Error("PDF illisible");
   return { nom: f.nom || (f.type === "cv" ? "CV.pdf" : "Lettre.pdf"), buffer };
@@ -334,7 +337,7 @@ export async function envoyerValides(sb, cp, g, gm) {
         const deja = await gm.chercher(`in:sent to:${C.a} newer_than:30d`);
         if ((deja.messages || []).length && C.statut === "envoi_en_cours") { c.mailCandidature = { ...C, statut: "envoye", envoyeLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c); continue; }
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
-        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f));
+        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
         await gm.envoyer(mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj }));
         c = await relire();
         c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };
