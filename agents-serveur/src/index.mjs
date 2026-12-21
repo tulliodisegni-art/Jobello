@@ -16,13 +16,14 @@ import { ouvrirNavigateur } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
+import { chercherTous } from "./chercheur.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
 const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
-let dernierTravail = Date.now(), boucle = null;
+let dernierTravail = Date.now(), boucle = null, recherche = null;
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -128,9 +129,16 @@ http.createServer(async (req, res) => {
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
+  // Le chercheur : trouve les offres à 50 % et plus et prépare les dossiers (appelé par la base deux fois par jour)
+  if (req.method === "POST" && req.url === "/chercher") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    if (!recherche) { dernierTravail = Date.now(); recherche = chercherTous(sb).catch((e) => console.error("chercheur :", e)).finally(() => { recherche = null; dernierTravail = Date.now(); }); }
+    res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
   if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
   res.writeHead(404).end();
 }).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

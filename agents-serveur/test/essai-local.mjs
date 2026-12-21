@@ -125,5 +125,44 @@ const c1 = chiffrer(etat1, k); assert.ok(!c1.includes("a.fr")); assert.deepEqual
 assert.equal(dechiffrer(c1, crypto.randomBytes(32)), null, "autre clé : illisible");
 const f = fusionner(etat1, { cookies: [{ name: "s", domain: "a.fr", path: "/", expires: -1, value: "2" }, { name: "vieux", domain: "b.fr", path: "/", expires: 1, value: "x" }], origins: [] });
 assert.equal(f.cookies.length, 1); assert.equal(f.cookies[0].value, "2");
-console.log("Tous les essais sont passés ✓");
+console.log("Agent : tous les essais sont passés ✓");
 srv.close();
+
+// 6. Le chercheur : garde seulement les offres à 50 % et plus, pas plus de 3 par société, pas de prestataire,
+//    et prépare le dossier complet (lettre, CV adapté, candidature marquée coachplus.auto)
+const { chercherPour } = await import("../src/chercheur.mjs");
+const ecrit = { docs: [], vues: [], envois: [], push: [] };
+const P0 = "22222222-2222-2222-2222-222222222222";
+const offres = [
+  { url: "https://a.fr/1", titre: "Ingénieur études mécaniques", entreprise: "Alpha", description: "CATIA, cotation", score: 70, date: new Date().toISOString() },
+  { url: "https://a.fr/2", titre: "Développeur web", entreprise: "Beta", description: "React", score: 60 },
+  { url: "https://a.fr/3", titre: "Ingénieur conception", entreprise: "Gamma Conseil", description: "SolidWorks", score: 55, mode: "prestataire" },
+  { url: "https://a.fr/4", titre: "Ingénieur mécanique", entreprise: "Delta", description: "vieux", score: 80, date: "2020-01-01" },
+  ...[5, 6, 7, 8].map((i) => ({ url: "https://a.fr/" + i, titre: "Ingénieur mécanique " + i, entreprise: "Safran", description: "CATIA", score: 65 })),
+];
+const lignes = [
+  { path: "profil/main", col: "profil", data: { nom: "Marie Durand", postes: ["Ingénieur mécanique"], prestataires: "non", fiche: { cvDocId: "cvbase" } } },
+  { path: "documents/cvbase", col: "documents", data: { type: "cv", nom: "Mon CV", contenu: "Marie Durand. Ingénieure études mécaniques. ".repeat(10) } },
+  { path: "alertes/jour", col: "alertes", data: { offres } },
+  { path: "candidatures/old", col: "candidatures", data: { lien: "https://x", entreprise: "Safran SA", createdAt: new Date().toISOString() } },
+];
+const req = (table, rows) => { const q = { eq: () => q, or: () => q, select: () => q, maybeSingle: () => q, then: (ok) => ok({ data: rows, error: null }) }; return q; };
+const fauxBase = {
+  from: (t) => ({ select: () => req(t, t === "docs" ? lignes : []), insert: async (x) => { ecrit[t === "docs" ? "docs" : t].push(...[].concat(x)); return {}; }, upsert: async (x) => { ecrit.push.push(x); return {}; } }),
+  schema: () => ({ from: (t) => ({ select: () => req(t, []), upsert: async (x) => { ecrit.vues.push(x); return {}; }, insert: async (x) => { ecrit.envois.push(x); return {}; } }) }),
+};
+const u = { input_tokens: 3000, output_tokens: 200, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+const fauxRedac = { messages: { create: async (r) => {
+  const t = r.messages[0].content[1].text; const meca = /mécanique|conception/i.test(t) && !/React/.test(t);
+  return { usage: u, stop_reason: "tool_use", content: [{ type: "tool_use", name: "noter", input: { score: meca ? 72 : 20, metier_compatible: meca, prestataire: /Conseil/.test(t), raison: "ok" } }] };
+} }, beta: { messages: { create: async (r) => ({ usage: { ...u, output_tokens: 2500 }, stop_reason: "tool_use", content: [{ type: "tool_use", name: "dossier", input: {
+  langue: "fr", domaine: "Mécanique", lettre: "Madame, Monsieur,\n…\nMarie DURAND", cv: "Marie Durand\nIngénieur\n…", messageCandidature: "Bonjour,", inviteRecruteur: "x", resume: "r", motsCles: ["CATIA"], score: 72, verdict: "fonce", analyseResume: "a", ats: "OK", competences: [] } }] }) } } };
+const rc = await chercherPour(fauxBase, P0, { reste: 200, joursRestants: 30 }, fauxRedac);
+console.log("Chercheur :", rc);
+const cs = ecrit.docs.filter((d) => d.col === "candidatures").map((d) => d.data);
+assert.deepEqual(cs.map((c) => c.entreprise).sort(), ["Alpha", "Safran", "Safran"], "Alpha + 2 Safran (déjà 1 Safran : 3 max), ni web, ni prestataire, ni vieille offre");
+assert.ok(cs.every((c) => c.coachplus.auto && c.statut === "a_envoyer" && c.cvAdapte && c.lettre && c.cv === "cvbase"));
+assert.equal(ecrit.docs.filter((d) => d.col === "documents").length, 6);
+assert.equal(ecrit.envois.length, 1); assert.equal(ecrit.envois[0].resultat, "recherche"); assert.ok(ecrit.envois[0].cout_usd > 0);
+assert.equal(ecrit.push.length, 1);
+console.log("Chercheur : tous les essais sont passés ✓");

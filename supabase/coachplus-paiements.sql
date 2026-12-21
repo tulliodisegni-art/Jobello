@@ -72,6 +72,14 @@ create table if not exists coachplus.sessions (
   etat text not null,
   maj timestamptz not null default now()
 );
+-- Offres déjà notées par le chercheur (on ne les relit pas)
+create table if not exists coachplus.vues (
+  owner uuid not null references auth.users(id) on delete cascade,
+  cle text not null,
+  score int,
+  le timestamptz not null default now(),
+  primary key (owner, cle)
+);
 grant all on all tables in schema coachplus to service_role;
 grant all on all sequences in schema coachplus to service_role;
 
@@ -219,6 +227,29 @@ begin
   return res;
 end $$;
 
+-- ---------- le chercheur : qui a besoin d'offres, et combien ----------
+-- Pass en cours, agents en marche, budget pas épuisé ; reste = candidatures possibles moins les dossiers déjà prêts
+create or replace function coachplus.a_chercher() returns table (owner uuid, reste int, jours_restants int)
+language sql stable security definer set search_path = public, coachplus as $$
+  select a.owner,
+         greatest(0, coachplus.reste(a.owner) - (select count(*)::int from public.docs x where x.owner = a.owner and x.col = 'candidatures'
+                                                   and x.data->>'statut' = 'a_envoyer' and (x.data->'coachplus'->>'auto')::boolean)),
+         greatest(1, ceil(extract(epoch from (a.jusqu_au - now())) / 86400))::int
+  from coachplus.abonnes a
+  where a.periode_debut is not null and coachplus.peut_envoyer(a.owner) and a.jusqu_au is not null;
+$$;
+create or replace function coachplus.chercher() returns void language plpgsql security definer set search_path = public, coachplus, extensions as $$
+declare u text; k text;
+begin
+  select decrypted_secret into u from vault.decrypted_secrets where name = 'coachplus_url';
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'coachplus_cle';
+  if u is null or k is null or not exists (select 1 from coachplus.a_chercher() where reste > 0) then return; end if;
+  perform net.http_post(url := u || '/chercher', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
+end $$;
+-- Deux passages par jour, à 7 h 10 et 13 h 10 (heure de Paris en hiver), après la recherche des offres (fonction « offres »)
+select cron.unschedule('coachplus-recherche') where exists (select 1 from cron.job where jobname = 'coachplus-recherche');
+select cron.schedule('coachplus-recherche', '10 6,12 * * *', $$ select coachplus.chercher() $$);
+
 revoke all on all functions in schema coachplus from public, anon, authenticated;
 grant execute on all functions in schema coachplus to service_role;
 
@@ -262,6 +293,7 @@ begin
       'bloquees', (select count(*) from coachplus.envois where debut >= debut_m and resultat = 'bloquee'),
       'erreurs', (select count(*) from coachplus.envois where debut >= debut_m and resultat = 'erreur'),
       'cout_moyen_usd', (select round(avg(cout_usd), 3) from coachplus.envois where debut >= debut_m and resultat = 'envoyee'),
+      'cout_par_envoi_usd', (select round(sum(cout_usd) / nullif(count(*) filter (where resultat = 'envoyee'), 0), 3) from coachplus.envois where debut >= debut_m),
       'passes', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat like 'pass %'),
       'recharges', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat like 'recharge +%'),
       'ventes_eur', (select coalesce(sum(prix_eur), 0) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and (resultat like 'pass %' or resultat like 'recharge +%')),
@@ -287,7 +319,7 @@ begin
       select left(a.owner::text, 8) as compte, coachplus.cout_mois(a.owner) as cout_usd, coachplus.budget_mois(a.owner) as budget_usd, coachplus.utilises_mois(a.owner) as envoyees
       from coachplus.abonnes a where coachplus.abonne_actif(a.owner) order by 2 desc limit 5) x), '[]'::jsonb),
     'derniers', coalesce((select jsonb_agg(x) from (
-      select e.debut, e.resultat, e.action, left(e.raison, 120) as raison, e.etapes, e.cout_usd from coachplus.envois e order by e.debut desc limit 15) x), '[]'::jsonb)
+      select e.debut, e.resultat, e.action, left(e.raison, 120) as raison, e.etapes, e.cout_usd from coachplus.envois e order by e.debut desc limit 20) x), '[]'::jsonb)
   ) into r;
   return r;
 end $$;

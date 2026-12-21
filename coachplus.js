@@ -34,8 +34,9 @@
   let enCours = false;
   async function confier() {
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
-    const G = new Set(gardes()); if (!G.size) return;
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && G.has(c.lien) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv));
+    const G = new Set(gardes());
+    // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (G.has(c.lien) || (c.coachplus && c.coachplus.auto)) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv));
     if (!L.length) return;
     enCours = true;
     try {
@@ -293,8 +294,9 @@
     if (error || !a) { toast("Tableau réservé au propriétaire."); return; }
     admin = a;
     const P = pass(), usdEur = a.usd_eur || 0.92;
-    const mesure = a.mois && a.mois.cout_moyen_usd ? +a.mois.cout_moyen_usd : null;
-    const iaUsd = mesure != null ? mesure + 0.05 : H.iaParEnvoiUsd; // mesuré = l'agent seul ; + CV, lettre et tri
+    const mesure = a.mois && a.mois.cout_moyen_usd ? +a.mois.cout_moyen_usd : null; // l'agent seul
+    const parEnvoi = a.mois && a.mois.cout_par_envoi_usd ? +a.mois.cout_par_envoi_usd : null; // tout compris : tri, dossiers, envoi
+    const iaUsd = parEnvoi != null ? parEnvoi : H.iaParEnvoiUsd;
     const netPass = (P.prix / (1 + H.tva)) * (1 - H.store);
     const ligne = (n) => { const ia = n * iaUsd * usdEur, m = netPass - ia - H.serveurEur; return `<tr><td>${n} candidatures</td><td>${eur(ia)}</td><td class="${m < 0 ? "cp-neg" : "cp-pos"}">${eur(m)}</td></tr>`; };
     const M = a.mois || {}, cfg = a.config || {};
@@ -308,11 +310,12 @@
         <tr><td>Coût Claude des agents</td><td>${eur(iaMois)}</td></tr>
         <tr><td><b>Marge du mois</b></td><td class="${venteNet - iaMois < 0 ? "cp-neg" : "cp-pos"}"><b>${eur(venteNet - iaMois)}</b></td></tr>
         <tr><td>Candidatures envoyées · bloquées · erreurs</td><td>${M.envoyees || 0} · ${M.bloquees || 0} · ${M.erreurs || 0}</td></tr>
-        <tr><td>Coût moyen d'un envoi (agent)</td><td>${mesure != null ? usd(mesure, 3) : "pas encore mesuré"}</td></tr>
+        <tr><td>Coût Claude par candidature envoyée (tout compris)</td><td>${parEnvoi != null ? usd(parEnvoi, 3) : "pas encore mesuré"}</td></tr>
+        <tr><td>dont l'agent qui remplit le formulaire</td><td>${mesure != null ? usd(mesure, 3) : "–"}</td></tr>
         <tr><td>Remboursements Apple/Google</td><td>${M.remboursements || 0}</td></tr>
       </table></div>
       <div class="cp-card"><h3>Un pass à ${eur(P.prix)}</h3>
-        <p style="margin:0 0 6px;font-size:.86rem" class="muted">Il te reste ${eur(netPass)} une fois la TVA (20 %) et la part d'Apple ou Google (15 %) retirées. Coût Claude estimé : ${usd(iaUsd, 3)} par candidature (${mesure != null ? "mesuré" : "estimation"} : recherche, CV, lettre, envoi), serveur ${eur(H.serveurEur)}.</p>
+        <p style="margin:0 0 6px;font-size:.86rem" class="muted">Il te reste ${eur(netPass)} une fois la TVA (20 %) et la part d'Apple ou Google (15 %) retirées. Coût Claude estimé : ${usd(iaUsd, 3)} par candidature (${parEnvoi != null ? "mesuré" : "estimation"} : tri des offres, CV, lettre, envoi), serveur ${eur(H.serveurEur)}.</p>
         <table class="cp-tab"><tr><th>Si la personne envoie</th><th>Coût Claude</th><th>Marge</th></tr>${[50, 100, 150, 200].map(ligne).join("")}</table></div>
       <div class="cp-card"><h3>Mois par mois</h3><table class="cp-tab"><tr><th>Mois</th><th>Pass</th><th>Ventes</th><th>Claude</th><th>Envois</th></tr>
         ${(a.historique || []).map((h) => `<tr><td>${E(h.mois)}</td><td>${h.passes}</td><td>${eur(h.ventes_eur)}</td><td>${eur(h.cout_usd * usdEur)}</td><td>${h.envoyees}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Rien encore.</td></tr>`}</table></div>
