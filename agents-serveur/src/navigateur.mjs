@@ -11,10 +11,12 @@ const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challeng
 
 export const siteACompte = (url) => { try { const h = new URL(url).hostname; return SITES_COMPTE.some((r) => r.test(h)); } catch { return false; } };
 
-export async function ouvrirNavigateur() {
+// etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
+export async function ouvrirNavigateur(etatSession) {
   const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   const context = await browser.newContext({
     locale: "fr-FR", timezoneId: "Europe/Paris", viewport: { width: 1280, height: 900 },
+    ...(etatSession ? { storageState: etatSession } : {}),
     acceptDownloads: false, permissions: [],
   });
   context.setDefaultTimeout(15000);
