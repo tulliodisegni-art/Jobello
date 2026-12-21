@@ -191,10 +191,11 @@
   })();
 
   /* ---------- Pass Coach+ ---------- */
-  let etat = null, admin = null, adminEssaye = false;
+  let etat = null, admin = null, adminEssaye = false, gmail = null;
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
+    if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
     if (!adminEssaye) { adminEssaye = true; try { const { data, error } = await s.sb.rpc("coachplus_admin"); if (!error && data) admin = data; } catch {} }
     panneau();
   }
@@ -213,7 +214,7 @@
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${boiteMail()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (etat && etat.ouvert && !owner()) {
@@ -223,6 +224,35 @@
     if (admin) h += `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="couts">Coach+ : tableau des coûts</button></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
   }
+
+  // « Connecter mon Gmail » (22/12/2026, choix de Tullio) : comme pour Tullio, le serveur lit toutes les heures les
+  // réponses des recruteurs dans le Gmail de la personne, range chaque mail dans la bonne fiche et prépare la réponse ;
+  // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
+  const SERVEUR = "https://jobolino-agents.fly.dev";
+  function boiteMail() {
+    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures et je range chaque mail dans la bonne fiche. Je n'envoie rien sans ton « Valider et envoyer ».</span><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
+    return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche ton Gmail"}</b><br><span class="muted">Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Elles partent de ton Gmail seulement quand tu les valides.</span><div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Connecter mon Gmail</button></div><span class="muted" style="font-size:.8rem">Google affichera « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés » puis « Accéder à Jobolino », et coche bien les deux cases (lire et envoyer).</span></div>`;
+  }
+  async function gmailOn() {
+    try {
+      const r = await fetch(SERVEUR + "/gmail/lien", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.url) return toast("La connexion à Gmail n'est pas prête, réessaie dans un instant");
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { window.open(j.url, "_blank"); toast("Termine dans ton navigateur, puis reviens ici"); }
+      else location.href = j.url;
+    } catch { toast("Pas de réseau, réessaie"); }
+  }
+  async function gmailOff() {
+    if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
+    try { await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {}
+    gmail = {}; panneau(); toast("Gmail déconnecté");
+  }
+  (function retourGmail() {
+    const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
+    const t = { ok: "Gmail connecté ✓ Je lis les réponses des recruteurs toutes les heures.", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher les deux cases (lire et envoyer) : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
+    try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]gmail=\w+/, "").replace(/^&/, "?") + location.hash); } catch {}
+    setTimeout(() => toast(t), 1500);
+  })();
 
   // « Dans ta zone, j'ai trouvé seulement N offres à 50 % et plus » (21/12/2026, Tullio) : pour viser 200 candidatures,
   // il faut souvent élargir la distance, jusqu'à toute la France (profil.conditions.rayonKm, 0 = toute la France).
@@ -417,6 +447,8 @@
     e.preventDefault();
     if (b.dataset.cpp === "offre") offre();
     if (b.dataset.cpp === "couts") couts();
+    if (b.dataset.cpp === "gmail-on") gmailOn();
+    if (b.dataset.cpp === "gmail-off") gmailOff();
   }, true);
   window.jobelloCoachPlusOffre = offre;
   window.jobelloCoachPlusCouts = couts;
@@ -425,4 +457,5 @@
   render = function () { const r = _render2.apply(this, arguments); clearTimeout(render.cp2T); render.cp2T = setTimeout(panneau, 300); return r; };
   (function go(n) { if (!supa() || !(typeof state !== "undefined" && state && state.loaded)) return n < 120 && setTimeout(() => go(n + 1), 1000); lire(); if (/[?&]coachplus\b/.test(location.search)) offre(); })(0);
   setInterval(lire, 10 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && etat && etat.actif) lire(); });
 })();

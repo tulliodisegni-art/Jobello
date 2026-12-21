@@ -14,16 +14,17 @@ import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
-import { ouvrirMain, routeMain, mainsOuvertes, CORS } from "./main.mjs";
+import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { chercherTous } from "./chercheur.mjs";
+import { courrierTous, lienConnexion, retourConnexion, deconnecter, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
 const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
-let dernierTravail = Date.now(), boucle = null, recherche = null;
+let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null;
 
 // Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
 // Ainsi l'hébergeur n'a besoin que de 3 secrets (ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY).
@@ -33,6 +34,8 @@ try {
   if (error) throw error;
   if (!process.env.COACHPLUS_CLE && data && data.coachplus) process.env.COACHPLUS_CLE = data.coachplus;
   if (!process.env.SESSIONS_CLE && data && data.sessions) process.env.SESSIONS_CLE = data.sessions;
+  if (!process.env.GOOGLE_CLIENT_ID && data && data.google_id) process.env.GOOGLE_CLIENT_ID = data.google_id;
+  if (!process.env.GOOGLE_CLIENT_SECRET && data && data.google_secret) process.env.GOOGLE_CLIENT_SECRET = data.google_secret;
 } catch (e) { console.error("clés du coffre :", e.message || e); }
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
@@ -147,9 +150,35 @@ http.createServer(async (req, res) => {
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
+  // « Connecter mon Gmail » : l'appli demande le lien Google (jeton de la personne), Google revient sur /gmail/retour
+  if ((req.url || "").startsWith("/gmail/")) {
+    const chemin = (req.url || "").split("?")[0];
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    try {
+      if (chemin === "/gmail/retour" && req.method === "GET") {
+        const aller = await retourConnexion(cp, req.url, ADRESSE);
+        res.writeHead(302, { location: aller, "cache-control": "no-store" }).end(); return;
+      }
+      if ((chemin === "/gmail/lien" || chemin === "/gmail/deconnecter") && req.method === "POST") {
+        const owner = await proprietaire(sb, req);
+        if (!owner) { res.writeHead(403, CORS).end(); return; }
+        if (chemin === "/gmail/deconnecter") { await deconnecter(cp, owner); res.writeHead(200, { ...CORS, "content-type": "application/json" }).end('{"ok":true}'); return; }
+        if (!clesGoogle().id) { res.writeHead(503, CORS).end(); return; }
+        res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ url: lienConnexion(owner, ADRESSE) })); return;
+      }
+    } catch (e) { console.error("gmail :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); return; }
+    res.writeHead(404, CORS).end(); return;
+  }
+  // Toutes les heures : lit les mails des recruteurs et envoie ce que les personnes ont validé
+  if (req.method === "POST" && req.url === "/mails") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
+    res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
   if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
   res.writeHead(404).end();
 }).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
