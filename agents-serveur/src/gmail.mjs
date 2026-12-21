@@ -193,7 +193,7 @@ export function appliquer(c, r, mail) {
   const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
   c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
-    hash: "g" + mail.id, gmailId: mail.id, auto: true }].slice(-12);
+    hash: "g" + mail.id, gmailId: mail.id, gmailThread: mail.thread, boite: mail.boite || "", auto: true }].slice(-12);
   const a = okMail(r.emailExpediteur) ? r.emailExpediteur : mail.adresse;
   if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
     c.reponseMail = { type: r.type, a: relais(a) ? "" : a, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
@@ -235,7 +235,7 @@ export async function lireBoite(sb, cp, g, client, gm) {
     try {
       const m = await gm.lire(id), { t, h } = corps(m.payload);
       const de = entete(m, "From");
-      mails.push({ id, thread: m.threadId, de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
+      mails.push({ id, thread: m.threadId, boite: g.email || "", de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
     } catch (e) { console.error("gmail lire :", e.message); }
   }
   let rangés = 0;
