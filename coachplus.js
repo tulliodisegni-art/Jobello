@@ -4,9 +4,15 @@
      envoi = { statut: "valide", auto: true, valideLe, consigne, lienOffre }. postuler.js fabrique les PDF (envoi.fichiers),
      la base réveille le serveur, l'agent remplit le formulaire et envoie (dossier agents-serveur/ du dépôt).
    - L'agent écrit son avancement dans direct/<id> : l'écran « En direct » (direct.js) le montre comme pour Tullio.
-   - Jamais de compte créé, de mot de passe tapé, de captcha résolu ni de paiement : il s'arrête et la candidature
-     passe « bloquée », avec la page à finir, dans « À toi de jouer ».
-   Le propriétaire (Tullio) garde ses propres agents (tâches Claude sur son ordi) : ce fichier ne change rien pour lui. */
+   - « Prends la main » (21/12) : quand l'agent arrive à une connexion, une création de compte, un « je ne suis pas un
+     robot » ou une question sans réponse, il garde la page ouverte sur le serveur et prévient la personne (notification
+     + bandeau). Elle fait l'étape elle-même dans un écran qui montre la page (toucher, taper, Entrée, défiler), appuie
+     « C'est bon, continue », et l'agent finit tout seul. L'agent ne tape jamais lui-même un mot de passe.
+   - Formule (21/12, Tullio) : PASS Coach+ payé une fois, 49,99 € pour 30 jours, jusqu'à 200 candidatures, seulement
+     des postes où le CV correspond à 50 % ou plus. Pas d'abonnement, pas de garantie d'entretien : l'écran le dit clairement.
+     Achat dans l'appli iPhone / Android (native.js, RevenueCat). Sur le site : on renvoie vers l'appli.
+   - Tableau des coûts (propriétaire seul, RPC coachplus_admin) : ventes, coût IA réel, marge par pass, réglages.
+   Le propriétaire (Tullio) garde ses propres agents (tâches Claude sur son ordi) : l'envoi par serveur ne change rien pour lui. */
 (function () {
   let etat = null; // { actif, utilises, plafond }
   const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
@@ -28,8 +34,9 @@
   let enCours = false;
   async function confier() {
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
-    const G = new Set(gardes()); if (!G.size) return;
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && G.has(c.lien) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv));
+    const G = new Set(gardes());
+    // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (G.has(c.lien) || (c.coachplus && c.coachplus.auto)) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv));
     if (!L.length) return;
     enCours = true;
     try {
@@ -53,4 +60,369 @@
   const go = (n) => { if (!supa() || !(state && state.loaded)) return n < 120 && setTimeout(() => go(n + 1), 1000); lireEtat(); };
   go(0);
   setInterval(lireEtat, 10 * 60e3);
+})();
+
+/* ====================== Prends la main · Pass Coach+ · Tableau des coûts ====================== */
+(function () {
+  const E = (s) => (typeof esc === "function" ? esc(s) : String(s ?? ""));
+  const supa = () => { try { return window.jobelloSupa && window.jobelloSupa(); } catch { return null; } };
+  const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
+  const dateFr = (iso) => { try { return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }); } catch { return ""; } };
+  const usd = (n, d = 2) => (+n).toFixed(d).replace(".", ",") + " $";
+  const eur = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const css = `
+  .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
+  .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8rem;line-height:1.3}
+  .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
+  .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .cp-ov h2{margin:0;font-size:1.05rem}.cp-ov .cp-raison{font-size:.86rem;color:var(--muted,#5a6172);margin:2px 0 8px}
+  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0e191e;border-radius:14px;position:relative}
+  .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
+  .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.72rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:99px}
+  .cp-touche{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;animation:cpt .5s ease-out forwards}
+  .cp-ligne{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .cp-ligne input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border-radius:12px;border:1px solid var(--line,#d5dbe0);background:var(--surface,#fff);color:inherit}
+  .cp-ligne button{min-height:44px;padding:8px 12px;border-radius:12px;font-weight:600}
+  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1.02rem;font-weight:800;border-radius:14px;background:#1e8c6e;color:#fff;border:0}
+  .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:16px;padding:14px;background:var(--surface,#fff)}
+  .cp-card h3{margin:0 0 6px;font-size:1.05rem}
+  .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:10px;font-size:.88rem;line-height:1.45}
+  .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.6rem;font-weight:800}
+  .cp-tab{width:100%;border-collapse:collapse;font-size:.85rem}.cp-tab td,.cp-tab th{padding:5px 4px;border-bottom:1px solid var(--line,#e3e7ea);text-align:right}.cp-tab td:first-child,.cp-tab th:first-child{text-align:left}
+  .cp-neg{color:#c0392b}.cp-pos{color:#1e8c6e}
+  @keyframes cpin{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+  @keyframes cpt{from{transform:scale(.6);opacity:1}to{transform:scale(1.6);opacity:0}}`;
+  const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+
+  async function jeton() { const s = supa(); if (!s) return ""; try { const { data } = await s.sb.auth.getSession(); return data?.session?.access_token || ""; } catch { return ""; } }
+
+  /* ---------- Prends la main ---------- */
+  let mains = {}; // id candidature -> { main, entreprise, poste }
+  let ouverte = null; // id de la main affichée
+  const enAttente = () => Object.entries(mains).filter(([, d]) => d.main && d.main.id && new Date(d.main.jusqua) > new Date() && !d.fin);
+
+  function bandeau() {
+    const L = enAttente();
+    let b = document.getElementById("cp-bandeau");
+    if (!L.length || ouverte) { if (b) b.remove(); return; }
+    const [cid, d] = L[0];
+    if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); document.body.appendChild(b); }
+    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(d.main.raison || "")} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button>`;
+  }
+
+  async function ouvrirMain(cid) {
+    const d = mains[cid]; if (!d || !d.main) return;
+    const m = d.main, base = String(m.serveur || "").replace(/\/$/, "") + "/main/" + m.id;
+    if (!/^https:\/\//.test(base) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(base)) return;
+    ouverte = m.id; bandeau();
+    const ov = document.createElement("div"); ov.className = "cp-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = `<h2>À toi de jouer${d.entreprise ? " · " + E(d.entreprise) : ""}</h2>
+      <p class="cp-raison">${E(m.raison || "")} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
+      <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent"><span class="cp-charge" id="cp-etat">…</span></div>
+      <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
+      <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
+      <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
+      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.85rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.85rem;color:#c0392b" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
+    document.body.appendChild(ov); try { lockScroll(); } catch {}
+    const img = ov.querySelector("#cp-img"), etat = ov.querySelector("#cp-etat"), txt = ov.querySelector("#cp-txt");
+    let fini = false, url = null, timer = null, enVol = false;
+    const fermer = (msg) => { if (fini) return; fini = true; clearTimeout(timer); if (url) URL.revokeObjectURL(url); ov.remove(); try { unlockScroll(); } catch {} ouverte = null; if (msg) toast(msg); bandeau(); };
+    const appel = async (chemin, opt = {}) => {
+      const r = await fetch(base + chemin, { ...opt, headers: { ...(opt.headers || {}), authorization: "Bearer " + (await jeton()) }, cache: "no-store" });
+      if (r.status === 410) { fermer("Cette page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); throw new Error("fin"); }
+      return r;
+    };
+    const rafraichir = async () => {
+      if (fini || enVol) return; enVol = true;
+      try {
+        const r = await appel("/image");
+        if (r.ok) { const b = await r.blob(); const u = URL.createObjectURL(b); img.src = u; if (url) URL.revokeObjectURL(url); url = u; etat.textContent = "en direct"; }
+        else etat.textContent = r.status === 403 ? "accès refusé" : "chargement…";
+      } catch { if (!fini) etat.textContent = "connexion…"; }
+      enVol = false;
+      if (!fini) { clearTimeout(timer); timer = setTimeout(rafraichir, document.hidden ? 4000 : 1200); }
+    };
+    // les actions partent une par une, dans l'ordre (taper puis « Champ suivant » ne doivent jamais se croiser)
+    let file = Promise.resolve();
+    const action = (a) => (file = file.then(() => faire(a)));
+    const faire = async (a) => {
+      if (fini) return;
+      try { const r = await appel("/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) }); const j = await r.json().catch(() => ({})); if (j && j.ok === false && j.message) toast(j.message); return j; }
+      catch { return null; } finally { setTimeout(rafraichir, 350); }
+    };
+    img.addEventListener("click", (e) => {
+      const r = img.getBoundingClientRect(); if (!r.width) return;
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      const t = document.createElement("span"); t.className = "cp-touche"; const pr = img.parentElement.getBoundingClientRect();
+      t.style.left = e.clientX - pr.left + img.parentElement.scrollLeft + "px"; t.style.top = e.clientY - pr.top + img.parentElement.scrollTop + "px"; img.parentElement.appendChild(t); setTimeout(() => t.remove(), 600);
+      action({ type: "toucher", x, y });
+      setTimeout(() => txt.focus({ preventScroll: true }), 50);
+    });
+    const ecrire = () => { const v = txt.value; if (!v) return; txt.value = ""; return action({ type: "taper", texte: v }); };
+    txt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ecrire(); } });
+    ov.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-cpa]"); if (!b) return;
+      const a = b.dataset.cpa;
+      if (a === "ecrire") return ecrire();
+      if (a === "cache") { const c = txt.type === "text"; txt.type = c ? "password" : "text"; b.textContent = c ? "Afficher" : "Masquer"; return; }
+      if (a === "Enter" || a === "Tab") { ecrire(); return action({ type: "touche", touche: a }); }
+      if (a === "effacer") return action({ type: "effacer" });
+      if (a === "haut" || a === "bas") return action({ type: "defiler", dy: a === "haut" ? -500 : 500 });
+      if (a === "retour") return action({ type: "retour" });
+      if (a === "plustard") return fermer(`Ton agent t'attend jusqu'à ${new Date(m.jusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`);
+      if (a === "fini") { ecrire(); const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « En direct »."); return; }
+      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; await action({ type: "abandon" }); fermer("D'accord, ton agent passe à la suivante."); }
+    });
+    rafraichir();
+  }
+  window.jobelloPrendsLaMain = ouvrirMain;
+
+  document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cpm]"); if (b) { e.preventDefault(); ouvrirMain(b.dataset.cpm); } }, true);
+  (function suivre() {
+    if (!(typeof state !== "undefined" && state && state.db)) return setTimeout(suivre, 900);
+    state.db.collection("direct").onSnapshot((snap) => {
+      const m = {}; snap.docs.forEach((d) => { const x = d.data(); if (x && x.agent === "coachplus") m[d.id] = x; });
+      const avant = new Set(enAttente().map(([, d]) => d.main.id)); mains = m;
+      // la main en cours a été rendue (temps écoulé, ou reprise) : l'écran se ferme tout seul au prochain rafraîchissement
+      bandeau();
+      if (enAttente().some(([, d]) => !avant.has(d.main.id))) { try { navigator.vibrate && navigator.vibrate(120); } catch {} }
+    }, () => {});
+    setInterval(bandeau, 30e3);
+  })();
+
+  /* ---------- Pass Coach+ ---------- */
+  let etat = null, admin = null, adminEssaye = false;
+  async function lire() {
+    const s = supa(); if (!s || !s.sb) return;
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
+    if (!adminEssaye) { adminEssaye = true; try { const { data, error } = await s.sb.rpc("coachplus_admin"); if (!error && data) admin = data; } catch {} }
+    panneau();
+  }
+  const pass = () => (etat && etat.paliers || []).find((p) => p.type === "pass") || { id: "coach_plus_pass", prix: 49.99, envois: 200, jours: 30 };
+  const recharge = () => (etat && etat.paliers || []).find((p) => p.type === "recharge");
+  // bêta gratuite : proposée tant qu'il reste des places et que ce compte ne l'a jamais prise
+  const betaLibre = () => !!(etat && etat.beta && etat.beta.ouverte && !etat.beta.deja && !etat.actif);
+
+  function panneau() {
+    const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
+    let p = document.getElementById("cp-panel");
+    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre()));
+    if (!montrer || !ref) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
+    if (p.nextSibling !== ref) ref.before(p);
+    let h = "";
+    if (etat && etat.actif && !owner()) {
+      const reste = etat.reste ?? 0;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}</div>`;
+    } else if (betaLibre() && !owner()) {
+      h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
+    } else if (etat && etat.ouvert && !owner()) {
+      const P = pass();
+      h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
+    }
+    if (admin) h += `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="couts">Coach+ : tableau des coûts</button></div>`;
+    if (p.innerHTML !== h) p.innerHTML = h;
+  }
+
+  // « Dans ta zone, j'ai trouvé seulement N offres à 50 % et plus » (21/12/2026, Tullio) : pour viser 200 candidatures,
+  // il faut souvent élargir la distance, jusqu'à toute la France (profil.conditions.rayonKm, 0 = toute la France).
+  // Les boutons data-rayon sont ceux du réglage « Distance maximum des offres » (index.html les enregistre).
+  function zone() {
+    if (!etat || !etat.debut || !etat.plafond) return "";
+    const depuis = (Date.now() - Date.parse(etat.debut)) / 864e5; if (!(depuis >= 2)) return "";
+    const fen = Math.min(7, depuis), lim = Date.now() - fen * 864e5;
+    const n = (state.cands || []).filter((c) => c.coachplus && c.coachplus.auto && Date.parse(c.coachplus.le || "") >= lim).length;
+    const besoin = Math.round(etat.plafond / 30 * fen);
+    if (n >= besoin * 0.6) return "";
+    const cond = (state.profil && state.profil.conditions) || {}, r = Math.max(0, +(cond.rayonKm || 0) || 0);
+    const defini = cond.rayonKm != null && cond.rayonKm !== "";
+    const ici = defini ? (r ? `dans un rayon de ${r} km autour de chez toi` : "dans toute la France") : "dans ta zone";
+    const jours = Math.round(fen) > 1 ? `ces ${Math.round(fen)} derniers jours` : "depuis hier";
+    const dit = `<b>${ici.charAt(0).toUpperCase() + ici.slice(1)}, j'ai trouvé seulement ${n} offre${n > 1 ? "s" : ""} où ton CV correspond à 50 % ou plus</b> ${jours}. Pour envoyer tes ${etat.plafond} candidatures, il en faudrait environ ${besoin}.`;
+    if (defini && !r) return `<p class="muted" style="margin:10px 0 0;font-size:.9rem">${dit} Peu d'offres correspondent vraiment à ton profil en ce moment : je préfère en envoyer moins que postuler au hasard. Tu peux ajouter d'autres postes visés dans ta fiche.</p>`;
+    const plus = [50, 100, 200].filter((k) => !r || k > r);
+    return `<div style="margin-top:10px;font-size:.9rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
+  }
+
+  function feuille(html) {
+    const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
+    document.body.appendChild(ov); try { lockScroll(); } catch {}
+    const fermer = () => { ov.remove(); try { unlockScroll(); } catch {} };
+    ov.addEventListener("click", (e) => { if (e.target.closest("[data-cpx=fermer]")) fermer(); });
+    return { ov, fermer, $: (s) => ov.querySelector(s) };
+  }
+
+  async function offre() {
+    await lire();
+    if (betaLibre()) return offreBeta();
+    const P = pass(), R = recharge(), A = window.jobelloAchats, actif = etat && etat.actif;
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
+      <div class="cp-card cp-plus">
+        ${actif ? `<p><b>Ton pass est actif${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p>` : `<div class="cp-prix">${E(String(P.prix).replace(".", ","))} €</div><p style="margin-top:0">Une seule fois, pour ${P.jours} jours. Pas d'abonnement : rien ne se renouvelle tout seul.</p>`}
+        <p>Ton agent cherche les offres pour toi et envoie jusqu'à <b>${P.envois} candidatures</b> en ${P.jours} jours.</p>
+        <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
+        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${P.envois} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
+        <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
+        <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
+      </div>
+      <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobello ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
+      ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobello m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+        <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
+        <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
+      : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
+      <p class="muted" style="font-size:.8rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p id="cp-msg" class="muted" role="status"></p>`);
+    if (!A) return;
+    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), compris = f.$("#cp-compris");
+    let produits = [];
+    try {
+      const s = supa(); await A.preparer(etat && etat.cles, s && s.user && s.user.id);
+      produits = await A.produits([P.id, ...(R ? [R.id] : [])]);
+    } catch (e) { zone.innerHTML = `<p class="muted" style="margin:0">Les achats ne sont pas encore ouverts. Réessaie plus tard.</p>`; return; }
+    const pp = produits.find((x) => x.id === P.id), pr = R && produits.find((x) => x.id === R.id);
+    zone.innerHTML = (actif ? "" : pp ? `<button type="button" data-cpbuy="${E(pp.id)}" disabled>Prendre le pass · ${E(pp.prix)}</button>` : "")
+      + (actif && pr ? `<button type="button" class="ghost" data-cpbuy="${E(pr.id)}" disabled>+${R.envois} candidatures · ${E(pr.prix)}</button>` : "")
+      + (!pp && !pr ? `<p class="muted" style="margin:0">Produit introuvable dans le store.</p>` : "");
+    const maj = () => zone.querySelectorAll("[data-cpbuy]").forEach((b) => (b.disabled = !compris.checked));
+    compris.addEventListener("change", maj);
+    f.ov.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-cpbuy]");
+      if (e.target.closest("[data-cpx=restaurer]")) { msg.textContent = "Je vérifie tes achats…"; try { await A.restaurer(); await attendreActif(); msg.textContent = etat && etat.actif ? "Ton pass est bien actif ✓" : "Aucun pass en cours sur ce compte."; } catch { msg.textContent = "Impossible de vérifier pour l'instant."; } return; }
+      if (!b || b.disabled) return;
+      const prod = produits.find((x) => x.id === b.dataset.cpbuy); if (!prod) return;
+      b.disabled = true; msg.textContent = "Paiement en cours…";
+      try {
+        const ok = await A.acheter(prod);
+        if (!ok) { msg.textContent = ""; b.disabled = false; return; }
+        msg.textContent = "Paiement reçu, j'ouvre ton pass…";
+        await attendreActif(prod.id === P.id);
+        msg.textContent = etat && etat.actif ? "C'est parti ! Ton agent commence à chercher et à postuler pour toi." : "Paiement reçu. Ton pass s'ouvre dans quelques minutes.";
+        panneau();
+      } catch (err) { msg.textContent = "Le paiement n'est pas passé : " + (err && err.message ? err.message : "réessaie."); b.disabled = false; }
+    });
+  }
+  function offreBeta() {
+    const B = etat.beta;
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · bêta gratuite</h2>
+      <div class="cp-card cp-plus">
+        <div class="cp-prix">Offert</div><p style="margin-top:0">Pendant la bêta, Coach+ est gratuit : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours. Aucun paiement, rien à résilier.</p>
+        <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
+        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
+        <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
+        <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
+        <p class="muted" style="margin-bottom:0">C'est une bêta : dis-nous ce qui marche et ce qui coince, ça nous aide à l'améliorer.</p>
+      </div>
+      <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobello ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobello m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+      <button type="button" id="cp-beta" disabled>Activer ma bêta gratuite</button>
+      <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p id="cp-msg" class="muted" role="status"></p>`);
+    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
+    compris.addEventListener("change", () => (b.disabled = !compris.checked));
+    b.addEventListener("click", async () => {
+      const s = supa(); if (!s || !s.sb || b.disabled) return;
+      b.disabled = true; msg.textContent = "J'active ta bêta…";
+      try {
+        const { data, error } = await s.sb.rpc("coachplus_beta");
+        if (error) throw error;
+        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de la bêta sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de la bêta sont prises." };
+        msg.textContent = txt[data] || "Réessaie dans un instant.";
+        await lire(); panneau();
+        if (data !== "ok") b.disabled = false;
+      } catch { msg.textContent = "Impossible d'activer la bêta pour l'instant. Réessaie plus tard."; b.disabled = false; }
+    });
+  }
+
+  // la base reçoit l'achat de RevenueCat en quelques secondes : on relit l'état jusqu'à ce qu'il change
+  async function attendreActif(nouveauPass) {
+    const avant = etat && etat.jusqu_au;
+    for (let i = 0; i < 12; i++) { await new Promise((ok) => setTimeout(ok, 2500)); await lire(); if (etat && etat.actif && (!nouveauPass || etat.jusqu_au !== avant)) return; }
+  }
+
+  /* ---------- Tableau des coûts (propriétaire) ---------- */
+  // Hypothèses de départ (21/12/2026), remplacées par les vraies mesures dès qu'il y a des envois :
+  // agent qui remplit le formulaire (Haiku 5.5, Sonnet 5.5 quand il bloque) ~0,03 $ ; CV + lettre ~0,04 $ ;
+  // tri des offres à 50 % et plus ~0,01 $ par candidature gardée. Serveur Fly.io ~0,4 € par pass.
+  const H = { tva: 0.2, store: 0.15, iaParEnvoiUsd: 0.08, serveurEur: 0.4 };
+  async function couts() {
+    const s = supa(); if (!s) return;
+    const { data: a, error } = await s.sb.rpc("coachplus_admin");
+    if (error || !a) { toast("Tableau réservé au propriétaire."); return; }
+    admin = a;
+    const P = pass(), usdEur = a.usd_eur || 0.92;
+    const mesure = a.mois && a.mois.cout_moyen_usd ? +a.mois.cout_moyen_usd : null; // l'agent seul
+    const parEnvoi = a.mois && a.mois.cout_par_envoi_usd ? +a.mois.cout_par_envoi_usd : null; // tout compris : tri, dossiers, envoi
+    const iaUsd = parEnvoi != null ? parEnvoi : H.iaParEnvoiUsd;
+    const netPass = (P.prix / (1 + H.tva)) * (1 - H.store);
+    const ligne = (n) => { const ia = n * iaUsd * usdEur, m = netPass - ia - H.serveurEur; return `<tr><td>${n} candidatures</td><td>${eur(ia)}</td><td class="${m < 0 ? "cp-neg" : "cp-pos"}">${eur(m)}</td></tr>`; };
+    const M = a.mois || {}, cfg = a.config || {};
+    const venteNet = (M.ventes_eur || 0) / (1 + H.tva) * (1 - H.store), iaMois = (M.cout_usd || 0) * usdEur;
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · tableau des coûts</h2>
+      <div class="cp-card"><h3>Ce mois-ci</h3><table class="cp-tab">
+        <tr><td>Pass vendus</td><td>${M.passes || 0}</td></tr>
+        <tr><td>Recharges vendues</td><td>${M.recharges || 0}</td></tr>
+        <tr><td>Ventes (TTC)</td><td>${eur(M.ventes_eur || 0)}</td></tr>
+        <tr><td>Ce qui te reste (sans TVA ni part Apple/Google)</td><td>${eur(venteNet)}</td></tr>
+        <tr><td>Coût Claude des agents</td><td>${eur(iaMois)}</td></tr>
+        <tr><td><b>Marge du mois</b></td><td class="${venteNet - iaMois < 0 ? "cp-neg" : "cp-pos"}"><b>${eur(venteNet - iaMois)}</b></td></tr>
+        <tr><td>Candidatures envoyées · bloquées · erreurs</td><td>${M.envoyees || 0} · ${M.bloquees || 0} · ${M.erreurs || 0}</td></tr>
+        <tr><td>Coût Claude par candidature envoyée (tout compris)</td><td>${parEnvoi != null ? usd(parEnvoi, 3) : "pas encore mesuré"}</td></tr>
+        <tr><td>dont l'agent qui remplit le formulaire</td><td>${mesure != null ? usd(mesure, 3) : "–"}</td></tr>
+        <tr><td>Remboursements Apple/Google</td><td>${M.remboursements || 0}</td></tr>
+      </table></div>
+      <div class="cp-card"><h3>Un pass à ${eur(P.prix)}</h3>
+        <p style="margin:0 0 6px;font-size:.86rem" class="muted">Il te reste ${eur(netPass)} une fois la TVA (20 %) et la part d'Apple ou Google (15 %) retirées. Coût Claude estimé : ${usd(iaUsd, 3)} par candidature (${parEnvoi != null ? "mesuré" : "estimation"} : tri des offres, CV, lettre, envoi), serveur ${eur(H.serveurEur)}.</p>
+        <table class="cp-tab"><tr><th>Si la personne envoie</th><th>Coût Claude</th><th>Marge</th></tr>${[50, 100, 150, 200].map(ligne).join("")}</table></div>
+      <div class="cp-card"><h3>Mois par mois</h3><table class="cp-tab"><tr><th>Mois</th><th>Pass</th><th>Ventes</th><th>Claude</th><th>Envois</th></tr>
+        ${(a.historique || []).map((h) => `<tr><td>${E(h.mois)}</td><td>${h.passes}</td><td>${eur(h.ventes_eur)}</td><td>${eur(h.cout_usd * usdEur)}</td><td>${h.envoyees}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Rien encore.</td></tr>`}</table></div>
+      <div class="cp-card"><h3>Personnes</h3><p style="margin:0">${a.personnes ? `${a.personnes.en_cours || 0} pass en cours, ${a.personnes.rachats || 0} personnes ont racheté un pass.` : ""}</p>
+        ${(a.gros_couts || []).length ? `<table class="cp-tab" style="margin-top:6px"><tr><th>Compte</th><th>Envois</th><th>Claude</th><th>Budget</th></tr>${a.gros_couts.map((g) => `<tr><td>${E(g.compte)}…</td><td>${g.envoyees}</td><td>${usd(g.cout_usd)}</td><td>${usd(g.budget_usd, 0)}</td></tr>`).join("")}</table>` : ""}</div>
+      <div class="cp-card"><h3>Réglages</h3>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-ouvert" ${cfg.ouvert ? "checked" : ""}> Proposer Coach+ dans l'appli</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-beta-on" ${cfg.beta ? "checked" : ""}> Bêta gratuite ouverte</label>
+        <p class="muted" style="margin:0">Bêta : ${E(cfg.beta_prises ?? 0)} place${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} prise${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} sur <input id="cp-beta-places" type="number" min="0" max="1000" value="${E(cfg.beta_places ?? 10)}" style="width:70px">, <input id="cp-beta-envois" type="number" min="1" max="200" value="${E(cfg.beta_envois ?? 50)}" style="width:70px"> candidatures chacun pendant 30 jours.</p>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-actif" ${cfg.actif ? "checked" : ""}> Agents en marche (décocher = tout s'arrête)</label>
+        <label style="display:grid;gap:4px;margin-top:6px">Dépense Claude maximum par mois, tous clients (en $)<input id="cp-plafond" type="number" min="0" step="10" value="${E(cfg.plafond_mois_usd ?? 50)}"></label>
+        <label style="display:grid;gap:4px;margin-top:6px">Clé publique RevenueCat iPhone (appl_…) ${cfg.cle_ios ? "✓" : ""}<input id="cp-ios" placeholder="${cfg.cle_ios ? "déjà enregistrée" : "appl_…"}" autocomplete="off"></label>
+        <label style="display:grid;gap:4px;margin-top:6px">Clé publique RevenueCat Android (goog_…) ${cfg.cle_android ? "✓" : ""}<input id="cp-and" placeholder="${cfg.cle_android ? "déjà enregistrée" : "goog_…"}" autocomplete="off"></label>
+        <button type="button" style="margin-top:8px" data-cpx="enreg">Enregistrer</button>
+        <label style="display:grid;gap:4px;margin-top:12px">Offrir un pass d'essai (adresse du compte)<input id="cp-offre" type="email" autocomplete="off"></label>
+        <button type="button" class="ghost" style="margin-top:6px" data-cpx="offrir">Offrir 30 jours (30 candidatures)</button>
+        <p id="cp-rmsg" class="muted" role="status"></p></div>
+      <div class="cp-card"><h3>Derniers envois</h3><table class="cp-tab"><tr><th>Quand</th><th>Résultat</th><th>Coût</th></tr>
+        ${(a.derniers || []).map((d) => `<tr><td>${E(new Date(d.debut).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</td><td style="text-align:left">${E(d.resultat || "en cours")}${d.raison && d.resultat !== "envoyee" ? `<br><small class="muted">${E(d.raison)}</small>` : ""}</td><td>${d.cout_usd != null ? usd(d.cout_usd, 3) : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Aucun envoi encore.</td></tr>`}</table></div>`);
+    const rmsg = f.$("#cp-rmsg");
+    f.ov.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-cpx=enreg]")) {
+        const p = { beta: f.$("#cp-beta-on").checked, beta_places: +f.$("#cp-beta-places").value || 0, beta_envois: +f.$("#cp-beta-envois").value || 50, ouvert: f.$("#cp-ouvert").checked, actif: f.$("#cp-actif").checked, plafond_mois_usd: +f.$("#cp-plafond").value || 0 };
+        if (f.$("#cp-ios").value.trim()) p.rc_ios = f.$("#cp-ios").value.trim();
+        if (f.$("#cp-and").value.trim()) p.rc_android = f.$("#cp-and").value.trim();
+        const { error } = await s.sb.rpc("coachplus_reglages", { p });
+        rmsg.textContent = error ? "Pas enregistré : " + error.message : "Enregistré ✓";
+        if (!error) { adminEssaye = false; lire(); }
+      }
+      if (e.target.closest("[data-cpx=offrir]")) {
+        const m = f.$("#cp-offre").value.trim(); if (!m) return;
+        const { data, error } = await s.sb.rpc("coachplus_offrir", { p_email: m, p_mois: 1 });
+        rmsg.textContent = error ? "Erreur : " + error.message : data;
+      }
+    });
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-cpp]"); if (!b) return;
+    e.preventDefault();
+    if (b.dataset.cpp === "offre") offre();
+    if (b.dataset.cpp === "couts") couts();
+  }, true);
+  window.jobelloCoachPlusOffre = offre;
+  window.jobelloCoachPlusCouts = couts;
+
+  const _render2 = render;
+  render = function () { const r = _render2.apply(this, arguments); clearTimeout(render.cp2T); render.cp2T = setTimeout(panneau, 300); return r; };
+  (function go(n) { if (!supa() || !(typeof state !== "undefined" && state && state.loaded)) return n < 120 && setTimeout(() => go(n + 1), 1000); lire(); if (/[?&]coachplus\b/.test(location.search)) offre(); })(0);
+  setInterval(lire, 10 * 60e3);
 })();

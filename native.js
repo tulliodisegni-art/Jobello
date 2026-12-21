@@ -172,4 +172,35 @@
       }
     } catch (e) {}
   });
+
+  /* ---------- achats Coach+ (Apple / Google, via RevenueCat) ----------
+     Pass Coach+ 30 jours, payé une fois (pas d'abonnement), et recharges. Le compte RevenueCat porte l'identifiant
+     du compte Jobolino : l'achat arrive à la base (fonction « coachplus-paiements ») qui ouvre le pass, jamais l'appli.
+     coachplus.js appelle window.jobelloAchats.{ preparer, produits, acheter, restaurer }. */
+  const Purchases = plugin("Purchases");
+  let rcPret = null;
+  window.jobelloAchats = Purchases && {
+    plateforme: platform,
+    // cles = { ios: "appl_…", android: "goog_…" } (clés PUBLIQUES, lues dans coachplus_etat), uid = id du compte connecté
+    preparer(cles, uid) {
+      const cle = cles && cles[platform];
+      if (!cle || !uid) return Promise.reject(new Error("Achats pas encore ouverts"));
+      if (!rcPret || rcPret.uid !== uid) {
+        const p = Purchases.configure({ apiKey: cle, appUserID: uid }).then(() => true);
+        rcPret = { uid, p: p.catch((e) => { rcPret = null; throw e; }) };
+      }
+      return rcPret.p;
+    },
+    // [{ id, titre, prix (texte affiché par le store, ex. « 49,99 € ») }]
+    async produits(ids) {
+      const { products } = await Purchases.getProducts({ productIdentifiers: ids, type: "NON_SUBSCRIPTION" });
+      return (products || []).map((p) => ({ id: p.identifier, titre: p.title, prix: p.priceString, brut: p }));
+    },
+    // true si payé, false si la personne a annulé ; une erreur sinon
+    async acheter(produit) {
+      try { await Purchases.purchaseStoreProduct({ product: produit.brut }); return true; }
+      catch (e) { if (e && (e.userCancelled || /cancel/i.test(String(e.code || e.message)))) return false; throw e; }
+    },
+    restaurer() { return Purchases.restorePurchases(); },
+  };
 })();

@@ -7,17 +7,33 @@
 //   ANTHROPIC_API_KEY       clé Claude d'OFFICINA DISEGNI
 //   COACHPLUS_CLE           secret partagé avec la base (Vault « coachplus_cle ») pour /reveil
 //   AGENTS_EN_PARALLELE     (facultatif) 2 par défaut
+//   SESSIONS_CLE            clé de chiffrement des connexions gardées (32 octets en base64 : openssl rand -base64 32)
+//   ADRESSE_PUBLIQUE        (facultatif) https://jobolino-agents.fly.dev, l'adresse que l'appli appelle pour « Prends la main »
 
 import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
-import { ouvrirNavigateur } from "./navigateur.mjs";
+import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
+import { ouvrirMain, routeMain, mainsOuvertes, CORS } from "./main.mjs";
+import { lireSession, garderSession } from "./sessions.mjs";
+import { chercherTous } from "./chercheur.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
 const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
-let dernierTravail = Date.now(), boucle = null;
+const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
+let dernierTravail = Date.now(), boucle = null, recherche = null;
+
+// Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
+// Ainsi l'hébergeur n'a besoin que de 3 secrets (ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY).
+// Une variable d'environnement, si elle est mise, garde la priorité.
+try {
+  const { data, error } = await cp.rpc("cles_serveur");
+  if (error) throw error;
+  if (!process.env.COACHPLUS_CLE && data && data.coachplus) process.env.COACHPLUS_CLE = data.coachplus;
+  if (!process.env.SESSIONS_CLE && data && data.sessions) process.env.SESSIONS_CLE = data.sessions;
+} catch (e) { console.error("clés du coffre :", e.message || e); }
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -34,12 +50,25 @@ async function telecharger(f) {
 function directeur(owner, candId, c) {
   const path = "direct/" + candId, journal = [];
   const base = { entreprise: c.entreprise || "", poste: c.poste || "", agent: "coachplus" };
-  let n = 0, chaine = Promise.resolve();
-  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
+  let n = 0, chaine = Promise.resolve(), main = null;
+  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
   return {
     ligne: (t) => { journal.push({ le: new Date().toISOString(), qui: "postuleur", n: ++n, t: String(t).slice(0, 120) }); return ecrire(); },
-    fin: () => ecrire({ fin: new Date().toISOString() }),
+    // « Prends la main » : { id, serveur, action, raison, jusqua } tant que la personne doit agir, sinon null
+    main: (m) => { main = m; return ecrire(); },
+    fin: () => { main = null; return ecrire({ fin: new Date().toISOString() }); },
   };
+}
+
+// Notification sur le téléphone : la personne n'a peut-être pas l'appli ouverte quand l'agent a besoin d'elle
+async function notifier(owner, candId, c, raison) {
+  const { error } = await sb.from("push_queue").upsert({
+    user_id: owner, app: "jobello", key: "main:" + candId + ":" + Date.now(), kind: "agents", send_at: new Date().toISOString(),
+    title: "Ton agent a besoin de toi (" + (c.entreprise || "candidature") + ")",
+    body: raison + " Ouvre Jobolino : tu le fais, puis il continue tout seul.",
+    url: "./?direct=1",
+  });
+  if (error) console.error("notification :", error.message);
 }
 
 async function traiterUne() {
@@ -54,8 +83,19 @@ async function traiterUne() {
   try {
     const fichiers = {};
     for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f);
-    nav = await ouvrirNavigateur();
-    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers }, nav, dir.ligne);
+    nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
+    // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
+    const main = async ({ action, raison, page }) => {
+      const r = await ouvrirMain({ owner, action, raison, page, prevenir: async (m) => {
+        await dir.main({ ...m, serveur: ADRESSE });
+        await notifier(owner, candId, c, raison);
+      } });
+      await dir.main(null);
+      if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
+      return r;
+    };
+    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main }, nav, dir.ligne);
+    await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
     res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true };
@@ -70,7 +110,7 @@ async function traiterUne() {
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
   const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : "Ton agent Coach+ s'est arrêté : " + res.raison }];
-  const suivi = { resultat: res.erreur ? "erreur" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
+  const suivi = { resultat: res.erreur ? "erreur" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: res.modele || MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
   const { error: e2 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
   if (e2) console.error(`[${envoi_id}] finir :`, e2.message);
   if (!ok) await dir.ligne("Arrêt : " + res.raison);
@@ -89,10 +129,20 @@ async function travailler() {
   return boucle;
 }
 
-http.createServer((req, res) => {
+http.createServer(async (req, res) => {
+  if ((req.url || "").startsWith("/main/")) {
+    try { if (await routeMain(sb, req, res)) return; } catch (e) { console.error("main :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); return; }
+  }
   if (req.method === "POST" && req.url === "/reveil") {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
     travailler();
+    res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
+  // Le chercheur : trouve les offres à 50 % et plus et prépare les dossiers (appelé par la base deux fois par jour)
+  if (req.method === "POST" && req.url === "/chercher") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    if (!recherche) { dernierTravail = Date.now(); recherche = chercherTous(sb, undefined, lancerChromium).catch((e) => console.error("chercheur :", e)).finally(() => { recherche = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
@@ -101,4 +151,4 @@ http.createServer((req, res) => {
 }).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

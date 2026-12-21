@@ -1,0 +1,74 @@
+// PDF du CV adapté et de la lettre, fabriqués SUR LE SERVEUR (21/12/2026) : la candidature part même téléphone fermé.
+// On ouvre la page de l'appli Jobolino dans Chromium (sans se connecter) et on appelle SON code de mise en page
+// (buildPdf, drawCV, drawLetter, modèles de CV, photo) : le PDF est exactement celui que l'appli aurait fait.
+// La photo du CV est lue dans le stockage « fichiers » de la personne et passée à la page.
+// Les PDF sont rangés dans fichiers/<owner>/envois/<candidature>-cv.pdf (et -lettre.pdf), avec un lien de 14 jours,
+// comme le fait postuler.js dans l'appli.
+
+const appliUrl = () => process.env.APPLI_URL || "https://tulliodisegni-art.github.io/Jobello/index.html";
+
+/** Ouvre une page de l'appli prête à fabriquer des PDF. À fermer avec page.close(). */
+export async function pageAppli(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 1000 }, serviceWorkers: "block" });
+  const page = await ctx.newPage();
+  // pas de connexion, pas de base, pas de mesure d'audience : la page ne sert qu'à mettre en page,
+  // seuls les fichiers de l'appli elle-même se chargent
+  const hote = new URL(appliUrl()).host;
+  await page.route("**/*", (r) => { let h = ""; try { h = new URL(r.request().url()).host; } catch {} return h === hote || r.request().url().startsWith("data:") ? r.continue() : r.abort(); });
+  await page.goto(appliUrl(), { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForFunction(() => typeof buildPdf === "function" && typeof docFileName === "function" && typeof state === "object", null, { timeout: 30000 });
+  return page;
+}
+
+async function photoDe(sb, owner, profil) {
+  const id = profil && profil.photoAssetId; if (!id) return null;
+  try {
+    const { data, error } = await sb.storage.from("fichiers").download(owner + "/" + id);
+    if (error || !data) return null;
+    const buf = Buffer.from(await data.arrayBuffer()), type = data.type || "image/jpeg";
+    return { id, url: `data:${type};base64,${buf.toString("base64")}`, fmt: /png/i.test(type) ? "PNG" : "JPEG" };
+  } catch { return null; }
+}
+
+/**
+ * La consigne d'envoi, écrite par le code de l'appli (chromePrompt, comme confier() dans coachplus.js).
+ * @param cand     données de la candidature (avec son id)
+ * @param tousDocs [{ id, ...data }] les documents utiles (CV de base, CV adapté, lettre)
+ */
+export async function consigneAppli(page, profil, cand, tousDocs) {
+  return page.evaluate(({ profil, cand, tousDocs }) => {
+    state.profil = profil; state.docs = tousDocs; state.cands = [cand];
+    return chromePrompt(cand, false);
+  }, { profil, cand, tousDocs });
+}
+
+/**
+ * Fabrique les PDF d'une candidature et les range dans le stockage.
+ * @param page   page ouverte par pageAppli
+ * @param docs   [["cv", docData], ["lettre", docData]]
+ * @returns [{ type, nom, url }] (même forme que envoi.fichiers de l'appli)
+ */
+export async function pdfCandidature(page, sb, owner, profil, candId, docs) {
+  const photo = await photoDe(sb, owner, profil);
+  const faits = await page.evaluate(async ({ profil, photo, docs }) => {
+    state.profil = profil;
+    try { cvPhoto.c = photo ? { id: photo.id, img: { url: photo.url, fmt: photo.fmt } } : null; } catch {}
+    const out = [];
+    for (const [type, d] of docs) {
+      const blob = await buildPdf(d);
+      const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
+      out.push({ type, nom: docFileName(d), b64 });
+    }
+    return out;
+  }, { profil, photo, docs });
+  const fichiers = [];
+  for (const f of faits) {
+    const chemin = `${owner}/envois/${candId}-${f.type}.pdf`;
+    const { error } = await sb.storage.from("fichiers").upload(chemin, Buffer.from(f.b64, "base64"), { upsert: true, contentType: "application/pdf" });
+    if (error) throw new Error("rangement du PDF : " + error.message);
+    const { data, error: e2 } = await sb.storage.from("fichiers").createSignedUrl(chemin, 14 * 86400);
+    if (e2) throw new Error("lien du PDF : " + e2.message);
+    fichiers.push({ type: f.type, nom: f.nom, url: data.signedUrl });
+  }
+  return fichiers;
+}
