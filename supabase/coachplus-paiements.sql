@@ -27,7 +27,8 @@ alter table coachplus.paliers add column if not exists duree_jours int not null 
 insert into coachplus.paliers (id, nom, type, prix_eur, envois, budget_usd, duree_jours, ordre) values
   ('coach_plus_pass', 'Pass Coach+ 30 jours', 'pass', 49.99, 200, 22, 30, 1),
   ('coach_plus_recharge_50', 'Recharge +50', 'recharge', 14.99, 50, 6, 0, 2),
-  ('testeur', 'Testeur', 'testeur', 0, 30, 4, 30, 9)
+  ('testeur', 'Testeur', 'testeur', 0, 30, 4, 30, 9),
+  ('beta', 'Bêta gratuite', 'beta', 0, 50, 5, 30, 8)
 on conflict (id) do update set nom = excluded.nom, type = excluded.type, prix_eur = excluded.prix_eur, envois = excluded.envois,
   budget_usd = excluded.budget_usd, duree_jours = excluded.duree_jours, ordre = excluded.ordre;
 delete from coachplus.paliers where type = 'abonnement' or id = 'coach_plus_recharge_10';  -- anciennes formules (jamais vendues)
@@ -43,6 +44,11 @@ create table if not exists coachplus.config (
   updated_at timestamptz not null default now()
 );
 insert into coachplus.config (id) values (1) on conflict (id) do nothing;
+-- Bêta gratuite : chaque compte peut l'activer UNE fois lui-même dans l'appli, tant qu'il reste des places
+alter table coachplus.config add column if not exists beta boolean not null default true;
+alter table coachplus.config add column if not exists beta_places int not null default 10;
+alter table coachplus.config add column if not exists beta_envois int not null default 50;
+alter table coachplus.abonnes add column if not exists beta_le timestamptz;   -- date où la bêta a été prise (une seule fois par compte)
 
 -- ---------- personnes Coach+ : pass en cours, recharges ----------
 alter table coachplus.abonnes add column if not exists palier text references coachplus.paliers(id);
@@ -264,9 +270,11 @@ create or replace function public.coachplus_etat() returns jsonb language sql st
     'palier', a.palier, 'source', a.source, 'jusqu_au', a.jusqu_au, 'debut', a.periode_debut,
     'passes', coalesce(a.passes, 0), 'probleme', a.probleme,
     'ouvert', c.ouvert, 'enService', c.actif,
+    'beta', jsonb_build_object('ouverte', c.beta and (select count(*) from coachplus.abonnes where beta_le is not null) < c.beta_places,
+                               'deja', a.beta_le is not null, 'envois', c.beta_envois, 'jours', 30),
     'cles', jsonb_build_object('ios', c.rc_ios, 'android', c.rc_android),
     'paliers', (select jsonb_agg(jsonb_build_object('id', p.id, 'nom', p.nom, 'type', p.type, 'prix', p.prix_eur, 'envois', p.envois, 'jours', p.duree_jours) order by p.ordre)
-                from coachplus.paliers p where p.type <> 'testeur'))
+                from coachplus.paliers p where p.type not in ('testeur', 'beta')))
   from coachplus.config c left join coachplus.abonnes a on a.owner = auth.uid() where c.id = 1;
 $$;
 revoke all on function public.coachplus_etat() from public, anon;
@@ -285,6 +293,8 @@ begin
   if not coachplus.est_proprio() then raise exception 'réservé au propriétaire'; end if;
   select jsonb_build_object(
     'config', (select jsonb_build_object('actif', actif, 'ouvert', ouvert, 'plafond_mois_usd', plafond_mois_usd,
+                 'beta', beta, 'beta_places', beta_places, 'beta_envois', beta_envois,
+                 'beta_prises', (select count(*) from coachplus.abonnes where beta_le is not null),
                  'cle_ios', rc_ios is not null, 'cle_android', rc_android is not null) from coachplus.config where id = 1),
     'usd_eur', usd_eur,
     'mois', jsonb_build_object(
@@ -336,6 +346,9 @@ begin
     actif = coalesce((p->>'actif')::boolean, actif),
     ouvert = coalesce((p->>'ouvert')::boolean, ouvert),
     plafond_mois_usd = coalesce((p->>'plafond_mois_usd')::numeric, plafond_mois_usd),
+    beta = coalesce((p->>'beta')::boolean, beta),
+    beta_places = greatest(0, least(1000, coalesce((p->>'beta_places')::int, beta_places))),
+    beta_envois = greatest(1, least(200, coalesce((p->>'beta_envois')::int, beta_envois))),
     rc_ios = case when p ? 'rc_ios' then nullif(trim(p->>'rc_ios'), '') else rc_ios end,
     rc_android = case when p ? 'rc_android' then nullif(trim(p->>'rc_android'), '') else rc_android end,
     updated_at = now()
@@ -361,3 +374,45 @@ begin
 end $$;
 revoke all on function public.coachplus_offrir(text, int) from public, anon;
 grant execute on function public.coachplus_offrir(text, int) to authenticated;
+
+-- Bêta gratuite : la personne connectée l'active elle-même (une fois par compte, dans la limite des places)
+create or replace function public.coachplus_beta() returns text language plpgsql security definer set search_path = public, coachplus as $$
+declare o uuid := auth.uid(); c coachplus.config; a coachplus.abonnes;
+begin
+  if o is null then raise exception 'connexion nécessaire'; end if;
+  select * into c from coachplus.config where id = 1;
+  perform pg_advisory_xact_lock(4242);   -- deux personnes en même temps ne dépassent pas le nombre de places
+  select * into a from coachplus.abonnes where owner = o;
+  if a.owner is not null and a.beta_le is not null then return 'deja'; end if;
+  if a.owner is not null and coachplus.abonne_actif(o) then return 'actif'; end if;
+  if not c.beta or (select count(*) from coachplus.abonnes where beta_le is not null) >= c.beta_places then return 'complet'; end if;
+  insert into coachplus.abonnes (owner, actif, source, jusqu_au, plafond_mois, palier, periode_debut, recharges, beta_le)
+  values (o, true, 'beta', now() + interval '30 days', c.beta_envois, 'beta', now(), 0, now())
+  on conflict (owner) do update set actif = true, source = 'beta', palier = 'beta', plafond_mois = c.beta_envois,
+    jusqu_au = now() + interval '30 days', periode_debut = now(), recharges = 0, beta_le = now(), probleme = null, updated_at = now();
+  return 'ok';
+end $$;
+revoke all on function public.coachplus_beta() from public, anon;
+grant execute on function public.coachplus_beta() to authenticated;
+
+-- Clés du serveur des agents, rangées dans le coffre (créées une seule fois, jamais montrées) :
+-- coachplus_cle = clé des appels base → serveur (/reveil, /chercher), coachplus_sessions = clé AES des connexions gardées.
+-- Le serveur les lit au démarrage avec la clé secrète : l'hébergeur n'a pas besoin de les connaître.
+do $$ begin
+  if not exists (select 1 from vault.secrets where name = 'coachplus_url') then
+    perform vault.create_secret('https://jobolino-agents.fly.dev', 'coachplus_url');
+  end if;
+  if not exists (select 1 from vault.secrets where name = 'coachplus_cle') then
+    perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'coachplus_cle');
+  end if;
+  if not exists (select 1 from vault.secrets where name = 'coachplus_sessions') then
+    perform vault.create_secret(encode(decode(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex'), 'base64'), 'coachplus_sessions');
+  end if;
+end $$;
+create or replace function coachplus.cles_serveur() returns jsonb language sql stable security definer set search_path = public, vault as $$
+  select jsonb_build_object(
+    'coachplus', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_cle'),
+    'sessions', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_sessions'));
+$$;
+revoke all on function coachplus.cles_serveur() from public, anon, authenticated;
+grant execute on function coachplus.cles_serveur() to service_role;

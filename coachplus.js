@@ -200,24 +200,48 @@
   }
   const pass = () => (etat && etat.paliers || []).find((p) => p.type === "pass") || { id: "coach_plus_pass", prix: 49.99, envois: 200, jours: 30 };
   const recharge = () => (etat && etat.paliers || []).find((p) => p.type === "recharge");
+  // bêta gratuite : proposée tant qu'il reste des places et que ce compte ne l'a jamais prise
+  const betaLibre = () => !!(etat && etat.beta && etat.beta.ouverte && !etat.beta.deja && !etat.actif);
 
   function panneau() {
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
-    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert));
+    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre()));
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
     if (p.nextSibling !== ref) ref.before(p);
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `Pass jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">Mon pass</button></div></div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}</div>`;
+    } else if (betaLibre() && !owner()) {
+      h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (etat && etat.ouvert && !owner()) {
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
     if (admin) h += `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="couts">Coach+ : tableau des coûts</button></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
+  }
+
+  // « Dans ta zone, j'ai trouvé seulement N offres à 50 % et plus » (21/12/2026, Tullio) : pour viser 200 candidatures,
+  // il faut souvent élargir la distance, jusqu'à toute la France (profil.conditions.rayonKm, 0 = toute la France).
+  // Les boutons data-rayon sont ceux du réglage « Distance maximum des offres » (index.html les enregistre).
+  function zone() {
+    if (!etat || !etat.debut || !etat.plafond) return "";
+    const depuis = (Date.now() - Date.parse(etat.debut)) / 864e5; if (!(depuis >= 2)) return "";
+    const fen = Math.min(7, depuis), lim = Date.now() - fen * 864e5;
+    const n = (state.cands || []).filter((c) => c.coachplus && c.coachplus.auto && Date.parse(c.coachplus.le || "") >= lim).length;
+    const besoin = Math.round(etat.plafond / 30 * fen);
+    if (n >= besoin * 0.6) return "";
+    const cond = (state.profil && state.profil.conditions) || {}, r = Math.max(0, +(cond.rayonKm || 0) || 0);
+    const defini = cond.rayonKm != null && cond.rayonKm !== "";
+    const ici = defini ? (r ? `dans un rayon de ${r} km autour de chez toi` : "dans toute la France") : "dans ta zone";
+    const jours = Math.round(fen) > 1 ? `ces ${Math.round(fen)} derniers jours` : "depuis hier";
+    const dit = `<b>${ici.charAt(0).toUpperCase() + ici.slice(1)}, j'ai trouvé seulement ${n} offre${n > 1 ? "s" : ""} où ton CV correspond à 50 % ou plus</b> ${jours}. Pour envoyer tes ${etat.plafond} candidatures, il en faudrait environ ${besoin}.`;
+    if (defini && !r) return `<p class="muted" style="margin:10px 0 0;font-size:.9rem">${dit} Peu d'offres correspondent vraiment à ton profil en ce moment : je préfère en envoyer moins que postuler au hasard. Tu peux ajouter d'autres postes visés dans ta fiche.</p>`;
+    const plus = [50, 100, 200].filter((k) => !r || k > r);
+    return `<div style="margin-top:10px;font-size:.9rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
   }
 
   function feuille(html) {
@@ -231,6 +255,7 @@
 
   async function offre() {
     await lire();
+    if (betaLibre()) return offreBeta();
     const P = pass(), R = recharge(), A = window.jobelloAchats, actif = etat && etat.actif;
     const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
       <div class="cp-card cp-plus">
@@ -238,6 +263,7 @@
         <p>Ton agent cherche les offres pour toi et envoie jusqu'à <b>${P.envois} candidatures</b> en ${P.jours} jours.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
         <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${P.envois} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
       </div>
@@ -277,6 +303,39 @@
       } catch (err) { msg.textContent = "Le paiement n'est pas passé : " + (err && err.message ? err.message : "réessaie."); b.disabled = false; }
     });
   }
+  function offreBeta() {
+    const B = etat.beta;
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · bêta gratuite</h2>
+      <div class="cp-card cp-plus">
+        <div class="cp-prix">Offert</div><p style="margin-top:0">Pendant la bêta, Coach+ est gratuit : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours. Aucun paiement, rien à résilier.</p>
+        <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
+        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
+        <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
+        <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
+        <p class="muted" style="margin-bottom:0">C'est une bêta : dis-nous ce qui marche et ce qui coince, ça nous aide à l'améliorer.</p>
+      </div>
+      <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobello ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobello m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+      <button type="button" id="cp-beta" disabled>Activer ma bêta gratuite</button>
+      <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p id="cp-msg" class="muted" role="status"></p>`);
+    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
+    compris.addEventListener("change", () => (b.disabled = !compris.checked));
+    b.addEventListener("click", async () => {
+      const s = supa(); if (!s || !s.sb || b.disabled) return;
+      b.disabled = true; msg.textContent = "J'active ta bêta…";
+      try {
+        const { data, error } = await s.sb.rpc("coachplus_beta");
+        if (error) throw error;
+        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de la bêta sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de la bêta sont prises." };
+        msg.textContent = txt[data] || "Réessaie dans un instant.";
+        await lire(); panneau();
+        if (data !== "ok") b.disabled = false;
+      } catch { msg.textContent = "Impossible d'activer la bêta pour l'instant. Réessaie plus tard."; b.disabled = false; }
+    });
+  }
+
   // la base reçoit l'achat de RevenueCat en quelques secondes : on relit l'état jusqu'à ce qu'il change
   async function attendreActif(nouveauPass) {
     const avant = etat && etat.jusqu_au;
@@ -323,6 +382,8 @@
         ${(a.gros_couts || []).length ? `<table class="cp-tab" style="margin-top:6px"><tr><th>Compte</th><th>Envois</th><th>Claude</th><th>Budget</th></tr>${a.gros_couts.map((g) => `<tr><td>${E(g.compte)}…</td><td>${g.envoyees}</td><td>${usd(g.cout_usd)}</td><td>${usd(g.budget_usd, 0)}</td></tr>`).join("")}</table>` : ""}</div>
       <div class="cp-card"><h3>Réglages</h3>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-ouvert" ${cfg.ouvert ? "checked" : ""}> Proposer Coach+ dans l'appli</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-beta-on" ${cfg.beta ? "checked" : ""}> Bêta gratuite ouverte</label>
+        <p class="muted" style="margin:0">Bêta : ${E(cfg.beta_prises ?? 0)} place${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} prise${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} sur <input id="cp-beta-places" type="number" min="0" max="1000" value="${E(cfg.beta_places ?? 10)}" style="width:70px">, <input id="cp-beta-envois" type="number" min="1" max="200" value="${E(cfg.beta_envois ?? 50)}" style="width:70px"> candidatures chacun pendant 30 jours.</p>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-actif" ${cfg.actif ? "checked" : ""}> Agents en marche (décocher = tout s'arrête)</label>
         <label style="display:grid;gap:4px;margin-top:6px">Dépense Claude maximum par mois, tous clients (en $)<input id="cp-plafond" type="number" min="0" step="10" value="${E(cfg.plafond_mois_usd ?? 50)}"></label>
         <label style="display:grid;gap:4px;margin-top:6px">Clé publique RevenueCat iPhone (appl_…) ${cfg.cle_ios ? "✓" : ""}<input id="cp-ios" placeholder="${cfg.cle_ios ? "déjà enregistrée" : "appl_…"}" autocomplete="off"></label>
@@ -336,7 +397,7 @@
     const rmsg = f.$("#cp-rmsg");
     f.ov.addEventListener("click", async (e) => {
       if (e.target.closest("[data-cpx=enreg]")) {
-        const p = { ouvert: f.$("#cp-ouvert").checked, actif: f.$("#cp-actif").checked, plafond_mois_usd: +f.$("#cp-plafond").value || 0 };
+        const p = { beta: f.$("#cp-beta-on").checked, beta_places: +f.$("#cp-beta-places").value || 0, beta_envois: +f.$("#cp-beta-envois").value || 50, ouvert: f.$("#cp-ouvert").checked, actif: f.$("#cp-actif").checked, plafond_mois_usd: +f.$("#cp-plafond").value || 0 };
         if (f.$("#cp-ios").value.trim()) p.rc_ios = f.$("#cp-ios").value.trim();
         if (f.$("#cp-and").value.trim()) p.rc_android = f.$("#cp-and").value.trim();
         const { error } = await s.sb.rpc("coachplus_reglages", { p });

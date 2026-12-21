@@ -166,3 +166,44 @@ assert.equal(ecrit.docs.filter((d) => d.col === "documents").length, 6);
 assert.equal(ecrit.envois.length, 1); assert.equal(ecrit.envois[0].resultat, "recherche"); assert.ok(ecrit.envois[0].cout_usd > 0);
 assert.equal(ecrit.push.length, 1);
 console.log("Chercheur : tous les essais sont passés ✓");
+
+// 7. PDF et consigne faits sur le serveur avec le code de l'appli : la candidature est prête pour l'agent
+//    (envoi.statut valide, consigne, 2 PDF rangés dans fichiers/<owner>/envois/), sans que la personne ouvre l'appli
+{
+  const { lancerChromium } = await import("../src/navigateur.mjs");
+  const { pageAppli } = await import("../src/pdf.mjs");
+  const racine = new URL("../../", import.meta.url).pathname;
+  const fs = await import("node:fs/promises"), path = await import("node:path");
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".json": "application/json", ".webmanifest": "application/json" };
+  const stat = http.createServer(async (rq, rs) => {
+    const f = path.join(racine, decodeURIComponent(new URL(rq.url, "http://x").pathname));
+    if (!f.startsWith(racine)) { rs.writeHead(403); return rs.end(); }
+    try { const b = await fs.readFile(f); rs.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream" }); rs.end(b); } catch { rs.writeHead(404); rs.end(); }
+  });
+  await new Promise((ok) => stat.listen(0, ok));
+  process.env.APPLI_URL = `http://127.0.0.1:${stat.address().port}/index.html`;
+  const ranges = [], maj = [];
+  const base7 = {
+    ...fauxBase,
+    from: (t) => ({ ...fauxBase.from(t), update: (x) => { maj.push(x); const q = { eq: () => q, then: (ok) => ok({ error: null }) }; return q; } }),
+    storage: { from: () => ({
+      upload: async (chemin, buf, o) => { ranges.push({ chemin, taille: buf.length, debut: buf.subarray(0, 5).toString(), type: o.contentType }); return { error: null }; },
+      createSignedUrl: async (chemin) => ({ data: { signedUrl: "https://stockage/" + chemin + "?token=x" }, error: null }),
+      download: async () => ({ data: null, error: { message: "pas de photo" } }),
+    }) },
+  };
+  lignes[0].data.email = "marie@exemple.fr"; lignes[0].data.telephone = "0600000000";
+  ecrit.docs.length = 0;
+  const nav = await lancerChromium(); let page = null;
+  try {
+    const r7 = await chercherPour(base7, P0, { reste: 200, joursRestants: 30 }, fauxRedac, async () => (page ||= await pageAppli(nav)));
+    console.log("Chercheur + PDF serveur :", r7);
+    assert.equal(r7.pretes, r7.preparees, "toutes les candidatures préparées sont prêtes à partir");
+    assert.equal(ranges.length, 2 * r7.preparees);
+    assert.ok(ranges.every((x) => x.debut === "%PDF-" && x.taille > 1500 && x.type === "application/pdf" && /^22222222-.*\/envois\/.+-(cv|lettre)\.pdf$/.test(x.chemin)), "vrais PDF, rangés au bon endroit");
+    const e = maj[0].data.envoi;
+    assert.equal(e.statut, "valide"); assert.equal(e.fichiers.length, 2);
+    assert.ok(/Marie/.test(e.consigne) && /marie@exemple\.fr/.test(e.consigne) && /Message de candidature/.test(e.consigne), "consigne de l'appli avec les infos de la personne");
+    console.log("PDF serveur : tous les essais sont passés ✓");
+  } finally { await nav.close(); stat.close(); }
+}

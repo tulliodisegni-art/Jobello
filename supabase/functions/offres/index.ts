@@ -165,7 +165,12 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   }
   if (modeR === "oeil" && (rech.cible?.postes || []).length) postes.splice(0, postes.length, ...[...new Set((rech.cible.postes as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3));
   const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
-  const rayon = Number(profil.conditions?.rayonKm) || RAYON[profil.conditions?.trajetMax || ""] || 30; // distance choisie (15/12), sinon déduite du trajet
+  // distance choisie (15/12), sinon déduite du trajet ; 0 = toute la France (21/12 : Coach+ peut élargir pour trouver plus d'offres)
+  const rk = profil.conditions?.rayonKm, toutLaFrance = rk === 0 || rk === "0";
+  const rayon = Number(rk) || RAYON[profil.conditions?.trajetMax || ""] || 30;
+  // au-delà de 60 km (le plus grand rayon de France Travail), on cherche dans toute la France : la distance est vérifiée ensuite
+  // par l'appli (tropLoin) et par le chercheur Coach+ (distanceKm)
+  const lieu = toutLaFrance || rayon > 60 ? "" : ville;
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
@@ -180,7 +185,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const limite = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
   const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { HelloWork: 0, "France Travail": 0 };
   for (const q of postes) {
-    const res = [...(await chercherHelloWork(motEtu(q), ville)), ...(await chercherFranceTravail(motEtu(q), ville, rayon))];
+    const res = [...(await chercherHelloWork(motEtu(q), lieu)), ...(await chercherFranceTravail(motEtu(q), lieu, rayon))];
     await attendre(800);
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;

@@ -15,6 +15,9 @@ export const siteACompte = (url) => { try { const h = new URL(url).hostname; ret
 export const siteInterdit = (url) => { try { const h = new URL(url).hostname; return SITES_INTERDITS.some((r) => r.test(h)); } catch { return false; } };
 
 // etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
+/** Chromium seul (sans page), pour fabriquer les PDF avec le code de l'appli (pdf.mjs). */
+export const lancerChromium = () => chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+
 export async function ouvrirNavigateur(etatSession) {
   const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   const context = await browser.newContext({

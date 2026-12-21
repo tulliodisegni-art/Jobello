@@ -8,6 +8,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
+import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 
 const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
 const REDACTEUR = process.env.CHERCHEUR_REDACTEUR || "claude-sonnet-5-5";
@@ -21,6 +22,26 @@ const id = () => crypto.randomBytes(12).toString("base64").replace(/[^a-z0-9]/gi
 const cle = (o) => crypto.createHash("sha1").update(String(o.url || (o.titre + "|" + o.entreprise)).toLowerCase()).digest("hex").slice(0, 20);
 const normSoc = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(sas|sa|sarl|group|groupe|france)\b/g, "").replace(/[^a-z0-9]/g, "");
 const jours = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? null : (Date.now() - t) / 864e5; };
+
+// Distance à vol d'oiseau entre deux villes (centre des communes, geo.api.gouv.fr, gratuit et sans clé)
+const centres = new Map();
+async function centre(ville) {
+  const v = String(ville || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{2,5}\b/g, " ").split(/[,;-]/)[0].replace(/\s+/g, " ").trim();
+  if (!v) return null;
+  if (centres.has(v)) return centres.get(v);
+  let c = null;
+  try {
+    const r = await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(v)}&fields=centre&boost=population&limit=1`);
+    if (r.ok) { const j = (await r.json())[0]; if (j && j.centre) c = j.centre.coordinates; }
+  } catch {}
+  centres.set(v, c); return c;
+}
+export async function distanceKm(a, b) {
+  const [p, q] = await Promise.all([centre(a), centre(b)]); if (!p || !q) return null;
+  const R = 6371, rad = (x) => (x * Math.PI) / 180, dLat = rad(q[1] - p[1]), dLon = rad(q[0] - p[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(p[1])) * Math.cos(rad(q[1])) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 const outil = (name, description, schema) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, ...schema } });
 const NOTER = outil("noter", "Note la correspondance entre le CV et l'offre.", {
@@ -89,14 +110,14 @@ function cvDeBase(docs, profil) {
   const actuel = cvs.find((d) => /mon cv actuel/i.test(d.data.nom || ""));
   const recent = cvs.filter((d) => !d.data.adapte).sort((a, b) => String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")))[0];
   const d = parId || actuel || recent;
-  return d ? { id: d.path.split("/")[1], texte: String(d.data.contenu || d.data.texte || "").slice(0, 12000) } : null;
+  return d ? { id: d.path.split("/")[1], nom: d.data.nom || "CV", texte: String(d.data.contenu || d.data.texte || "").slice(0, 12000) } : null;
 }
 
 /**
  * Un passage du chercheur pour une personne.
  * @returns {{ notees, gardees, preparees, coutUsd }}
  */
-export async function chercherPour(sb, owner, { reste, joursRestants }, client = new Anthropic()) {
+export async function chercherPour(sb, owner, { reste, joursRestants }, client = new Anthropic(), appli = null) {
   const cp = sb.schema("coachplus");
   const { data: lignes } = await sb.from("docs").select("path, col, data").eq("owner", owner)
     .or("path.eq.profil/main,path.eq.alertes/jour,col.eq.documents,col.eq.candidatures");
@@ -119,7 +140,15 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     .filter((o) => { const j = jours(o.date || o.publieLe); return j == null || j <= FRAICHEUR_JOURS; })
     .filter((o) => !(sansPresta && o.mode === "prestataire"))
     .sort((a, b) => (b.score || 0) - (a.score || 0))
-    .slice(0, MAX_NOTES);
+    .slice(0, MAX_NOTES * 2);
+  // Distance maximum choisie par la personne (profil.conditions.rayonKm ; 0 = toute la France) : on écarte ce qui est trop loin
+  const rayon = Math.max(0, +((profil.conditions || {}).rayonKm || 0) || 0), chezSoi = (profil.fiche || {}).ville || profil.ville || "";
+  if (rayon && chezSoi) {
+    const proches = [];
+    for (const o of offres) { const d = await distanceKm(chezSoi, o.ville); if (d == null || d <= rayon) proches.push(o); }
+    offres.splice(0, offres.length, ...proches);
+  }
+  offres.splice(MAX_NOTES);
 
   // Objectif du passage : réparti sur les jours qui restent (deux passages par jour), jamais plus que ce qui reste
   const objectif = Math.max(0, Math.min(MAX_PAR_PASSAGE, reste, Math.ceil(reste / Math.max(1, joursRestants) / 2) + 2));
@@ -151,7 +180,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   }
 
   // 2. Préparer chaque dossier (modèle fort, qualité des lettres de Tullio)
-  let preparees = 0;
+  let preparees = 0, pretes = 0;
   for (const { o, n } of gardees) {
     let d = null;
     try {
@@ -185,6 +214,23 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     const { error } = await sb.from("docs").insert(ecrits);
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
+    // PDF et consigne faits ici : l'agent peut l'envoyer tout de suite, même si la personne n'ouvre pas l'appli.
+    // En cas d'échec, rien n'est perdu : l'appli les fera à sa prochaine ouverture (coachplus.js, postuler.js).
+    if (appli) {
+      try {
+        const page = await appli();
+        const docL = { id: idL, ...ecrits[0].data }, docC = { id: idC, ...ecrits[1].data }, cand = { id: idCand, ...ecrits[2].data };
+        const docBase = { id: cv.id, type: "cv", nom: cv.nom || "CV", contenu: cv.texte };
+        const consigne = await consigneAppli(page, profil, cand, [docBase, docC, docL]);
+        const fichiers = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
+        if (consigne && fichiers.length === 2) {
+          const envoi = { statut: "valide", auto: true, valideLe: new Date().toISOString(), consigne, lienOffre: o.url, fichiers, fichiersLe: new Date().toISOString() };
+          const data = { ...ecrits[2].data, envoi, historique: [...ecrits[2].data.historique, { date: jour, texte: "Confiée à ton agent Coach+" }], updatedAt: new Date().toISOString() };
+          const { error: e3 } = await sb.from("docs").update({ data, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
+          if (e3) console.error("envoi :", e3.message); else pretes++;
+        }
+      } catch (e) { console.error("PDF serveur :", e.message); }
+    }
   }
 
   // Coût du passage : compté dans le budget du pass (ligne « recherche » des envois, sans compter comme une candidature)
@@ -193,20 +239,25 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   if (preparees) {
     await sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key: "trouvees:" + Date.now(), kind: "agents", send_at: new Date().toISOString(),
       title: preparees > 1 ? `${preparees} offres faites pour toi` : "Une offre faite pour toi",
-      body: "Ton agent a trouvé des postes où ton CV correspond à 50 % ou plus, et préparé les dossiers. Ouvre Jobolino : il les envoie.", url: "./?direct=1" });
+      body: pretes === preparees ? "Ton agent a trouvé des postes où ton CV correspond à 50 % ou plus, préparé les dossiers et commence à les envoyer." : "Ton agent a trouvé des postes où ton CV correspond à 50 % ou plus, et préparé les dossiers. Ouvre Jobolino : il les envoie.", url: "./?direct=1" });
   }
-  return { notees, gardees: gardees.length, preparees, coutUsd: c };
+  return { notees, gardees: gardees.length, preparees, pretes, coutUsd: c };
 }
 
 /** Passage pour toutes les personnes qui ont un pass en cours et encore des candidatures possibles. */
-export async function chercherTous(sb, client) {
+export async function chercherTous(sb, client, lancerNavigateur = null) {
   const { data, error } = await sb.schema("coachplus").rpc("a_chercher");
   if (error) { console.error("a_chercher :", error.message); return []; }
   const out = [];
-  for (const p of data || []) {
-    try { out.push({ owner: p.owner.slice(0, 8), ...(await chercherPour(sb, p.owner, { reste: p.reste, joursRestants: p.jours_restants }, client)) }); }
-    catch (e) { console.error("chercheur", p.owner.slice(0, 8), e.message); }
-  }
+  // une seule page de l'appli pour tout le passage (PDF et consignes), ouverte au premier dossier
+  let nav = null, page = null;
+  const appli = lancerNavigateur ? async () => { if (!page) { nav = await lancerNavigateur(); page = await pageAppli(nav); } return page; } : null;
+  try {
+    for (const p of data || []) {
+      try { out.push({ owner: p.owner.slice(0, 8), ...(await chercherPour(sb, p.owner, { reste: p.reste, joursRestants: p.jours_restants }, client, appli)) }); }
+      catch (e) { console.error("chercheur", p.owner.slice(0, 8), e.message); }
+    }
+  } finally { if (nav) await nav.close().catch(() => {}); }
   console.log("Chercheur :", JSON.stringify(out));
   return out;
 }

@@ -1,0 +1,43 @@
+# Mise en ligne du serveur des agents Coach+ sur Fly.io (Paris), UNIQUEMENT à la main :
+# GitHub > Actions > « Agents Coach+ sur Fly.io » > Run workflow. Rien ne part tout seul.
+# Secrets du dépôt à créer une fois (Settings > Secrets and variables > Actions) :
+#   FLY_API_TOKEN        jeton Fly.io (fly.io > Account > Access Tokens)
+#   ANTHROPIC_API_KEY    clé API Anthropic (console.anthropic.com > API Keys)
+#   COACHPLUS_SUPABASE_SECRET_KEY  clé secrète de la base de l'appli des stores (Supabase > Project Settings > API Keys)
+# Les autres clés du serveur sont dans le coffre de la base (coachplus.cles_serveur) : rien d'autre à copier.
+name: Agents Coach+ sur Fly.io
+
+on:
+  workflow_dispatch:
+
+concurrency: agents-fly
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agents-serveur
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      APP: jobolino-agents
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - name: Créer l'appli Fly (la première fois seulement)
+        run: flyctl apps list --json | grep -q "\"$APP\"" || flyctl apps create "$APP" --org personal
+      - name: Secrets du serveur
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.COACHPLUS_SUPABASE_SECRET_KEY }}
+        run: |
+          test -n "$ANTHROPIC_API_KEY" || { echo "Secret ANTHROPIC_API_KEY manquant"; exit 1; }
+          test -n "$SUPABASE_SECRET_KEY" || { echo "Secret COACHPLUS_SUPABASE_SECRET_KEY manquant"; exit 1; }
+          flyctl secrets set --app "$APP" --stage \
+            ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
+            SUPABASE_SECRET_KEY="$SUPABASE_SECRET_KEY" \
+            SUPABASE_URL="https://plfxbkyxgjeovxlahasg.supabase.co"
+      - name: Déployer (une seule machine)
+        run: |
+          flyctl deploy --app "$APP" --remote-only --ha=false
+          flyctl scale count 1 --app "$APP" --yes

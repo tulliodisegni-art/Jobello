@@ -12,7 +12,7 @@
 
 import http from "node:http";
 import { createClient } from "@supabase/supabase-js";
-import { ouvrirNavigateur } from "./navigateur.mjs";
+import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
@@ -24,6 +24,16 @@ const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
 let dernierTravail = Date.now(), boucle = null, recherche = null;
+
+// Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
+// Ainsi l'hébergeur n'a besoin que de 3 secrets (ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY).
+// Une variable d'environnement, si elle est mise, garde la priorité.
+try {
+  const { data, error } = await cp.rpc("cles_serveur");
+  if (error) throw error;
+  if (!process.env.COACHPLUS_CLE && data && data.coachplus) process.env.COACHPLUS_CLE = data.coachplus;
+  if (!process.env.SESSIONS_CLE && data && data.sessions) process.env.SESSIONS_CLE = data.sessions;
+} catch (e) { console.error("clés du coffre :", e.message || e); }
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -132,7 +142,7 @@ http.createServer(async (req, res) => {
   // Le chercheur : trouve les offres à 50 % et plus et prépare les dossiers (appelé par la base deux fois par jour)
   if (req.method === "POST" && req.url === "/chercher") {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
-    if (!recherche) { dernierTravail = Date.now(); recherche = chercherTous(sb).catch((e) => console.error("chercheur :", e)).finally(() => { recherche = null; dernierTravail = Date.now(); }); }
+    if (!recherche) { dernierTravail = Date.now(); recherche = chercherTous(sb, undefined, lancerChromium).catch((e) => console.error("chercheur :", e)).finally(() => { recherche = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
