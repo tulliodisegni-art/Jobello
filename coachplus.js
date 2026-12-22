@@ -232,8 +232,25 @@
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
   function boiteMail() {
-    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
-    return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche ton Gmail"}</b><br><span class="muted">Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Elles partent de ton Gmail seulement quand tu les valides.</span><div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Connecter mon Gmail</button></div><span class="muted" style="font-size:.8rem">Google affichera « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés » puis « Accéder à Jobolino », et coche bien les deux cases (lire et envoyer).</span></div>`;
+    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${transfert()}${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
+    return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche ton Gmail"}</b><br><span class="muted">Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Elles partent de ton Gmail seulement quand tu les valides.</span><div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Connecter mon Gmail</button></div><span class="muted" style="font-size:.8rem">Google affichera « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés » puis « Accéder à Jobolino », et coche bien la case « Envoyer des e-mails en votre nom ».</span></div>`;
+  }
+  // Transfert Gmail (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
+  // pour lire les réponses des recruteurs, la personne transfère ses mails vers SON adresse Jobolino (gmail.adresse), une fois.
+  function transfert() {
+    if (!gmail || !gmail.adresse) return "";
+    const t = gmail.transfert || {}, A = E(gmail.adresse);
+    const reglages = "https://mail.google.com/mail/" + (gmail.email ? "?authuser=" + encodeURIComponent(gmail.email) : "u/0/") + "#settings/fwdandpop";
+    if (t.dernier) return `<div class="cp-transfert" style="margin-top:8px">📬 <b>Transfert actif</b> · dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. <span class="muted">Je ne garde que les mails des recruteurs, les autres sont ignorés.</span></div>`;
+    return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
+      <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, Gmail doit m'en transférer une copie. Ça se règle une seule fois, depuis Gmail sur un ordinateur (ou dans le navigateur du téléphone, en « version ordinateur »). Je ne garde que les mails des recruteurs, les autres sont ignorés.</p>
+      <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
+      <ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">
+        <li>Ouvre <a href="${E(reglages)}" target="_blank" rel="noopener">Gmail › Paramètres › Transfert et POP/IMAP</a>.</li>
+        <li>Touche « Ajouter une adresse de transfert », colle ton adresse Jobolino, puis « Suivant » et « Continuer ».</li>
+        <li>${t.code ? `Si Gmail te demande un code, colle celui-ci : <b class="mono">${E(t.code)}</b> puis « Valider ».` : "Je confirme tout seul. Si Gmail te demande un code, il s'affichera ici dans une minute."}</li>
+        <li>Coche « Transférer une copie des messages reçus à » ton adresse Jobolino, laisse « conserver la copie dans la boîte de réception », puis « Enregistrer les modifications ».</li>
+      </ol></details>`;
   }
   // Case « Répondre tout seul aux recruteurs » (22/12/2026, Tullio) : décochée par défaut. Cochée, la réponse préparée
   // (accepter l'entretien proposé, ou proposer d'autres moments si tu as déjà un entretien ce jour-là) part sans attendre
@@ -266,7 +283,7 @@
   }
   (function retourGmail() {
     const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
-    const t = { ok: "Gmail connecté ✓ Je lis les réponses des recruteurs toutes les heures.", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher les deux cases (lire et envoyer) : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
+    const t = { ok: "Gmail connecté ✓ Dernière étape : fais-moi suivre tes mails (voir Coach+).", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher la case « Envoyer des e-mails » : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
     try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]gmail=\w+/, "").replace(/^&/, "?") + location.hash); } catch {}
     setTimeout(() => toast(t), 1500);
   })();
@@ -465,6 +482,7 @@
     if (b.dataset.cpp === "offre") offre();
     if (b.dataset.cpp === "couts") couts();
     if (b.dataset.cpp === "gmail-on") gmailOn();
+    if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
     if (b.dataset.cpp === "gmail-off") gmailOff();
   }, true);
   window.jobelloCoachPlusOffre = offre;

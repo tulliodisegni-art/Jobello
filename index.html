@@ -1716,8 +1716,11 @@ const archivedCand = (c) => c.decision === "stop" || ["refus", "abandon"].includ
 /* A-t-il déjà eu un entretien ou un appel pour cette candidature, même si elle s'est finie par un refus ? (27/11) */
 const ENT_HIST = /entretien (n°|t[ée]l[ée]phonique|pass[ée]|fix[ée]|visio|technique|sur place)|refus apr[èe]s (l'|un )?entretien|[ée]change t[ée]l[ée]phonique|appel (le|t[ée]l[ée]phonique|du|avec)|j'ai eu un appel|remerciement envoy[ée] apr[èe]s/i;
 // Lien direct vers le mail dans Gmail (mails lus par Claude : gmailId), dans le bon compte si on le connaît
+// (mails arrivés par le transfert Gmail : pas d'identifiant Gmail, on cherche le mail par son Message-ID)
 const lienGmail = (m) => { const id = m && /^[0-9a-f]{8,24}$/i.test(m.gmailThread || m.gmailId || "") ? (m.gmailThread || m.gmailId) : "";
-  return id ? `https://mail.google.com/mail/${m.boite ? "?authuser=" + encodeURIComponent(m.boite) : "u/0/"}#all/${id}` : ""; };
+  const mid = !id && m && m.messageId ? String(m.messageId).replace(/^<|>$/g, "") : "";
+  const base = `https://mail.google.com/mail/${m && m.boite ? "?authuser=" + encodeURIComponent(m.boite) : "u/0/"}`;
+  return id ? `${base}#all/${id}` : mid ? `${base}#search/rfc822msgid%3A${encodeURIComponent(mid)}` : ""; };
 const eueEntretien = (c) => ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
 /* Sans nouvelles (04/12) : envoyée ou relancée, et rien de la société depuis 3 semaines (envoi, relance, mail, réponse, entretien)
    → Jobolino demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.

@@ -32,3 +32,18 @@ cd agents-serveur && npm install && npm test
 5. Paiement (après la bêta) : fonction `supabase/functions/coachplus-paiements` (Verify JWT décoché, secret `COACHPLUS_WEBHOOK`), webhook RevenueCat vers elle avec l'en-tête `Authorization: Bearer <COACHPLUS_WEBHOOK>`. Produits : `coach_plus_pass` (Apple : abonnement non renouvelable ; Google : produit intégré consommable) à 49,99 €, `coach_plus_recharge_50` à 14,99 €. Clés publiques RevenueCat à coller dans l'appli (Coach+ › tableau des coûts › Réglages).
 5 bis. Gmail : lancer `supabase/coachplus-gmail.sql` ; identifiants de l'appli Google dans le coffre (`coachplus_google_id`, `coachplus_google_secret`) ; adresse de retour autorisée chez Google : `https://jobolino-agents.fly.dev/gmail/retour`.
 6. Offrir un pass d'essai : tableau des coûts › « Offrir 30 jours », ou `select coachplus_offrir('adresse@…')` connecté en propriétaire.
+
+
+## 4 ter. Gmail en envoi seul + transfert (22/12/2026, choix de Tullio, sans audit Google)
+- Jobolino ne demande plus que `gmail.send` (et `openid email`). La lecture directe (`gmail.readonly`) est gardée tant que
+  `GMAIL_LECTURE` n'est pas à `0` : à couper quand le transfert marche, puis retirer gmail.readonly de la console Google.
+- Chaque personne a son adresse Jobolino `j<12 caractères>@suivi.officinadisegni.fr` (coachplus.gmail.adresse). Elle règle
+  dans Gmail le transfert vers cette adresse (marche à suivre dans le panneau Coach+). Le serveur reçoit en SMTP
+  (src/reception.mjs, port 25 → 2525), confirme le transfert tout seul (sinon le code s'affiche dans l'appli), trie et range
+  les mails comme la lecture directe (traiterMails).
+- DNS chez OVH (zone officinadisegni.fr) :
+  - `jobolino` CNAME `jobolino-agents.fly.dev.` (pages publiques + /gmail/retour ; certificat créé par le workflow)
+  - `mx` AAAA `<IPv6 de l'appli, affichée par le workflow>`
+  - `suivi` MX 10 `mx.officinadisegni.fr.`
+- Console Google : domaine autorisé officinadisegni.fr, URI de retour https://jobolino.officinadisegni.fr/gmail/retour,
+  pages https://jobolino.officinadisegni.fr/ et /confidentialite, puis `ADRESSE_PUBLIQUE=https://jobolino.officinadisegni.fr`.

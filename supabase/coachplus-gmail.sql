@@ -53,3 +53,18 @@ revoke all on function coachplus.courrier() from public, anon, authenticated;
 grant execute on function coachplus.courrier() to service_role;
 select cron.unschedule('coachplus-mails') where exists (select 1 from cron.job where jobname = 'coachplus-mails');
 select cron.schedule('coachplus-mails', '0 7-19 * * *', $$ select coachplus.courrier() $$);
+
+-- 22/12/2026 (choix de Tullio, « Sans audit : envoi + transfert ») : Jobolino ne garde que le droit d'ENVOYER depuis Gmail.
+-- Les mails des recruteurs arrivent par un transfert Gmail que la personne règle vers SA propre adresse Jobolino
+-- (<code>@suivi.officinadisegni.fr), reçue par le serveur. lecture = l'ancien accès en lecture directe (gardé tant que le
+-- transfert n'est pas en place). transfert = { code de confirmation Gmail, confirme, dernier mail reçu }.
+alter table coachplus.gmail add column if not exists lecture boolean not null default true;
+alter table coachplus.gmail add column if not exists adresse text;
+alter table coachplus.gmail add column if not exists transfert jsonb not null default '{}'::jsonb;
+create or replace function public.coachplus_gmail() returns jsonb language sql stable security definer set search_path = public, coachplus as $$
+  select coalesce((select jsonb_build_object('email', g.email, 'depuis', g.depuis, 'erreur', g.erreur, 'lu', g.lu_jusqua,
+                     'lecture', g.lecture, 'adresse', g.adresse, 'transfert', g.transfert)
+                   from coachplus.gmail g where g.owner = auth.uid()), '{}'::jsonb);
+$$;
+revoke all on function public.coachplus_gmail() from public, anon;
+grant execute on function public.coachplus_gmail() to authenticated;

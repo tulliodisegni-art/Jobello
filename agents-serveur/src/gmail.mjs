@@ -14,7 +14,13 @@ import { validerSeul, relancer } from "./reponses.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
-const SCOPES = "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send";
+// 22/12/2026 (choix de Tullio, sans audit Google) : seulement le droit d'ENVOYER. Les réponses des recruteurs arrivent par un
+// transfert Gmail vers l'adresse Jobolino de la personne (reception.mjs). GMAIL_LECTURE=0 ne demande plus la lecture directe.
+export const LECTURE_DIRECTE = process.env.GMAIL_LECTURE !== "0";   // à passer à 0 quand le transfert marche
+const SCOPES = "openid email https://www.googleapis.com/auth/gmail.send" + (LECTURE_DIRECTE ? " https://www.googleapis.com/auth/gmail.readonly" : "");
+export const DOMAINE_RECEPTION = (process.env.RECEPTION_DOMAINE || "suivi.officinadisegni.fr").toLowerCase();
+/** L'adresse Jobolino de la personne, vers laquelle elle transfère ses mails (même adresse à chaque connexion). */
+export const adresseTransfert = (owner) => "j" + crypto.createHmac("sha256", "transfert:" + (process.env.COACHPLUS_CLE || "x")).update(owner).digest("hex").slice(0, 12) + "@" + DOMAINE_RECEPTION;
 const MAX_MAILS = 40;      // mails regardés au plus par personne et par passage
 const MAX_ENVOIS = 5;      // mails envoyés au plus par personne et par passage
 const APPLI = (process.env.APPLI_URL || "https://tulliodisegni-art.github.io/Jobello/index.html").replace(/\?.*$/, "");
@@ -57,14 +63,18 @@ export async function retourConnexion(cp, url, adresse) {
   let o; try { o = JSON.parse(deB64url(etat).toString("utf8")); } catch { return aller("erreur"); }
   if (!o || !o.o || o.e < Date.now()) return aller("expire");
   const scope = String(q.get("scope") || "");
-  if (!/gmail\.readonly/.test(scope) || !/gmail\.send/.test(scope)) return aller("incomplet");
+  if (!/gmail\.send/.test(scope)) return aller("incomplet");
+  const lecture = /gmail\.readonly/.test(scope);
   try {
     const j = await jetonGoogle({ code: q.get("code"), grant_type: "authorization_code", redirect_uri: adresse + "/gmail/retour" });
     if (!j.refresh_token) return aller("erreur");
-    const prof = await (await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", { headers: { authorization: "Bearer " + j.access_token } })).json();
+    // l'adresse Gmail vient de l'identité Google (openid email) : la lecture de la boîte n'est plus demandée
+    let email = "";
+    try { const p = JSON.parse(deB64url(String(j.id_token || "").split(".")[1]).toString("utf8")); if (p.email_verified !== false) email = p.email || ""; } catch {}
     const jeton = chiffrer({ r: j.refresh_token });
-    if (!jeton || !prof.emailAddress) return aller("erreur");
-    const { error } = await cp.from("gmail").upsert({ owner: o.o, email: prof.emailAddress, jeton, depuis: new Date().toISOString(),
+    if (!jeton || !email) return aller("erreur");
+    const { data: avant } = await cp.from("gmail").select("transfert").eq("owner", o.o).maybeSingle();
+    const { error } = await cp.from("gmail").upsert({ owner: o.o, email, jeton, depuis: new Date().toISOString(), lecture, adresse: adresseTransfert(o.o), transfert: avant?.transfert || {},
       lu_jusqua: new Date(Date.now() - 3 * 864e5).toISOString(), traites: [], erreur: null, maj: new Date().toISOString() });
     if (error) throw error;
     return aller("ok");
@@ -79,7 +89,7 @@ export async function deconnecter(cp, owner) {
 }
 
 // ---------- Appels Gmail ----------
-function boite(acces) {
+function boite(acces, peutLire = true) {
   const appel = async (chemin, opt = {}) => {
     const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + chemin, { ...opt, headers: { authorization: "Bearer " + acces, ...(opt.headers || {}) } });
     const j = await r.json().catch(() => ({}));
@@ -87,9 +97,11 @@ function boite(acces) {
     return j;
   };
   return {
+    peutLire,
     lister: (q, n) => appel("messages?" + new URLSearchParams({ q, maxResults: String(n) })),
     lire: (id) => appel("messages/" + id + "?format=full"),
-    chercher: (q) => appel("messages?" + new URLSearchParams({ q, maxResults: "5" })),
+    // sans lecture (envoi seul), on ne peut pas chercher dans « Envoyés » : on s'appuie sur ce que l'appli a noté
+    chercher: (q) => peutLire ? appel("messages?" + new URLSearchParams({ q, maxResults: "5" })) : Promise.resolve({ messages: [] }),
     envoyer: (brut, threadId) => appel("messages/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ raw: b64url(brut), ...(threadId ? { threadId } : {}) }) }),
   };
 }
@@ -194,7 +206,7 @@ export function appliquer(c, r, mail) {
   const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
   c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
-    hash: "g" + mail.id, gmailId: mail.id, gmailThread: mail.thread, boite: mail.boite || "", auto: true }].slice(-12);
+    hash: "g" + mail.id, mailId: mail.id, ...(mail.thread ? { gmailId: mail.id, gmailThread: mail.thread } : {}), messageId: mail.messageId || "", transfere: !mail.thread || undefined, boite: mail.boite || "", auto: true }].slice(-12);
   const a = okMail(r.emailExpediteur) ? r.emailExpediteur : mail.adresse;
   if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
     c.reponseMail = { type: r.type, a: relais(a) ? "" : a, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
@@ -224,8 +236,7 @@ const nouvelId = () => crypto.randomBytes(12).toString("base64").replace(/[^a-z0
 const pousser = (sb, owner, key, title, body, url) => sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key, kind: "mails", send_at: new Date().toISOString(), title, body, url }, { onConflict: "user_id,app,key", ignoreDuplicates: true }).then(() => {}, () => {});
 
 export async function lireBoite(sb, cp, g, client, gm) {
-  const usage = {};
-  const compter = (m, u) => { const x = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); x.e += u.input_tokens || 0; x.s += u.output_tokens || 0; x.cl += u.cache_read_input_tokens || 0; x.ce += u.cache_creation_input_tokens || 0; };
+  if (!gm.peutLire) return { lus: 0, ranges: 0, auto: 0, coutUsd: 0 };
   const debut = new Date();
   const apres = Math.floor((Date.parse(g.lu_jusqua) - 3600e3) / 1000);
   const liste = await gm.lister(`after:${apres} -in:sent -in:chats -in:spam -category:promotions -category:social -category:forums`, MAX_MAILS);
@@ -239,6 +250,19 @@ export async function lireBoite(sb, cp, g, client, gm) {
       mails.push({ id, thread: m.threadId, boite: g.email || "", de, adresse: adresseDe(de), nom: nomDe(de), objet: entete(m, "Subject"), date: entete(m, "Date"), messageId: entete(m, "Message-ID"), texte: (t || sansHtml(h) || m.snippet || "").trim() });
     } catch (e) { console.error("gmail lire :", e.message); }
   }
+  const r = await traiterMails(sb, cp, g, client, mails);
+  const traites = [...ids, ...(g.traites || [])].slice(0, 400);
+  await cp.from("gmail").update({ lu_jusqua: debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
+  return r;
+}
+
+/**
+ * Range des mails reçus (lus dans Gmail, ou arrivés par le transfert) : tri, lecture, fiche à jour, réponse préparée.
+ * mails : [{ id, thread, boite, de, adresse, nom, objet, date, messageId, texte }]
+ */
+export async function traiterMails(sb, cp, g, client, mails) {
+  const usage = {};
+  const compter = (m, u) => { const x = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); x.e += u.input_tokens || 0; x.s += u.output_tokens || 0; x.cl += u.cache_read_input_tokens || 0; x.ce += u.cache_creation_input_tokens || 0; };
   let rangés = 0, auto = 0;
   if (mails.length) {
     const cands = await lireCands(sb, g.owner);
@@ -260,7 +284,7 @@ export async function lireBoite(sb, cp, g, client, gm) {
         const toutes = await lireCands(sb, g.owner);
         let c = r.match && toutes.find((x) => x.id === r.match);
         if (!c && r.entreprise) { const e = normTxt(r.entreprise); const m = toutes.filter((x) => { const a = normTxt(x.entreprise), gr = normTxt(x.groupe); return a && (a.includes(e) || e.includes(a) || (gr && (gr.includes(e) || e.includes(gr)))); }); if (m.length === 1) c = m[0]; }
-        if (c && (c.mails || []).some((x) => x.gmailId === mail.id)) continue;
+        if (c && (c.mails || []).some((x) => x.gmailId === mail.id || x.mailId === mail.id || (mail.messageId && x.messageId === mail.messageId))) continue;
         if (!c) {
           if (r.type === "autre" || !r.entreprise) continue;
           c = { id: nouvelId(), poste: r.poste || "", entreprise: r.entreprise, groupe: "", ville: r.ville || "", source: r.plateforme || "", canal: r.canal || "", lien: r.lienOffre || "", contact: "",
@@ -276,8 +300,6 @@ export async function lireBoite(sb, cp, g, client, gm) {
       } catch (e) { console.error("gmail mail :", e.message); }
     }
   }
-  const traites = [...ids, ...(g.traites || [])].slice(0, 400);
-  await cp.from("gmail").update({ lu_jusqua: debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
   const c = +Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
   if (c > 0) await cp.from("envois").insert({ owner: g.owner, cand_id: "mails", fin: new Date().toISOString(), resultat: "mails", raison: `${mails.length} mails lus, ${rangés} rangés`, modele: TRIEUR + "+" + LECTEUR, jetons: usage, cout_usd: c });
   return { lus: mails.length, ranges: rangés, auto, coutUsd: c };
@@ -369,7 +391,7 @@ export async function courrierTous(sb, cp, client = new Anthropic()) {
     const { data: actif } = await cp.rpc("abonne_actif", { p_owner: g.owner });
     if (!actif) continue;
     try {
-      const gm = boite(await acces(cp, g));
+      const gm = boite(await acces(cp, g), g.lecture !== false);
       const envois = await envoyerValides(sb, cp, g, gm);
       const lu = await lireBoite(sb, cp, g, client, gm);
       if (lu.auto) envois.push(...(await envoyerValides(sb, cp, g, gm)));   // réponses automatiques : parties dans le même passage
@@ -386,4 +408,5 @@ export async function courrierTous(sb, cp, client = new Anthropic()) {
   return bilan;
 }
 
+export { boite, acces, lireCands };
 export const _pourEssais = { mime, corps, sansHtml, relais, appliquer, consigneLecture, signer };

@@ -12,6 +12,7 @@
 
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
+import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
@@ -25,8 +26,20 @@ const cp = sb.schema("coachplus");
 const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
+const PAGES_SOURCE = "https://tulliodisegni-art.github.io/Jobello/";
+const PAGES = { "/": "decouvrir.html", "/decouvrir": "decouvrir.html", "/confidentialite": "confidentialite.html", "/conditions": "cgu.html", "/mentions-legales": "mentions-legales.html", "/supprimer-compte": "supprimer-compte.html" };
+const cachePages = new Map();
+async function pagePublique(fichier) {
+  const c = cachePages.get(fichier); if (c && Date.now() - c.t < 600e3) return c.h;
+  const r = await fetch(PAGES_SOURCE + fichier); if (!r.ok) throw new Error("page " + r.status);
+  // liens relatifs (images, styles, appli, autres pages) : vers l'appli en ligne
+  const h = (await r.text()).replace(/<head([^>]*)>/i, `<head$1><base href="${PAGES_SOURCE}">`);
+  cachePages.set(fichier, { t: Date.now(), h });
+  return h;
+}
 let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null;
 const iaEnCours = new Set();
+let receptions = 0;   // mails transférés en cours de traitement
 
 // Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
 // Ainsi l'hébergeur n'a besoin que de 3 secrets (ANTHROPIC_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY).
@@ -192,9 +205,21 @@ http.createServer(async (req, res) => {
     } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
+  // Pages publiques de Jobolino sur le domaine d'OFFICINA DISEGNI (exigé par Google) : copie des pages de l'appli
+  const page = PAGES[(req.url || "").split("?")[0]];
+  if (req.method === "GET" && page) {
+    try {
+      const h = await pagePublique(page);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=600" }).end(h);
+    } catch (e) { console.error("page :", e.message); res.writeHead(502).end(); }
+    return;
+  }
   if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
   res.writeHead(404).end();
 }).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
 
+// Réception des mails transférés (port 25 côté internet, 2525 dans la machine)
+demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
+
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !receptions && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

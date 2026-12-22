@@ -53,7 +53,7 @@ globalThis.fetch = async (url, opt = {}) => {
   const u = String(url), rep = (j, st = 200) => ({ ok: st < 400, status: st, json: async () => j, arrayBuffer: async () => Buffer.from(j) });
   if (u.startsWith("https://oauth2.googleapis.com/token")) {
     const p = new URLSearchParams(opt.body);
-    if (p.get("grant_type") === "authorization_code") return rep({ access_token: "acc", refresh_token: "ref-secret", scope: "x" });
+    if (p.get("grant_type") === "authorization_code") return rep({ access_token: "acc", refresh_token: "ref-secret", scope: "x", id_token: "e30." + Buffer.from(JSON.stringify({ email: "testeur@gmail.com", email_verified: true })).toString("base64url") + ".sig" });
     return rep({ access_token: "acc2" });
   }
   if (u.includes("/users/me/profile")) return rep({ emailAddress: "testeur@gmail.com" });
@@ -77,7 +77,7 @@ const client = { messages: { create: async (req) => {
 // 1. Connexion : lien signé, retour de Google, jeton chiffré
 const lien = new URL(G.lienConnexion(OWNER, "https://srv"));
 assert.equal(lien.searchParams.get("redirect_uri"), "https://srv/gmail/retour");
-assert.match(lien.searchParams.get("scope"), /gmail\.readonly.*gmail\.send/);
+assert.match(lien.searchParams.get("scope"), /gmail\.send/);
 const etat = lien.searchParams.get("state");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + etat.split(".")[0] + ".faussesignature" + "&scope=gmail.readonly%20gmail.send", "https://srv"), /gmail=erreur/, "signature fausse refusée");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + "&scope=gmail.readonly", "https://srv"), /gmail=incomplet/, "envoi non coché");
