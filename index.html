@@ -1721,6 +1721,41 @@ const lienGmail = (m) => { const id = m && /^[0-9a-f]{8,24}$/i.test(m.gmailThrea
   const mid = !id && m && m.messageId ? String(m.messageId).replace(/^<|>$/g, "") : "";
   const base = `https://mail.google.com/mail/${m && m.boite ? "?authuser=" + encodeURIComponent(m.boite) : "u/0/"}`;
   return id ? `${base}#all/${id}` : mid ? `${base}#search/rfc822msgid%3A${encodeURIComponent(mid)}` : ""; };
+/* iPhone (22/12/2026, demande de Tullio : « je veux que ça sorte directement le mail ») : le lien web de Gmail
+   ouvre seulement la boîte de réception sur iPhone. On essaie dans l'ordre, en s'arrêtant dès qu'une appli s'ouvre :
+   1. l'appli Gmail, directement sur la conversation (googlegmail://conversation, n° de fil en décimal, vérifié déc. 2026) ;
+   2. l'appli Mail d'Apple, directement sur le message (message:<Message-ID>, pour ceux qui lisent leurs mails dans Mail) ;
+   3. Gmail sur le web (ancien lien). */
+const SUR_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const liensMailIOS = (m) => {
+  const l = [], hex = m && /^[0-9a-f]{8,24}$/i.test(m.gmailThread || m.gmailId || "") ? (m.gmailThread || m.gmailId) : "";
+  const mid = m && m.messageId ? String(m.messageId).trim().replace(/^<|>$/g, "") : "";
+  if (hex && m.boite && typeof BigInt === "function") l.push(`googlegmail://conversation/?conversationID=thread-f:${BigInt("0x" + hex).toString(10)}&account=${encodeURIComponent(m.boite).replace(/%40/g, "@")}`);
+  if (mid) l.push(`message:%3C${encodeURIComponent(mid)}%3E`);
+  return l;
+};
+function ouvrirMailIOS(liens, web) {
+  let parti = false;
+  const part = () => { if (document.visibilityState === "hidden") parti = true; };
+  const fin = () => { document.removeEventListener("visibilitychange", part); removeEventListener("pagehide", onHide); removeEventListener("blur", onHide); };
+  const onHide = () => { parti = true; };
+  document.addEventListener("visibilitychange", part); addEventListener("pagehide", onHide); addEventListener("blur", onHide);
+  const essai = (i) => {
+    if (parti) return fin();
+    if (i >= liens.length) { fin(); if (web) window.open(web, "_blank", "noopener"); return; }
+    try { location.href = liens[i]; } catch (e) {}
+    setTimeout(() => essai(i + 1), 1500);
+  };
+  essai(0);
+}
+document.addEventListener("click", (e) => {
+  const a = SUR_IOS && e.target.closest && e.target.closest("a.fil-gmail[data-ios]");
+  if (!a) return;
+  let liens = []; try { liens = JSON.parse(a.dataset.ios); } catch (err) {}
+  if (!liens.length) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  ouvrirMailIOS(liens, a.getAttribute("href"));
+}, true);
 const eueEntretien = (c) => ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
 /* Sans nouvelles (04/12) : envoyée ou relancée, et rien de la société depuis 3 semaines (envoi, relance, mail, réponse, entretien)
    → Jobolino demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.
@@ -4297,7 +4332,7 @@ function drawCandSum() {
   const stopPanel = stopOpen && !arch ? `<div class="relance-box" id="stop-box">${c.decision === "pause" ? `<div class="row stop-row"><span class="muted">En pause :</span><button type="button" class="small primary" data-act="rel-reprendre">Reprendre les relances</button></div>` : ""}<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span>${canRel ? `<button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button>` : ""}${c.decision === "pause" ? "" : `<button type="button" class="small" data-act="rel-pause">En pause</button>`}<button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div></div>` : "";
   // Fil des échanges : mails reçus et historique fusionnés (un mail n'apparaît qu'une fois)
   const debut = (t) => norm(String(t || "")).slice(0, 40);
-  const mailsEv = (c.mails || []).map((m) => ({ date: m.date || "", html: `📩 <b>${esc(MAILTYPES[m.type] || "Mail reçu")}</b>${m.de ? ` <span class="muted">de ${esc(m.de)}</span>` : ""} : ${esc(m.resume || "")}${m.auto ? ` <span class="muted" style="font-size:.8rem">(lu par Claude)</span>` : ""}${lienGmail(m) ? ` <a class="fil-gmail" href="${esc(lienGmail(m))}" target="_blank" rel="noopener">✉️ Ouvrir le mail</a>` : ""}${m.texte ? `<details class="fil-mail"><summary>Lire le mail</summary><p style="white-space:pre-wrap;margin:4px 0 0">${esc(m.texte)}</p></details>` : ""}`, cle: debut(m.resume) }));
+  const mailsEv = (c.mails || []).map((m) => ({ date: m.date || "", html: `📩 <b>${esc(MAILTYPES[m.type] || "Mail reçu")}</b>${m.de ? ` <span class="muted">de ${esc(m.de)}</span>` : ""} : ${esc(m.resume || "")}${m.auto ? ` <span class="muted" style="font-size:.8rem">(lu par Claude)</span>` : ""}${lienGmail(m) ? ` <a class="fil-gmail" href="${esc(lienGmail(m))}" data-ios="${esc(JSON.stringify(liensMailIOS(m)))}" target="_blank" rel="noopener">✉️ Ouvrir le mail</a>` : ""}${m.texte ? `<details class="fil-mail"><summary>Lire le mail</summary><p style="white-space:pre-wrap;margin:4px 0 0">${esc(m.texte)}</p></details>` : ""}`, cle: debut(m.resume) }));
   const histEv = (c.historique || []).filter((h) => !(/^Mail reçu/i.test(h.texte || "") && mailsEv.some((m) => m.date === h.date && m.cle && debut(String(h.texte).replace(/^[^:]*:\s*/, "")).slice(0, 25) === m.cle.slice(0, 25)))).map((h) => ({ date: h.date || "", html: esc(h.texte) }));
   const fil = mailsEv.concat(histEv).map((e, i) => ({ ...e, i })).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
   const filHTML = fil.length ? `<span class="lbl">Tout le fil, du plus récent au plus ancien</span><div class="timeline">${fil.map((e) => `<div><span class="mono muted">${fmt(e.date)}</span> ${e.html}</div>`).join("")}</div>` : "";
