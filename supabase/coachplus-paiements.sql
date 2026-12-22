@@ -252,9 +252,10 @@ begin
   if u is null or k is null or not exists (select 1 from coachplus.a_chercher() where reste > 0) then return; end if;
   perform net.http_post(url := u || '/chercher', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
 end $$;
--- Deux passages par jour, à 7 h 10 et 13 h 10 (heure de Paris en hiver), après la recherche des offres (fonction « offres »)
+-- Cinq passages par jour (22/12/2026, Tullio), à 7 h 10, 10 h 10, 13 h 10, 16 h 10 et 19 h 10 (heure de Paris en hiver),
+-- 10 minutes après chaque recherche des offres (fonction « offres »). Le quota et le budget du pass ne changent pas.
 select cron.unschedule('coachplus-recherche') where exists (select 1 from cron.job where jobname = 'coachplus-recherche');
-select cron.schedule('coachplus-recherche', '10 6,12 * * *', $$ select coachplus.chercher() $$);
+select cron.schedule('coachplus-recherche', '10 6,9,12,15,18 * * *', $$ select coachplus.chercher() $$);
 
 revoke all on all functions in schema coachplus from public, anon, authenticated;
 grant execute on all functions in schema coachplus to service_role;

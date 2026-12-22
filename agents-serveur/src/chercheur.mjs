@@ -13,7 +13,9 @@ import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
 const REDACTEUR = process.env.CHERCHEUR_REDACTEUR || "claude-sonnet-5-5";
 const SEUIL = 50;               // correspondance minimum du CV au poste (choix de Tullio, 21/12/2026)
-const MAX_PAR_PASSAGE = 12;     // dossiers préparés au plus par personne et par passage (deux passages par jour)
+const MAX_PAR_PASSAGE = 12;     // dossiers préparés au plus par personne et par passage
+// passages par jour (cron coachplus-recherche) : l'objectif du jour est réparti entre eux ; 5 depuis le 22/12/2026 (Tullio)
+const PASSAGES = Math.max(1, +process.env.COACHPLUS_PASSAGES || 5);
 const MAX_NOTES = 60;           // offres notées au plus par personne et par passage
 const MAX_PAR_SOCIETE = 3;      // une société qui publie beaucoup : seulement ses 1 à 3 meilleures offres
 const FRAICHEUR_JOURS = 14;
@@ -150,8 +152,8 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   }
   offres.splice(MAX_NOTES);
 
-  // Objectif du passage : réparti sur les jours qui restent (deux passages par jour), jamais plus que ce qui reste
-  const objectif = Math.max(0, Math.min(MAX_PAR_PASSAGE, reste, Math.ceil(reste / Math.max(1, joursRestants) / 2) + 2));
+  // Objectif du passage : réparti sur les jours qui restent et les passages du jour, jamais plus que ce qui reste
+  const objectif = Math.max(0, Math.min(MAX_PAR_PASSAGE, reste, Math.ceil(reste / Math.max(1, joursRestants) / PASSAGES) + 1));
   const usage = {}; const ajoute = (m, u) => { const j = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); j.e += u.input_tokens || 0; j.s += u.output_tokens || 0; j.cl += u.cache_read_input_tokens || 0; j.ce += u.cache_creation_input_tokens || 0; };
   const coutUsd = () => +Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
   const cvBloc = { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } };
