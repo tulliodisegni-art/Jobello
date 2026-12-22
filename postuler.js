@@ -494,3 +494,33 @@
     setTimeout(() => majLien().then(() => reveil()), 2500);
   })();
 })();
+
+/* « Partager › Jobolino » (appli iPhone / Android, menu Partager d'un site carrière, LinkedIn, Indeed…) : l'appli s'ouvre avec
+   ?texte=<lien de l'offre> (native.js). L'offre devient une offre gardée, comme un swipe « Postuler » : son dossier se prépare,
+   puis, avec Coach+, il part tout seul chez l'agent (coachplus.js). */
+(function () {
+  const q = new URLSearchParams(location.search);
+  const brut = [q.get("texte"), q.get("lien"), q.get("titre")].filter(Boolean).join("\n").trim();
+  if (!brut) return;
+  try { history.replaceState(null, "", location.pathname + location.hash); } catch {}
+  const m = brut.match(/https?:\/\/[^\s<>"']+/i);
+  if (!m) return setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
+  let url = m[0]; try { const x = new URL(url); [...x.searchParams.keys()].filter((k) => /^(utm_|trk|refId|trackingId|fbclid|gclid)/i.test(k)).forEach((k) => x.searchParams.delete(k)); url = x.href; } catch {}
+  const reste = brut.replace(m[0], "").trim();
+  const pret = () => !!(state && state.loaded && state.db);
+  (async function go(k) {
+    if (!pret()) return k < 120 ? setTimeout(() => go(k + 1), 500) : toast("Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
+    const dup = state.cands.find((c) => c.lien === url);
+    if (dup) { toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
+    let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
+    const o = (typeof offerByUrl === "function" && offerByUrl(url)) || { url, titre: reste.split("\n")[0].slice(0, 140), entreprise: "", ville: "", source: hote || "Partage", description: reste.slice(0, 4000) };
+    try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    try {
+      if (typeof offerByUrl === "function" && offerByUrl(url) && typeof prepDossier === "function" && !sansCle()) { await prepDossier(url, document.createElement("button")); return; }
+      await demanderDossier(o);
+      toast(window.jobelloCoachPlus && window.jobelloCoachPlus()
+        ? "Offre reçue ✓ Son dossier se prépare, puis ton agent envoie la candidature tout seul."
+        : "Offre reçue ✓ Son dossier arrive dans Suivi d'ici une heure environ.");
+    } catch { toast("L'offre n'a pas pu être ajoutée. Réessaie."); }
+  })(0);
+})();
