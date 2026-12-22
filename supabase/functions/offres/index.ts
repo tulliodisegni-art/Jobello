@@ -1,6 +1,6 @@
 // Fonction Supabase « offres » : la recherche automatique des offres pour les utilisateurs de Jobello
 // (tous sauf le propriétaire, qui a sa propre veille Claude). Sans IA, sans clé et sans frais (v5, 11/12/2026) :
-// les offres viennent des pages de résultats publiques de HelloWork et de France Travail (7 derniers jours),
+// les offres viennent des pages de résultats publiques de HelloWork, France Travail, LinkedIn, Jobijoba et Talent.com (7 derniers jours, 22/12/2026),
 // cherchées d'après la fiche de chacun (postes visés, ville, trajet, contrats, mots à éviter), notées par mots-clés,
 // puis rangées dans alertes/jour. (Adzuna abandonné : son API demande désormais une carte bancaire.)
 // Sur le site, le déclencheur push_jobello_offres envoie ensuite la notification « N nouvelles offres pour toi ».
@@ -61,10 +61,13 @@ function texte(html: string, base: string): string {
   h = decoder(h.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " "));
   return h.replace(/[ \t]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
 }
-async function lirePage(url: string) {
+const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function lirePage(url: string, essai = 0): Promise<{ html: string; url: string } | null> {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
   try {
     const r = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9", Accept: "text/html,application/xhtml+xml" } });
+    // LinkedIn répond 429 quand on enchaîne trop vite : on attend un peu et on réessaie une fois
+    if (r.status === 429 && !essai) { clearTimeout(t); await attendre(2500 + Math.random() * 1500); return lirePage(url, 1); }
     if (!r.ok) { console.log("page", r.status, url.slice(0, 80)); return null; }
     return { html: await r.text(), url: r.url };
   } catch (e) { console.log("page", String(e).slice(0, 100)); return null; } finally { clearTimeout(t); }
@@ -132,6 +135,71 @@ async function chercherFranceTravail(quoi: string, ville: string, rayon: number)
   return out;
 }
 
+/* ---------- Sources ajoutées le 22/12/2026 (Tullio : « un maximum de sites, comme pour moi ») ----------
+   Testées depuis un serveur GitHub le 22/12 : LinkedIn (page publique des offres), Jobijoba (regroupe les offres de nombreux
+   sites d'emploi et de sites carrières) et Talent.com répondent. Indeed, Apec, Cadremploi, Monster, Glassdoor, Jooble,
+   Jobteaser et Keljob refusent les serveurs (403 / captcha) ; Meteojob et Welcome to the Jungle n'affichent leurs offres
+   qu'avec un navigateur. */
+const MOIS: Record<string, number> = { janvier: 0, fevrier: 1, mars: 2, avril: 3, mai: 4, juin: 5, juillet: 6, aout: 7, septembre: 8, octobre: 9, novembre: 10, decembre: 11 };
+function dateFr(s: string): string | null { // « 15 décembre » → 2026-12-15 (année passée si la date est dans le futur)
+  const r = dateRel(s); if (r) return r;
+  const m = norm(s).match(/ (\d{1,2}) ([a-z]+) /); if (!m || MOIS[m[2]] === undefined) return null;
+  const j = new Date(), d = new Date(Date.UTC(j.getUTCFullYear(), MOIS[m[2]], +m[1]));
+  if (d.getTime() > j.getTime() + 864e5) d.setUTCFullYear(d.getUTCFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+}
+async function chercherLinkedIn(quoi: string, ville: string, rayon: number): Promise<Brute[]> {
+  const out: Brute[] = [];
+  for (const start of [0]) {
+    const p = new URLSearchParams({ keywords: quoi, location: ville || "France", f_TPR: "r604800", sortBy: "DD", start: String(start) });
+    if (ville) p.set("distance", String(Math.max(5, Math.round(rayon / 1.6))));
+    const pg = await lirePage(`https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${p}`); if (!pg) break;
+    const cartes = pg.html.split(/<li>/).slice(1);
+    for (const b of cartes) {
+      const id = (b.match(/urn:li:jobPosting:(\d+)/) || [])[1]; if (!id) continue;
+      const titre = sansBalises((b.match(/class="base-search-card__title"[^>]*>([\s\S]*?)<\/h3>/) || [])[1] || "");
+      const ent = sansBalises((b.match(/class="base-search-card__subtitle"[^>]*>([\s\S]*?)<\/h4>/) || [])[1] || "");
+      const lieu = sansBalises((b.match(/class="job-search-card__location"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || "");
+      const date = (b.match(/<time[^>]*datetime="(\d{4}-\d{2}-\d{2})"/) || [])[1] || null;
+      if (titre) out.push({ url: `https://www.linkedin.com/jobs/view/${id}`, titre, entreprise: ent, ville: lieu, type: "", salaire: "", date, description: "", source: "LinkedIn" });
+    }
+    if (cartes.length < 20) break;
+    await attendre(600);
+  }
+  return out;
+}
+async function chercherJobijoba(quoi: string, ville: string): Promise<Brute[]> {
+  const p = new URLSearchParams({ what: quoi, where: ville, period: "7" });
+  const pg = await lirePage(`https://www.jobijoba.com/fr/query/?${p}`); if (!pg) return [];
+  const out: Brute[] = [];
+  for (const b of pg.html.split('<div class="offer" data-id=').slice(1)) {
+    const url = decoder((b.match(/<a href="(https:\/\/www\.jobijoba\.com\/fr\/[^"]+)"/) || [])[1] || ""); if (!url) continue;
+    const titre = sansBalises((b.match(/class="offer-header-title"[^>]*>([\s\S]*?)<\/h3>/) || [])[1] || "");
+    const feat = (icone: string) => sansBalises((b.match(new RegExp(`icon-${icone}"></span>\\s*</span>\\s*<span>([\\s\\S]*?)</span>`)) || [])[1] || "");
+    const desc = sansBalises((b.match(/class="description"[^>]*>([\s\S]*?)<\/span>\s*<\/div>/) || [])[1] || "").slice(0, 400);
+    const dt = sansBalises((b.match(/class="[^"]*publication_date[^"]*"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || "");
+    if (titre) out.push({ url, titre, entreprise: feat("apartment"), ville: feat("map-marker"), type: (feat("register").match(CONTRAT) || [""])[0], salaire: feat("euro") || "", date: dateFr(dt), description: desc, source: "Jobijoba" });
+  }
+  return out;
+}
+async function chercherTalent(quoi: string, ville: string): Promise<Brute[]> {
+  const p = new URLSearchParams({ k: quoi, l: ville || "France", date: "7" });
+  const pg = await lirePage(`https://fr.talent.com/jobs?${p}`); if (!pg) return [];
+  // les liens des offres sont dans la liste JSON-LD, dans le même ordre que les cartes
+  const liens = [...pg.html.matchAll(/"url":"(https:\/\/fr\.talent\.com\/view\?id=[^"]+)"/g)].map((m) => m[1]);
+  const out: Brute[] = [];
+  pg.html.split(/class="JobCard_card/).slice(1).forEach((b, i) => {
+    const titre = sansBalises((b.match(/class="JobCard_title[^"]*"[^>]*>([\s\S]*?)<\/h2>/) || [])[1] || "");
+    const ent = sansBalises((b.match(/class="JobCard_company[^"]*"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || "");
+    const lieu = sansBalises((b.match(/class="JobCard_location[^"]*"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || "");
+    const typ = ((b.match(/<title>([^<]+)<\/title>/) || [])[1] || "");
+    const dt = (sansBalises(b).match(/il y a [^•]{1,30}|aujourd'hui|hier/i) || [""])[0];
+    if (titre && liens[i]) out.push({ url: liens[i], titre, entreprise: ent, ville: lieu.replace(/, France$/, ""), type: (typ.match(CONTRAT) || [""])[0], salaire: "", date: dt ? dateRel(" " + dt + " ") : null, description: "", source: "Talent.com" });
+  });
+  return out;
+}
+
+const SOURCES_TXT = "HelloWork, France Travail, LinkedIn, Jobijoba, Talent.com";
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const titre = norm(o.titre), desc = norm(o.titre + " " + o.description);
   // un mot compte s'il est dans le titre, ou s'il partage ses 5 premières lettres avec un mot du titre (avocat / avocate)
@@ -147,11 +215,10 @@ function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   return { score, verdict, mode, pourquoi };
 }
 
-const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function pourUtilisateur(owner: string, essai = false, test?: Record<string, any>, parCron = false) {
   const profil = test ? { postes: test.postes, fiche: { faite: "test", ville: test.ville, contrats: ["CDI"] } } : (await getDoc(owner, "profil/main")) || {};
   const fiche = profil.fiche || {};
-  const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3);
+  const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 5); // 5 postes visés (3 avant le 22/12)
   if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
   if (!test && profil.veille?.active === false) return { owner, ignore: "veille arrêtée" }; // bouton « Arrêter la veille » (15/12/2026)
   // « J'ai trouvé un job » (recherche.js, 13/12/2026) : pause / arrêt = rien ; veille douce ou « un œil sur l'évolution » = le lundi seulement (le bouton « Chercher maintenant » marche toujours)
@@ -183,9 +250,12 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const cands = test ? [] : (await rest(`docs?owner=eq.${owner}&col=eq.candidatures&select=data->>lien`)) || [];
   cands.forEach((c: Record<string, string>) => c.lien && vus.add(c.lien));
   const limite = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
-  const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { HelloWork: 0, "France Travail": 0 };
+  const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { HelloWork: 0, "France Travail": 0, LinkedIn: 0, Jobijoba: 0, "Talent.com": 0 };
   for (const q of postes) {
-    const res = [...(await chercherHelloWork(motEtu(q), lieu)), ...(await chercherFranceTravail(motEtu(q), lieu, rayon))];
+    // les 5 sites en même temps ; un site qui ne répond pas ne bloque pas les autres
+    const parts = await Promise.all([chercherHelloWork(motEtu(q), lieu), chercherFranceTravail(motEtu(q), lieu, rayon), chercherLinkedIn(motEtu(q), lieu, rayon), chercherJobijoba(motEtu(q), lieu), chercherTalent(motEtu(q), lieu)]
+      .map((p) => p.catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; })));
+    const res = parts.flat();
     await attendre(800);
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;
@@ -206,11 +276,11 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   nouvelles.sort((a, b) => (a.mode === "prestataire" ? 1 : 0) - (b.mode === "prestataire" ? 1 : 0) || (b.score as number) - (a.score as number));
   const garder = modeR === "douce" ? nouvelles.filter((o) => o.verdict === "fonce").slice(0, 5)
     : modeR === "oeil" ? nouvelles.filter((o) => o.verdict !== "bof").slice(0, 8).map((o) => ({ ...o, evolution: true }))
-    : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 15);
+    : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 25);
   if (essai) return { owner, ville, postes, stats, trouvees: garder.length, exemples: garder.slice(0, 5).map((o) => [o.source, o.titre, o.entreprise, o.ville, o.date, o.score]) };
   const vusL: string[] = alertes.vus || [];
   const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url));
-  const doc = { ...alertes, date: new Date().toISOString().slice(0, 10), offres: garder.concat(anciennes).slice(0, 30), vus: vusL.slice(-400), auto: { le: new Date().toISOString(), trouvees: garder.length, source: "HelloWork, France Travail" } };
+  const doc = { ...alertes, date: new Date().toISOString().slice(0, 10), offres: garder.concat(anciennes).slice(0, 40), vus: vusL.slice(-400), auto: { le: new Date().toISOString(), trouvees: garder.length, source: SOURCES_TXT } };
   await setDoc(owner, "alertes/jour", "alertes", doc);
   return { owner, trouvees: garder.length, stats };
 }

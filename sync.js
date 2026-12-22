@@ -197,7 +197,12 @@
       const finish = (u) => { d.remove(); res(u); };
       let lastMail = "";
       function main() {
-        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p>Tes candidatures, tes relances et ton planning, au même endroit.</p>
+        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
+        <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.35">
+          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span style="color:#0e7a5a;font-weight:700;white-space:nowrap">92 %</span></div>
+          <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
+          <div style="margin-top:6px">👉 Tu la gardes d'un swipe<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
+        </div>
         <div id="jb-soc" style="display:grid;gap:10px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>

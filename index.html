@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jobolino">
-<meta name="description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Jobolino"><meta property="og:title" content="Jobolino · Mes candidatures"><meta property="og:description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:url" content="https://tulliodisegni-art.github.io/Jobello/"><meta property="og:image" content="https://tulliodisegni-art.github.io/Jobello/icons/icon-512.png"><meta name="twitter:card" content="summary">
+<meta name="description" content="Trouve ton prochain job : swipe les offres, Claude écrit ton CV et ta lettre, Jobolino suit tes relances et tes entretiens."><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Jobolino"><meta property="og:title" content="Jobolino · Mes candidatures"><meta property="og:description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:url" content="https://tulliodisegni-art.github.io/Jobello/"><meta property="og:image" content="https://tulliodisegni-art.github.io/Jobello/icons/icon-512.png"><meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -24,14 +24,14 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.85rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobolino",pitch:"Toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre.",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobolino",pitch:"Trouve ton prochain job : swipe les offres, Claude écrit ton CV et ta lettre.",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
 <script src="relais.js"></script>
 <script src="compte.js"></script>
 <script src="sync.js"></script>
-<title>Jobolino – Candidatures, relances, CV et lettres au même endroit</title>
+<title>Jobolino – Trouve ton prochain job : offres, CV et lettre par Claude</title>
 <link rel="canonical" href="https://tulliodisegni-art.github.io/Jobello/">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Jobolino", "url": "https://tulliodisegni-art.github.io/Jobello/", "applicationCategory": "BusinessApplication", "operatingSystem": "iOS, Android, Web", "inLanguage": "fr", "description": "Toutes vos candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre de motivation.", "publisher": {"@type": "Organization", "name": "OFFICINA DISEGNI", "url": "https://officinadisegni.fr/"}}</script>
 </head>
@@ -1075,13 +1075,13 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
       <div class="plat-grid" id="plat-grid"></div>
     </div></details>
     <details class="fold" id="sec-li"><summary><span class="fold-t">LinkedIn</span><span class="fold-s">offres, candidatures, messagerie</span></summary><div class="fold-b" id="li-panel"></div></details>
-    <details class="fold" id="sec-groupes"><summary><span class="fold-t">Sites carrières : grands groupes</span><span class="fold-s" id="car-g-count"></span></summary><div class="fold-b"><div id="car-groupes"></div></div></details>
+    <details class="fold" id="sec-groupes"><summary><span class="fold-t">Sites carrières : grands groupes</span><span class="fold-s" id="car-g-count"></span></summary><div class="fold-b"><div id="car-intro"></div><div id="car-groupes"></div></div></details>
     <details class="fold" id="sec-pme"><summary><span class="fold-t">Sites carrières : PME et ETI</span><span class="fold-s" id="car-p-count"></span></summary><div class="fold-b">
-      <p class="archive-note" style="margin:0">Des sociétés plus petites, en Île-de-France, qui correspondent à ton profil. Candidater directement sur leur site est souvent plus efficace que via une plateforme.</p>
+      <p class="archive-note" style="margin:0">Des sociétés plus petites, près de chez toi, qui correspondent à ton profil. Candidater directement sur leur site est souvent plus efficace que via une plateforme.</p>
       <div id="car-pme"></div>
     </div></details>
     <details class="fold" id="sec-presta"><summary><span class="fold-t">Prestataires (2e choix)</span><span class="fold-s" id="car-x-count"></span></summary><div class="fold-b">
-      <p class="archive-note" style="margin:0">ESN, conseil en ingénierie et bureaux d'études sous-traitants : tu es salarié chez eux mais tu travailles en mission chez leurs clients. À garder pour quand le direct ne donne rien.</p>
+      <p class="archive-note" style="margin:0">Cabinets de recrutement, intérim, ESN et sociétés de conseil : ils recrutent pour leurs clients, ou t'embauchent pour travailler en mission chez eux. À garder pour quand le direct ne donne rien.</p>
       <div id="car-presta"></div>
     </div></details>
   </section>
@@ -2387,6 +2387,50 @@ function renderKit() {
   $("#kit-count").textContent = `${cnt(kp.concat(kd, kx))} / ${kp.length + kd.length + kx.length} sites`;
   el.innerHTML = `<p class="archive-note" style="margin:0">Je ne peux pas créer les comptes à ta place (mot de passe, code reçu par mail, conditions à accepter). Ouvre chaque site, colle les textes ci-dessous, puis coche « Inscrit ».</p>${texts}<div class="kit-step">Remplir les formulaires en un geste</div>${favBoxHTML()}${sites}`;
 }
+/* Sites carrières adaptés au métier de chacun (22/12/2026, demande de Tullio) : sa liste à lui est faite pour un ingénieur.
+   Pour tout autre métier, Claude propose les employeurs qui recrutent ce métier près de chez la personne, rangés dans « cibles ».
+   Pas d'adresse inventée : chaque carte ouvre la recherche « <société> carrières recrutement ». */
+let carGen = false;
+function carIntroHTML(n) {
+  const m = metierProfil(), v = villeProfil();
+  const comment = `<details class="sec"><summary>Comment trouver les sites carrières pour ton métier</summary><div class="body" style="font-size:.88rem;line-height:1.45">
+    <ol style="margin:0;padding-left:18px"><li>Pense aux employeurs de ton métier près de chez toi : ceux où tu aimerais travailler, ceux de tes anciens collègues, ceux qui publient souvent sur Indeed ou France Travail.</li>
+    <li>Cherche « <i>nom de la société</i> carrières » ou « <i>nom</i> recrutement » : c'est leur site candidat.</li>
+    <li>Crée ton compte candidat, dépose ton CV et une alerte « ${esc(m || "ton métier")} ». Beaucoup d'offres n'y sont publiées nulle part ailleurs.</li>
+    <li>Ajoute la société ici (Réseau › Sociétés cibles) pour la suivre.</li></ol></div></details>`;
+  if (!state.sample?.json) return comment;
+  return `<div class="tip" style="margin:0 0 8px"><b>${n ? "Ajouter d'autres sociétés" : "Les entreprises qui recrutent ton métier"}</b><br><span class="muted" style="font-size:.86rem">Claude te propose une quinzaine d'employeurs qui recrutent des ${esc(m || "profils comme toi")}${v ? " autour de " + esc(v) : ""}, avec le lien pour trouver leur site carrière.</span>
+    <div class="row" style="margin-top:6px"><button type="button" class="small primary" data-car-gen ${carGen ? "disabled" : ""}>${carGen ? "Claude cherche… (20 s)" : n ? "Proposer d'autres sociétés" : "Trouver les sociétés pour mon métier"}</button></div></div>${comment}`;
+}
+async function carGenerer() {
+  if (carGen) return;
+  if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
+  const m = metierProfil(), v = villeProfil();
+  if (!m && !(state.profil?.postes || []).length) return toast("Remplis d'abord ta fiche (CV & lettres, « Modifier ma fiche »)");
+  carGen = true; renderPlats();
+  try {
+    const deja = state.cibles.map((c) => c.nom).filter(Boolean).slice(0, 80);
+    const r = await state.sample.json(`Tu aides un candidat à trouver les employeurs à qui postuler directement sur leur site carrière.
+Métier : ${m || "voir le profil"}. Postes visés : ${(state.profil?.postes || []).slice(0, 5).join(", ") || "—"}. Ville : ${v || "France"}.${deja.length ? `\nDéjà dans sa liste (ne pas reproposer) : ${deja.join(", ")}.` : ""}
+Propose 15 employeurs RÉELS qui emploient vraiment ce métier, près de sa ville (ou en France si le métier le justifie) : environ 6 grands groupes, 6 PME/ETI ou employeurs locaux (hôpitaux, collectivités, enseignes, agences… selon le métier), et au plus 3 sociétés de prestation/intérim spécialisées. N'invente aucune société : si tu n'es pas sûr qu'elle existe, ne la mets pas.
+Réponds en JSON seulement : {"societes":[{"nom":"…","domaine":"secteur en 2-3 mots","categorie":"groupe|pme","mode":"direct|prestataire","ville":"…","pourquoi":"une phrase : pourquoi elle recrute ce métier"}]}
+
+Profil :
+${profileText().slice(0, 4000)}`, { cache: false });
+    const L = (Array.isArray(r) ? r : r?.societes || []).filter((x) => x && x.nom).slice(0, 20);
+    if (!L.length) throw new Error("vide");
+    const cle = (n) => socKey(n), vus = new Set(state.cibles.map((c) => cle(c.nom)));
+    let n = 0;
+    for (const x of L) {
+      if (vus.has(cle(x.nom))) continue; vus.add(cle(x.nom));
+      await state.db.collection("cibles").doc().set({ nom: String(x.nom).slice(0, 80), domaine: String(x.domaine || "").slice(0, 40), categorie: x.categorie === "pme" ? "pme" : "groupe", mode: x.mode === "prestataire" ? "prestataire" : "direct",
+        ville: String(x.ville || "").slice(0, 60), pourquoi: String(x.pourquoi || "").slice(0, 200), source: "claude", recherche: m || "", updatedAt: new Date().toISOString() });
+      n++;
+    }
+    carGen = false; renderPlats(); toast(n ? `${n} sociétés ajoutées : ouvre « Trouver leur site carrière »` : "Rien de nouveau à ajouter");
+  } catch (e) { carGen = false; renderPlats(); toast((e && e.message && e.code) ? e.message : "Claude n'a pas pu chercher : réessaie dans un instant"); }
+}
+document.addEventListener("click", (e) => { if (e.target.closest("[data-car-gen]")) carGenerer(); });
 function renderCareers(q) {
   const acc = state.profil?.comptes || {}, li = PLATS.find((p) => p.id === "linkedin");
   $("#li-panel").innerHTML = `<p class="archive-note" style="margin-top:0">LinkedIn sert à deux choses : trouver des offres (souvent en « Candidature simplifiée ») et écrire aux recruteurs. Les messages se préparent dans Contacts, Mon réseau.</p>
@@ -2412,7 +2456,8 @@ function renderCareers(q) {
     const ap = arr.filter((c) => applied(c).length);
     return (ap.length ? `<details class="car-dom" open><summary>Où tu as postulé <small>${ap.length}</small></summary><div class="car-grid">${ap.map(card).join("")}</div></details>` : "")
       + Object.keys(m).sort((x, y) => x.localeCompare(y, "fr")).map((k) => { const l = m[k].filter((c) => !applied(c).length); return l.length ? `<details class="car-dom"><summary>${esc(k)} <small>${l.length}</small></summary><div class="car-grid">${l.map(card).join("")}</div></details>` : ""; }).join(""); };
-  $("#car-groupes").innerHTML = byDom(g) || `<div class="empty">Aucune société.</div>`;
+  $("#car-intro").innerHTML = carIntroHTML(dir.length + x.length);
+  $("#car-groupes").innerHTML = byDom(g) || `<div class="empty">Aucune société pour l'instant.</div>`;
   $("#car-pme").innerHTML = byDom(p) || `<div class="empty">Aucune PME pour l'instant.</div>`;
   $("#car-presta").innerHTML = x.length ? `<div class="car-grid">${x.map(card).join("")}</div>` : `<div class="empty">Aucune société de prestation dans ta liste.</div>`;
   $("#car-g-count").textContent = g.length + " sociétés"; $("#car-p-count").textContent = p.length + " sociétés"; $("#car-x-count").textContent = x.length + " sociétés";
