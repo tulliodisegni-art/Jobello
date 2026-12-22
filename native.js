@@ -119,6 +119,21 @@
     });
   }
 
+  /* ---------- « Partager › Jobolino » depuis un site carrière, LinkedIn, Indeed… ----------
+     iPhone : extension « Partage » (ios/App/Partage) ; Android : menu Partager (MainActivity.java).
+     Les deux ouvrent l'appli avec jobolino://partage?texte=… : on recharge la page avec ?texte=…, lu par postuler.js.
+     L'adresse déjà lue est notée : après le rechargement, l'adresse de lancement est encore la même, il ne faut pas la relire. */
+  if (App) {
+    const recevoir = (u, auLancement) => {
+      let x; try { x = new URL(u); } catch (e) { return; }
+      if (x.protocol !== "jobolino:" || !x.search) return;
+      try { if (auLancement && sessionStorage.getItem("partage.lu") === u) return; sessionStorage.setItem("partage.lu", u); } catch (e) {}
+      location.replace(location.pathname + x.search);
+    };
+    App.getLaunchUrl().then((r) => r && r.url && recevoir(r.url, true)).catch(() => {});
+    App.addListener("appUrlOpen", (e) => e && e.url && recevoir(e.url, false));
+  }
+
   /* ---------- barre d'état assortie au thème (clair, sombre ou celui du téléphone) ---------- */
   const Bar = plugin("StatusBar");
   const sombre = () => { const t = document.documentElement.dataset.theme; return t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches); };
