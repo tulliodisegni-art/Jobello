@@ -3734,7 +3734,8 @@ const hFr = (h) => h ? String(h).replace(/^0(\d)/, "$1").replace(":", " h ").rep
 const dayFr = (d) => d ? fmt(d, { weekday: "long", day: "numeric", month: "long" }) : "";
 /* Créneaux à cocher : profil.dispos = { soir: "17:00", teletravail: [5] }.
    Jours au bureau (lun-ven hors télétravail) : libre à partir de « soir » ; jours de télétravail : toute la journée (9 h-18 h). */
-const dispoRule = () => { const d = state.profil?.dispos || {}; return { soir: d.soir || "17:00", tt: Array.isArray(d.teletravail) ? d.teletravail.map(Number) : [5] }; };
+// par défaut : les horaires de Tullio (salarié) pour lui ; pour les autres, libres en semaine à partir de 9 h (modifiable)
+const dispoRule = () => { const d = state.profil?.dispos || {}, moi = !!(window.jobelloIsOwner && window.jobelloIsOwner()); return { soir: d.soir || (moi ? "17:00" : "09:00"), tt: Array.isArray(d.teletravail) ? d.teletravail.map(Number) : moi ? [5] : [] }; };
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const rpEn = (R) => /^(dear|hello|hi)\b/i.test(R.salut || "") || /\b(thank you|available|interview|please)\b/i.test(R.texte || "");
 const hEn = (h) => { const [H, M] = String(h).split(":").map(Number), h12 = H % 12 || 12; return `${h12}${M ? ":" + String(M).padStart(2, "0") : ""} ${H < 12 ? "am" : "pm"}`; };
@@ -3798,9 +3799,9 @@ function replyBoxHTML(c) {
 ` : ""}
     ${rpNeedsSlots(R) ? rpSlotsHTML(c) : ""}
     <textarea id="rp-msg" rows="9">${esc(txt)}</textarea>
-    ${dest && !isRelay(dest) ? `<button type="button" class="primary" data-act="rp-valider">✅ Valider et envoyer depuis mon Gmail</button>` : ""}
-    <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn${dest && !isRelay(dest) ? "" : " primary"}" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">Je l'ai envoyé moi-même</button></div>
-    <p class="muted" style="margin:0;font-size:.8rem">${dest ? `Rien ne part sans toi. Relis le mail (tu peux le modifier), puis « Valider et envoyer » : il part depuis ton Gmail à ${esc(dest)} dans l'heure. Ou ouvre-le dans ta messagerie et envoie-le toi-même.` : "Je n'ai pas l'adresse directe de la personne (le mail vient d'une plateforme) : copie le texte et réponds directement depuis le mail reçu."}</p></div>`;
+    ${dest && !isRelay(dest) && gmailOk() ? `<button type="button" class="primary" data-act="rp-valider">✅ Valider et envoyer depuis mon Gmail</button>` : ""}
+    <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn${dest && !isRelay(dest) && gmailOk() ? "" : " primary"}" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">Je l'ai envoyé moi-même</button></div>
+    <p class="muted" style="margin:0;font-size:.8rem">${dest ? (gmailOk() ? `Rien ne part sans toi. Relis le mail (tu peux le modifier), puis « Valider et envoyer » : il part depuis ton Gmail à ${esc(dest)} dans l'heure. Ou ouvre-le dans ta messagerie et envoie-le toi-même.` : `Relis le mail (tu peux le modifier), puis « Ouvrir le mail prêt » : il s'ouvre dans ta messagerie, adressé à ${esc(dest)}. Appuie sur Envoyer, puis sur « Je l'ai envoyé moi-même ».`) : "Je n'ai pas l'adresse directe de la personne (le mail vient d'une plateforme) : copie le texte et réponds directement depuis le mail reçu."}</p></div>`;
 }
 let rpRuleT = 0;
 function rpRuleChange() {
@@ -4159,12 +4160,13 @@ function relanceRoutes(c) {
   const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
   const subj = en ? (apresEntretien(c) ? `Following our interview: ${posteNet(c)}` : `My application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`)
     : `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
-  if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
+  if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: gmailOk() ? `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.` : `Ouvre le mail déjà rempli pour ${mail[0]} et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
   if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: la && la.message && (txtLang(la.message) || "fr") === relLang(c) ? la.message : candInvite(c), copy: true,
     hint: cib ? `${cib.nom}${cib.titre ? " (" + cib.titre + ")" : ""} est la meilleure personne à qui écrire chez ${c.entreprise || "eux"}. Son profil s'ouvre directement et le message est copié : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.`
-      : "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire." });
+      : envoiAuto() ? "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire."
+      : `Cherche sur LinkedIn la personne qui recrute chez ${c.entreprise || "eux"} (recruteur, sinon le responsable du service) : la recherche s'ouvre et le message est copié. Sur son profil : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.` });
   const pl = platOf(c);
   if (pl?.id === "indeed") r.push({ k: "plat", href: "https://messages.indeed.com/", label: "Messagerie Indeed", msg, copy: true, hint: "Si le recruteur t'a écrit sur Indeed, réponds dans la conversation : le message est copié, colle-le puis envoie. Sinon, Indeed ne permet pas de relancer." });
   else if (pl?.mine) r.push({ k: "plat", href: pl.mine, label: "Mon espace " + pl.nom, msg, copy: true, hint: `Si ${pl.nom} propose une messagerie pour cette offre, colle le message copié et envoie.` });
@@ -4208,7 +4210,7 @@ function drawCandSum() {
       <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
-      ${rt.k === "li" ? liAutoBox(c, rt) : ""}${rt.k === "mail" ? relanceMailBox(c, rt) : ""}
+      ${rt.k === "li" && (envoiAuto() || LI_AUTO_ON(c)) ? liAutoBox(c, rt) : ""}${rt.k === "mail" && (gmailOk() || RM_ON(c)) ? relanceMailBox(c, rt) : ""}
       <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser avec Claude</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
@@ -4745,6 +4747,11 @@ function suiviHTML(c) {
 /* Réponse à une invitation d'entretien : part toute seule (tâche « Envois auto Jobolino ») sauf refus, adresse relais ou autre créneau */
 /* Depuis le 15/12/2026 (demande de Tullio) : aucune réponse ne part seule. repAuto = réponse VALIDÉE par Tullio dans l'appli, en attente d'envoi par la tâche « Envois auto ». */
 const repAuto = (R) => !!(R && !R.envoye && R.valide && R.a && !isRelay(R.a));
+/* Envois automatiques (22/12/2026) : ils n'existent que pour Tullio (ses tâches Claude) et pour Coach+ (serveur des agents).
+   Pour les autres, on ne propose pas « envoie pour moi » ni « depuis ton Gmail » : rien ne partirait. */
+const proprio = () => !!(window.jobelloIsOwner && window.jobelloIsOwner());
+const envoiAuto = () => proprio() || !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+const gmailOk = () => proprio() || (envoiAuto() && !!(window.jobelloGmailOk && window.jobelloGmailOk()));
 /* 17/12/2026, RÈGLE FERME de Tullio : seules les RELANCES partent toutes seules. Remerciements, candidatures par e-mail et réponses
    aux prestataires (dossier de compétences) attendent son « Valider et envoyer » sur la fiche ; la tâche « Envois auto » n'envoie que ce qu'il a validé. */
 const merciAValider = (c) => !!(c && c.mailAuto && (c.mailAuto.statut === "a_valider" || (c.mailAuto.statut === "a_envoyer" && !c.mailAuto.valide)) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
