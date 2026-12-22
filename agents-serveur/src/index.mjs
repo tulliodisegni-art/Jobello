@@ -19,6 +19,8 @@ import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { chercherTous } from "./chercheur.mjs";
+import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
+import { pageAppli, pdfCandidature } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, deconnecter, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
@@ -38,7 +40,7 @@ async function pagePublique(fichier) {
   return h;
 }
 let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null;
-const iaEnCours = new Set();
+const iaEnCours = new Set(), dossiersEnCours = new Set();
 let receptions = 0;   // mails transférés en cours de traitement
 
 // Clés du serveur (appels de la base, connexions gardées) : rangées dans le coffre de Supabase, lues au démarrage.
@@ -139,6 +141,62 @@ async function traiterUne() {
   return true;
 }
 
+// Dossier de compétences (bouton « Créer le dossier de compétences », 22/12/2026) : l'agent de candidature avec la consigne
+// SYSTEME_DOSSIER, « Prends la main » compris ; la réponse au recruteur reste à valider (voir dossier.mjs)
+function outilsDossier(owner) {
+  const pousser = (key, title, body, url) => sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key, kind: "envoi", send_at: new Date().toISOString(), title, body, url }, { onConflict: "user_id,app,key", ignoreDuplicates: true }).then(() => {}, () => {});
+  return {
+    pousser,
+    async fichierCv(c, candId, profil, docs) {
+      const f = (c.envoi?.fichiers || []).find((x) => x.type === "cv" && x.url);
+      if (f) { try { return await telecharger(f, owner); } catch {} }
+      const base = cvDeBaseDoc(docs, profil); if (!base) return null;
+      const browser = await lancerChromium();
+      try { const page = await pageAppli(browser); const [pdf] = await pdfCandidature(page, sb, owner, profil, candId + "-dossier", [["cv", base]]); return pdf ? await telecharger(pdf, owner) : null; }
+      finally { await browser.close().catch(() => {}); }
+    },
+    async lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) {
+      const dir = directeur(owner, candId, { ...c, poste: "Dossier de compétences " + (plateforme || "") });
+      const journal = [], ligne = (t) => { journal.push(String(t)); return dir.ligne(t); };
+      let nav = null, res;
+      try {
+        nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
+        const main = async ({ action, raison, page }) => {
+          const r = await ouvrirMain({ owner, action, raison, page, prevenir: async (m) => { await dir.main({ ...m, serveur: ADRESSE }); await notifier(owner, candId, c, raison); } });
+          await dir.main(null);
+          if (r.ok) await garderSession(cp, owner, nav.context);
+          return r;
+        };
+        res = await envoyerCandidature({ systeme: SYSTEME_DOSSIER, consigne, lien, entreprise: c.entreprise, poste: "Dossier de compétences " + (plateforme || ""), fichiers, main }, nav, ligne);
+        await garderSession(cp, owner, nav.context);
+        if (res.resultat === "envoyee") await ligne("Dossier enregistré ✓ Je prépare ta réponse, tu la valides");
+      } catch (e) {
+        console.error("dossier agent :", e.message);
+        res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: lien, jetons: {} };
+      } finally { try { await nav?.browser.close(); } catch {} await dir.fin(); }
+      return { res, journal };
+    },
+  };
+}
+function cvDeBaseDoc(docs, profil) {
+  const cvs = docs.filter((d) => d.data && d.data.type === "cv");
+  const parId = profil.fiche && profil.fiche.cvDocId && cvs.find((d) => d.path === "documents/" + profil.fiche.cvDocId);
+  const d = parId || cvs.find((x) => /mon cv actuel/i.test(x.data.nom || "")) || cvs.filter((x) => !x.data.adapte).sort((a, b) => String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")))[0];
+  return d ? { ...d.data, id: d.path.split("/")[1] } : null;
+}
+function lancerDossiers(owners) {
+  for (const owner of owners) {
+    if (dossiersEnCours.has(owner)) continue;
+    dossiersEnCours.add(owner); dernierTravail = Date.now();
+    dossiersTous(sb, cp, [owner], outilsDossier).then((b) => b.length && console.log("dossiers :", JSON.stringify(b))).catch((e) => console.error("dossiers :", e.message))
+      .finally(() => { dossiersEnCours.delete(owner); dernierTravail = Date.now(); });
+  }
+}
+async function dossiersEnAttente() {
+  const { data } = await sb.from("docs").select("owner").eq("col", "candidatures").in("data->dossierCompetences->>statut", A_TRAITER).limit(200);
+  return [...new Set((data || []).map((d) => d.owner))];
+}
+
 async function travailler() {
   if (boucle) return boucle;
   boucle = (async () => {
@@ -188,7 +246,8 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && req.url === "/mails") {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
     if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e))
-      .then(() => iaTous(sb, cp)).then((b) => b.length && console.log("ia :", JSON.stringify(b))).catch((e) => console.error("ia :", e)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
+      .then(() => iaTous(sb, cp)).then((b) => b.length && console.log("ia :", JSON.stringify(b))).catch((e) => console.error("ia :", e))
+      .then(() => dossiersEnAttente()).then(lancerDossiers).catch((e) => console.error("dossiers :", e.message)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
@@ -203,6 +262,19 @@ http.createServer(async (req, res) => {
       if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
       res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
     } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
+  // « Créer le dossier de compétences » : l'appli prévient dès que la personne a touché le bouton (ou collé le lien)
+  if ((req.url || "").split("?")[0] === "/dossier") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const owner = await proprietaire(sb, req);
+      const { data: actif } = owner ? await cp.rpc("abonne_actif", { p_owner: owner }) : { data: false };
+      if (!owner || !actif) { res.writeHead(403, CORS).end(); return; }
+      lancerDossiers([owner]);
+      res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
+    } catch (e) { console.error("dossier :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
   // Pages publiques de Jobolino sur le domaine d'OFFICINA DISEGNI (exigé par Google) : copie des pages de l'appli
@@ -222,4 +294,4 @@ http.createServer(async (req, res) => {
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !receptions && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

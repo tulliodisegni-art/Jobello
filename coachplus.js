@@ -325,6 +325,8 @@
   }
   document.addEventListener("change", (e) => { if (e.target && e.target.dataset && e.target.dataset.cppAuto) basculerAuto(e.target.checked); });
   // Prépa d'entretien, 5 questions, « Qui sont-ils ? » : le serveur traite demandes/ia (voir agents-serveur/src/ia.mjs)
+  // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
+  window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   async function gmailOn() {
     try {
