@@ -199,7 +199,8 @@
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
     if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
     if (!adminEssaye) { adminEssaye = true; try { const { data, error } = await s.sb.rpc("coachplus_admin"); if (!error && data) admin = data; } catch {} }
-    panneau();
+    panneau(); majGuide();
+    if (etat && etat.actif && gmail && !lire.vu) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
   }
   const pass = () => (etat && etat.paliers || []).find((p) => p.type === "pass") || { id: "coach_plus_pass", prix: 49.99, envois: 200, jours: 30 };
   const recharge = () => (etat && etat.paliers || []).find((p) => p.type === "recharge");
@@ -216,7 +217,7 @@
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${boiteMail()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails (2 étapes)</button></div>`}${boiteMail()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (etat && etat.ouvert && !owner()) {
@@ -240,18 +241,76 @@
   function transfert() {
     if (!gmail || !gmail.adresse) return "";
     const t = gmail.transfert || {}, A = E(gmail.adresse);
-    const reglages = "https://mail.google.com/mail/" + (gmail.email ? "?authuser=" + encodeURIComponent(gmail.email) : "u/0/") + "#settings/fwdandpop";
     if (t.dernier) return `<div class="cp-transfert" style="margin-top:8px">📬 <b>Transfert actif</b> · dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. <span class="muted">Je ne garde que les mails des recruteurs, les autres sont ignorés.</span></div>`;
     return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
       <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, Gmail doit m'en transférer une copie. Ça se règle une seule fois, depuis Gmail sur un ordinateur (ou dans le navigateur du téléphone, en « version ordinateur »). Je ne garde que les mails des recruteurs, les autres sont ignorés.</p>
       <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
-      <ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">
+      ${etapes()}</details>`;
+  }
+  // les 4 gestes du transfert dans Gmail (servent dans le panneau et dans le guide « Branche tes mails »)
+  function etapes() {
+    const t = (gmail && gmail.transfert) || {};
+    const reglages = "https://mail.google.com/mail/" + (gmail && gmail.email ? "?authuser=" + encodeURIComponent(gmail.email) : "u/0/") + "#settings/fwdandpop";
+    return `<ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">
         <li>Ouvre <a href="${E(reglages)}" target="_blank" rel="noopener">Gmail › Paramètres › Transfert et POP/IMAP</a>.</li>
         <li>Touche « Ajouter une adresse de transfert », colle ton adresse Jobolino, puis « Suivant » et « Continuer ».</li>
         <li>${t.code ? `Si Gmail te demande un code, colle celui-ci : <b class="mono">${E(t.code)}</b> puis « Valider ».` : "Je confirme tout seul. Si Gmail te demande un code, il s'affichera ici dans une minute."}</li>
         <li>Coche « Transférer une copie des messages reçus à » ton adresse Jobolino, laisse « conserver la copie dans la boîte de réception », puis « Enregistrer les modifications ».</li>
-      </ol></details>`;
+      </ol>`;
   }
+
+  /* ---------- Guide « Branche tes mails » (22/12/2026, Tullio) ----------
+     S'ouvre tout seul juste après l'activation de Coach+ (bêta ou pass), au retour de Google, puis une fois par jour
+     tant que ce n'est pas fini. Deux étapes, une case cochée à chaque étape réussie :
+     1. Connecter mon Gmail (envoi des réponses validées) ; 2. Faire suivre ses mails à son adresse Jobolino (lecture). */
+  const gmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
+  const transfertOk = () => !!(gmail && gmail.transfert && gmail.transfert.dernier);
+  const mailsFaits = () => gmailOk() && transfertOk();
+  let guideOuvert = null;
+  function guideHtml() {
+    const g1 = gmailOk(), g2 = transfertOk(), t = (gmail && gmail.transfert) || {};
+    const coche = (ok, n) => `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;flex:none;font-weight:700;${ok ? "background:var(--ok,#1f8a5b);color:#fff" : "border:2px solid currentColor;opacity:.6"}">${ok ? "✓" : n}</span>`;
+    const etape1 = `<div class="cp-card" style="display:flex;gap:10px"><div>${coche(g1, 1)}</div><div style="flex:1;min-width:0">
+        <b>Connecter mon Gmail</b>${g1 ? ` · <span class="muted">${E(gmail.email)}</span>` : ""}
+        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées et tes relances partiront de ton Gmail.</p>` : `
+        <p style="margin:4px 0 0">Tes réponses aux recruteurs et tes relances partiront de ton adresse, comme si tu les écrivais toi-même.</p>
+        <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
+          <li>Touche « Connecter mon Gmail » et choisis ton compte.</li>
+          <li>Google affiche « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés », puis « Accéder à Jobolino ».</li>
+          <li>Coche bien la case « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
+        </ol>
+        <div class="row" style="margin-top:8px"><button type="button" data-cpp="gmail-on">Connecter mon Gmail</button></div>`}
+      </div></div>`;
+    const etape2 = `<div class="cp-card" style="display:flex;gap:10px;${g1 ? "" : "opacity:.55"}"><div>${coche(g2, 2)}</div><div style="flex:1;min-width:0">
+        <b>Me faire suivre tes mails</b>
+        ${g2 ? `<p class="muted" style="margin:4px 0 0">C'est fait : je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.</p>`
+        : !g1 ? `<p class="muted" style="margin:4px 0 0">Après l'étape 1 : Gmail me transférera une copie de tes mails pour que je lise les réponses des recruteurs.</p>`
+        : `<p style="margin:4px 0 0">Gmail me transfère une copie de tes mails : je lis les réponses des recruteurs (entretiens, refus, demandes) et je range chacune dans la bonne fiche. Les autres mails sont ignorés. À faire une seule fois, sur un ordinateur (ou dans le navigateur du téléphone en « version ordinateur »).</p>
+        ${gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${etapes()}` : `<p class="muted">Ton adresse Jobolino arrive dans un instant…</p>`}
+        <p class="muted" style="margin:8px 0 0;font-size:.85rem">${t.confirmeAuto || t.codeLe ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule dès que je recevrai ton premier mail transféré."}</p>
+        <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>`}
+      </div></div>`;
+    return `<h2 style="font-size:1.3rem">📩 Branche tes mails</h2>
+      <p style="margin:0">Pour que ton agent suive tout comme un vrai assistant : il lit les réponses des recruteurs, met tes candidatures à jour, te prévient d'un entretien et prépare tes réponses. Deux étapes, cinq minutes.</p>
+      ${etape1}${etape2}
+      ${g1 && g2 ? `<div class="cp-card cp-plus"><b>Tout est branché ✓</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche, et ne partent qu'après ton « Valider et envoyer » (sauf si tu coches « Répondre tout seul aux recruteurs » dans Coach+).</p></div>` : `<p class="muted" style="font-size:.85rem;margin:0">Tu peux le finir plus tard : le guide est aussi dans le bloc Coach+ de l'accueil.</p>`}
+      <p class="muted" style="font-size:.8rem;margin:0">Tu peux tout débrancher quand tu veux depuis Coach+. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
+  }
+  function guide(auto) {
+    if (owner() || !etat || !etat.actif) return;
+    if (auto) { const k = "cp-guide-mails", j = new Date().toISOString().slice(0, 10); try { if (mailsFaits() || localStorage.getItem(k) === j) return; localStorage.setItem(k, j); } catch {} }
+    if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
+    document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
+    guideOuvert = feuille(`<div id="cp-guide">${guideHtml()}</div>`);
+    guideOuvert.ov.addEventListener("click", async (e) => {
+      if (!e.target.closest("[data-cpg=verifier]")) return;
+      e.preventDefault(); await lire(); majGuide();
+      toast(transfertOk() ? "Transfert actif ✓" : "Pas encore reçu de mail transféré : vérifie l'étape 4, ou attends ton prochain mail");
+    });
+  }
+  function majGuide() { const el = guideOuvert && document.body.contains(guideOuvert.ov) && guideOuvert.ov.querySelector("#cp-guide"); if (el) el.innerHTML = guideHtml(); }
+  window.jobelloGuideMails = () => guide(false);
+
   // Case « Répondre tout seul aux recruteurs » (22/12/2026, Tullio) : décochée par défaut. Cochée, la réponse préparée
   // (accepter l'entretien proposé, ou proposer d'autres moments si tu as déjà un entretien ce jour-là) part sans attendre
   // ton « Valider et envoyer ». Jamais pour une proposition d'embauche. Réglage : profil.coachplus.reponsesAuto.
@@ -283,7 +342,8 @@
   }
   (function retourGmail() {
     const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
-    const t = { ok: "Gmail connecté ✓ Dernière étape : fais-moi suivre tes mails (voir Coach+).", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher la case « Envoyer des e-mails » : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
+    lire.retour = "gmail=" + m[1]; // le guide « Branche tes mails » se rouvre au retour de Google
+    const t = { ok: "Gmail connecté ✓ Étape 2 : fais-moi suivre tes mails.", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher la case « Envoyer des e-mails » : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
     try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]gmail=\w+/, "").replace(/^&/, "?") + location.hash); } catch {}
     setTimeout(() => toast(t), 1500);
   })();
@@ -364,6 +424,7 @@
         await attendreActif(prod.id === P.id);
         msg.textContent = etat && etat.actif ? "C'est parti ! Ton agent commence à chercher et à postuler pour toi." : "Paiement reçu. Ton pass s'ouvre dans quelques minutes.";
         panneau();
+        if (etat && etat.actif) setTimeout(() => guide(false), 1500);
       } catch (err) { msg.textContent = "Le paiement n'est pas passé : " + (err && err.message ? err.message : "réessaie."); b.disabled = false; }
     });
   }
@@ -395,6 +456,7 @@
         const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de la bêta sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de la bêta sont prises." };
         msg.textContent = txt[data] || "Réessaie dans un instant.";
         await lire(); panneau();
+        if (data === "ok") setTimeout(() => guide(false), 1500);
         if (data !== "ok") b.disabled = false;
       } catch { msg.textContent = "Impossible d'activer la bêta pour l'instant. Réessaie plus tard."; b.disabled = false; }
     });
@@ -484,6 +546,7 @@
     if (b.dataset.cpp === "gmail-on") gmailOn();
     if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
     if (b.dataset.cpp === "gmail-off") gmailOff();
+    if (b.dataset.cpp === "guide-mails") guide(false);
   }, true);
   window.jobelloCoachPlusOffre = offre;
   window.jobelloCoachPlusCouts = couts;
