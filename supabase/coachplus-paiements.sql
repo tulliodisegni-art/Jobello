@@ -28,7 +28,7 @@ insert into coachplus.paliers (id, nom, type, prix_eur, envois, budget_usd, dure
   ('coach_plus_pass', 'Pass Coach+ 30 jours', 'pass', 49.99, 200, 22, 30, 1),
   ('coach_plus_recharge_50', 'Recharge +50', 'recharge', 14.99, 50, 6, 0, 2),
   ('testeur', 'Testeur', 'testeur', 0, 30, 4, 30, 9),
-  ('beta', 'Bêta gratuite', 'beta', 0, 50, 5, 30, 8)
+  ('beta', 'Bêta gratuite', 'beta', 0, 50, 7, 30, 8)
 on conflict (id) do update set nom = excluded.nom, type = excluded.type, prix_eur = excluded.prix_eur, envois = excluded.envois,
   budget_usd = excluded.budget_usd, duree_jours = excluded.duree_jours, ordre = excluded.ordre;
 delete from coachplus.paliers where type = 'abonnement' or id = 'coach_plus_recharge_10';  -- anciennes formules (jamais vendues)
