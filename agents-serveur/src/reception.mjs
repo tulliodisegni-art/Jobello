@@ -75,7 +75,7 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
       await cp.from("gmail").update({ transfert: t, traites: [...mails.map((m) => m.id), ...(g.traites || [])].slice(0, 400), maj: new Date().toISOString() }).eq("owner", owner);
       if (!actif || !mails.length) return;
       const r = await traiterMails(sb, cp, g, client, mails);
-      if (r.auto && !g.erreur) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm); }
+      if (r.auto && g.jeton && !g.erreur) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm); }
       console.log("transfert", owner.slice(0, 8), ":", JSON.stringify(r));
     } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); }
     finally { occupe(false); }
