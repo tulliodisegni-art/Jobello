@@ -41,3 +41,10 @@ jobs:
         run: |
           flyctl deploy --app "$APP" --remote-only --ha=false
           flyctl scale count 1 --app "$APP" --yes
+      - name: Adresse sur officinadisegni.fr et réception des mails (rejouable)
+        run: |
+          flyctl certs add jobolino.officinadisegni.fr --app "$APP" 2>/dev/null || true
+          echo "--- adresses IP de l'appli (l'IPv6 sert au MX de suivi.officinadisegni.fr) ---"
+          flyctl ips list --app "$APP"
+          echo "--- certificat ---"
+          flyctl certs show jobolino.officinadisegni.fr --app "$APP" || true

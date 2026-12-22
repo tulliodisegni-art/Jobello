@@ -19,3 +19,14 @@ primary_region = "fra"
 [[restart]]
   policy = "on-failure"
   retries = 3
+
+# Réception des mails transférés depuis Gmail (choix de Tullio du 22/12, sans audit Google) :
+# MX de suivi.officinadisegni.fr -> mx.officinadisegni.fr (AAAA = l'IPv6 gratuite de l'appli). Le serveur écoute sur 2525.
+[[services]]
+  internal_port = 2525
+  protocol = "tcp"
+  auto_start_machines = true
+  auto_stop_machines = "off"
+  min_machines_running = 0
+  [[services.ports]]
+    port = 25
