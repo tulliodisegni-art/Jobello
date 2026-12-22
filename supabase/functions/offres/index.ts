@@ -199,6 +199,83 @@ async function chercherTalent(quoi: string, ville: string): Promise<Brute[]> {
   return out;
 }
 
+/* ---------- Sites carrières collés par la personne (22/12/2026, demande de Tullio) ----------
+   Dans l'appli, chaque société cible peut avoir le lien de sa page d'offres (cibles.carriere). Chaque matin on y cherche les
+   offres dont l'intitulé correspond à un poste visé. Workday, SmartRecruiters, Lever et Greenhouse ont une API publique ;
+   pour les autres sites, on lit les liens de la page (un site qui n'affiche ses offres qu'avec un navigateur reste vide). */
+const MOTS_VIDES_POSTE = new Set(["charge", "chargee", "responsable", "assistant", "assistante", "senior", "junior", "confirme", "stage", "stagiaire", "alternance", "alternant", "poste", "emploi", "offre", "france", "groupe"]);
+const motsPoste = (q: string) => mots(q).filter((w) => w.length >= 3 && !MOTS_VIDES_POSTE.has(w));
+function correspond(titre: string, postes: string[]): string {
+  const t = norm(titre), mt = mots(titre);
+  let best = "", n = 0;
+  for (const q of postes) {
+    const m = motsPoste(q); if (!m.length) continue;
+    const h = m.filter((w) => t.includes(" " + w + " ") || (w.length >= 5 && mt.some((x) => x.slice(0, 5) === w.slice(0, 5)))).length;
+    if (h > n && h >= Math.min(2, m.length)) { n = h; best = q; }
+  }
+  return best;
+}
+async function lireJson(url: string, init: RequestInit = {}) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
+  try { const r = await fetch(url, { ...init, signal: ctrl.signal, headers: { "User-Agent": UA, Accept: "application/json", ...(init.headers || {}) } }); if (!r.ok) { console.log("api", r.status, url.slice(0, 80)); return null; } return await r.json(); }
+  catch (e) { console.log("api", String(e).slice(0, 80)); return null; } finally { clearTimeout(t); }
+}
+function dateWorkday(s: string): string | null { // « Posted 3 Days Ago », « Posted Today », « Publié il y a 3 jours »
+  const n = norm(s), j = new Date();
+  if (/ today | aujourd hui /.test(n)) return j.toISOString().slice(0, 10);
+  if (/ yesterday | hier /.test(n)) { j.setDate(j.getDate() - 1); return j.toISOString().slice(0, 10); }
+  const m = n.match(/ (\d+) (days?|jours?) /); if (m) { j.setDate(j.getDate() - +m[1]); return j.toISOString().slice(0, 10); }
+  return null;
+}
+async function chercherSiteCarriere(nom: string, lien: string, postes: string[]): Promise<(Brute & { q: string })[]> {
+  let u: URL; try { u = new URL(lien); } catch { return []; }
+  const out: (Brute & { q: string })[] = [];
+  const garder = (titre: string, url: string, ville = "", date: string | null = null, description = "") => {
+    const q = correspond(titre, postes); if (!q || !url || out.some((o) => o.url === url)) return;
+    out.push({ url, titre: titre.trim(), entreprise: nom, ville, type: "", salaire: "", date, description, source: "Site carrière", q });
+  };
+  // Workday : https://<tenant>.wdN.myworkdayjobs.com/<langue>/<site>
+  if (/myworkdayjobs\.com$/.test(u.hostname)) {
+    const tenant = u.hostname.split(".")[0], seg = u.pathname.split("/").filter(Boolean).filter((x) => !/^[a-z]{2}-[A-Z]{2}$/.test(x));
+    const site = seg[0]; if (!site) return [];
+    for (const q of postes) {
+      const r = await lireJson(`https://${u.hostname}/wday/cxs/${tenant}/${site}/jobs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: q }) });
+      for (const j of r?.jobPostings || []) garder(j.title || "", `https://${u.hostname}/${site}${j.externalPath || ""}`, j.locationsText || "", dateWorkday(String(j.postedOn || "")));
+    }
+    return out;
+  }
+  // SmartRecruiters : jobs.smartrecruiters.com/<Société> ou careers.smartrecruiters.com/<Société>
+  if (/smartrecruiters\.com$/.test(u.hostname)) {
+    const co = u.pathname.split("/").filter(Boolean)[0]; if (!co) return [];
+    for (const q of postes) { const r = await lireJson(`https://api.smartrecruiters.com/v1/companies/${co}/postings?q=${encodeURIComponent(q)}&limit=50`);
+      for (const j of r?.content || []) garder(j.name || "", `https://jobs.smartrecruiters.com/${co}/${j.id}`, [j.location?.city, j.location?.country].filter(Boolean).join(", "), (j.releasedDate || "").slice(0, 10) || null); }
+    return out;
+  }
+  // Lever : jobs.lever.co/<société> ; Greenhouse : boards.greenhouse.io/<société> ou job-boards.greenhouse.io/<société>
+  if (u.hostname === "jobs.lever.co" || u.hostname === "jobs.eu.lever.co") {
+    const co = u.pathname.split("/").filter(Boolean)[0]; const api = u.hostname.includes(".eu.") ? "api.eu.lever.co" : "api.lever.co";
+    const r = await lireJson(`https://${api}/v0/postings/${co}?mode=json`);
+    for (const j of Array.isArray(r) ? r : []) garder(j.text || "", j.hostedUrl || "", j.categories?.location || "", j.createdAt ? new Date(j.createdAt).toISOString().slice(0, 10) : null);
+    return out;
+  }
+  if (/greenhouse\.io$/.test(u.hostname)) {
+    const co = u.pathname.split("/").filter(Boolean)[0]; const r = await lireJson(`https://boards-api.greenhouse.io/v1/boards/${co}/jobs`);
+    for (const j of r?.jobs || []) garder(j.title || "", j.absolute_url || "", j.location?.name || "", (j.updated_at || "").slice(0, 10) || null);
+    return out;
+  }
+  // Autres sites : les liens de la page dont le texte ressemble à un poste visé
+  const pg = await lirePage(u.href); if (!pg) return [];
+  for (const l of texte(pg.html, pg.url).split("\n")) {
+    for (const m of l.matchAll(/([^\[\]]{6,160}?)\s*\[(https?:\/\/[^\]\s]+)\]/g)) {
+      const titre = m[1].replace(/\s+/g, " ").trim(), url = m[2];
+      if (/linkedin|facebook|twitter|instagram|youtube|mailto:|\.pdf$/i.test(url) || titre.split(" ").length > 16) continue;
+      garder(titre, url);
+    }
+    if (out.length >= 15) break;
+  }
+  return out;
+}
+
 const SOURCES_TXT = "HelloWork, France Travail, LinkedIn, Jobijoba, Talent.com";
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const titre = norm(o.titre), desc = norm(o.titre + " " + o.description);
@@ -273,7 +350,24 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
         description: o.description, recherche: q, auto: true, ...n });
     }
   }
-  nouvelles.sort((a, b) => (a.mode === "prestataire" ? 1 : 0) - (b.mode === "prestataire" ? 1 : 0) || (b.score as number) - (a.score as number));
+  // sites carrières collés par la personne : même tri que le reste (au plus 15 sites, 3 à la fois)
+  if (!test) {
+    const cibs = ((await rest(`docs?owner=eq.${owner}&col=eq.cibles&select=data`)) || []).map((r: Record<string, any>) => r.data || {})
+      .filter((c: Record<string, any>) => c.carriere && /^https?:\/\//.test(c.carriere)).slice(0, 15);
+    for (let i = 0; i < cibs.length; i += 3) {
+      const lots = await Promise.all(cibs.slice(i, i + 3).map((c: Record<string, any>) => chercherSiteCarriere(String(c.nom || ""), String(c.carriere), postes.map(motEtu)).catch(() => [])));
+      for (const o of lots.flat()) {
+        stats["Site carrière"] = (stats["Site carrière"] || 0) + 1;
+        if (vus.has(o.url)) continue;
+        if (o.date && o.date < limite) continue;
+        const k = norm(o.entreprise + " " + o.titre); if (vuesCles.has(k)) continue; vuesCles.add(k);
+        if (eviter.some((e) => contient(norm(o.titre), e))) continue;
+        const n = noter(o, fiche, o.q);
+        nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: "", salaire: "", source: "Site carrière", date: o.date || "", description: "", recherche: o.q, auto: true, siteCarriere: true, ...n, mode: "direct" });
+      }
+    }
+  }
+  nouvelles.sort((a, b) => (b.siteCarriere ? 1 : 0) - (a.siteCarriere ? 1 : 0) || (a.mode === "prestataire" ? 1 : 0) - (b.mode === "prestataire" ? 1 : 0) || (b.score as number) - (a.score as number));
   const garder = modeR === "douce" ? nouvelles.filter((o) => o.verdict === "fonce").slice(0, 5)
     : modeR === "oeil" ? nouvelles.filter((o) => o.verdict !== "bof").slice(0, 8).map((o) => ({ ...o, evolution: true }))
     : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 25);
