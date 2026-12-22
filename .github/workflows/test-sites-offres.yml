@@ -1,0 +1,13 @@
+name: Test sites d'offres (temporaire)
+on:
+  push:
+    branches: ["claude/project-thread-b8h5ft"]
+    paths: [".github/workflows/test-sites-offres.yml", "tests-offres/**"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests-offres/sonde.mjs
