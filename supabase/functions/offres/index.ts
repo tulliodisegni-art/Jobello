@@ -232,6 +232,8 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
   const out: (Brute & { q: string })[] = [];
   const garder = (titre: string, url: string, ville = "", date: string | null = null, description = "") => {
     const q = correspond(titre, postes); if (!q || !url || out.some((o) => o.url === url)) return;
+    // grands groupes : on écarte les offres situées dans un autre pays (« Galway, County Galway, Ireland »)
+    if (ville && /,/.test(ville) && !/france|paris|lyon|marseille|toulouse|lille|bordeaux|nantes|strasbourg|rennes|grenoble|nice|montpellier/i.test(ville)) return;
     out.push({ url, titre: titre.trim(), entreprise: nom, ville, type: "", salaire: "", date, description, source: "Site carrière", q });
   };
   // Workday : https://<tenant>.wdN.myworkdayjobs.com/<langue>/<site>

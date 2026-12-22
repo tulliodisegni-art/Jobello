@@ -11,7 +11,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with: { deno-version: v2.x }
       - run: |
-          deno check supabase/functions/offres/index.ts || true
+
           sed '/^Deno.serve(/,$d' supabase/functions/offres/index.ts > /tmp/o.ts
           cat tests-offres/essai.ts >> /tmp/o.ts
           deno run -A /tmp/o.ts

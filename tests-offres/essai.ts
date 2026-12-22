@@ -1,14 +1,13 @@
-const postes = ["Ingénieur", "Chargé de communication", "Développeur", "Commercial", "Technicien"];
+const postes = ["Ingénieur", "Chargé de communication", "Développeur", "Commercial", "Data"];
 for (const [nom, lien] of [
-  ["Air Liquide (Workday)", "https://airliquidehr.wd3.myworkdayjobs.com/AirLiquideExternalCareer"],
   ["Medtronic (Workday)", "https://medtronic.wd1.myworkdayjobs.com/MedtronicCareers"],
-  ["Decathlon (SmartRecruiters)", "https://jobs.smartrecruiters.com/Decathlon"],
-  ["Qonto (Lever)", "https://jobs.lever.co/qonto"],
-  ["Doctolib (Greenhouse)", "https://job-boards.greenhouse.io/doctolib"],
-  ["Bertin (Taleez)", "https://bertin-technologies.taleez.com/"],
-  ["Sodern", "https://www.sodern.com/website/fr/carrieres/"],
+  ["Ubisoft (SmartRecruiters)", "https://jobs.smartrecruiters.com/Ubisoft2"],
+  ["Mistral (Lever)", "https://jobs.lever.co/mistral"],
+  ["Datadog (Greenhouse)", "https://job-boards.greenhouse.io/datadog"],
+  ["Page HTML (France Travail)", "https://candidat.francetravail.fr/offres/recherche?motsCles=ingenieur"],
+  ["Page HTML (Jobijoba)", "https://www.jobijoba.com/fr/query/?what=developpeur&where=Paris"],
 ]) {
-  const t0 = Date.now(); const L = await chercherSiteCarriere(nom, lien, postes);
-  console.log(`== ${nom} : ${L.length} offres (${Date.now() - t0} ms)`);
+  const L = await chercherSiteCarriere(nom, lien, postes);
+  console.log(`== ${nom} : ${L.length} offres`);
   for (const o of L.slice(0, 3)) console.log(`   ${o.titre} | ${o.ville} | ${o.date} | ${o.q} | ${o.url.slice(0, 90)}`);
 }
