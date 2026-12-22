@@ -271,6 +271,10 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
     for (const m of l.matchAll(/([^\[\]]{6,160}?)\s*\[(https?:\/\/[^\]\s]+)\]/g)) {
       const titre = m[1].replace(/\s+/g, " ").trim(), url = m[2];
       if (/linkedin|facebook|twitter|instagram|youtube|mailto:|\.pdf$/i.test(url) || titre.split(" ").length > 16) continue;
+      // une offre, pas un lien de menu ou de recherche : dernière partie de l'adresse avec un numéro ou un intitulé (« ingenieur-qualite-h-f-1234 »)
+      let der = ""; try { const v = new URL(url); if (/recherche|search|query|filter|[?&](q|k|what|keywords?)=/i.test(v.pathname + v.search)) continue; der = decodeURIComponent(v.pathname.split("/").filter(Boolean).pop() || ""); } catch { continue; }
+      if (!(/\d{3,}/.test(der) || (der.match(/[-_]/g) || []).length >= 2) && !/[?&](id|jobid|offre|job)=/i.test(url)) continue;
+      if (/^(emploi|emplois|offres?|voir|tous|toutes|rechercher|postuler|candidature spontan)/i.test(titre)) continue;
       garder(titre, url);
     }
     if (out.length >= 15) break;
