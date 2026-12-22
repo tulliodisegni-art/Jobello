@@ -21,7 +21,7 @@ import { lireSession, garderSession } from "./sessions.mjs";
 import { chercherTous } from "./chercheur.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
-import { courrierTous, lienConnexion, retourConnexion, deconnecter, cles as clesGoogle } from "./gmail.mjs";
+import { courrierTous, lienConnexion, retourConnexion, deconnecter, adresseSansGmail, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
@@ -232,9 +232,15 @@ http.createServer(async (req, res) => {
         const aller = await retourConnexion(cp, req.url, ADRESSE);
         res.writeHead(302, { location: aller, "cache-control": "no-store" }).end(); return;
       }
-      if ((chemin === "/gmail/lien" || chemin === "/gmail/deconnecter") && req.method === "POST") {
+      if ((chemin === "/gmail/lien" || chemin === "/gmail/deconnecter" || chemin === "/gmail/adresse") && req.method === "POST") {
         const owner = await proprietaire(sb, req);
         if (!owner) { res.writeHead(403, CORS).end(); return; }
+        if (chemin === "/gmail/adresse") {   // sans Gmail : juste l'adresse Jobolino où faire suivre ses mails
+          const { data: actif } = await cp.rpc("abonne_actif", { p_owner: owner });
+          if (!actif) { res.writeHead(403, CORS).end(); return; }
+          const source = (new URL(req.url, "https://x").searchParams.get("source") || "").toLowerCase();
+          res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(await adresseSansGmail(cp, owner, source))); return;
+        }
         if (chemin === "/gmail/deconnecter") { await deconnecter(cp, owner); res.writeHead(200, { ...CORS, "content-type": "application/json" }).end('{"ok":true}'); return; }
         if (!clesGoogle().id) { res.writeHead(503, CORS).end(); return; }
         res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ url: lienConnexion(owner, ADRESSE) })); return;

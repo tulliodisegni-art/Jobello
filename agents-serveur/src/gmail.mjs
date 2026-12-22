@@ -81,6 +81,22 @@ export async function retourConnexion(cp, url, adresse) {
   } catch (e) { console.error("gmail retour :", e.message); return aller("erreur"); }
 }
 
+// Testeurs sans Gmail (22/12/2026, Tullio) : leur boîte (iCloud, Outlook, Orange…) transfère ses mails vers leur adresse
+// Jobolino. On crée la ligne sans jeton (email vide, jeton vide) : la lecture passe par le transfert, rien ne part de chez eux
+// tant qu'ils n'ont pas branché un Gmail (retourConnexion remplit alors email et jeton, et garde adresse et transfert).
+export const SOURCES = ["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "autre"];
+export async function adresseSansGmail(cp, owner, source) {
+  const src = SOURCES.includes(source) ? source : "autre";
+  const { data: avant } = await cp.from("gmail").select("owner,adresse,transfert").eq("owner", owner).maybeSingle();
+  const adresse = avant?.adresse || adresseTransfert(owner);
+  const transfert = { ...(avant?.transfert || {}), source: src };
+  const { error } = avant
+    ? await cp.from("gmail").update({ adresse, transfert, maj: new Date().toISOString() }).eq("owner", owner)
+    : await cp.from("gmail").insert({ owner, email: "", jeton: "", lecture: false, adresse, transfert, traites: [], maj: new Date().toISOString() });
+  if (error) throw error;
+  return { adresse, source: src };
+}
+
 export async function deconnecter(cp, owner) {
   const { data } = await cp.from("gmail").select("jeton").eq("owner", owner).maybeSingle();
   const j = dechiffrer(data?.jeton);
@@ -291,7 +307,7 @@ export async function traiterMails(sb, cp, g, client, mails) {
             statut: { refus: "refus", entretien: "entretien", offre: "offre" }[r.type] || "envoyee", decision: "continuer", dateEnvoi: r.type === "accuse" ? (r.dateMail || "") : "", historique: [{ date: today(), texte: "Dossier créé depuis un mail (lu dans ton Gmail)" }], createdAt: new Date().toISOString() };
         } else c = structuredClone(c);
         appliquer(c, r, mail);
-        const seul = c.reponseMail && c.reponseMail.gmailId === mail.id && validerSeul(c, profil, toutes);
+        const seul = !!g.jeton && c.reponseMail && c.reponseMail.gmailId === mail.id && validerSeul(c, profil, toutes);   // sans Gmail branché, rien ne peut partir seul
         if (seul) auto++;
         await ecrireCand(sb, g.owner, c);
         rangés++;
@@ -402,7 +418,7 @@ async function relancesDe(sb, g, gm) {
 export async function courrierTous(sb, cp, client = new Anthropic()) {
   const { data: boites } = await cp.from("gmail").select("*").is("erreur", null);
   const bilan = [];
-  for (const g of boites || []) {
+  for (const g of (boites || []).filter((b) => b.jeton)) {   // jeton vide = boîte sans Gmail (transfert seul)
     const { data: actif } = await cp.rpc("abonne_actif", { p_owner: g.owner });
     if (!actif) continue;
     try {
