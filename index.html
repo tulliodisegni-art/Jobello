@@ -2057,12 +2057,13 @@ function renderPlats() {
 }
 
 /* Entraînement entretien : questions générales (entrainement/main) */
-let entrTheme = "Tous", entrEdit = null;
+let entrTheme = "Tous", entrEdit = null, entrGen = false;
 function renderEntr() {
   const el = $("#entr"); if (!el) return;
   const d = state.entr || {}, Q = d.questions || [], ok = new Set(d.ok || []);
   $("#fs-entr").textContent = Q.length ? `${Q.filter((x) => ok.has(x.id)).length} / ${Q.length} maîtrisées` : "";
-  if (!Q.length) { el.innerHTML = `<p class="muted" style="margin:0">Les questions arrivent…</p>`; return; }
+  if (!Q.length) { el.innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Les questions qu'on te posera presque partout (parcours, motivation, qualités, salaire…), avec une réponse tirée de ton CV à dire à voix haute.</p>
+    <div class="row"><button type="button" class="small primary" data-entr-gen${entrGen ? " disabled" : ""}>${entrGen ? "Claude prépare tes questions…" : "Préparer mes questions avec Claude"}</button></div>`; return; }
   const themes = ["Tous", ...new Set(Q.map((x) => x.theme))];
   const list = Q.filter((x) => entrTheme === "Tous" || x.theme === entrTheme);
   el.innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Lis la question, réponds à voix haute, puis ouvre la réponse pour comparer. Adapte-la avec tes mots ; les passages entre [crochets] sont à compléter.</p>
@@ -2078,7 +2079,8 @@ async function saveEntr(d, msg) {
   try { await state.db.doc("entrainement/main").set({ ...rest, updatedAt: new Date().toISOString() }); if (msg) toast(msg); } catch { toast("Enregistrement refusé, réessaie."); }
 }
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-entr-theme],[data-entr-ok],[data-entr-edit],[data-entr-save],[data-entr-cancel]"); if (!t || !t.closest("#entr")) return;
+  const t = e.target.closest("[data-entr-theme],[data-entr-ok],[data-entr-edit],[data-entr-save],[data-entr-cancel],[data-entr-gen]"); if (!t || !t.closest("#entr")) return;
+  if ("entrGen" in t.dataset) return entrGenerer();
   const d = { ...(state.entr || {}) };
   if (t.dataset.entrTheme) { entrTheme = t.dataset.entrTheme; return renderEntr(); }
   if (t.dataset.entrOk) { const ok = new Set(d.ok || []); ok.has(t.dataset.entrOk) ? ok.delete(t.dataset.entrOk) : ok.add(t.dataset.entrOk); d.ok = [...ok]; return saveEntr(d); }
@@ -2086,6 +2088,22 @@ document.addEventListener("click", (e) => {
   if ("entrCancel" in t.dataset) { entrEdit = null; return renderEntr(); }
   if (t.dataset.entrSave) { d.questions = (d.questions || []).map((x) => x.id === t.dataset.entrSave ? { ...x, a: $("#entr-ed").value.trim() } : x); entrEdit = null; return saveEntr(d, "Réponse enregistrée"); }
 });
+/* Pas encore de questions types (nouveau compte) : Claude les prépare d'après la fiche et le CV */
+async function entrGenerer() {
+  if (entrGen) return;
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
+  if (!state.profil?.fiche && !(state.profil?.postes || []).length) return toast("Remplis d'abord ta fiche (CV & lettres, « Modifier ma fiche »)");
+  entrGen = true; renderEntr();
+  try {
+    const r = await state.sample.json(`Prépare 12 questions d'entretien d'embauche qu'on pose presque partout, pour ce candidat (${metierProfil() || "voir son profil"}). Thèmes : « Parcours » (dont « Parlez-moi de vous »), « Motivation », « Qualités et défauts », « Situations » (une fois où…), « Salaire et conditions », « Questions pièges ». Pour chacune, une réponse de 60 à 120 mots à la première personne, naturelle à l'oral, fondée uniquement sur des faits réels de son CV ; mets entre [crochets] ce qu'il doit compléter lui-même (nom de l'entreprise, chiffre exact…). N'invente aucune expérience. Ajoute un conseil court. Réponds uniquement en JSON : [{"theme":"Parcours","q":"…","a":"…","tip":"…"}]
+
+${profileText().slice(0, 7000)}`, { cache: false });
+    const L = (Array.isArray(r) ? r : r?.questions || []).filter((x) => x && x.q && x.a).slice(0, 16);
+    if (!L.length) throw new Error("vide");
+    entrGen = false;
+    await saveEntr({ ...(state.entr || {}), questions: L.map((x, i) => ({ id: "g" + (i + 1), theme: String(x.theme || "Parcours"), q: String(x.q), a: String(x.a), tip: x.tip ? String(x.tip) : "" })), ok: [] }, "Tes questions d'entretien sont prêtes");
+  } catch (e) { entrGen = false; renderEntr(); toast((e && e.message && e.code) ? e.message : "Claude n'a pas pu préparer les questions : réessaie dans un instant"); }
+}
 /* Questions probables propres à une candidature (champ questionsEntretien) */
 function qPosteHTML(c) {
   const Q = c.questionsEntretien || [], live = ["a_envoyer", "envoyee", "relancee", "entretien"].includes(c.statut) && !archivedCand(c);
@@ -2818,14 +2836,44 @@ const humanStyle = () => `STYLE (le texte doit sembler écrit par le candidat lu
 - ${estMecanique() ? "Vocabulaire d'ingénieur mécanique, précis et technique : un recruteur technique doit reconnaître un ingénieur, pas un texte générique. Décris ce qu'il a fait avec les vrais termes du métier quand le CV les justifie : conception et reconception de pièces et de sous-ensembles, rétroconception, modélisation 3D et mises en plan en CAO (SolidWorks, CATIA V5), cotation fonctionnelle ISO GPS, tolérancement et chaînes de cotes, dimensionnement, choix des matériaux et des procédés (injection, surmoulage, usinage), prototypage, plans de validation, essais de qualification, dossiers de définition et de justification, industrialisation, suivi fournisseurs. Toujours dans des phrases naturelles, jamais en liste." : `Vocabulaire précis du métier du candidat (${metierProfil() || "voir son CV"}) : un recruteur du métier doit le reconnaître, pas un texte générique. Décris ce qu'il a fait avec les vrais termes de son métier, ceux que le CV justifie (missions, outils, dossiers, résultats). Toujours dans des phrases naturelles, jamais en liste.`}
 - Les mots-clés de l'offre : glisses-en quelques-uns naturellement dans les phrases, jamais en liste ni recopiés à la suite.${window.jobelloPeriodes?.regle() ? "\n" + window.jobelloPeriodes.regle() : ""}`;
 /* CV adapté à une offre : on remplace la ligne de titre et le paragraphe PROFIL, le reste du CV ne bouge pas */
+/* CV importé tel quel (texte d'un PDF, 22/12/2026) : on le remet au format des CV de l'appli, sans rien changer au fond.
+   - rubriques écrites « Expérience », « Formation »… → en MAJUSCULES (sinon tout le CV partait dans le bandeau du haut) ;
+   - ligne 2 « Métier · Ville · e-mail · téléphone » → le métier en ligne 2, les coordonnées en ligne 3
+     (sinon le CV adapté remplaçait toute la ligne et perdait l'e-mail et le téléphone) ;
+   - « Intitulé — Société, Ville — 2022 à aujourd'hui » (expériences) → « Intitulé · 2022 à aujourd'hui » puis « Société, Ville ».
+   Un CV déjà au bon format (rubriques en majuscules) ressort inchangé. */
+const CV_RUBRIQUE = /^(exp[ée]riences?( professionnelles?| significatives)?|parcours( professionnel)?|formations?( et dipl[ôo]mes)?|[ée]tudes|dipl[ôo]mes?( et formations?)?|comp[ée]tences?( techniques| cl[ée]s| et outils)?|savoir-faire|langues?|logiciels( et outils)?|outils|informatique|centres? d'int[ée]r[êe]ts?|loisirs|int[ée]r[êe]ts|profil( professionnel)?|r[ée]sum[ée]|[àa] propos( de moi)?|certifications?|projets?( et exp[ée]riences)?|r[ée]f[ée]rences|qualit[ée]s|b[ée]n[ée]volat|engagements?( associatifs?)?|publications|stages?|work experience|professional experience|experience|education|skills|languages|interests|summary|profile|projects)\s*:?$/i;
+function cvAuFormat(text) {
+  const L = String(text || "").replace(/\r/g, "").split("\n");
+  if (L.some((l) => { const t = l.trim(); return t.length > 2 && t.length <= 48 && /[A-ZÀ-Ý]{3}/.test(t) && t === t.toUpperCase() && CV_RUBRIQUE.test(t.replace(/\s*:$/, "")); })) return L.join("\n");
+  if (!L.some((l) => CV_RUBRIQUE.test(l.trim()))) return L.join("\n");
+  const out = []; let sec = "";
+  L.forEach((l, i) => {
+    const t = l.trim();
+    if (i === 1 && t && /@|\d{2}[\s.]\d{2}[\s.]\d{2}/.test(t) && /\s[·|•]\s/.test(t)) {
+      const P = t.split(/\s+[·|•]\s+/), titre = /@|\d{2}[\s.]\d{2}/.test(P[0]) ? "" : P.shift();
+      if (titre) out.push(titre);
+      out.push(P.join(" · ")); return;
+    }
+    if (t && t.length <= 48 && CV_RUBRIQUE.test(t)) { sec = t.replace(/\s*:$/, "").toUpperCase(); out.push(sec); return; }
+    if (/EXP[ÉE]RIENCE|PARCOURS|STAGE|PROJET/.test(sec) && / — | – | \| /.test(t) && /(19|20)\d{2}|aujourd|pr[ée]sent/i.test(t) && t.length < 140) {
+      const P = t.split(/\s+(?:—|–|\|)\s+/), k = P.findIndex((x, j) => j > 0 && /(19|20)\d{2}|aujourd|pr[ée]sent/i.test(x));
+      if (k > 0) { const date = P.splice(k, 1)[0], intitule = P.shift(); out.push(intitule + " · " + date); if (P.length) out.push(P.join(" — ")); return; }
+    }
+    out.push(l);
+  });
+  return out.join("\n");
+}
 const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim() === l.trim().toUpperCase();
 function tailorCV(text, titre, profil, poste, ville) {
-  const L = String(text || "").replace(/\r/g, "").split("\n");
+  const L = cvAuFormat(text).split("\n");
   if (titre && L.length > 1) L[1] = titre;
   const p = String(poste || "").replace(/\s*[\(\[]?\b[HF]\s*\/\s*[HF]\b[\)\]]?/gi, "").replace(/\s*-\s*$/, "").trim();
   if (p && /^recherche/i.test(L[2] || "")) L[2] = window.jobelloPeriodes?.etudiant() ? window.jobelloPeriodes.ligneCV() : `Recherche un poste ${dePoste(p)}${ville ? " · " + String(ville).replace(/\s*\(\d+\)/, "") : ""}`;
   const i = L.findIndex((l) => /^(PROFIL|R[ÉE]SUM[ÉE]|[ÀA] PROPOS)/.test(l.trim()));
   if (profil && i >= 0) { let j = i + 1; while (j < L.length && !isHead(L[j])) j++; L.splice(i + 1, j - i - 1, profil); }
+  // pas de rubrique PROFIL (CV importé) : on l'ajoute avant la première rubrique
+  else if (profil) { const h = L.findIndex((l, k) => k > 1 && isHead(l)); if (h > 0) L.splice(h, 0, "PROFIL", profil); }
   return L.join("\n");
 }
 /* Ce qu'on sait de la société et de la personne : sert à personnaliser chaque texte */
@@ -2961,7 +3009,7 @@ const isPdf = (d) => d.assetId && /\.pdf$/i.test(d.fichier || "") && d.pdfAJour 
 const mkHTML = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const noMk = (t) => String(t || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^_(.+?)_$/gm, "$1");
 function docBlocks(text, type) {
-  const lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.trim());
+  const lines = (type === "cv" ? cvAuFormat(text) : String(text || "")).replace(/\r/g, "").split("\n").map((l) => l.trim());
   if (type !== "cv") return lines.map((l) => l ? { k: "p", t: l } : { k: "gap" });
   const out = []; let head = true, sec = "", afterRole = false;
   lines.forEach((l, i) => {
@@ -5366,7 +5414,7 @@ async function prepDossier(url, btn) {
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
     liveStep("poste", { text: `Claude lit l'offre et tes ${cvs.length} CV…` });
-    const r = await state.sample.json(`Prépare la candidature complète d'un ingénieur à cette offre, en français. Réponds uniquement en JSON :
+    const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierProfil() || "voir son CV"}) à cette offre, en français. Réponds uniquement en JSON :
 {"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"Dispositifs médicaux|Automobile et industrie|Défense, aéronautique et spatial|Énergie|Autre","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
 Règles :
 - N'invente aucune expérience, diplôme ou compétence absente du CV.

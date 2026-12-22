@@ -159,7 +159,7 @@
     if (nom) r.nom = nom.split(/\s+/).map((w) => w === w.toUpperCase() && w.length > 1 ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
     const iNom = nom ? haut.indexOf(nom) : -1;
     const titre = haut.find((l, i) => i !== iNom && l.length >= 6 && l.length <= 90 && !/@|\d{2}[\s.]\d{2}|linkedin|http|^(tel|tél|e-?mail|adresse|lieu)/i.test(l) && !TITRES.test(normTxt(l)) && /[a-zà-ÿ]{3}/i.test(l) && (iNom < 0 || i > iNom));
-    if (titre) { r.titre = titre.replace(/\s*[|·•]\s*|\s{2,}/g, " · "); r.postes = [titre.split(/\s[|·•–-]\s|\s{2,}/)[0].trim()]; }
+    if (titre) { r.titre = titre.replace(/\s*[|·•]\s*|\s{2,}/g, " · "); r.postes = [titre.split(/\s[|·•–—-]\s|\s{2,}/)[0].trim()]; }
     const cp = text.match(/\b(\d{5})\s+([A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:[ \-][A-Za-zÀ-ÿ'’]+){0,3})/);
     const lieu = text.match(/(?:lieu|adresse|ville|domicile)\s*:?\s*([^\n·|]{3,50})/i);
     if (lieu) r.ville = lieu[1].split(/\s+(?:nationalit|t[ée]l[ ée.:]|e-?mail|linkedin|permis|n[ée]e? le|[âa]ge)/i)[0].replace(/[\s,]+(\d{2})$/, " ($1)").replace(/[\s,·]+$/, "").trim();
@@ -208,10 +208,15 @@ ${text.slice(0, 12000)}`, { cache: false });
       const text = await textePdf(file);
       if (text.replace(/\s/g, "").length < 80) { busy = false; found = "Je n'arrive pas à lire le texte de ce PDF (CV scanné ou en image ?). Remplis la fiche à la main, ou colle le texte de ton CV ci-dessous."; step = 0; draw(); return; }
       cvFile = file; cvText = text;
-      const avant = JSON.stringify(F);
-      fusion(lireTexte(text));
+      const avant = JSON.stringify(F), avantF = JSON.parse(avant), devine = lireTexte(text);
+      fusion(devine);
       let ia = false;
-      if (aiKey()) { found = "Claude lit ton CV…"; draw(); try { fusion(await lireIA(text), true); ia = true; } catch {} }
+      if (aiKey()) { found = "Claude lit ton CV…"; draw(); try {
+        const r = await lireIA(text);
+        // Claude a répondu : ses postes visés et ses langues remplacent ceux devinés par la lecture rapide
+        // (sinon une ligne d'expérience entière devenait un « poste visé », et « Espagnol » apparaissait 2 fois avec 2 niveaux)
+        ["postes", "langues"].forEach((k) => { if (Array.isArray(r[k]) && r[k].length) F[k] = F[k].filter((x) => avantF[k].includes(x) || !(devine[k] || []).includes(x)); });
+        fusion(r, true); ia = true; } catch {} }
       const c = F.competences.length + F.logiciels.length;
       found = `${ia ? "Claude a lu ton CV" : "J'ai lu ton CV"} : ${[F.nom && "tes coordonnées", F.titre && "ton métier", c && `${c} compétences et logiciels`, F.langues.length && `${F.langues.length} langue${F.langues.length > 1 ? "s" : ""}`, F.secteurs.length && "tes secteurs"].filter(Boolean).join(", ") || "peu d'informations"}. Vérifie et complète chaque étape.`;
       if (JSON.stringify(F) === avant && !ia) found = "J'ai lu ton CV mais je n'y ai rien trouvé de nouveau. Remplis la fiche à la main.";

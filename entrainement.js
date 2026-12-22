@@ -538,7 +538,27 @@
       : dem ? `<span>🏢 Claude prépare les questions propres à ${h(c.entreprise || "cette société")} ⏳ Elles arriveront ici toutes seules.</span>`
       : `<span>🏢 Pour des questions propres à ${h(c.entreprise || "cette société")}, Claude prépare tout seul les questions propres à la société sur sa fiche.</span><button type="button" class="small" data-en-fiche="${h(c.id)}" style="align-self:flex-start">Ouvrir la fiche</button>`}</div>`;
   }
+  // L'entretien technique (usinage, plans, cotation) ne sert qu'aux métiers de la mécanique.
+  // Pour les autres (communication, vente, santé…), l'onglet montre la prépa de tous les métiers :
+  // questions types avec Claude, le jour J, les questions pièges, les expériences STAR et le quiz.
+  const meca = () => { try { return typeof estMecanique !== "function" || estMecanique() || (P.simus || []).length > 0 || Object.keys(P.q || {}).length > 0; } catch { return true; } };
+  const TECH = ["q", "plans", "gdt", "ch"];
+  function adapterMetier() {
+    const m = meca();
+    TECH.forEach((k) => { const f = e$("#en-f-" + k); if (f) f.hidden = !m; });
+    const p = sec.querySelector(".en-head p");
+    if (p) p.textContent = m ? "Le jour J (posture, questions pièges, questions à poser) et la technique : questions du niveau 1 au niveau 3, plans à corriger, cotes, chaînes de cotes et tes expériences."
+      : "Les questions qu'on te posera, le jour J (posture, questions pièges, questions à poser) et tes expériences à raconter.";
+    const link = sec.querySelector("p.en-link"); if (link) link.hidden = !m;
+    let i = 0; sec.querySelectorAll(":scope > details.fold").forEach((f) => { if (f.hidden) return; const t = f.querySelector(".fold-t"); if (t) t.textContent = t.textContent.replace(/^\d+\.\s*/, ++i + ". "); });
+  }
   function renderHero() {
+    if (!meca()) {
+      e$("#en-hero").innerHTML = `<h2>S'entraîner avec Claude</h2>
+      <p>Les questions qu'on te pose presque partout (parcours, motivation, qualités, salaire), avec une réponse tirée de ton CV à dire à voix haute. Pour un entretien précis, ouvre sa fiche dans Suivi : Claude prépare les questions propres au poste.</p>
+      <div class="en-row"><a class="go" href="#documents" data-en-rh style="text-decoration:none;display:inline-flex;align-items:center">Voir mes questions</a></div>`;
+      return;
+    }
     const cs = candsEntretien();
     // tant que l'utilisateur n'a rien choisi : le prochain entretien, et ses domaines devinés d'après l'annonce
     if (ui.candAuto && (cs[0]?.id || "") !== ui.simuCand) { ui.simuCand = cs[0]?.id || ""; ui.domsAuto = true; }
@@ -738,7 +758,7 @@
   }
   function quitSimu() { clearInterval(oralT); ui.simu = null; ui.rev = false; const ov = e$("#en-ov"); if (ov) ov.remove(); document.body.style.overflow = ""; renderAll(); }
 
-  function renderAll() { if (sec.hidden && !ui.simu) return; renderHero(); renderQ(); renderPlans(); renderGdt(); renderCh(); renderStar(); sums(); }
+  function renderAll() { if (sec.hidden && !ui.simu) return; renderHero(); renderQ(); renderPlans(); renderGdt(); renderCh(); renderStar(); sums(); adapterMetier(); setTimeout(adapterMetier, 300); }
 
   /* ---------- Événements ---------- */
   const setQ = (id, s) => { P.q[id] = s; save(); };
