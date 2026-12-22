@@ -265,19 +265,20 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
     for (const j of r?.jobs || []) garder(j.title || "", j.absolute_url || "", j.location?.name || "", (j.updated_at || "").slice(0, 10) || null);
     return out;
   }
-  // Autres sites : les liens de la page dont le texte ressemble à un poste visé
+  // Autres sites : chaque lien <a> de la page ; son intitulé = le titre (h1-h4) qu'il contient, sinon son texte
   const pg = await lirePage(u.href); if (!pg) return [];
-  for (const l of texte(pg.html, pg.url).split("\n")) {
-    for (const m of l.matchAll(/([^\[\]]{6,160}?)\s*\[(https?:\/\/[^\]\s]+)\]/g)) {
-      // une carte d'offre entière peut être un seul lien : on garde le début (l'intitulé vient en premier)
-      const url = m[2], titre = m[1].replace(/\s+/g, " ").trim().split(" ").slice(0, 14).join(" ");
-      if (/linkedin|facebook|twitter|instagram|youtube|mailto:|\.pdf$/i.test(url)) continue;
-      // une offre, pas un lien de menu ou de recherche : dernière partie de l'adresse avec un numéro ou un intitulé (« ingenieur-qualite-h-f-1234 »)
-      let der = ""; try { const v = new URL(url); if (/recherche|search|query|filter|[?&](q|k|what|keywords?)=/i.test(v.pathname + v.search)) continue; der = decodeURIComponent(v.pathname.split("/").filter(Boolean).pop() || ""); } catch { continue; }
-      if (!(/\d{3,}/.test(der) || (der.match(/[-_]/g) || []).length >= 2) && !/[?&](id|jobid|offre|job)=/i.test(url)) continue;
-      if (/^(emploi|emplois|offres?|voir|tous|toutes|rechercher|postuler|candidature spontan)/i.test(titre)) continue;
-      garder(titre, url);
-    }
+  const html = pg.html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ");
+  for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let url = ""; try { url = new URL(decoder(m[1]), pg.url).href; } catch { continue; }
+    if (!/^https?:/i.test(url) || /linkedin|facebook|twitter|instagram|youtube|\.pdf$/i.test(url)) continue;
+    const h = m[2].match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
+    const titre = sansBalises(h ? h[1] : m[2]);
+    if (titre.length < 6 || titre.split(" ").length > 16) continue;
+    // une offre, pas un lien de menu ou de recherche : dernière partie de l'adresse avec un numéro ou un intitulé (« ingenieur-qualite-h-f-1234 »)
+    let der = ""; try { const v = new URL(url); if (/recherche|search|query|filter|[?&](q|k|what|keywords?)=/i.test(v.pathname + v.search)) continue; der = decodeURIComponent(v.pathname.split("/").filter(Boolean).pop() || ""); } catch { continue; }
+    if (!(/\d{3,}/.test(der) || (der.match(/[-_]/g) || []).length >= 2) && !/[?&](id|jobid|offre|job)=/i.test(url)) continue;
+    if (/^(emploi|emplois|offres?|voir|tous|toutes|rechercher|postuler|candidature spontan)/i.test(titre)) continue;
+    garder(titre, url);
     if (out.length >= 15) break;
   }
   return out;
