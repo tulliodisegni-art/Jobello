@@ -1,6 +1,6 @@
 // Fonction Supabase « offres » : la recherche automatique des offres pour les utilisateurs de Jobello
 // (tous sauf le propriétaire, qui a sa propre veille Claude). Sans IA, sans clé et sans frais (v5, 11/12/2026) :
-// les offres viennent des pages de résultats publiques de HelloWork et de France Travail (7 derniers jours),
+// les offres viennent des pages de résultats publiques de HelloWork, France Travail, LinkedIn, Jobijoba et Talent.com (7 derniers jours, 22/12/2026),
 // cherchées d'après la fiche de chacun (postes visés, ville, trajet, contrats, mots à éviter), notées par mots-clés,
 // puis rangées dans alertes/jour. (Adzuna abandonné : son API demande désormais une carte bancaire.)
 // Sur le site, le déclencheur push_jobello_offres envoie ensuite la notification « N nouvelles offres pour toi ».
@@ -61,10 +61,13 @@ function texte(html: string, base: string): string {
   h = decoder(h.replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, " "));
   return h.replace(/[ \t]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
 }
-async function lirePage(url: string) {
+const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function lirePage(url: string, essai = 0): Promise<{ html: string; url: string } | null> {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
   try {
     const r = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9", Accept: "text/html,application/xhtml+xml" } });
+    // LinkedIn répond 429 quand on enchaîne trop vite : on attend un peu et on réessaie une fois
+    if (r.status === 429 && !essai) { clearTimeout(t); await attendre(2500 + Math.random() * 1500); return lirePage(url, 1); }
     if (!r.ok) { console.log("page", r.status, url.slice(0, 80)); return null; }
     return { html: await r.text(), url: r.url };
   } catch (e) { console.log("page", String(e).slice(0, 100)); return null; } finally { clearTimeout(t); }
@@ -147,7 +150,7 @@ function dateFr(s: string): string | null { // « 15 décembre » → 2026-12-15
 }
 async function chercherLinkedIn(quoi: string, ville: string, rayon: number): Promise<Brute[]> {
   const out: Brute[] = [];
-  for (const start of [0, 25]) {
+  for (const start of [0]) {
     const p = new URLSearchParams({ keywords: quoi, location: ville || "France", f_TPR: "r604800", sortBy: "DD", start: String(start) });
     if (ville) p.set("distance", String(Math.max(5, Math.round(rayon / 1.6))));
     const pg = await lirePage(`https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?${p}`); if (!pg) break;
@@ -212,7 +215,6 @@ function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   return { score, verdict, mode, pourquoi };
 }
 
-const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function pourUtilisateur(owner: string, essai = false, test?: Record<string, any>, parCron = false) {
   const profil = test ? { postes: test.postes, fiche: { faite: "test", ville: test.ville, contrats: ["CDI"] } } : (await getDoc(owner, "profil/main")) || {};
   const fiche = profil.fiche || {};
