@@ -76,6 +76,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
+ *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  * @param {object} nav  { page, context }
  * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
@@ -133,7 +134,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       r = await client.beta.messages.create({
         model: modele, max_tokens: 4000, ...secours,
         output_config: { effort: "medium" },
-        system: [{ type: "text", text: SYSTEME, cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: t.systeme || SYSTEME, cache_control: { type: "ephemeral" } }],
         tools: OUTILS,
         messages: [{ role: "user", content: [...tache, { type: "text", text: texte }] }],
       });

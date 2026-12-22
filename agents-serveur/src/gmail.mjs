@@ -317,7 +317,7 @@ async function telechargerPdf(f, owner) {
 // Envoie ce que la personne a validé dans l'appli, EXACTEMENT tel quel (règle de Tullio du 17/12/2026)
 export async function envoyerValides(sb, cp, g, gm) {
   const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "candidatures")
-    .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours)");
+    .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours),data->dossierCompetences->>statut.in.(reponse_validee,envoi_en_cours)");
   let n = 0; const faits = [];
   for (const d of data || []) {
     if (n >= MAX_ENVOIS) break;
@@ -352,7 +352,22 @@ export async function envoyerValides(sb, cp, g, gm) {
       } catch (e) { console.error("gmail merci :", e.message); c = await relire(); if (c) { c.mailAuto = { ...c.mailAuto, statut: "erreur", valide: false, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
       c = await relire(); if (!c) continue;
     }
-    // 3. Candidature par e-mail validée (CV et lettre en PDF joints)
+    // 3. Réponse au recruteur pour un dossier de compétences, validée (bouton « Créer le dossier de compétences », dossier.mjs)
+    const D = c.dossierCompetences;
+    if (D && ["reponse_validee", "envoi_en_cours"].includes(D.statut) && D.valide === true && String(D.reponse || "").trim() && !D.reponseEnvoyeeLe) {
+      if (!okMail(D.a) || relais(D.a)) { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison: "Il manque l'adresse de la personne : ajoute-la puis valide" }; await ecrireCand(sb, g.owner, c); continue; }
+      try {
+        if (D.statut === "envoi_en_cours" && Date.now() - Date.parse(D.enCoursLe || 0) < 30 * 60e3) continue; // un autre passage s'en occupe
+        c.dossierCompetences = { ...D, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        const en = /^(dear|hello|hi)\b/i.test(D.reponse.trim());
+        await gm.envoyer(mime({ a: D.a, objet: en ? "Re: Skills file completed" : "Re: Dossier de compétences complété", texte: D.reponse, enReponseA: D.messageId || "" }), D.gmailThread || undefined);
+        c = await relire(); c.dossierCompetences = { ...c.dossierCompetences, statut: "fait", reponseEnvoyeeLe: new Date().toISOString(), reponseEnvoyee: D.reponse };
+        histo(`Réponse envoyée à ${D.a} depuis ton Gmail : dossier de compétences complété (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("dossier:" + id);
+        await pousser(sb, g.owner, "dossier-fait:" + id + ":" + (D.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, `Dossier de compétences complété : envoyé à ${D.a}, comme tu l'as validé.`, "./?ouvrir=" + id);
+      } catch (e) { console.error("gmail dossier :", e.message); c = await relire(); if (c) { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: "L'envoi a échoué : " + String(e.message).slice(0, 100) }; await ecrireCand(sb, g.owner, c); } }
+      c = await relire(); if (!c) continue;
+    }
+    // 4. Candidature par e-mail validée (CV et lettre en PDF joints)
     const C = c.mailCandidature;
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
       if (c.statut === "envoyee") { c.mailCandidature = { ...C, statut: "envoye" }; await ecrireCand(sb, g.owner, c); continue; }

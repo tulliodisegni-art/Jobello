@@ -4884,22 +4884,25 @@ function dcRepHTML(c) {
    c.dossierCompetences.statut : a_chercher (demandé par le bouton) → a_remplir → en_cours → a_repondre → reponse_a_valider → reponse_validee → fait
    (ou introuvable / bloque / cv_a_deposer). */
 const DC_EN_COURS = ["a_chercher", "a_remplir", "en_cours", "a_repondre"];
+const dcServeur = () => !proprio() && !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
 function dcNextRun() {
+  if (dcServeur()) return "dans quelques minutes";
   const d = new Date(), h = d.getHours(), m = d.getMinutes();
   if (h < 8 || (h === 8 && m < 37)) return "vers 8 h 37"; if (h > 21 || (h === 21 && m >= 37)) return "demain vers 8 h 37";
   return `vers ${m < 37 ? h : h + 1} h 37`;
 }
 function dcAskHTML(c) {
-  if (!proprio() || archivedCand(c) || c.statut === "a_envoyer") return "";
+  if (!(proprio() || dcServeur()) || archivedCand(c) || c.statut === "a_envoyer") return "";
   const d = c.dossierCompetences || null, st = d && d.statut, ent = esc(c.entreprise || "la société");
   if (st === "reponse_a_valider" || st === "reponse_validee") return "";
   const voir = d && d.lien ? ` <a href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir le dossier</a>` : "";
-  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui de ${ent} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? " en ce moment, dans ton Chrome." : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
-  if (st === "cv_a_deposer") return `<div class="tip warn-tip">📋 <b>À toi de jouer : dépose ton CV général dans l'onglet du dossier</b> (CV_Tullio_Disegni_general.pdf, sur ton Bureau), je fais le reste au passage suivant.${voir}</div>`;
+  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui de ${ent} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « En direct »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
+  if (st === "cv_a_deposer") return `<div class="tip warn-tip">📋 <b>À toi de jouer : dépose ton CV dans l'onglet du dossier</b>${proprio() ? " (CV_Tullio_Disegni_general.pdf, sur ton Bureau)" : ""}, je fais le reste au passage suivant.${voir}</div>`;
   if (st === "bloque") return `<div class="tip warn-tip">📋 <b>Ton dossier ${ent} t'attend</b> : ${esc(d.raison || "je n'ai pas pu le finir")}.${d.pageAFinir ? ` <a href="${esc(d.pageAFinir)}" target="_blank" rel="noopener">Ouvrir la page à finir</a>` : voir}<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="dc-ask">C'est fait, reprends</button></div></div>`;
-  const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail de ${c.entreprise || "cette société"} qui demande un dossier de compétences`)}. Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie.</p>` : "";
+  const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail de ${c.entreprise || "cette société"} qui demande un dossier de compétences`)}${dcServeur() ? "" : ". Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie"}.</p>` : "";
+  const colle = st === "introuvable" || dcServeur() ? `<div class="field" style="margin:4px 0"><label for="dc-colle">${st === "introuvable" ? "Colle ici le lien du dossier (ou le mail entier)" : "Le lien du dossier, si tu l'as (facultatif)"}</label><textarea id="dc-colle" class="short" rows="2" placeholder="https://…"></textarea></div>` : "";
   const fait = st === "fait" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">✓ Dossier de compétences rempli${d.reponseEnvoyeeLe ? " et réponse envoyée le " + esc(fmt(String(d.reponseEnvoyeeLe).slice(0, 10))) : ""}.${voir}</p>` : "";
-  return `${ko}${fait}<div class="row"><button type="button" class="${modeOf(c) === "prestataire" ? "" : "small "}${st ? "ghost" : ""}" data-act="dc-ask">📋 ${st === "fait" ? "Refaire" : "Créer"} le dossier de compétences</button></div>`;
+  return `${ko}${fait}${colle}<div class="row"><button type="button" class="${modeOf(c) === "prestataire" ? "" : "small "}${st ? "ghost" : ""}" data-act="dc-ask">📋 ${st === "fait" ? "Refaire" : "Créer"} le dossier de compétences</button></div>`;
 }
 /* ---------- Suite d'une candidature après un entretien, jusqu'au point final ---------- */
 let suiteMode = "", hadCallOpen = false, stopOpen = false;
@@ -5873,9 +5876,10 @@ $("#overlay").addEventListener("click", async (e) => {
       if (act === "dc-ask") {
         c.dossierCompetences = d.statut === "bloque" || d.statut === "cv_a_deposer" ? { ...d, statut: d.lien ? "a_remplir" : "a_chercher", reprendreLe: new Date().toISOString() }
           : { statut: "a_chercher", demandeLe: new Date().toISOString(), parBouton: true, ...(d.statut === "fait" && d.gmailInvitation ? { ancienneInvitation: d.gmailInvitation } : {}) };
+        const colle = ($("#dc-colle")?.value || "").trim().slice(0, 8000); if (colle) c.dossierCompetences.colle = colle;
         c.historique.push({ date: todayISO(), texte: `Dossier de compétences demandé : Claude cherche le mail de ${c.entreprise || "la société"} et le remplit` });
       } else { c.dossierCompetences = { ...d, statut: "annule", annuleLe: new Date().toISOString() }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences annulé par toi" }); }
-      if (await saveCand(c)) { toast(act === "dc-ask" ? `C'est parti : je cherche le mail et je remplis le dossier ${dcNextRun()}` : "D'accord, j'arrête"); drawCandSum(); }
+      if (await saveCand(c)) { if (act === "dc-ask" && dcServeur() && window.jobelloDossierServeur) window.jobelloDossierServeur(); toast(act === "dc-ask" ? `C'est parti : je cherche le mail et je remplis le dossier ${dcNextRun()}` : "D'accord, j'arrête"); drawCandSum(); }
       return;
     }
     if (act === "dc-ok" || act === "dc-no" || act === "dc-cancel") {
