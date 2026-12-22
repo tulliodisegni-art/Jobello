@@ -269,8 +269,9 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
   const pg = await lirePage(u.href); if (!pg) return [];
   for (const l of texte(pg.html, pg.url).split("\n")) {
     for (const m of l.matchAll(/([^\[\]]{6,160}?)\s*\[(https?:\/\/[^\]\s]+)\]/g)) {
-      const titre = m[1].replace(/\s+/g, " ").trim(), url = m[2];
-      if (/linkedin|facebook|twitter|instagram|youtube|mailto:|\.pdf$/i.test(url) || titre.split(" ").length > 16) continue;
+      // une carte d'offre entière peut être un seul lien : on garde le début (l'intitulé vient en premier)
+      const url = m[2], titre = m[1].replace(/\s+/g, " ").trim().split(" ").slice(0, 14).join(" ");
+      if (/linkedin|facebook|twitter|instagram|youtube|mailto:|\.pdf$/i.test(url)) continue;
       // une offre, pas un lien de menu ou de recherche : dernière partie de l'adresse avec un numéro ou un intitulé (« ingenieur-qualite-h-f-1234 »)
       let der = ""; try { const v = new URL(url); if (/recherche|search|query|filter|[?&](q|k|what|keywords?)=/i.test(v.pathname + v.search)) continue; der = decodeURIComponent(v.pathname.split("/").filter(Boolean).pop() || ""); } catch { continue; }
       if (!(/\d{3,}/.test(der) || (der.match(/[-_]/g) || []).length >= 2) && !/[?&](id|jobid|offre|job)=/i.test(url)) continue;
