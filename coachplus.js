@@ -192,6 +192,8 @@
 
   /* ---------- Pass Coach+ ---------- */
   let etat = null, admin = null, adminEssaye = false, gmail = null;
+  // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
+  window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}

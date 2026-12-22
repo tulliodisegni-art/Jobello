@@ -236,7 +236,9 @@
     document.querySelectorAll(".jb-ov").forEach((x) => x.remove());
     if (document.querySelector(".nt-ov")) return;
     const ov = document.createElement("div"); ov.className = "nt-ov"; document.body.appendChild(ov);
-    const close = () => { ov.remove(); majCloche(); };
+    const esc0 = (e) => { if (e.key === "Escape") close(); };
+    const close = () => { ov.remove(); removeEventListener("keydown", esc0); majCloche(); };
+    addEventListener("keydown", esc0); // Échap, et le bouton retour d'Android (native.js envoie Échap)
     ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
     const draw = async (msg) => {
       const e = await etat(), p = prefs(), H = heure(), on = e.k === "on";
