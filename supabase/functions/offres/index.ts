@@ -4,7 +4,7 @@
 // cherchées d'après la fiche de chacun (postes visés, ville, trajet, contrats, mots à éviter), notées par mots-clés,
 // puis rangées dans alertes/jour. (Adzuna abandonné : son API demande désormais une carte bancaire.)
 // Sur le site, le déclencheur push_jobello_offres envoie ensuite la notification « N nouvelles offres pour toi ».
-// Appels : chaque matin par pg_cron (en-tête x-cron = push_config.cron_secret), ou par l'appli pour un seul
+// Appels : 5 fois par jour par pg_cron (7 h, 10 h, 13 h, 16 h, 19 h, heure de Paris, depuis le 22/12/2026) (en-tête x-cron = push_config.cron_secret), ou par l'appli pour un seul
 // utilisateur (« Chercher maintenant », avec son jeton de connexion, une fois par heure au plus).
 // « Verify JWT » est désactivé : la fonction vérifie elle-même le code du réveil ou le jeton.
 
@@ -400,6 +400,11 @@ Deno.serve(async (req) => {
       essai = !!corps.essai; // essai : cherche sans rien écrire
       const rows = (await rest("docs?path=eq.profil/main&select=owner,faite:data->fiche->>faite")) || [];
       cibles = rows.filter((r: Record<string, string>) => r.faite && r.owner !== PROPRIO).map((r: Record<string, string>) => r.owner);
+      // 5 passages par jour (22/12/2026, demande de Tullio) : on commence par ceux qui attendent depuis le plus longtemps,
+      // on saute ceux cherchés il y a moins de 2 h, et on s'arrête avant la limite de temps : le passage suivant reprend la suite.
+      const der = new Map<string, number>(((await rest("docs?path=eq.alertes/jour&select=owner,le:data->auto->>le")) || [])
+        .map((r: Record<string, string>) => [r.owner, Date.parse(r.le || "") || 0]));
+      cibles = cibles.filter((o) => Date.now() - (der.get(o) || 0) > 2 * 3600e3).sort((a, b) => (der.get(a) || 0) - (der.get(b) || 0));
       if (corps.owner) cibles = cibles.filter((o) => o.startsWith(String(corps.owner)));
       if (corps.test) return json(await pourUtilisateur("test", true, corps.test)); // essai sur une fiche fictive
     } else {
@@ -411,8 +416,9 @@ Deno.serve(async (req) => {
       if (a?.auto?.le && Date.now() - Date.parse(a.auto.le) < 60 * 60e3) return json({ attendre: true, le: a.auto.le });
       cibles = [id];
     }
-    const out = [];
+    const out = [], debut = Date.now();
     for (const o of cibles) {
+      if (cron && Date.now() - debut > 100e3) { out.push({ owner: "suite", ignore: `${cibles.length - out.length} au passage suivant` }); break; }
       try { out.push(await pourUtilisateur(o, essai, undefined, !!cron)); }
       catch (e) { out.push({ owner: o, erreur: String(e).slice(0, 200) }); }
     }

@@ -83,7 +83,7 @@
     const intit = cib.intitules || [];
     const todo = (cib.alertes || []).filter((a) => a.statut === "a_corriger"), xyz = cib.xyz || [], xyzOk = xyz.filter((x) => (x.reponse || "").trim()).length;
     p.innerHTML = head + `
-      <details class="sec"><summary>Les ${intit.length} postes pour lesquels tu es le plus qualifié <small>la veille les cherche chaque matin</small></summary><div class="body">
+      <details class="sec"><summary>Les ${intit.length} postes pour lesquels tu es le plus qualifié <small>la veille les cherche 5 fois par jour</small></summary><div class="body">
         <p class="muted" style="margin:0;font-size:.85rem">Touche un intitulé pour chercher les offres. Les plus foncés sont ton cœur de métier.</p>
         <div class="cb-chips">${intit.map((x) => `<button type="button" class="${x.niveau === "coeur" ? "cb-core" : ""}" data-cib-q="${esc(x.titre)}">${esc(x.titre)}</button>`).join("")}</div>
         <textarea id="cib-intit" hidden>${esc(intit.map((x) => x.titre).join("\n"))}</textarea>

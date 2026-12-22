@@ -1973,7 +1973,7 @@ function openCible(id) {
       <div class="field"><label for="g-nom">Société</label><input id="g-nom" value="${esc(editing.nom)}"></div>
       <div class="field"><label for="g-dom">Secteur</label><input id="g-dom" list="dl-gdom" value="${esc(editing.domaine)}">${datalist("dl-gdom", ["Dispositifs médicaux", "Automobile et industrie", "Défense, aéronautique et spatial", "Énergie", "Autre"])}</div>
     </div>
-    <div class="field"><label for="g-car">Lien de leur site carrière</label><input id="g-car" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(editing.carriere || "")}" placeholder="https://… (la page où sont leurs offres)"><p class="muted" style="margin:4px 0 0;font-size:.8rem">Colle l'adresse de la page qui liste leurs offres. Chaque matin, Jobolino y cherche celles qui correspondent à tes postes visés et les ajoute à tes offres.</p></div>
+    <div class="field"><label for="g-car">Lien de leur site carrière</label><input id="g-car" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(editing.carriere || "")}" placeholder="https://… (la page où sont leurs offres)"><p class="muted" style="margin:4px 0 0;font-size:.8rem">Colle l'adresse de la page qui liste leurs offres. 5 fois par jour, Jobolino y cherche celles qui correspondent à tes postes visés et les ajoute à tes offres.</p></div>
     <div class="field"><label for="g-mode">Type d'employeur</label><select id="g-mode">${opts([["direct", "Embauche en direct"], ["prestataire", "Société de prestation (2e choix)"]], editing.mode || "direct")}</select></div>
     <div class="field"><label for="g-rech">Équipes à chercher sur LinkedIn</label><input id="g-rech" value="${esc(editing.recherche)}" placeholder="ex. ingénieur R&D, bureau d'études, essais"></div>
     <div class="field"><label for="g-notes">Notes</label><textarea id="g-notes">${esc(editing.notes)}</textarea></div>
@@ -2398,7 +2398,7 @@ function carIntroHTML(n) {
     <ol style="margin:0;padding-left:18px"><li>Pense aux employeurs de ton métier près de chez toi : ceux où tu aimerais travailler, ceux de tes anciens collègues, ceux qui publient souvent sur Indeed ou France Travail.</li>
     <li>Cherche « <i>nom de la société</i> carrières » ou « <i>nom</i> recrutement » : c'est leur site candidat.</li>
     <li>Crée ton compte candidat, dépose ton CV et une alerte « ${esc(m || "ton métier")} ». Beaucoup d'offres n'y sont publiées nulle part ailleurs.</li>
-    <li>Colle le lien de leur page d'offres avec « Ajouter un site carrière » : Jobolino y cherchera tes offres chaque matin.</li></ol></div></details>
+    <li>Colle le lien de leur page d'offres avec « Ajouter un site carrière » : Jobolino y cherchera tes offres 5 fois par jour.</li></ol></div></details>
     <div class="row" style="margin:0 0 8px"><button type="button" class="small" data-action="new-cible">+ Ajouter un site carrière (lien)</button></div>`;
   if (!state.sample?.json) return comment;
   return `<div class="tip" style="margin:0 0 8px"><b>${n ? "Ajouter d'autres sociétés" : "Les entreprises qui recrutent ton métier"}</b><br><span class="muted" style="font-size:.86rem">Claude te propose une quinzaine d'employeurs qui recrutent des ${esc(m || "profils comme toi")}${v ? " autour de " + esc(v) : ""}, avec le lien pour trouver leur site carrière.</span>
@@ -2451,7 +2451,7 @@ function renderCareers(q) {
       <div class="links"><a href="${esc(url)}" target="_blank" rel="noopener" style="background:var(--accent-soft);color:var(--accent)">${c.carriere ? "Postuler sur leur site" : "Trouver leur site carrière"}</a>
         <a href="${esc(liPeople(`"${c.nom}" talent acquisition OR recrutement OR RH`))}" target="_blank" rel="noopener">Recruteurs LinkedIn</a>
         <a href="#plateformes" role="button" data-cible="${esc(c.id)}">${c.carriere ? "Modifier le lien" : "Coller leur lien"}</a>
-        ${ap[0] ? `<a href="#plateformes" role="button" data-open="${esc(ap[0].id)}">Ma candidature</a>` : ""}</div>${c.carriere ? `<small class="muted">🔎 Jobolino y cherche tes offres chaque matin</small>` : ""}</div>`; };
+        ${ap[0] ? `<a href="#plateformes" role="button" data-open="${esc(ap[0].id)}">Ma candidature</a>` : ""}</div>${c.carriere ? `<small class="muted">🔎 Jobolino y cherche tes offres 5 fois par jour</small>` : ""}</div>`; };
   const sort = (a, b) => (applied(b).length > 0) - (applied(a).length > 0) || (a.domaine || "").localeCompare(b.domaine || "", "fr") || a.nom.localeCompare(b.nom, "fr");
   const dir = state.cibles.filter((c) => c.mode !== "prestataire"), x = state.cibles.filter((c) => c.mode === "prestataire").sort(sort);
   const g = dir.filter((c) => (c.categorie || "groupe") !== "pme").sort(sort), p = dir.filter((c) => c.categorie === "pme").sort(sort);
@@ -5241,7 +5241,7 @@ function veilleBar() {
   const r = v.rattrapage && !v.rattrapage.fait ? v.rattrapage : null;
   const txt = r ? `Veille reprise : rattrapage des offres depuis le ${esc(fmt(r.depuis).replace(/\.$/, ""))} au prochain passage (${prochainPassage()}).`
     : v.rattrapage?.fait && v.reprisLe && daysBetween(v.rattrapage.fait.slice(0, 10), todayISO()) <= 1 ? `Rattrapage fait${v.rattrapage.ajoutees != null ? " : " + v.rattrapage.ajoutees + " offre" + (v.rattrapage.ajoutees > 1 ? "s" : "") + " ajoutée" + (v.rattrapage.ajoutees > 1 ? "s" : "") : ""}. ${veilleInvite() ? "" : " La veille cherche chaque jour à 7h54, 12h37 et 17h37."}`
-    : veilleInvite() ? "Veille active : de nouvelles offres chaque matin." : "Veille active : de nouvelles offres chaque jour (7h54, 12h37, 17h37).";
+    : veilleInvite() ? "Veille active : de nouvelles offres 5 fois par jour (de 7 h à 19 h)." : "Veille active : de nouvelles offres chaque jour (7h54, 12h37, 17h37).";
   return `<span class="veille-t"><span class="veille-dot" aria-hidden="true"></span>${txt}</span><button type="button" class="small ghost" data-veille="arreter">⏸ Arrêter la veille</button>`;
 }
 function renderVeille() {
