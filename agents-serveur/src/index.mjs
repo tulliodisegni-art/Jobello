@@ -22,7 +22,7 @@ import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous } from "./chercheur.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
-import { courrierTous, lienConnexion, retourConnexion, deconnecter, adresseSansGmail, cles as clesGoogle } from "./gmail.mjs";
+import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
@@ -246,8 +246,14 @@ http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
     try {
       if (chemin === "/gmail/retour" && req.method === "GET") {
-        const aller = await retourConnexion(cp, req.url, ADRESSE);
+        const emailCompte = async (o) => { const { data } = await sb.auth.admin.getUserById(o); return data?.user?.email || ""; };
+        const aller = await retourConnexion(cp, req.url, ADRESSE, emailCompte);
+        if (aller && aller.page) { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer" }).end(aller.page); return; }
         res.writeHead(302, { location: aller, "cache-control": "no-store" }).end(); return;
+      }
+      if (chemin === "/gmail/confirmer" && req.method === "POST") {
+        let corps = ""; for await (const m of req) { corps += m; if (corps.length > 2000) break; }
+        res.writeHead(303, { location: await confirmerConnexion(cp, corps), "cache-control": "no-store" }).end(); return;
       }
       if ((chemin === "/gmail/lien" || chemin === "/gmail/deconnecter" || chemin === "/gmail/adresse") && req.method === "POST") {
         const owner = await proprietaire(sb, req);

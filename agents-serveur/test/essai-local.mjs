@@ -227,5 +227,7 @@ console.log("Chercheur : tous les essais sont passés ✓");
   assert.equal(await hoteInterne("https://piege.exemple.fr/x", faux({ "piege.exemple.fr": ["127.0.0.1"] })), true);
   assert.equal(await hoteInterne("https://fly.exemple.fr/x", faux({ "fly.exemple.fr": ["fdaa:0:1::3"] })), true);
   assert.equal(await hoteInterne("https://ok.exemple.fr/x", faux({ "ok.exemple.fr": ["93.184.216.34"] })), false);
+  assert.equal(await hoteInterne("https://inconnu.exemple.fr/x", faux({})), true, "nom sans adresse : refusé");
+  assert.equal(await hoteInterne("https://panne.exemple.fr/x", async () => { throw new Error("ENOTFOUND"); }), true, "nom introuvable : refusé");
   console.log("✓ gardes : liens de fichiers et réseau interne");
 }
