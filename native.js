@@ -126,12 +126,61 @@
   if (App) {
     const recevoir = (u, auLancement) => {
       let x; try { x = new URL(u); } catch (e) { return; }
-      if (x.protocol !== "jobolino:" || !x.search) return;
+      if (x.protocol !== "jobolino:") return;
+      // widget de l'écran d'accueil : jobolino://candidature?id=… ouvre le dossier, jobolino://offres l'onglet Offres
+      if (["candidature", "offres", "ouvrir"].includes(x.host)) { ouvrirDepuisWidget(x.host, x.searchParams.get("id")); return; }
+      if (!x.search) return;
       try { if (auLancement && sessionStorage.getItem("partage.lu") === u) return; sessionStorage.setItem("partage.lu", u); } catch (e) {}
       location.replace(location.pathname + x.search);
     };
     App.getLaunchUrl().then((r) => r && r.url && recevoir(r.url, true)).catch(() => {});
     App.addListener("appUrlOpen", (e) => e && e.url && recevoir(e.url, false));
+  }
+
+  /* ---------- widgets de l'écran d'accueil (ios/App/WidgetAccueil, android …/WidgetAccueil.java) ----------
+     Ta prochaine action (la 1re de « À faire »), tes entretiens à venir et le nombre d'offres à trier. Écrit pour le
+     widget à l'ouverture de l'appli puis quand on la quitte. Rien n'est envoyé sur internet. */
+  const Widget = plugin("Widget");
+  const propre = (t) => String(t || "").replace(/\s+·\s+/g, ", ").trim();
+  function donneesWidget() {
+    if (typeof state === "undefined" || !state.loaded || typeof homeTasks !== "function") return null;
+    const d = new Date(), jour = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const t = homeTasks().find((x) => x.k !== "ent" && x.c);
+    const ents = state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c))
+      .sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))).slice(0, 4)
+      .map((c) => ({ id: c.id, societe: c.entreprise || "", poste: c.poste || "", date: c.dateEntretien, heure: (c.heureEntretien || "").slice(0, 5), type: propre(c.typeEntretien) }));
+    return {
+      jour,
+      action: t ? { id: t.c.id, titre: propre(t.t), sous: propre(t.s || t.c.poste), quand: propre(t.w) } : null,
+      entretiens: ents,
+      offres: typeof window.jbOffresATrier === "function" ? window.jbOffresATrier() : 0,
+      vide: !state.cands.length
+    };
+  }
+  if (Widget) {
+    let dernier = "";
+    const envoyer = () => {
+      let d = null; try { d = donneesWidget(); } catch (e) {}
+      if (!d) return;
+      const texte = JSON.stringify(d);
+      if (texte === dernier) return;
+      Widget.maj({ donnees: texte, images: [] }).then(() => { dernier = texte; }).catch(() => {});
+    };
+    addEventListener("load", () => setTimeout(envoyer, 8000));
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") envoyer(); });
+    if (App) App.addListener("appStateChange", (e) => { if (e && !e.isActive) envoyer(); });
+  }
+  function ouvrirDepuisWidget(quoi, id) {
+    if (quoi === "offres") { location.hash = "plateformes"; return; }
+    if (quoi !== "candidature" || !id) return;
+    let essais = 0;
+    const t = setInterval(() => {
+      essais++;
+      let ok = false;
+      try { ok = state.loaded && state.cands.some((c) => c.id === id); } catch (e) {}
+      if (ok && typeof openCand === "function") { clearInterval(t); openCand(id); }
+      else if (essais > 60) clearInterval(t);
+    }, 250);
   }
 
   /* ---------- barre d'état assortie au thème (clair, sombre ou celui du téléphone) ---------- */

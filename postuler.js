@@ -121,6 +121,7 @@
   /* ---------- Les offres à faire défiler ---------- */
   const isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire";
   const aDefiler = () => openOffers().filter((o) => !demandeOf(o)).sort((x, y) => isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50));
+  window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
   /* ---------- Le deck ---------- */
   let deck = null;

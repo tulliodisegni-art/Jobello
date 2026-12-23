@@ -4,6 +4,13 @@ L'appli des stores est la même appli que le site, emballée avec **Capacitor** 
 identifiant `fr.officinadisegni.jobolino`). Elle se fabrique sur les serveurs de GitHub : pas besoin de Mac.
 
 ## Différences avec le site
+- **Widgets de l'écran d'accueil** (23/12/2026) : « Ma recherche » = ta prochaine action (1re de « À faire »), tes
+  entretiens à venir et le nombre d'offres à trier. iPhone = extension `ios/App/WidgetAccueil` (WidgetKit,
+  `fr.officinadisegni.jobolino.widget`, petit, moyen, écran verrouillé), Android = `WidgetAccueil.java` +
+  `res/layout/widget_accueil.xml`. `native.js` prépare les données et les donne au module natif « Widget »
+  (`WidgetPont.swift` / `WidgetPlugin.java`) à l'ouverture et quand on quitte l'appli. Sur iPhone, appli et widget
+  partagent le dossier `group.fr.officinadisegni.jobolino` (App Group). Toucher ouvre le dossier
+  (`jobolino://candidature?id=…`) ou l'onglet Offres (`jobolino://offres`).
 - **Pas de code d'invitation** : l'appli des stores est ouverte à tous, avec un compte (e-mail + mot de passe).
 - **Ses propres comptes** (depuis le 18/12/2026) : l'appli utilise la base Supabase « Jobolino » (`native.js` →
   `JOBELLO_STORE_CONFIG`, repris par `config.js`), séparée de la base « Jobello » du site, que le site partage avec Repz,
