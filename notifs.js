@@ -19,7 +19,7 @@
     { k: "merci", g: "Entretiens", ic: "🙏", c: "var(--s-offer)", t: "Remerciement", d: "Le lendemain matin, si le mail de remerciement n'est pas encore parti." },
     { k: "offres", g: "Offres", ic: "🔎", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
     { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
-    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ta bêta Coach+, puis quand c'est terminé." },
+    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ton essai Coach+, puis quand c'est terminé." },
     { k: "reseau", g: "Réseau", ic: "🤝", c: "#0a66c2", t: "Messages LinkedIn", d: "Le matin, quand des messages à ton réseau sont prévus.", off: true },
   ];
   const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau", "coachplus"]; // "offres" vient du serveur
@@ -109,7 +109,7 @@
     const fin = window.jobelloCoachPlusFin && window.jobelloCoachPlusFin();
     if (fin) {
       const f = new Date(fin.le), jour = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
-      const nom = fin.palier === "beta" ? "Ta bêta Coach+" : "Ton pass Coach+", e = fin.palier === "beta" ? "e" : "";
+      const nom = fin.palier === "beta" ? "Ton essai Coach+" : "Ton pass Coach+", e = "";
       add("coachplus", "cp-3j:" + jour, at(addDays(jour, -3), H, 6), `${nom} se termine dans 3 jours`, "Ton agent continue jusque-là. Tu gardes ensuite tes fiches, tes CV et tes lettres.", "./?coachplus=1");
       add("coachplus", "cp-fin:" + jour, at(addDays(jour, 1), H, 6), `${nom} est terminé${e}`, fin.ouvert ? "Ton agent est à l'arrêt. Tu peux reprendre un pass quand tu veux." : "Ton agent est à l'arrêt. Tu n'as rien à payer.", "./?coachplus=1");
     }

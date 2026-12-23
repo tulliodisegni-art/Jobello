@@ -216,7 +216,7 @@
   /* ---------- Fin du pass (23/12/2026, Tullio) : prévenir 3 jours avant, puis proposer de reprendre ----------
      Un pass ou une bêta s'arrête tout seul (coachplus.abonne_actif) : ici, on le dit seulement. Le prix et le bouton
      « Reprendre un pass » ne s'affichent que si la vente est ouverte. Notification du téléphone : notifs.js. */
-  const nomPass = () => (etat && etat.palier === "beta" ? "Ta bêta gratuite" : etat && etat.palier === "testeur" ? "Ton essai" : "Ton pass");
+  const nomPass = () => (etat && etat.palier === "beta" ? "Ton essai offert" : etat && etat.palier === "testeur" ? "Ton essai" : "Ton pass");
   const joursFin = () => { if (!etat || !etat.jusqu_au) return null; const j = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); return Math.round((j(new Date(etat.jusqu_au)) - j(new Date())) / 864e5); };
   const passFini = () => !!(etat && !etat.actif && etat.palier && etat.jusqu_au && new Date(etat.jusqu_au) <= new Date() && !demandes().length);
   const prixPass = () => E(String(pass().prix).replace(".", ","));
@@ -227,7 +227,7 @@
   }
   function finiCarte() {
     const n = etat.utilises || 0;
-    return `<h3>${nomPass()} est terminé${etat.palier === "beta" ? "e" : ""}</h3><p style="margin:0">${n ? `Ton agent a envoyé ${n} candidature${n > 1 ? "s" : ""}. ` : ""}Il est maintenant à l'arrêt. Tu gardes tes fiches, tes CV et tes lettres, et tu peux continuer à suivre tes candidatures.${etat.ouvert ? "" : " Tu n'as rien à payer."}</p>`;
+    return `<h3>${nomPass()} est terminé</h3><p style="margin:0">${n ? `Ton agent a envoyé ${n} candidature${n > 1 ? "s" : ""}. ` : ""}Il est maintenant à l'arrêt. Tu gardes tes fiches, tes CV et tes lettres, et tu peux continuer à suivre tes candidatures.${etat.ouvert ? "" : " Tu n'as rien à payer."}</p>`;
   }
 
   function panneau() {
@@ -240,9 +240,9 @@
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
     } else if (betaLibre() && !owner()) {
-      h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
+      h = `<div class="cp-card"><h3>Coach+ offert pour essayer</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert, pour un nombre de places limité.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (passFini() && !owner() && (etat.ouvert || joursFin() >= -14)) {
       h = `<div class="cp-card">${finiCarte()}${etat.ouvert ? `<div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="offre">${etat.palier === "coach_plus_pass" ? "Reprendre" : "Prendre"} un pass · ${prixPass()} €</button></div>` : ""}</div>`;
     } else if (etat && etat.ouvert && !owner()) {
@@ -329,7 +329,7 @@
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
           ${facultatif ? `<li>Pas encore de Gmail ? ${`<a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a>`} (2 minutes, choisis « Pour mon usage personnel »).</li>` : ""}
           <li>Touche « Connecter mon Gmail » et choisis ton compte.</li>
-          <li>Google affiche « Google n'a pas validé cette application » pendant la bêta : touche « Paramètres avancés », puis « Accéder à Jobolino ».</li>
+          <li>Si Google affiche « Google n'a pas validé cette application », touche « Paramètres avancés », puis « Accéder à Jobolino ».</li>
           <li>Coche bien la case « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
         </ol>
         <div class="row" style="margin-top:8px"><button type="button" ${facultatif ? 'class="ghost"' : ""} data-cpp="gmail-on">Connecter mon Gmail</button></div>`;
@@ -553,40 +553,40 @@
     const a = etat && etat.actif, b = a && etat.palier === "beta";
     feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
       <div class="cp-card cp-plus">${a
-        ? `<p style="margin-top:0"><b>${b ? "Ta bêta gratuite est active" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>${bientotFini()}`
+        ? `<p style="margin-top:0"><b>${b ? "Ton essai offert est actif" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>${bientotFini()}`
         : passFini() ? finiCarte() : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
   }
   function offreBeta() {
     const B = etat.beta;
-    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · bêta gratuite</h2>
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · essai offert</h2>
       <div class="cp-card cp-plus">
-        <div class="cp-prix">Offert</div><p style="margin-top:0">Pendant la bêta, Coach+ est gratuit : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours. Aucun paiement, rien à résilier.</p>
+        <div class="cp-prix">Offert</div><p style="margin-top:0">Coach+ t'est offert pour essayer : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours, une seule fois par compte et pour un nombre de places limité. Aucun paiement, rien à résilier.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
         <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
-        <p class="muted" style="margin-bottom:0">C'est une bêta : dis-nous ce qui marche et ce qui coince, ça nous aide à l'améliorer.</p>
+        <p class="muted" style="margin-bottom:0">Dis-nous ce qui marche et ce qui coince : ça nous aide à l'améliorer.</p>
       </div>
       <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
-      <button type="button" class="primary" id="cp-beta" disabled>Activer ma bêta gratuite</button>
+      <button type="button" class="primary" id="cp-beta" disabled>Activer mon essai offert</button>
       <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
     const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
     compris.addEventListener("change", () => (b.disabled = !compris.checked));
     b.addEventListener("click", async () => {
       const s = supa(); if (!s || !s.sb || b.disabled) return;
-      b.disabled = true; msg.textContent = "J'active ta bêta…";
+      b.disabled = true; msg.textContent = "J'active ton essai…";
       try {
         const { data, error } = await s.sb.rpc("coachplus_beta");
         if (error) throw error;
-        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de la bêta sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de la bêta sont prises." };
+        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de l'essai offert sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de l'essai offert sont prises." };
         msg.textContent = txt[data] || "Réessaie dans un instant.";
         await lire(); panneau();
         if (data === "ok") setTimeout(() => guide(false), 1500);
         if (data !== "ok") b.disabled = false;
-      } catch { msg.textContent = "Impossible d'activer la bêta pour l'instant. Réessaie plus tard."; b.disabled = false; }
+      } catch { msg.textContent = "Impossible d'activer l'essai pour l'instant. Réessaie plus tard."; b.disabled = false; }
     });
   }
 

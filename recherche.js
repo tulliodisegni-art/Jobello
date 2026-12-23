@@ -139,7 +139,7 @@
           ["arreter", "⏹️ Arrêter mon abonnement", "Tu repasses en Gratuit à la fin du mois déjà payé. Tes données restent, tu te réabonnes en un geste quand tu veux."],
           ["garder", "Le garder", "Utile si tu gardes une veille douce ou un œil sur ton évolution."]]
           .map(([k, t, s]) => `<label class="rj-opt"><input type="radio" name="rj-abo" value="${k}"${(b.abo || aboDefaut(b.mode)) === k ? " checked" : ""}><div><b>${t}</b><span>${s}</span></div></label>`).join("")}</div>
-        <p class="rj-note">Pendant la bêta, aucun paiement n'est demandé : ton choix est gardé et s'appliquera tout seul à l'ouverture des abonnements.</p>`;
+        <p class="rj-note">Aujourd'hui, Jobolino ne demande aucun paiement : ton choix est gardé et s'appliquera tout seul si des abonnements payants ouvrent.</p>`;
     return `<section class="rj-step" id="rj-abo"${b.mode === "active" ? " hidden" : ""}><h3><i>${num}</i>Ton abonnement <span class="muted" style="font-weight:400;font-size:.85rem">${esc(nomFormule(f === "gratuit" && a.avant ? a.avant : f))}</span></h3>${corps}</section>`;
   }
   const lignes = (id) => (document.getElementById(id)?.value || "").split("\n").map((x) => x.trim()).filter(Boolean);
