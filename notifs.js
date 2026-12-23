@@ -19,9 +19,10 @@
     { k: "merci", g: "Entretiens", ic: "🙏", c: "var(--s-offer)", t: "Remerciement", d: "Le lendemain matin, si le mail de remerciement n'est pas encore parti." },
     { k: "offres", g: "Offres", ic: "🔎", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
     { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
+    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ta bêta Coach+, puis quand c'est terminé." },
     { k: "reseau", g: "Réseau", ic: "🤝", c: "#0a66c2", t: "Messages LinkedIn", d: "Le matin, quand des messages à ton réseau sont prévus.", off: true },
   ];
-  const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau"]; // "offres" vient du serveur
+  const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau", "coachplus"]; // "offres" vient du serveur
   const prefs = () => { const p = ls.get("notifPrefs", {}), o = {}; KINDS.forEach((x) => (o[x.k] = p[x.k] ?? !x.off)); return o; };
   const heure = () => ls.get("notifHeure", "09:00");
 
@@ -104,6 +105,14 @@
       const d = addDays(first, i), l = (state.contacts || []).filter((p) => p.prochaineAction && (i === 0 ? p.prochaineAction <= d : p.prochaineAction === d) && contactDue({ ...p, prochaineAction: "0000-00-00" }));
       if (l.length) add("reseau", "reseau:" + d, at(d, H, 4), l.length === 1 ? `Un message LinkedIn à envoyer` : `${l.length} messages LinkedIn à envoyer`, names(l, (p) => p.nom || p.entreprise || "Contact"), "./#contacts");
     }
+    // Coach+ : 3 jours avant la fin du pass, puis le lendemain de la fin
+    const fin = window.jobelloCoachPlusFin && window.jobelloCoachPlusFin();
+    if (fin) {
+      const f = new Date(fin.le), jour = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
+      const nom = fin.palier === "beta" ? "Ta bêta Coach+" : "Ton pass Coach+", e = fin.palier === "beta" ? "e" : "";
+      add("coachplus", "cp-3j:" + jour, at(addDays(jour, -3), H, 6), `${nom} se termine dans 3 jours`, "Ton agent continue jusque-là. Tu gardes ensuite tes fiches, tes CV et tes lettres.", "./?coachplus=1");
+      add("coachplus", "cp-fin:" + jour, at(addDays(jour, 1), H, 6), `${nom} est terminé${e}`, fin.ouvert ? "Ton agent est à l'arrêt. Tu peux reprendre un pass quand tu veux." : "Ton agent est à l'arrêt. Tu n'as rien à payer.", "./?coachplus=1");
+    }
     return items.sort((a, b) => a.send_at.localeCompare(b.send_at)).slice(0, 150);
   }
   window.jobelloPlanifier = planifier;
@@ -115,9 +124,11 @@
     if (hasSubs === null) { const r = await s.sb.from("push_subs").select("endpoint", { count: "exact", head: true }).eq("app", APP); hasSubs = !r.error && r.count > 0; }
     if (!hasSubs && !ls.get("notifOn", false)) return;
     const items = planifier(), h = JSON.stringify(items);
-    if (h === lastHash) return;
-    const { error } = await s.sb.rpc("push_sync", { p_app: APP, p_kinds: CLIENT_KINDS, p_items: items });
-    if (!error) lastHash = h;
+    // tant que l'état de Coach+ n'est pas lu, on ne touche pas à ses rappels déjà prévus
+    const kinds = window.jobelloCoachPlusFin && window.jobelloCoachPlusFin() === undefined ? CLIENT_KINDS.filter((k) => k !== "coachplus") : CLIENT_KINDS;
+    if (h + kinds.length === lastHash) return;
+    const { error } = await s.sb.rpc("push_sync", { p_app: APP, p_kinds: kinds, p_items: items });
+    if (!error) lastHash = h + kinds.length;
   }
   const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); };
   const _render = render;
@@ -319,6 +330,7 @@
   function ouvrir(url) {
     let u; try { u = new URL(url, location.href); } catch (e) { return; }
     const id = u.searchParams.get("ouvrir");
+    if (u.searchParams.has("coachplus")) { let n = 0; const go = () => { if (state.loaded && window.jobelloCoachPlusOffre) window.jobelloCoachPlusOffre(); else if (n++ < 40) setTimeout(go, 250); }; return go(); }
     if (!id) { if (u.hash) location.hash = u.hash; return; }
     let n = 0; const go = () => { const c = state.loaded && state.cands.find((x) => x.id === id); if (c) { location.hash = "#accueil"; openCand(id, u.searchParams.get("tache") || undefined); } else if (n++ < 40) setTimeout(go, 250); };
     go();
