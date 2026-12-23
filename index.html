@@ -31,6 +31,7 @@ setTimeout(montrer,15000);})();</script>
 <script src="relais.js"></script>
 <script src="compte.js"></script>
 <script src="sync.js"></script>
+<script src="logos.js"></script>
 <title>Jobolino – Trouve ton prochain job : offres, CV et lettre par Claude</title>
 <link rel="canonical" href="https://tulliodisegni-art.github.io/Jobello/">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Jobolino", "url": "https://tulliodisegni-art.github.io/Jobello/", "applicationCategory": "BusinessApplication", "operatingSystem": "iOS, Android, Web", "inLanguage": "fr", "description": "Toutes vos candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre de motivation.", "publisher": {"@type": "Organization", "name": "OFFICINA DISEGNI", "url": "https://officinadisegni.fr/"}}</script>
@@ -516,6 +517,16 @@ details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-botto
 .thumbs figure button { position: absolute; top: 2px; right: 2px; padding: 0 8px; background: var(--bg); }
 .mail-card, .relance-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); min-width: 0; }
 .relance-box { border-color: var(--accent); }
+.of-ia { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--accent-soft); }
+.of-bar { position: relative; height: 54px; margin: 4px 6px 0; }
+.of-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 22px; height: 8px; border-radius: 4px; background: var(--line); }
+.of-rng { position: absolute; top: 22px; height: 8px; border-radius: 4px; background: var(--accent); opacity: .55; }
+.of-pin { position: absolute; top: 14px; width: 4px; height: 24px; margin-left: -2px; border-radius: 2px; background: var(--fg); }
+.of-pin b { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: .8rem; }
+.of-pin.pos-bas { background: var(--s-follow); } .of-pin.pos-haut { background: var(--s-offer); }
+.of-l { position: absolute; top: 34px; transform: translateX(-50%); font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.of-pts { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; }
+.of-say { display: block; margin-top: 2px; font-style: italic; }
 .relance-box .seg { flex-wrap: wrap; } .mail-card ul.changes { margin: 0; padding-left: 1.1em; }
 .alerts, .dash { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 104px; }
@@ -1451,7 +1462,7 @@ function renderHome() {
     + withPj.map((c) => `<div class="pj-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien ${esc(c.entreprise || "")} · ${esc(c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }))}${c.heureEntretien ? " à " + esc(c.heureEntretien.replace(":", " h ")) : ""}</button>${adresseHTML(c, true)}${piecesHTML(c, true)}</div>`).join("");
 
   const [first, ...rest] = [null, ...T], tag = (x) => x.w ? `<span class="task-w${x.hot ? " hot" : ""}">${esc(x.w)}</span>` : "";
-  const row = (x) => `<${x.href ? "a" : "button type=\"button\""} class="task st-${TASK_ST[x.k]}" ${taskAttrs(x)}><span class="task-dot"></span><span class="task-txt"><b>${esc(x.t)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}</span>${tag(x)}${ICON.chev}</${x.href ? "a" : "button"}>`;
+  const row = (x) => `<${x.href ? "a" : "button type=\"button\""} class="task st-${TASK_ST[x.k]}${x.c && x.c.entreprise && window.jbLogo ? " jl-row" : ""}" ${taskAttrs(x)}>${x.c && x.c.entreprise && window.jbLogo ? `<span class="jl-st">${jbLogo(x.c.entreprise, { lien: x.c.lien, taille: 34 })}</span>` : `<span class="task-dot"></span>`}<span class="task-txt"><b>${esc(x.t)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}</span>${tag(x)}${ICON.chev}</${x.href ? "a" : "button"}>`;
   $("#focus").innerHTML = "" &&  `<div class="focus st-${TASK_ST[first.k]}"><span class="focus-l">À faire en premier</span><b class="focus-t">${esc(first.t)}</b>${first.s ? `<span class="focus-s">${esc(first.s)}</span>` : ""}${first.w ? `<span class="task-w${first.hot ? " hot" : ""}">${esc(first.w)}</span>` : ""}
     <${first.href ? "a" : "button type=\"button\""} class="btn primary focus-go" ${taskAttrs(first)}>${TASK_BTN[first.k]}</${first.href ? "a" : "button"}></div>`;
   const U = homeUpcoming(), jourFr = (d) => d === addDays(today, 1) ? "demain" : fmt(d, { weekday: "long", day: "numeric", month: "long" });
@@ -1560,7 +1571,7 @@ function itemHTML(c) {
   const since = c.dateEnvoi ? (() => { const n = daysBetween(c.dateEnvoi, todayISO()); return n <= 0 ? "Envoyée aujourd'hui" : `Envoyée il y a ${n} j`; })() : c.statut === "a_envoyer" ? (c.analyse ? `${c.analyse.score} % adapté` : "") : "";
   const sub = [since, c.ville].filter(Boolean).join(" · ");
   return `<button type="button" class="cc st-${esc(c.statut)}${closed ? " closed" : ""}" data-open="${esc(c.id)}">
-    <span class="cc-top"><b class="cc-co">${esc(c.entreprise || "Société ?")}</b>${isNew(c) ? `<span class="cc-new">Nouvelle</span>` : ""}${modeOf(c) === "prestataire" ? `<span class="cc-tag">Presta</span>` : ""}</span>
+    <span class="cc-top">${window.jbLogo ? jbLogo(c.entreprise, { lien: c.lien, taille: 28 }) : ""}<b class="cc-co">${esc(c.entreprise || "Société ?")}</b>${isNew(c) ? `<span class="cc-new">Nouvelle</span>` : ""}${modeOf(c) === "prestataire" ? `<span class="cc-tag">Presta</span>` : ""}</span>
     <span class="cc-po">${esc(c.poste) || "Poste non précisé"}</span>
     ${closed ? "" : `<span class="cc-prog" aria-label="Étape ${st + 1} sur 5 : ${STEP_L[st]}">${STEP_L.map((l, i) => `<i class="${i <= st ? "on" : ""}"></i>`).join("")}</span>`}
     <span class="cc-foot"><span class="cc-sub">${esc(sub)}</span>${nx ? `<span class="cc-next ${nk}">${esc(nx)}</span>` : ""}</span></button>`;
@@ -5027,13 +5038,55 @@ function negoText(c) {
   const o = c.offre || {}, min = state.profil?.salaire || (window.jobelloIsOwner && window.jobelloIsOwner() ? "45 k€" : "…"), pr = state.profil || {};
   return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
 }
+/* Écran « Offre reçue » (évolution du 23/12/2026) : Claude compare le salaire proposé au marché, liste les points à négocier
+   et rédige la réponse. Rien ne part tout seul : la réponse se copie. */
+function offreAnalyseHTML(c) {
+  const a = c.offreAnalyse, o = c.offre || {};
+  const champ = o.salaire ? "" : `<div class="field" style="margin:0"><label for="of-sal">Salaire proposé (si tu l'as)</label><input id="of-sal" placeholder="ex. 46 k€ brut / an + 10 % de variable"></div>`;
+  if (!a) return `<div class="of-ia">${champ}<p class="muted" style="margin:0;font-size:.88rem">Claude compare l'offre à ce qui se paie pour ce poste, te dit quoi négocier et écrit ta réponse.</p>
+    <div class="row"><button type="button" class="primary" data-act="offre-ia">Analyser l'offre avec Claude</button></div></div>`;
+  const mn = +a.marcheMin || 0, mx = +a.marcheMax || 0, pr = +a.proposeK || kEur(o.salaire)[0] || 0;
+  const lo = mn && mx ? Math.min(mn, pr || mn) * 0.9 : 0, hi = mn && mx ? Math.max(mx, pr || mx) * 1.08 : 0, pc = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const barre = mn && mx && hi > lo ? `<div class="of-bar" role="img" aria-label="Marché ${mn} à ${mx} k€${pr ? ", offre " + pr + " k€" : ""}">
+      <span class="of-rng" style="left:${pc(mn)}%;width:${pc(mx) - pc(mn)}%"></span>${pr ? `<span class="of-pin pos-${esc(a.position || "milieu")}" style="left:${pc(pr)}%"><b>${pr} k€</b></span>` : ""}
+      <span class="of-l" style="left:${pc(mn)}%">${mn}</span><span class="of-l" style="left:${pc(mx)}%">${mx} k€</span></div>` : "";
+  const pts = (a.points || []).filter((x) => x && x.titre).slice(0, 6);
+  return `<div class="of-ia">
+    <span class="lbl">Le salaire face au marché</span>
+    <p style="margin:0">${a.marche ? `Pour ce poste${c.ville ? " à " + esc(c.ville) : ""}, on paie en général <b>${esc(a.marche)}</b>.` : ""} ${esc(a.verdict || "")}</p>
+    ${barre}
+    ${pts.length ? `<span class="lbl">Ce que tu peux négocier</span><ol class="of-pts">${pts.map((x) => `<li><b>${esc(x.titre)}</b>${x.pourquoi ? `<span class="muted"> · ${esc(x.pourquoi)}</span>` : ""}${x.phrase ? `<span class="of-say">« ${esc(x.phrase)} »</span>` : ""}</li>`).join("")}</ol>` : ""}
+    ${a.reponse ? `<span class="lbl">Ta réponse, prête à envoyer</span><textarea id="of-rep" rows="10">${esc(a.reponse)}</textarea><div class="row">${copyBtn("of-rep", "Copier la réponse")}<button type="button" class="small ghost" data-act="offre-ia">Refaire l'analyse</button></div>` : ""}
+    <span class="muted" style="font-size:.78rem">Estimation de Claude${a.le ? " du " + fmt(a.le) : ""}, sans recherche web : à recouper (Glassdoor, APEC, ton réseau).</span></div>`;
+}
+async function aiOffre(btn) {
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
+  const c = editing; if (!c) return;
+  const sal = $("#of-sal")?.value.trim(); if (sal) c.offre = { ...(c.offre || {}), salaire: sal };
+  const o = c.offre || {}, s = societeOf(c) || {}, p = state.profil || {}, f = p.fiche || {};
+  btn.disabled = true; btn.textContent = "Claude analyse l'offre…";
+  try {
+    const r = await state.sample.json(`Un candidat vient de recevoir une offre d'emploi. Aide-le à y répondre, en français, tutoiement.
+Poste : ${c.poste || "?"} chez ${c.entreprise || "?"}${c.ville ? ", " + c.ville : ""}${modeOf(c) === "prestataire" ? " (société de prestation)" : ""}.
+Offre : salaire ${o.salaire || "non précisé"}${o.debut ? ", début le " + o.debut : ""}${o.limite ? ", réponse attendue avant le " + o.limite : ""}.
+Profil : ${metierProfil() || "?"}${f.experience ? ", expérience " + f.experience : ""}${p.salaire ? ", salaire minimum souhaité " + p.salaire : ""}${villeProfil() ? ", vit autour de " + villeProfil() : ""}.
+${s.salaire ? "Salaires constatés dans la fiche société : " + s.salaire + "\n" : ""}${c.notesEntretien ? "Notes d'entretien : " + String(c.notesEntretien).slice(0, 800) + "\n" : ""}${c.description ? "Annonce : " + String(c.description).slice(0, 1500) + "\n" : ""}
+Réponds uniquement en JSON :
+{"marcheMin":46,"marcheMax":55,"marche":"46 à 55 k€ brut par an","proposeK":48,"position":"bas|milieu|haut|inconnu","verdict":"1 à 2 phrases claires sur l'offre (bonne, correcte, basse) et la marge de négociation","points":[{"titre":"Salaire fixe","pourquoi":"courte raison","phrase":"phrase exacte à dire ou écrire"}],"reponse":"mail complet au recruteur, vouvoiement, chaleureux et ferme : il remercie, dit son envie, puis négocie le point le plus important (et un second si utile), signé du prénom"}
+Règles : marcheMin/marcheMax/proposeK en k€ brut annuel (nombres) ; le marché est ton estimation pour ce poste, ce niveau et cette ville, sans inventer de source. 3 à 5 points concrets et réalistes (salaire, variable, télétravail, date de début, période d'essai, formation, titre, mutuelle, tickets, RTT…), du plus utile au moins utile. Si l'offre est déjà haute, conseille de négocier un avantage plutôt que le fixe.`, { modelTier: "complex", cache: false });
+    if (!r || (!r.marche && !r.reponse)) throw { code: "invalid_json" };
+    c.offreAnalyse = { ...r, le: todayISO() };
+    if (await saveCand(c)) { toast("Analyse prête"); drawCandSum(); }
+  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Analyser l'offre avec Claude"; }
+}
 function offreHTML(c) {
   if (c.statut !== "offre") return "";
   if (c.issue === "acceptee") return `<div class="relance-box done-box"><span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/></svg> Poste accepté</span><p style="margin:0">${c.offre?.debut ? `Début le ${fmt(c.offre.debut, { day: "numeric", month: "long", year: "numeric" })}. ` : ""}Pense à prévenir les autres recruteurs et à poser ta démission (préavis).</p></div>`;
   const o = c.offre || {}, minN = kEur(state.profil?.salaire || "45 k€")[0] || 45, sN = kEur(o.salaire || "")[0];
   return `<div class="relance-box"><span class="lbl" style="font-weight:600">Répondre à l'offre</span>
     <p style="margin:0">${o.salaire ? `Salaire proposé : <b>${esc(o.salaire)}</b>${sN && sN < minN ? ` <span class="flag">sous ton minimum de ${minN} k€</span>` : ""}. ` : ""}${o.debut ? `Début : ${fmt(o.debut)}. ` : ""}${o.limite ? `<b>Réponse avant le ${fmt(o.limite, { weekday: "long", day: "numeric", month: "long" })}.</b>` : ""}</p>
-    <details class="sec"><summary>Négocier le salaire</summary><div class="body"><textarea id="of-nego" rows="10">${esc(negoText(c))}</textarea><div class="row">${copyBtn("of-nego")}</div></div></details>
+    ${offreAnalyseHTML(c)}
+    ${c.offreAnalyse ? "" : `<details class="sec"><summary>Négocier le salaire</summary><div class="body"><textarea id="of-nego" rows="10">${esc(negoText(c))}</textarea><div class="row">${copyBtn("of-nego")}</div></div></details>`}
     <div class="row"><button type="button" class="primary" data-act="offre-ok">J'accepte le poste</button><button type="button" class="ghost danger" data-act="offre-non">Je décline</button></div></div>`;
 }
 async function aiThanks(btn) {
@@ -5350,7 +5403,7 @@ function renderPicks() {
   const list = openOffers().filter((o) => o.score == null || o.score >= 55).sort((x, y) => isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50));
   $("#picks-panel").hidden = !list.length;
   $("#picks-meta").textContent = list.length > 3 ? `Toutes (${list.length})` : "";
-  el.innerHTML = list.slice(0, 3).map((o) => `<div class="pick"><div class="cc-top"><b>${esc(o.entreprise || "Société ?")}</b><span class="cc-tags">${isP(o) ? modeTag("prestataire") : ""}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} %</span>` : ""}${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span></div>
+  el.innerHTML = list.slice(0, 3).map((o) => `<div class="pick"><div class="cc-top"><b>${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 30 }) : ""}${esc(o.entreprise || "Société ?")}</b><span class="cc-tags">${isP(o) ? modeTag("prestataire") : ""}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} %</span>` : ""}${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span></div>
       <a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
       <span class="muted" style="font-size:.82rem">${ageTag(o)} ${esc([o.ville, o.salaire && o.salaire !== "N/A" ? o.salaire : ""].filter(Boolean).join(" · "))}${distTag(o)}</span>
       ${o.pourquoi ? `<span style="font-size:.86rem">${esc(o.pourquoi)}</span>` : ""}
@@ -5982,6 +6035,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ap-sent") { const c = editing; c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }); if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } return; }
     if (act === "ap-notyet") { delete editing.claudeLe; if (await saveCand(editing)) { toast("D'accord, elle reste à envoyer."); drawCandSum(); } return; }
     if (act === "soc-ai") return aiSociete(t);
+    if (act === "offre-ia") return aiOffre(t);
     if (act === "cv-adapt") return adaptCV(t);
     if (act === "rl-ai") return relanceAI(t);
     if (act === "rl-lang") {
@@ -6273,6 +6327,7 @@ render();
 <script src="toucher.js"></script>
 <script src="recherche.js"></script>
 <script src="nav4.js"></script>
+<script src="victoires.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
 </body>
 </html>
