@@ -53,8 +53,8 @@
   { const q = new URLSearchParams(location.search).get("proprio"); if (q) window.jobelloOwnerCode(q).finally(() => { try { history.replaceState(null, "", location.pathname); } catch (e) {} }); }
   /* Verrou simple, dans la page : le verrou du navigateur (navigator.locks) peut rester bloqué sur iPhone quand l'appli
      est mise en veille pendant un renouvellement de session ; la session ne se lisait alors jamais et l'appli chargeait sans fin. */
-  /* Chaque appel à la base abandonne au bout de 15 s (8 s pour la session : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
-  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if (!lecture || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), auth ? 8000 : 15000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  /* Chaque appel à la base abandonne au bout de 15 s (25 s pour une écriture dans la base, sans limite pour les fichiers et les fonctions, 8 s pour la session : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
+  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
   const verrous = {};
   /* Le tour suivant n'attend jamais plus de 10 s : un renouvellement resté coincé (appli mise en veille pendant un appel réseau)
      ne peut plus bloquer toutes les connexions suivantes jusqu'à ce qu'on ferme l'appli. */
