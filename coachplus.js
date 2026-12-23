@@ -23,9 +23,13 @@
 
   window.jobelloCoachPlus = () => (!owner() && etat && etat.actif ? etat : null);
 
+  // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
+  // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
+  window.jobelloCoachPlusFin = () => (!etat ? undefined : owner() || !etat.jusqu_au || !(etat.actif || etat.palier) ? null : { le: etat.jusqu_au, palier: etat.palier, ouvert: !!etat.ouvert });
+
   async function lireEtat() {
     const s = supa(); if (!s || !s.sb) return;
-    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) { const avant = !!(etat && etat.actif); etat = data; if (!!etat.actif !== avant) { try { render(); } catch {} } } } catch {}
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
   }
 
   // Les offres gardées d'un swipe sont mémorisées : leur dossier, une fois prêt, part chez l'agent
@@ -209,19 +213,38 @@
   // bêta gratuite : proposée tant qu'il reste des places et que ce compte ne l'a jamais prise
   const betaLibre = () => !!(etat && etat.beta && etat.beta.ouverte && !etat.beta.deja && !etat.actif);
 
+  /* ---------- Fin du pass (23/12/2026, Tullio) : prévenir 3 jours avant, puis proposer de reprendre ----------
+     Un pass ou une bêta s'arrête tout seul (coachplus.abonne_actif) : ici, on le dit seulement. Le prix et le bouton
+     « Reprendre un pass » ne s'affichent que si la vente est ouverte. Notification du téléphone : notifs.js. */
+  const nomPass = () => (etat && etat.palier === "beta" ? "Ta bêta gratuite" : etat && etat.palier === "testeur" ? "Ton essai" : "Ton pass");
+  const joursFin = () => { if (!etat || !etat.jusqu_au) return null; const j = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); return Math.round((j(new Date(etat.jusqu_au)) - j(new Date())) / 864e5); };
+  const passFini = () => !!(etat && !etat.actif && etat.palier && etat.jusqu_au && new Date(etat.jusqu_au) <= new Date() && !demandes().length);
+  const prixPass = () => E(String(pass().prix).replace(".", ","));
+  function bientotFini() {
+    const n = etat && etat.actif ? joursFin() : null; if (n === null || n < 0 || n > 3) return "";
+    const reste = etat.reste ?? 0;
+    return `<div class="cp-avert" style="margin-top:10px"><b>${nomPass()} se termine ${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} jours`}.</b> ${reste ? `Il te reste ${reste} candidature${reste > 1 ? "s" : ""} possible${reste > 1 ? "s" : ""} d'ici là. ` : ""}Ensuite ton agent s'arrête, mais tu gardes tes fiches, tes CV et tes lettres. ${etat.ouvert ? "Tu pourras reprendre un pass si tu veux continuer : rien ne se renouvelle tout seul." : "Tu n'as rien à payer."}</div>`;
+  }
+  function finiCarte() {
+    const n = etat.utilises || 0;
+    return `<h3>${nomPass()} est terminé${etat.palier === "beta" ? "e" : ""}</h3><p style="margin:0">${n ? `Ton agent a envoyé ${n} candidature${n > 1 ? "s" : ""}. ` : ""}Il est maintenant à l'arrêt. Tu gardes tes fiches, tes CV et tes lettres, et tu peux continuer à suivre tes candidatures.${etat.ouvert ? "" : " Tu n'as rien à payer."}</p>`;
+  }
+
   function panneau() {
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
-    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre())) || retractable() || demandes().length;
+    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || retractable() || demandes().length;
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
     if (p.nextSibling !== ref) ref.before(p);
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p><div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Bêta gratuite" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Ma bêta" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ en bêta gratuite</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert pendant la bêta.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
+    } else if (passFini() && !owner() && (etat.ouvert || joursFin() >= -14)) {
+      h = `<div class="cp-card">${finiCarte()}${etat.ouvert ? `<div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="offre">${etat.palier === "coach_plus_pass" ? "Reprendre" : "Prendre"} un pass · ${prixPass()} €</button></div>` : ""}</div>`;
     } else if (etat && etat.ouvert && !owner()) {
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
@@ -475,6 +498,7 @@
     if (!etat || !etat.ouvert) return offreFermee();
     const P = pass(), R = recharge(), A = window.jobelloAchats, actif = etat && etat.actif;
     const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
+      ${bientotFini()}${passFini() ? `<div class="cp-card">${finiCarte()}</div>` : ""}
       <div class="cp-card cp-plus">
         ${actif ? `<p><b>Ton pass est actif${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p>` : `<div class="cp-prix">${E(String(P.prix).replace(".", ","))} €</div><p style="margin-top:0">Une seule fois, pour ${P.jours} jours. Pas d'abonnement : rien ne se renouvelle tout seul.</p>`}
         <p>Ton agent cherche les offres pour toi et envoie jusqu'à <b>${P.envois} candidatures</b> en ${P.jours} jours.</p>
@@ -500,7 +524,7 @@
       produits = await A.produits([P.id, ...(R ? [R.id] : [])]);
     } catch (e) { zone.innerHTML = `<p class="muted" style="margin:0">Les achats ne sont pas encore ouverts. Réessaie plus tard.</p>`; return; }
     const pp = produits.find((x) => x.id === P.id), pr = R && produits.find((x) => x.id === R.id);
-    zone.innerHTML = (actif ? "" : pp ? `<button type="button" class="primary" data-cpbuy="${E(pp.id)}" disabled>Prendre le pass · ${E(pp.prix)}</button>` : "")
+    zone.innerHTML = (actif ? "" : pp ? `<button type="button" class="primary" data-cpbuy="${E(pp.id)}" disabled>${passFini() && etat.palier === "coach_plus_pass" ? "Reprendre un pass" : "Prendre le pass"} · ${E(pp.prix)}</button>` : "")
       + (actif && pr ? `<button type="button" class="primary" data-cpbuy="${E(pr.id)}" disabled>+${R.envois} candidatures · ${E(pr.prix)}</button>` : "")
       + (!pp && !pr ? `<p class="muted" style="margin:0">Produit introuvable dans le store.</p>` : "");
     const maj = () => zone.querySelectorAll("[data-cpbuy]").forEach((b) => (b.disabled = !compris.checked));
@@ -527,8 +551,8 @@
     const a = etat && etat.actif, b = a && etat.palier === "beta";
     feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
       <div class="cp-card cp-plus">${a
-        ? `<p style="margin-top:0"><b>${b ? "Ta bêta gratuite est active" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>`
-        : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
+        ? `<p style="margin-top:0"><b>${b ? "Ta bêta gratuite est active" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>${bientotFini()}`
+        : passFini() ? finiCarte() : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
   }
   function offreBeta() {
     const B = etat.beta;
