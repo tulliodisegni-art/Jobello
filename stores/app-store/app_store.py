@@ -187,6 +187,31 @@ def voir_achats(asc, aid):
         print(f"     {a.get('productId')} ({a.get('inAppPurchaseType')}) : {a.get('state')}, {prix_achat(asc, x['id']) or 'sans prix'} €")
 
 
+def capture_achat(asc, iid, fichier):
+    """La capture de l'écran d'achat, vue seulement par les relecteurs d'Apple. Remplacée si l'image a changé."""
+    if not fichier.exists():
+        return
+    octets = fichier.read_bytes()
+    somme = hashlib.md5(octets).hexdigest()
+    a = (asc.req("GET", f"{V2}/inAppPurchases/{iid}/appStoreReviewScreenshot", ok=(200, 404), fatal=False) or {}).get("data")
+    if a and a["attributes"].get("sourceFileChecksum") == somme:
+        return
+    if a:
+        asc.req("DELETE", f"/inAppPurchaseAppStoreReviewScreenshots/{a['id']}")
+    c = asc.post("inAppPurchaseAppStoreReviewScreenshots", {"fileName": fichier.name, "fileSize": len(octets)},
+                 {"inAppPurchaseV2": lien("inAppPurchases", iid)})
+    envoyer_octets(c, octets, fichier.name)
+    asc.patch("inAppPurchaseAppStoreReviewScreenshots", c["id"], {"uploaded": True, "sourceFileChecksum": somme})
+    for _ in range(12):
+        time.sleep(5)
+        e = asc.get(f"/inAppPurchaseAppStoreReviewScreenshots/{c['id']}")["data"]["attributes"].get("assetDeliveryState") or {}
+        if e.get("state") == "FAILED":
+            raise SystemExit(f"Capture refusée par Apple : {json.dumps(e, ensure_ascii=False)}")
+        if e.get("state") == "COMPLETE":
+            break
+    print(f"   capture d'achat {fichier.name} : {e.get('state')}")
+
+
 def achats(asc, f):
     """Crée ce qui manque, sans rien envoyer à la relecture : un achat jamais relu ne peut pas être acheté par le public."""
     aid = appli(asc, f["bundleId"])["id"]
@@ -221,6 +246,7 @@ def achats(asc, f):
                               "relationships": {"inAppPurchaseV2": lien("inAppPurchases", iid),
                                                 "inAppPurchasePricePoint": lien("inAppPurchasePricePoints", pt["id"])}}]})
             print(f"   {pid} : prix {p['prix']} €")
+        capture_achat(asc, iid, DOSSIER / "achats" / f"{pid}.png")
         dispo = asc.req("GET", f"{V2}/inAppPurchases/{iid}/inAppPurchaseAvailability", ok=(200, 404), fatal=False) or {}
         if not dispo.get("data"):
             terr = [t["id"] for t in asc.tout("/territories") if t["id"] not in exclure]
@@ -384,6 +410,16 @@ def compte_demo(asc, typ, ident, actuel, demo, ou):
 
 
 # ---------------------------------------------------------------- Fiche App Store
+def envoyer_octets(c, octets, nom):
+    """Envoie l'image là où Apple l'a demandé (uploadOperations)."""
+    for op in c["attributes"].get("uploadOperations") or []:
+        morceau = octets[op["offset"]: op["offset"] + op["length"]]
+        ent = {h["name"]: h["value"] for h in op.get("requestHeaders") or []}
+        r = requests.request(op["method"], op["url"], headers=ent, data=morceau, timeout=180)
+        if r.status_code >= 300:
+            raise SystemExit(f"Envoi de {nom} refusé ({r.status_code}) : {r.text[:300]}")
+
+
 def captures(asc, loc_id, dossier, type_ecran):
     fichiers = sorted(p for p in dossier.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg"))
     if not fichiers:
@@ -404,12 +440,7 @@ def captures(asc, loc_id, dossier, type_ecran):
     for p, somme in zip(fichiers, sommes):
         octets = p.read_bytes()
         c = asc.post("appScreenshots", {"fileName": p.name, "fileSize": len(octets)}, {"appScreenshotSet": lien("appScreenshotSets", s["id"])})
-        for op in c["attributes"].get("uploadOperations") or []:
-            morceau = octets[op["offset"]: op["offset"] + op["length"]]
-            ent = {h["name"]: h["value"] for h in op.get("requestHeaders") or []}
-            r = requests.request(op["method"], op["url"], headers=ent, data=morceau, timeout=180)
-            if r.status_code >= 300:
-                raise SystemExit(f"Envoi de {p.name} refusé ({r.status_code}) : {r.text[:300]}")
+        envoyer_octets(c, octets, p.name)
         asc.patch("appScreenshots", c["id"], {"uploaded": True, "sourceFileChecksum": somme})
         print(f"   capture {type_ecran} envoyée : {p.name}")
     # Apple vérifie chaque image : on attend la fin (2 minutes au plus)

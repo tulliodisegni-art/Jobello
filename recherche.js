@@ -64,7 +64,7 @@
      et le relancer le jour où on reprend sa recherche. profil/main.abonnement = { formule: gratuit|coach|coach_plus, etat: actif|pause|arrete,
      depuis, avant (formule avant l'arrêt), historique: [{le, etat, formule}] }. Le paiement n'est pas encore branché (bêta gratuite) :
      le choix est gardé et sera appliqué par le paiement quand il ouvrira. */
-  const FORMULES = { gratuit: ["Gratuit", ""], coach: ["Coach", "14,90 €/mois"], coach_plus: ["Coach+", "34,90 €/mois"] };
+  const FORMULES = { gratuit: ["Gratuit", ""], coach: ["Coach", "14,90 €/mois"], coach_plus: ["Coach+", "49,99 € pour 30 jours"] };
   const A = () => state.profil?.abonnement || {};
   const formule = () => FORMULES[A().formule] ? A().formule : "gratuit";
   const nomFormule = (f) => FORMULES[f][0] + (FORMULES[f][1] ? " · " + FORMULES[f][1] : "");
