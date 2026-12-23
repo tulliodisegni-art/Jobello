@@ -221,5 +221,11 @@ console.log("Chercheur : tous les essais sont passés ✓");
   assert.equal(lienFichierAutorise(`https://exemple.com/storage/v1/object/sign/fichiers/${moi}/cv.pdf`, moi), false);
   for (const u of ["http://127.0.0.1:8080/", "http://10.0.0.5/", "http://169.254.169.254/", "http://_api.internal:4280/", "file:///etc/passwd", "http://[::1]/"]) assert.equal(adresseInterne(u), true, u);
   for (const u of ["https://www.welcometothejungle.com/fr/jobs", "https://boards.greenhouse.io/acme/jobs/1", "data:text/html,x"]) assert.equal(adresseInterne(u), false, u);
+  // nom public qui pointe vers une adresse interne (DNS) : refusé ; vers une adresse publique : accepté
+  const { hoteInterne } = await import("../src/navigateur.mjs");
+  const faux = (table) => async (h) => (table[h] || []).map((address) => ({ address }));
+  assert.equal(await hoteInterne("https://piege.exemple.fr/x", faux({ "piege.exemple.fr": ["127.0.0.1"] })), true);
+  assert.equal(await hoteInterne("https://fly.exemple.fr/x", faux({ "fly.exemple.fr": ["fdaa:0:1::3"] })), true);
+  assert.equal(await hoteInterne("https://ok.exemple.fr/x", faux({ "ok.exemple.fr": ["93.184.216.34"] })), false);
   console.log("✓ gardes : liens de fichiers et réseau interne");
 }

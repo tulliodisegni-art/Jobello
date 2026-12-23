@@ -384,13 +384,13 @@
       if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }
       d.remove();
       window.Compte.open({ sb, email: user.email, app: "Jobello", shared: !window.JB_NATIVE, link: C.lien || "https://tulliodisegni-art.github.io/Jobello/", minLen: 8, accent: "#0E7A5A",
-        signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); },
+        signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); },
         deleteAccount: async () => {
           if (!confirm(confSuppr())) return;
           try { await deleteAccount(); } catch (x) { alert("La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."); }
         } });
     };
-    if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} nettoyerAppareil(); location.reload(); };
+    if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); };
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm(confSuppr())) return;
       const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
@@ -430,13 +430,16 @@
     const st = sb.storage.from(bucket);
     for (let guard = 0; guard < 50; guard++) {
       const { data, error } = await st.list(prefix, { limit: 1000 });
-      if (error || !data || !data.length) return;
+      // Un fichier qui ne s'efface pas arrête tout : sinon le compte serait supprimé et le CV resterait en ligne
+      if (error) throw new Error("tes fichiers n'ont pas pu être effacés (" + (error.message || "réseau") + ")");
+      if (!data || !data.length) return;
       const files = data.filter((f) => f.id).map((f) => prefix + "/" + f.name);
       for (const dir of data.filter((f) => !f.id)) await wipeDir(bucket, prefix + "/" + dir.name);
       if (!files.length) return;
       const { error: rmErr } = await st.remove(files);
-      if (rmErr) return;
+      if (rmErr) throw new Error("tes fichiers n'ont pas pu être effacés (" + (rmErr.message || "réseau") + ")");
     }
+    throw new Error("trop de fichiers à effacer d'un coup, réessaie");
   }
   /* Compte créé avec « Continuer avec Apple » : avant de le supprimer, Apple demande de couper le lien (règle 5.1.1(v)).
      L'iPhone redemande un code à Apple (une touche) et la fonction « apple-revoque » le fait révoquer. Si ça échoue, la suppression continue. */
@@ -450,19 +453,22 @@
   }
   async function deleteAccount() {
     if (!sb || !user) throw new Error("pas connecté");
-    await appleRevoque();
     await wipeDir("fichiers", user.id);
+    // Accès Gmail de Coach+ : révoqué chez Google avant que le compte disparaisse (après, le serveur ne saurait plus à qui il est)
+    if (window.jbGmailOublier) await window.jbGmailOublier();
+    await appleRevoque();
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error(error.message);
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
-    nettoyerAppareil();
+    await nettoyerAppareil();
     location.reload();
   }
-  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte)
-  function nettoyerAppareil() {
+  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget)
+  async function nettoyerAppareil() {
     try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
   async function importData(j, say) {

@@ -398,6 +398,8 @@
       else location.href = j.url;
     } catch { toast("Pas de réseau, réessaie"); }
   }
+  // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
+  window.jbGmailOublier = async () => { try { await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   async function gmailOff() {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
     try { await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {}

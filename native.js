@@ -195,6 +195,8 @@
       if (texte === dernier) return;
       Widget.maj({ donnees: texte, images: [] }).then(() => { dernier = texte; }).catch(() => {});
     };
+    // Déconnexion / suppression du compte (sync.js nettoyerAppareil) : plus rien de la personne sur l'écran d'accueil
+    window.jbWidgetVider = () => { dernier = ""; return Promise.resolve(Widget.vider ? Widget.vider({}) : Widget.maj({ donnees: "{}", images: [] })).catch(() => {}); };
     addEventListener("load", () => setTimeout(envoyer, 8000));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") envoyer(); });
     if (App) App.addListener("appStateChange", (e) => { if (e && !e.isActive) envoyer(); });

@@ -269,9 +269,11 @@ grant execute on all functions in schema coachplus to service_role;
 -- ---------- ce que l'appli lit pour la personne connectée ----------
 -- L'achat est-il visible pour ce compte ? Oui si Tullio a ouvert l'offre ; sinon seulement pour les comptes d'essai,
 -- et seulement une fois RevenueCat branché. Tant que c'est non, l'appli ne reçoit pas les clés : aucun achat possible.
-create or replace function coachplus.est_proprio() returns boolean language sql stable as $$
-  select lower(coalesce(auth.jwt()->>'email', '')) = 'tulliodisegni@icloud.com';
+-- Jugement du 23/12/2026 : l'e-mail confirmé du compte (auth.users), pas celui écrit dans le jeton de connexion
+create or replace function coachplus.est_proprio() returns boolean language sql stable security definer set search_path = auth, public as $$
+  select exists (select 1 from auth.users u where u.id = auth.uid() and lower(u.email) = 'tulliodisegni@icloud.com' and u.email_confirmed_at is not null);
 $$;
+revoke all on function coachplus.est_proprio() from public, anon;
 create or replace function coachplus.achat_visible() returns boolean language sql stable as $$
   select c.ouvert or ((c.rc_ios is not null or c.rc_android is not null)
       and (coachplus.est_proprio() or lower(coalesce(auth.jwt()->>'email', '')) = any (c.essai_achats)))

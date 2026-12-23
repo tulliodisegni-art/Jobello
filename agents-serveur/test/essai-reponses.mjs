@@ -8,7 +8,7 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
 // ---------- 1. Réponse automatique ----------
 {
   const base = () => ({ id: "c1", entreprise: "Acme", poste: "Ingénieure méthodes", statut: "entretien", dateEntretien: J(3), historique: [],
-    reponseMail: { type: "entretien", a: "rh@acme.fr", objet: "Entretien", salut: "Bonjour Madame Durand,", texte: "Merci pour votre invitation, je serai ravie de vous rencontrer le jour proposé.", dateProp: J(3), heureProp: "10:00", mode: "oui", gmailId: "m1" } });
+    reponseMail: { type: "entretien", a: "rh@acme.fr", aSure: true, objet: "Entretien", salut: "Bonjour Madame Durand,", texte: "Merci pour votre invitation, je serai ravie de vous rencontrer le jour proposé.", dateProp: J(3), heureProp: "10:00", mode: "oui", gmailId: "m1" } });
   let c = base();
   assert.equal(R.validerSeul(c, profil, [c]), false, "case décochée : rien ne part tout seul");
   assert.ok(!c.reponseMail.valide);
@@ -28,6 +28,8 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   // jamais pour une offre, jamais vers une adresse relais
   c = base(); c.reponseMail.type = "offre"; assert.equal(R.validerSeul(c, p2, [c]), false);
   c = base(); c.reponseMail.a = "noreply@myworkday.com"; assert.equal(R.validerSeul(c, p2, [c]), false);
+  // adresse lue dans le texte du mail (pas l'expéditeur réel) : jamais d'envoi tout seul
+  c = base(); delete c.reponseMail.aSure; assert.equal(R.validerSeul(c, p2, [c]), false);
   // demande de disponibilités sans date : 3 moments proposés (journée, pas d'horaires dans le profil)
   c = base(); c.reponseMail = { ...c.reponseMail, type: "relance", dateProp: "", mode: "autre", texte: "Merci." }; delete c.dateEntretien;
   assert.equal(R.validerSeul(c, p2, [c]), true);
