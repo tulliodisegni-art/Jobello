@@ -147,7 +147,7 @@
     // 11/12 : sans clé, chaque offre part dans la file ; Claude (tâche des invités) prépare les dossiers tout seul
     if (typeof sansCle === "function" && sansCle() && typeof demanderDossier === "function") {
       for (const o of liste) { if (state.cands.some((c) => c.lien === o.url)) continue; try { await demanderDossier(o); } catch {} }
-      if (liste.length) toast(`C'est envoyé à Claude : ${liste.length > 1 ? "tes dossiers arriveront" : "ton dossier arrivera"} dans Suivi d'ici une heure environ, rien d'autre à faire.`);
+      if (liste.length) toast(`C'est envoyé à Claude : ${liste.length > 1 ? "tes dossiers arriveront" : "ton dossier arrivera"} dans Candidatures d'ici une heure environ, rien d'autre à faire.`);
       return;
     }
     for (let k = 0; k < liste.length; k++) {
@@ -198,9 +198,10 @@
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : "Plus d'offre à trier pour l'instant"}</b>
-        <span class="muted">${n ? (window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Suivi. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
+        <span class="muted">${n ? (window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
-        <button type="button" class="${n ? "ghost" : "primary"}" data-sw="close">${n ? "Plus tard" : "Fermer"}</button></div>`;
+        ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
+        <button type="button" class="${n || !(state.profil?.fiche && (state.profil?.postes || []).length) ? "ghost" : "primary"}" data-sw="close">${n ? "Plus tard" : "Fermer"}</button></div>`;
       return;
     }
     if (!o) {
@@ -456,6 +457,8 @@
     const s = e.target.closest && e.target.closest("[data-sw],[data-ag]"); if (!s) return;
     if (s.dataset.ag) { e.preventDefault(); e.stopPropagation(); return agAction(s.dataset.ag, s.dataset.id); }
     const a = s.dataset.sw; if (a === "valider") return; e.preventDefault(); e.stopPropagation();
+    // jugement du 23/12/2026 : sans fiche, l'écran vide menait à un cul-de-sac
+    if (a === "fiche") { closeDeck(); setTimeout(() => window.jobelloFiche && window.jobelloFiche(0), 200); return; }
     if (a === "lier") return openLien();
     if (a === "lien-ok" || a === "lien-off") return lienAction(a);
     if (a === "open") return openDeck();
@@ -521,7 +524,7 @@
       await demanderDossier(o);
       toast(window.jobelloCoachPlus && window.jobelloCoachPlus()
         ? "Offre reçue ✓ Son dossier se prépare, puis ton agent envoie la candidature tout seul."
-        : "Offre reçue ✓ Son dossier arrive dans Suivi d'ici une heure environ.");
+        : "Offre reçue ✓ Son dossier arrive dans Candidatures d'ici une heure environ.");
     } catch { toast("L'offre n'a pas pu être ajoutée. Réessaie."); }
   })(0);
 })();
