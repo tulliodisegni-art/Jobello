@@ -18,7 +18,7 @@ th { color: var(--muted); font-weight: 600; }
 .table-wrap { overflow-x: auto; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin: 16px 0; }
 label { display: grid; gap: 4px; font-size: .88rem; font-weight: 600; color: var(--muted); margin: 10px 0; }
-input[type=email], input[type=password] { font: inherit; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); }
+input[type=email], input[type=password], input[type=text] { font: inherit; padding: 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); }
 .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; color: var(--fg); }
 fieldset.ou { border: 0; padding: 0; margin: 0 0 6px; }
 fieldset.ou legend { font-size: .88rem; font-weight: 600; color: var(--muted); padding: 0; margin-bottom: 2px; }

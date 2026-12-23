@@ -21,7 +21,10 @@
 <li>Votre profil et vos CV, lettres, candidatures, contacts, entretiens et relances.</li>
 <li>Vos documents et pièces jointes, vos réglages et vos préparations d'entretien.</li>
 <li>Les appareils enregistrés pour les notifications.</li>
+<li>Coach+ : l'accès à votre Gmail, s'il était connecté, est coupé chez Google.</li>
 </ul>
+<h2>Ce qui est gardé</h2>
+<p>Si vous avez acheté Coach+ ou demandé une rétractation, la trace de l'achat (date, produit, prix, store) et votre demande de rétractation (nom, e-mail, accusé de réception) sont gardées, sans lien avec votre compte, le temps exigé par la loi pour prouver la vente et le remboursement.</p>
 <p>La suppression est immédiate et définitive. Un compte de l'appli Jobolino (App Store, Google Play) ne sert qu'à Jobolino. Un compte créé sur le site Jobolino (accès sur invitation) sert aussi aux applis Repz, Mijonote et au site Cozy Spots : leurs données sont supprimées en même temps.</p>
 
 <h2>Le faire dans l'application</h2>
@@ -35,7 +38,9 @@
     <label class="check"><input type="radio" name="base" value="site"> Sur le site Jobolino (accès sur invitation)</label>
   </fieldset>
   <label>E-mail du compte<input type="email" id="mail" autocomplete="username" required></label>
-  <label>Mot de passe<input type="password" id="pass" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password" required></label>
+  <label>Mot de passe<input type="password" id="pass" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"></label>
+  <p class="aide">Pas de mot de passe (connexion par code e-mail ou avec Apple) ? <button type="button" id="code-go">Recevoir un code par e-mail</button><br>Compte créé avec Apple : saisissez l'adresse que Jobolino affiche dans « Moi › Mon compte » (souvent en @privaterelay.appleid.com).</p>
+  <label id="code-l" style="display:none">Code reçu par e-mail<input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label>
   <label class="check"><input type="checkbox" id="sure" required> Je comprends que la suppression est définitive.</label>
   <button class="danger" type="submit" id="go">Supprimer mon compte</button>
   <div class="msg" id="msg" role="status"></div>
@@ -53,42 +58,65 @@
   // Deux bases de comptes (clés publiques : les droits sont contrôlés par Supabase) :
   // l'appli des stores a ses propres comptes ; le site (sur invitation) partage les siens avec Repz, Mijonote et le site Cozy Spots.
   const BASES = {
-    appli: { url: "https://plfxbkyxgjeovxlahasg.supabase.co", cle: "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv", seau: ["fichiers"], mj: false },
+    appli: { url: "https://plfxbkyxgjeovxlahasg.supabase.co", cle: "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv", seau: ["fichiers"], mj: false, coach: "https://jobolino-agents.fly.dev" },
     site: { url: "https://vvxkkqcmjrwytagbxdfg.supabase.co", cle: "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo", seau: ["fichiers", "mj-public", "mj-envois"], mj: true }
   };
   const $ = (id) => document.getElementById(id), msg = $("msg");
   const say = (t, ok) => { msg.textContent = t; msg.className = "msg " + (ok ? "ok" : "err"); };
+  const base = () => BASES[(document.querySelector('input[name="base"]:checked') || {}).value] || BASES.appli;
+  const client = (B) => window.supabase.createClient(B.url, B.cle, { auth: { persistSession: false, storageKey: "suppr.compte" } });
+  let sbCode = null; // le même client vérifie le code qu'il a demandé
+  $("code-go").addEventListener("click", async () => {
+    const email = $("mail").value.trim();
+    if (!email) return say("Saisissez d'abord l'e-mail du compte.");
+    $("code-go").disabled = true;
+    sbCode = client(base());
+    const { error } = await sbCode.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    $("code-go").disabled = false;
+    if (error) return say(/not found|signups not allowed/i.test(error.message || "") ? "Aucun compte avec cet e-mail ici. Vérifiez où le compte a été créé (appli ou site)." : "Envoi du code impossible, réessayez dans une minute.");
+    $("code-l").style.display = ""; $("code").focus();
+    say("Code envoyé : regardez vos e-mails (et les indésirables).", true);
+  });
   $("del").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!$("sure").checked) return;
     $("go").disabled = true; say("Vérification…", true);
-    const B = BASES[(document.querySelector('input[name="base"]:checked') || {}).value] || BASES.appli;
-    const sb = window.supabase.createClient(B.url, B.cle, { auth: { persistSession: false, storageKey: "suppr.compte" } });
+    const B = base();
+    const sb = ($("code").value.trim() && sbCode) || client(B);
     try {
-      const { data, error } = await sb.auth.signInWithPassword({ email: $("mail").value.trim(), password: $("pass").value });
-      if (error || !data.user) throw new Error(/invalid/i.test((error && error.message) || "") ? "E-mail ou mot de passe incorrect. Vérifiez aussi où le compte a été créé (appli ou site)." : "Connexion impossible, réessayez.");
-      const uid = data.user.id;
+      const email = $("mail").value.trim(), code = $("code").value.trim(), pass = $("pass").value;
+      if (!code && !pass) throw new Error("Saisissez votre mot de passe, ou demandez un code par e-mail.");
+      const { data, error } = code ? await sb.auth.verifyOtp({ email, token: code, type: "email" }) : await sb.auth.signInWithPassword({ email, password: pass });
+      if (error || !data.user) throw new Error(code ? "Code incorrect ou expiré : demandez-en un nouveau." : /invalid/i.test((error && error.message) || "") ? "E-mail ou mot de passe incorrect. Vérifiez aussi où le compte a été créé (appli ou site)." : "Connexion impossible, réessayez.");
+      const uid = data.user.id, jeton = data.session && data.session.access_token;
       say("Suppression des fichiers…", true);
       // mêmes étapes que « Supprimer mon compte » dans les applis : d'abord les fichiers, puis le compte et ses données
       const wipeDir = async (bucket, prefix) => {
         const st = sb.storage.from(bucket);
         for (let g = 0; g < 50; g++) {
           const { data: l, error: le } = await st.list(prefix, { limit: 1000 });
-          if (le || !l || !l.length) return;
+          // 2e passe du 23/12/2026 : un fichier qui ne s'efface pas arrête tout (jamais « tout est supprimé » si un CV reste en ligne)
+          if (le) throw new Error("Vos fichiers n'ont pas pu être effacés. Rien d'autre n'a été supprimé : réessayez dans un instant.");
+          if (!l || !l.length) return;
           const files = l.filter((f) => f.id).map((f) => prefix + "/" + f.name);
           for (const d of l.filter((f) => !f.id)) await wipeDir(bucket, prefix + "/" + d.name);
           if (!files.length) return;
           const { error: re } = await st.remove(files);
-          if (re) return;
+          if (re) throw new Error("Vos fichiers n'ont pas pu être effacés. Le compte n'a pas été supprimé : réessayez dans un instant.");
         }
+        throw new Error("Trop de fichiers à effacer d'un coup : réessayez.");
       };
       for (const s of B.seau) await wipeDir(s, uid);
-      if (B.mj) { try { const { data: fams } = await sb.from("mj_membres").select("famille").eq("membre", uid); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); } catch (x) {} }
+      if (B.mj) { const { data: fams, error: fe } = await sb.from("mj_membres").select("famille").eq("membre", uid); if (fe) throw new Error("Vos fichiers n'ont pas pu être effacés. Le compte n'a pas été supprimé : réessayez dans un instant."); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); }
+      // Coach+ (appli des stores) : l'accès à Gmail est coupé chez Google avant que le compte disparaisse
+      let gmailCoupe = true;
+      if (B.coach && jeton) { try { const r = await fetch(B.coach + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + jeton } }); gmailCoupe = r.ok && (await r.json().catch(() => ({}))).revoque !== false; } catch (x) { gmailCoupe = false; } }
       say("Suppression du compte…", true);
       const { error: de } = await sb.rpc("delete_my_account");
-      if (de) throw new Error("La suppression a échoué. Écrivez-nous à contact@officinadisegni.fr.");
+      if (de) throw new Error("Vos fichiers sont effacés, mais le compte n'a pas pu être supprimé. Réessayez, ou écrivez-nous à contact@officinadisegni.fr.");
       await sb.auth.signOut({ scope: "local" }).catch(() => {});
-      $("del").reset(); say("Votre compte et toutes ses données ont été supprimés.", true);
+      $("del").reset(); $("code-l").style.display = "none";
+      say("Votre compte et ses données ont été supprimés." + (gmailCoupe ? "" : " Nous n'avons pas pu confirmer que l'accès à votre Gmail est coupé : retirez « Jobolino » sur myaccount.google.com/permissions."), true);
     } catch (x) { say(x.message || "Erreur, réessayez."); $("go").disabled = false; }
   });
 })();

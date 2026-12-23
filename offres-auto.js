@@ -14,9 +14,14 @@
   let busy = false, etat = null;
 
   async function chercher(stEl) {
-    const s = supa(); if (!s) { toast("Connecte-toi d'abord"); return; }
+    const s = supa(); if (!s) { toast("Connecte-toi à Jobolino pour chercher des offres"); return; }
     const p = state.profil || {};
-    if (!p.fiche || !(p.postes || []).length) { toast("Remplis d'abord ta fiche (postes visés) dans CV & lettres"); return; }
+    if (!p.fiche || !(p.postes || []).length) {
+      // un bouton tout de suite plutôt qu'un message (2e passe du 23/12/2026)
+      if (typeof window.jobelloFiche === "function") { toast("Ajoute d'abord les postes que tu vises : j'ouvre ta fiche"); setTimeout(() => window.jobelloFiche(2), 600); }
+      else toast(innerWidth >= 820 ? "Remplis d'abord ta fiche (postes visés) dans CV & lettres" : "Remplis d'abord ta fiche (postes visés) dans Moi");
+      return;
+    }
     if (busy) return; busy = true; draw();
     const msg = (t) => { if (stEl) stEl.textContent = t; };
     try {

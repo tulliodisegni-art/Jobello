@@ -3233,7 +3233,7 @@ function paperHTML(d) {
 const PDF_LETTRES = { "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Ħ": "H", "ħ": "h", "ı": "i", "Ŀ": "L", "ŀ": "l", "Ŧ": "T", "ŧ": "t", "Ə": "E", "ə": "e" };
 const pdfLettre = (ch) => PDF_LETTRES[ch] || ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const pdfSafe = (s) => String(s).replace(/[→⇒➜]/g, "›").replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[‐‑−]/g, "-").replace(/ | /g, " ")
-  .replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, pdfLettre).replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, "");
+  .replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, pdfLettre).replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, (ch) => { if (/\p{L}/u.test(ch)) pdfSafe.perdu = true; return ""; });
 const SALUT_RE = /^(madame|monsieur|mesdames|messieurs|cher|chère|bonjour|dear|hello|to whom)\b/i;
 /* Candidatures en anglais (sites en anglais) : le document porte langue "en", sinon on le reconnaît à son texte */
 const cvEnglish = (d) => d.langue ? d.langue === "en" : /^(PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EDUCATION|KEY SKILLS|SKILLS)\b/m.test(d.contenu || "");
@@ -3259,7 +3259,14 @@ function letterParts(d) {
   if (!objet) objet = poste ? letterObjet({ poste, ref: c.ref }) : /\[poste\]/i.test(d.contenu || "") ? "Candidature au poste de [Poste]" : "Candidature spontanée";
   return { salut, paras, objet, societe, ville, groupe: c.groupe || "", en };
 }
+// 2e passe du 23/12/2026 : la police du PDF n'a que l'alphabet latin ; on prévient au lieu d'effacer en silence
 async function buildPdf(d) {
+  pdfSafe.perdu = false;
+  const blob = await buildPdf0(d);
+  if (pdfSafe.perdu) toast("Attention : les lettres grecques, cyrilliques ou arabes ne passent pas dans le PDF. Écris-les en lettres latines, ou joins ton propre fichier (Word, PDF) au document.");
+  return blob;
+}
+async function buildPdf0(d) {
   await lib(JSPDF);
   const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
   const M = 18, W = 210 - 2 * M, BOTTOM = 297 - 15, ACC = [29, 79, 145], INK = [27, 31, 36], GRAY = [91, 100, 112];
@@ -6359,7 +6366,12 @@ $("#search-form").addEventListener("submit", async (e) => {
   renderPlats();
   const st = $("#s-status"), go = $("#s-go");
   const mcp = await use("mcp");
-  if (!mcp) { st.textContent = "Résultats Indeed indisponibles dans cette vue."; return; }
+  // appli des stores et site hors claude.ai : pas de lecture directe d'Indeed (2e passe du 23/12/2026) ; jamais de renvoi vers claude.ai
+  if (!mcp) {
+    st.innerHTML = `Ouvre un des sites ci-dessus pour voir ses offres.${typeof window.jobelloOffresAuto === "function" ? ` <button type="button" class="small" id="s-auto">Chercher pour les postes de ma fiche</button>` : ""}`;
+    const b = document.getElementById("s-auto"); if (b) b.onclick = () => window.jobelloOffresAuto(st);
+    return;
+  }
   go.disabled = true; st.textContent = "Recherche…"; $("#offers").innerHTML = "";
   const input = { search: q, location: l || "France", country_code: "FR" };
   if ($("#s-type").value) input.job_type = $("#s-type").value;

@@ -525,7 +525,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   function slides(cl) {
     const appli = appliMobile(), chrome = cl === "chrome" && !appli, auto = owner() || autoOk;
     return [
-      ["👋", "Ta fiche est prête", `<p class="vi-t">Voici comment Jobolino va travailler pour toi, en 5 étapes. Tu peux revoir cette visite quand tu veux depuis « Moi › CV & lettres », bouton « Comment marche Jobolino ? ».</p>`],
+      ["👋", "Ta fiche est prête", `<p class="vi-t">Voici comment Jobolino va travailler pour toi. Tu peux revoir cette visite quand tu veux depuis « Moi › CV & lettres », bouton « Comment marche Jobolino ? ».</p>`],
       ["🔎", "1. Les offres viennent à toi", `<p class="vi-t">${auto ? "5 fois par jour, Jobolino cherche les offres publiées ces derniers jours pour tes postes visés, autour de chez toi, et les range dans « Offres pour toi » sur l'accueil." : "Dans « Offres », Jobolino te prépare les recherches de la semaine pour chacun de tes postes visés (Indeed, LinkedIn, France Travail, Apec…). Une offre te plaît : ajoute-la, Jobolino s'occupe du reste."} Chaque offre a sa note « Mes chances », honnête, pour savoir où mettre ton énergie.</p>`],
       ["👉", "2. Tu swipes", `<p class="vi-t">À droite, je la garde. À gauche, je passe. C'est le seul choix que tu as vraiment à faire.</p>`],
       ["✍️", "3. Claude prépare ton dossier", `<p class="vi-t">Pour chaque offre gardée, Claude écrit la lettre et adapte ton CV au poste${!owner() && INVITE_AUTO ? ", tout seul : rien à copier, rien à coller. Ton dossier arrive dans Candidatures dans l'heure." : ", avec ton compte Claude. Jobolino ouvre Claude, tu valides, et le dossier revient tout seul dans l'appli."} Il n'invente jamais une compétence que tu n'as pas.</p>`],
