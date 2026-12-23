@@ -24,7 +24,8 @@
   window.jobelloCoachPlus = () => (!owner() && etat && etat.actif ? etat : null);
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
-  window.jobelloCoachPlusFin = () => (!etat ? undefined : owner() || !etat.actif || !etat.jusqu_au ? null : { le: etat.jusqu_au, palier: etat.palier, ouvert: !!etat.ouvert });
+  // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
+  window.jobelloCoachPlusFin = () => (!etat ? undefined : owner() || !etat.jusqu_au || !(etat.actif || etat.palier) ? null : { le: etat.jusqu_au, palier: etat.palier, ouvert: !!etat.ouvert });
 
   async function lireEtat() {
     const s = supa(); if (!s || !s.sb) return;
