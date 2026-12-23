@@ -5045,7 +5045,7 @@ function offreAnalyseHTML(c) {
   const a = c.offreAnalyse, o = c.offre || {};
   const champ = o.salaire ? "" : `<div class="field" style="margin:0"><label for="of-sal">Salaire proposé (si tu l'as)</label><input id="of-sal" placeholder="ex. 46 k€ brut / an + 10 % de variable"></div>`;
   if (!a) return `<div class="of-ia">${champ}<p class="muted" style="margin:0;font-size:.88rem">Claude compare l'offre à ce qui se paie pour ce poste, te dit quoi négocier et écrit ta réponse.</p>
-    <div class="row"><button type="button" class="primary" data-act="offre-ia">Analyser l'offre avec Claude</button></div></div>`;
+    <div class="row"><button type="button" class="primary" data-act="offre-ia">Analyser l'offre</button></div></div>`;
   const mn = +a.marcheMin || 0, mx = +a.marcheMax || 0, pr = +a.proposeK || kEur(o.salaire)[0] || 0;
   const lo = mn && mx ? Math.min(mn, pr || mn) * 0.9 : 0, hi = mn && mx ? Math.max(mx, pr || mx) * 1.08 : 0, pc = (v) => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
   const barre = mn && mx && hi > lo ? `<div class="of-bar" role="img" aria-label="Marché ${mn} à ${mx} k€${pr ? ", offre " + pr + " k€" : ""}">
@@ -5078,7 +5078,7 @@ Règles : marcheMin/marcheMax/proposeK en k€ brut annuel (nombres) ; le march�
     if (!r || (!r.marche && !r.reponse)) throw { code: "invalid_json" };
     c.offreAnalyse = { ...r, le: todayISO() };
     if (await saveCand(c)) { toast("Analyse prête"); drawCandSum(); }
-  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Analyser l'offre avec Claude"; }
+  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Analyser l'offre"; }
 }
 function offreHTML(c) {
   if (c.statut !== "offre") return "";
