@@ -87,6 +87,7 @@
   .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:16px;padding:14px;background:var(--surface,#fff)}
   .cp-card h3{margin:0 0 6px;font-size:1.05rem}
   .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:10px;font-size:.88rem;line-height:1.45}
+  .cp-ov input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0}
   .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.6rem;font-weight:800}
   .cp-tab{width:100%;border-collapse:collapse;font-size:.85rem}.cp-tab td,.cp-tab th{padding:5px 4px;border-bottom:1px solid var(--line,#e3e7ea);text-align:right}.cp-tab td:first-child,.cp-tab th:first-child{text-align:left}
   .cp-neg{color:#c0392b}.cp-pos{color:#1e8c6e}
@@ -429,8 +430,8 @@
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
       </div>
-      <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobello ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
-      ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobello m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+      <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
+      ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
         <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
       : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
@@ -444,8 +445,8 @@
       produits = await A.produits([P.id, ...(R ? [R.id] : [])]);
     } catch (e) { zone.innerHTML = `<p class="muted" style="margin:0">Les achats ne sont pas encore ouverts. Réessaie plus tard.</p>`; return; }
     const pp = produits.find((x) => x.id === P.id), pr = R && produits.find((x) => x.id === R.id);
-    zone.innerHTML = (actif ? "" : pp ? `<button type="button" data-cpbuy="${E(pp.id)}" disabled>Prendre le pass · ${E(pp.prix)}</button>` : "")
-      + (actif && pr ? `<button type="button" class="ghost" data-cpbuy="${E(pr.id)}" disabled>+${R.envois} candidatures · ${E(pr.prix)}</button>` : "")
+    zone.innerHTML = (actif ? "" : pp ? `<button type="button" class="primary" data-cpbuy="${E(pp.id)}" disabled>Prendre le pass · ${E(pp.prix)}</button>` : "")
+      + (actif && pr ? `<button type="button" class="primary" data-cpbuy="${E(pr.id)}" disabled>+${R.envois} candidatures · ${E(pr.prix)}</button>` : "")
       + (!pp && !pr ? `<p class="muted" style="margin:0">Produit introuvable dans le store.</p>` : "");
     const maj = () => zone.querySelectorAll("[data-cpbuy]").forEach((b) => (b.disabled = !compris.checked));
     compris.addEventListener("change", maj);
@@ -486,9 +487,9 @@
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
         <p class="muted" style="margin-bottom:0">C'est une bêta : dis-nous ce qui marche et ce qui coince, ça nous aide à l'améliorer.</p>
       </div>
-      <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobello ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobello m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
-      <button type="button" id="cp-beta" disabled>Activer ma bêta gratuite</button>
+      <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+      <button type="button" class="primary" id="cp-beta" disabled>Activer ma bêta gratuite</button>
       <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
     const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
