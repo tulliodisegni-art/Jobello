@@ -83,17 +83,18 @@
   /* Ce qui est affiché depuis la copie et pas encore relu au serveur (2e passe du 23/12/2026) : un enregistrement fait à partir
      d'une vieille copie renverrait la fiche entière et effacerait ce qui a changé ailleurs (entretien noté sur l'autre appareil…).
      Tant que ce n'est pas relu, on n'écrit pas : la personne voit « réessaie dans un instant » et le vrai carnet arrive. */
-  const vieux = new Set();
+  const vieux = new Set(), vk = (cle) => ((user && user.id) || "") + "|" + cle; // par compte : un autre compte sur le même téléphone repart à zéro
   async function viaCopie(cle, lire) {
-    if (!sessionOk) { const c = await copie.get(cle); if (c) { vieux.add(cle); return c.v; } } // pas encore confirmée : on montre la copie, le vrai carnet suit
-    try { const v = await delai(lire(), 15000); copie.set(cle, v); vieux.delete(cle); horsLigne(false); return v; }
-    catch (e) { const c = await copie.get(cle); if (c) { vieux.add(cle); horsLigne(true); return c.v; } throw e; }
+    if (!sessionOk) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); return c.v; } } // pas encore confirmée : on montre la copie, le vrai carnet suit
+    try { const v = await delai(lire(), 15000); copie.set(cle, v); vieux.delete(vk(cle)); horsLigne(false); return v; }
+    catch (e) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); horsLigne(true); return c.v; } throw e; }
   }
   function ecritureSure(path) {
     const col = path.split("/").slice(0, -1).join("/");
-    if (sessionOk && !vieux.has("l:" + col) && !vieux.has("d:" + path)) return;
+    if (sessionOk && !vieux.has(vk("l:" + col)) && !vieux.has(vk("d:" + path))) return;
+    if (bandeau || (typeof navigator !== "undefined" && navigator.onLine === false)) throw new Error("hors ligne"); // message réseau habituel
     // session confirmée : on relit tout de suite ce qui est vieux (la fois suivante passe), et l'écran se met à jour
-    if (sessionOk) { if (vieux.has("d:" + path)) remote.get(path).catch(() => {}); if (vieux.has("l:" + col)) remote.list(col).catch(() => {}); setTimeout(() => window.jobelloRefresh && window.jobelloRefresh(), 0); }
+    if (sessionOk) { if (vieux.has(vk("d:" + path))) remote.get(path).catch(() => {}); if (vieux.has(vk("l:" + col))) remote.list(col).catch(() => {}); setTimeout(() => window.jobelloRefresh && window.jobelloRefresh(), 0); }
     else verifier(true);
     const e = new Error("Ton carnet se met à jour : réessaie dans quelques secondes."); e.copie = true; throw e;
   }

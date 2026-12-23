@@ -128,8 +128,9 @@ async function traiterUne() {
   const maintenant = new Date().toISOString(), d = today();
   const ok = res.resultat === "envoyee";
   if (demo) {
-    const patch = { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: "Compte de démonstration : rien n'est envoyé aux employeurs." } };
-    const histo = [{ date: d, texte: "Démonstration : ton agent Coach+ aurait postulé ici. Rien n'est parti (compte de démonstration)." }];
+    // l'écran montre le parcours complet (comme une vraie candidature), et dit partout que rien n'est parti
+    const patch = { statut: "envoyee", dateEnvoi: d, envoi: { statut: "envoyee", fin: maintenant, via: "Démonstration (rien n'est parti)", demo: true } };
+    const histo = [{ date: d, texte: "Démonstration : ton agent Coach+ aurait envoyé cette candidature. Rien n'est parti (compte de démonstration)." }];
     const { error: e3 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: { resultat: "demo", action: "", raison: "demo", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e3) console.error(`[${envoi_id}] finir (démo) :`, e3.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
@@ -197,8 +198,9 @@ function cvDeBaseDoc(docs, profil) {
 async function lancerDossiers(owners) {
   for (const owner of owners) {
     if (dossiersEnCours.has(owner)) continue;
-    if (await estDemo(sb, owner)) continue;   // compte de démonstration : pas d'agent sur un vrai site
-    dossiersEnCours.add(owner); dernierTravail = Date.now();
+    dossiersEnCours.add(owner);   // verrou posé avant l'attente : deux appels proches ne traitent pas deux fois
+    if (await estDemo(sb, owner)) { dossiersEnCours.delete(owner); continue; }   // compte de démonstration : pas d'agent sur un vrai site
+    dernierTravail = Date.now();
     dossiersTous(sb, cp, [owner], outilsDossier).then((b) => b.length && console.log("dossiers :", JSON.stringify(b))).catch((e) => console.error("dossiers :", e.message))
       .finally(() => { dossiersEnCours.delete(owner); dernierTravail = Date.now(); });
   }
