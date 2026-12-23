@@ -18,6 +18,7 @@ import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigat
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
+import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous } from "./chercheur.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
@@ -101,7 +102,13 @@ async function traiterUne() {
   const dir = directeur(owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res;
-  try {
+  const demo = await estDemo(sb, owner);   // null = on ne sait pas : rien ne part, la personne relance
+  if (demo === null) {
+    await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }, p_histo: [], p_suivi: { resultat: "erreur", action: "", raison: "demo inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
+  if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
+  else try {
     const fichiers = {};
     for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
@@ -124,6 +131,14 @@ async function traiterUne() {
 
   const maintenant = new Date().toISOString(), d = today();
   const ok = res.resultat === "envoyee";
+  if (demo) {
+    // l'écran montre le parcours complet (comme une vraie candidature), et dit partout que rien n'est parti
+    const patch = { statut: "envoyee", dateEnvoi: d, envoi: { statut: "envoyee", fin: maintenant, via: "Démonstration (rien n'est parti)", demo: true } };
+    const histo = [{ date: d, texte: "Démonstration : ton agent Coach+ aurait envoyé cette candidature. Rien n'est parti (compte de démonstration)." }];
+    const { error: e3 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: { resultat: "demo", action: "", raison: "demo", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e3) console.error(`[${envoi_id}] finir (démo) :`, e3.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
   const patch = ok
     ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
@@ -184,10 +199,12 @@ function cvDeBaseDoc(docs, profil) {
   const d = parId || cvs.find((x) => /mon cv actuel/i.test(x.data.nom || "")) || cvs.filter((x) => !x.data.adapte).sort((a, b) => String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")))[0];
   return d ? { ...d.data, id: d.path.split("/")[1] } : null;
 }
-function lancerDossiers(owners) {
+async function lancerDossiers(owners) {
   for (const owner of owners) {
     if (dossiersEnCours.has(owner)) continue;
-    dossiersEnCours.add(owner); dernierTravail = Date.now();
+    dossiersEnCours.add(owner);   // verrou posé avant l'attente : deux appels proches ne traitent pas deux fois
+    if ((await estDemo(sb, owner)) !== false) { dossiersEnCours.delete(owner); continue; }   // démo, ou on ne sait pas : plus tard   // compte de démonstration : pas d'agent sur un vrai site
+    dernierTravail = Date.now();
     dossiersTous(sb, cp, [owner], outilsDossier).then((b) => b.length && console.log("dossiers :", JSON.stringify(b))).catch((e) => console.error("dossiers :", e.message))
       .finally(() => { dossiersEnCours.delete(owner); dernierTravail = Date.now(); });
   }

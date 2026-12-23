@@ -11,12 +11,14 @@ import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
 import { validerSeul, relancer } from "./reponses.mjs";
+import { estDemo } from "./demo.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
 // 22/12/2026 (choix de Tullio, sans audit Google) : seulement le droit d'ENVOYER. Les réponses des recruteurs arrivent par un
 // transfert Gmail vers l'adresse Jobolino de la personne (reception.mjs). GMAIL_LECTURE=0 ne demande plus la lecture directe.
-export const LECTURE_DIRECTE = process.env.GMAIL_LECTURE !== "0";   // à passer à 0 quand le transfert marche
+// Choix de Tullio du 22/12/2026 : pas de lecture directe de la boîte (gmail.readonly = audit Google). Seulement si GMAIL_LECTURE=1.
+export const LECTURE_DIRECTE = process.env.GMAIL_LECTURE === "1";
 const SCOPES = "openid email https://www.googleapis.com/auth/gmail.send" + (LECTURE_DIRECTE ? " https://www.googleapis.com/auth/gmail.readonly" : "");
 export const DOMAINE_RECEPTION = (process.env.RECEPTION_DOMAINE || "suivi.officinadisegni.fr").toLowerCase();
 /** L'adresse Jobolino de la personne, vers laquelle elle transfère ses mails (même adresse à chaque connexion). */
@@ -216,12 +218,14 @@ export function appliquer(c, r, mail) {
   if (!c.lien) set("lien", r.lienOffre);
   if (!c.refOffre) set("refOffre", r.refOffre);
   if (!c.ville) set("ville", r.ville);
-  if (!c.contact && r.expediteur) c.contact = r.expediteur + (r.emailExpediteur ? " · " + r.emailExpediteur : "");
+  // 2e passe du 23/12/2026 : seule l'adresse d'expédition réelle est gardée comme adresse du recruteur (relances envoyées seules).
+  const reel0 = String(mail.adresse || "").trim(), reel0Ok = okMail(reel0) && !relais(reel0);
+  if (!c.contact && r.expediteur) c.contact = r.expediteur + (reel0Ok ? " · " + reel0 : "");
   if (["refus", "entretien", "offre"].includes(r.type) && !c.dateReponse) c.dateReponse = r.dateMail || today();
   if (["envoyee", "relancee"].includes(c.statut) && !c.prochaineRelance && !c.relancePar) c.prochaineRelance = plusJours(c.dateEnvoi || r.dateMail || today(), 7);
   const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
-  c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
+  c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: reel0Ok ? reel0 : "", reel: reel0Ok || undefined, emailLu: okMail(r.emailExpediteur) && r.emailExpediteur !== reel0 ? r.emailExpediteur : undefined, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
     hash: "g" + mail.id, mailId: mail.id, ...(mail.thread ? { gmailId: mail.id, gmailThread: mail.thread } : {}), messageId: mail.messageId || "", transfere: !mail.thread || undefined, boite: mail.boite || "", auto: true }].slice(-12);
   // Sécurité (jugement du 23/12/2026) : l'adresse lue par l'IA dans le TEXTE du mail peut être piégée (« répondez à x@… »).
   // On répond à l'expéditeur réel ; l'adresse lue dans le texte ne sert que si l'expéditeur est un relais (noreply, plateforme),
@@ -425,6 +429,7 @@ export async function courrierTous(sb, cp, client = new Anthropic()) {
   for (const g of (boites || []).filter((b) => b.jeton)) {   // jeton vide = boîte sans Gmail (transfert seul)
     const { data: actif } = await cp.rpc("abonne_actif", { p_owner: g.owner });
     if (!actif) continue;
+    if ((await estDemo(sb, g.owner)) !== false) continue;   // compte de démonstration (ou on ne sait pas : au prochain passage) : aucun mail ne part
     try {
       const gm = boite(await acces(cp, g), g.lecture !== false);
       const envois = await envoyerValides(sb, cp, g, gm);

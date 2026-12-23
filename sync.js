@@ -80,11 +80,28 @@
     async set(k, v) { const d = await copieDb; if (!d || !user) return; try { d.transaction("c", "readwrite").objectStore("c").put({ v }, user.id + "|" + k); } catch (e) {} },
   };
   let sessionOk = false; // la session a été confirmée par le serveur depuis l'ouverture
+  /* Ce qui est affiché depuis la copie et pas encore relu au serveur (2e passe du 23/12/2026) : un enregistrement fait à partir
+     d'une vieille copie renverrait la fiche entière et effacerait ce qui a changé ailleurs (entretien noté sur l'autre appareil…).
+     Tant que ce n'est pas relu, on n'écrit pas : la personne voit « réessaie dans un instant » et le vrai carnet arrive. */
+  const vieux = new Set(), vk = (cle) => ((user && user.id) || "") + "|" + cle; // par compte : un autre compte sur le même téléphone repart à zéro
   async function viaCopie(cle, lire) {
-    if (!sessionOk) { const c = await copie.get(cle); if (c) return c.v; } // pas encore confirmée : on montre la copie, le vrai carnet suit
-    try { const v = await delai(lire(), 15000); copie.set(cle, v); horsLigne(false); return v; }
-    catch (e) { const c = await copie.get(cle); if (c) { horsLigne(true); return c.v; } throw e; }
+    if (!sessionOk) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); return c.v; } } // pas encore confirmée : on montre la copie, le vrai carnet suit
+    try { const v = await delai(lire(), 15000); copie.set(cle, v); vieux.delete(vk(cle)); horsLigne(false); return v; }
+    catch (e) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); horsLigne(true); return c.v; } throw e; }
   }
+  async function ecritureSure(path) {
+    const col = path.split("/").slice(0, -1).join("/"), kl = vk("l:" + col), kd = vk("d:" + path);
+    if (!vieux.has(kl) && !vieux.has(kd)) return;                       // rien n'a été lu dans la copie pour ce chemin
+    if (bandeau || (typeof navigator !== "undefined" && navigator.onLine === false)) throw new Error("hors ligne"); // message réseau habituel
+    if (!sessionOk) { verifier(true); const e = new Error("Ton carnet se met à jour : réessaie dans quelques secondes."); e.copie = true; throw e; }
+    // session confirmée : on relit tout de suite ce qui vient de la copie. Relu : l'écran se met à jour et la fois suivante passe.
+    // Relecture impossible : message réseau habituel (jamais un blocage qui dure).
+    try { if (vieux.has(kd)) await remote.get(path); if (vieux.has(kl)) await remote.list(col); } catch (e) { throw new Error("hors ligne"); }
+    if (vieux.has(kl) || vieux.has(kd)) throw new Error("hors ligne");
+    setTimeout(() => window.jobelloRefresh && window.jobelloRefresh(), 0);
+    const e = new Error("Ton carnet vient d'être mis à jour : vérifie et enregistre à nouveau."); e.copie = true; throw e;
+  }
+
   const majListe = async (col, id, data) => { const c = await copie.get("l:" + col); if (!c || !Array.isArray(c.v)) return; const l = c.v.filter((x) => x.id !== id); if (data !== undefined) l.push({ id, data }); copie.set("l:" + col, l); };
 
   /* ---------- Bandeau « hors ligne » (au lieu d'un écran qui bloque) ---------- */
@@ -115,8 +132,8 @@
   const remote = {
     list(col) { return viaCopie("l:" + col, async () => { const { data, error } = await sb.from("docs").select("path,data").eq("col", col); if (error) throw error; return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); }); },
     get(path) { return viaCopie("d:" + path, async () => { const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; }); },
-    async put(path, v) { const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
-    async del(path) { const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
+    async put(path, v) { await ecritureSure(path); const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
+    async del(path) { await ecritureSure(path); const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
     async putBlob(id, blob) { const { error } = await sb.storage.from("fichiers").upload(user.id + "/" + id, blob, { upsert: true, contentType: blob.type || "application/octet-stream" }); if (error) throw error; },
     async getBlob(id) { const { data, error } = await sb.storage.from("fichiers").download(user.id + "/" + id); return error ? null : data; },
   };

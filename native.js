@@ -158,9 +158,12 @@
       if (x.protocol !== "jobolino:") return;
       // widget de l'écran d'accueil : jobolino://candidature?id=… ouvre le dossier, jobolino://offres l'onglet Offres
       if (["candidature", "offres", "ouvrir"].includes(x.host)) { ouvrirDepuisWidget(x.host, x.searchParams.get("id")); return; }
-      if (!x.search) return;
+      // 2e passe du 23/12/2026 : seul jobolino://partage?texte=… est accepté, et seulement son texte (pas d'autres paramètres
+      // glissés dans un lien piégé). postuler.js demande ensuite « Postuler à cette offre ? » avant tout envoi.
+      if (x.host !== "partage") return;
+      const texte = x.searchParams.get("texte"); if (!texte) return;
       try { if (auLancement && sessionStorage.getItem("partage.lu") === u) return; sessionStorage.setItem("partage.lu", u); } catch (e) {}
-      location.replace(location.pathname + x.search);
+      location.replace(location.pathname + "?texte=" + encodeURIComponent(texte.slice(0, 6000)));
     };
     App.getLaunchUrl().then((r) => r && r.url && recevoir(r.url, true)).catch(() => {});
     App.addListener("appUrlOpen", (e) => e && e.url && recevoir(e.url, false));

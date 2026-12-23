@@ -107,10 +107,13 @@ function langue(c) {
 export function adresseRecruteur(c) {
   const ok = (a) => okMail(a) && !relais(a);
   if (ok(c.recruteur?.email)) return c.recruteur.email.trim();
-  const m = [...(c.mails || [])].reverse().find((x) => ok(x.email)); if (m) return m.email.trim();
+  // 2e passe du 23/12/2026 : une adresse lue par l'IA dans le texte d'un mail (« écrivez à x@… ») ne reçoit jamais d'envoi tout seul.
+  // Les mails rangés automatiquement ne comptent que si l'adresse est l'expéditeur réel (x.reel, posé depuis cette correction).
+  const lues = new Set((c.mails || []).filter((x) => x.auto && !x.reel).flatMap((x) => [x.email, x.emailLu]).concat((c.mails || []).map((x) => x.emailLu)).filter(Boolean).map((a) => String(a).trim().toLowerCase()));
+  const m = [...(c.mails || [])].reverse().find((x) => ok(x.email) && (!x.auto || x.reel)); if (m) return m.email.trim();
   if (c.mailCandidature && c.mailCandidature.envoyeLe && ok(c.mailCandidature.a)) return c.mailCandidature.a.trim();
   const t = [c.email, c.contact].join(" ").match(/[^\s@<>,;:()"']+@[^\s@<>,;:()"']+\.[a-z]{2,}/gi) || [];
-  return t.find(ok) || "";
+  return t.find((a) => ok(a) && !lues.has(a.trim().toLowerCase())) || "";
 }
 const nbRelances = (c) => (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
 const apresEntretien = (c) => c.statut === "entretien" && !!c.dateEntretien && c.dateEntretien < today();
