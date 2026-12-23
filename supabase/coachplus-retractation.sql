@@ -49,11 +49,8 @@ returns table (evenement text, produit text, store text, achete_le timestamptz, 
     and (v.environnement = 'PRODUCTION' or p_essais)
     and (now() at time zone 'Europe/Paris')::date <= coachplus.fin_retractation(v.recu) + 3
     and not exists (select 1 from coachplus.retractations r where r.evenement = v.id)
-    -- déjà remboursé par le store : autant de remboursements que d'achats de ce produit depuis celui-ci
-    and (select count(*) from coachplus.evenements x where x.owner = v.owner and x.produit = v.produit and x.recu >= v.recu and x.resultat like '%remboursé%')
-      < (select count(*) from coachplus.evenements x where x.owner = v.owner and x.produit = v.produit and x.recu >= v.recu and x.type = v.type)
-      -- le remboursement d'un achat plus ancien, déjà rétracté, ne cache pas celui-ci
-      + (select count(*) from coachplus.retractations r where r.owner = v.owner and r.produit = split_part(v.produit, ':', 1) and r.achete_le < v.recu);
+    -- déjà remboursé par le store
+    and not exists (select 1 from coachplus.evenements x where x.owner = v.owner and x.transaction_id = v.transaction_id and x.resultat like '%remboursé%');
 $$;
 create or replace function coachplus.essais_visibles() returns boolean language sql stable as $$
   select coachplus.est_proprio() or lower(coalesce(auth.jwt()->>'email', '')) = any (c.essai_achats) from coachplus.config c where c.id = 1;
