@@ -4,6 +4,7 @@
   python3 app_store.py Vérifier          lecture seule : appli, builds, groupes de test, fiche, captures
   python3 app_store.py TestFlight        dernier build -> groupe externe (lien public) + relecture bêta d'Apple
   python3 app_store.py "Fiche App Store" textes, catégories, âge et captures de stores/app-store/ (rien n'est envoyé à la relecture)
+  python3 app_store.py "Achats Coach+"   crée les achats intégrés de fiche.json, en brouillon (jamais envoyés à la relecture : rien n'est en vente)
 
 Réglages de l'appli : stores/app-store/fiche.json. Captures : stores/app-store/captures/<type d'écran Apple>/*.png.
 Compte de démonstration : fiche « relecture.compteDemo » = false (l'appli s'ouvre sans compte) ou l'e-mail du compte
@@ -166,6 +167,71 @@ def builds(asc, aid, version=None, n=8):
     return out
 
 
+# ---------------------------------------------------------------- Achats intégrés (Coach+)
+V2 = "https://api.appstoreconnect.apple.com/v2"
+
+
+def prix_achat(asc, iid):
+    """Prix public en France, ou None si aucun prix n'est réglé."""
+    d = asc.req("GET", f"/inAppPurchasePriceSchedules/{iid}/manualPrices", ok=(200, 404), fatal=False,
+                params={"include": "inAppPurchasePricePoint", "filter[territory]": "FRA"}) or {}
+    return next((x["attributes"].get("customerPrice") for x in d.get("included", [])
+                 if x["type"] == "inAppPurchasePricePoints"), None)
+
+
+def voir_achats(asc, aid):
+    achats = asc.tout(f"/apps/{aid}/inAppPurchasesV2")
+    print(f"   achats intégrés : {len(achats) or 'aucun'}")
+    for x in achats:
+        a = x["attributes"]
+        print(f"     {a.get('productId')} ({a.get('inAppPurchaseType')}) : {a.get('state')}, {prix_achat(asc, x['id']) or 'sans prix'} €")
+
+
+def achats(asc, f):
+    """Crée ce qui manque, sans rien envoyer à la relecture : un achat jamais relu ne peut pas être acheté par le public."""
+    aid = appli(asc, f["bundleId"])["id"]
+    exclure = set(f.get("prix", {}).get("exclure", []))
+    deja = {x["attributes"]["productId"]: x for x in asc.tout(f"/apps/{aid}/inAppPurchasesV2")}
+    for p in f.get("achats", []):
+        pid = p["productId"]
+        x = deja.get(pid)
+        if x and x["attributes"].get("inAppPurchaseType") != p["type"]:
+            raise SystemExit(f"{pid} existe déjà avec un autre type : {x['attributes'].get('inAppPurchaseType')}")
+        if not x:
+            x = asc.req("POST", f"{V2}/inAppPurchases", {"data": {
+                "type": "inAppPurchases",
+                "attributes": {"name": p["reference"], "productId": pid, "inAppPurchaseType": p["type"], "reviewNote": p["note"]},
+                "relationships": {"app": lien("apps", aid)}}})["data"]
+            print(f"   {pid} : créé")
+        iid = x["id"]
+        if not asc.tout(f"{V2}/inAppPurchases/{iid}/inAppPurchaseLocalizations"):
+            asc.post("inAppPurchaseLocalizations", {"locale": f["langue"], "name": p["nom"], "description": p["description"]},
+                     {"inAppPurchaseV2": lien("inAppPurchases", iid)})
+            print(f"   {pid} : texte ajouté")
+        if not prix_achat(asc, iid):
+            pt = next((q for q in asc.tout(f"{V2}/inAppPurchases/{iid}/pricePoints", **{"filter[territory]": "FRA"})
+                       if float(q["attributes"]["customerPrice"]) == float(p["prix"])), None)
+            if not pt:
+                raise SystemExit(f"{pid} : Apple ne propose pas le prix {p['prix']} €")
+            asc.req("POST", "/inAppPurchasePriceSchedules", {
+                "data": {"type": "inAppPurchasePriceSchedules", "relationships": {
+                    "inAppPurchase": lien("inAppPurchases", iid), "baseTerritory": lien("territories", "FRA"),
+                    "manualPrices": {"data": [{"type": "inAppPurchasePrices", "id": "${prix}"}]}}},
+                "included": [{"type": "inAppPurchasePrices", "id": "${prix}", "attributes": {"startDate": None},
+                              "relationships": {"inAppPurchaseV2": lien("inAppPurchases", iid),
+                                                "inAppPurchasePricePoint": lien("inAppPurchasePricePoints", pt["id"])}}]})
+            print(f"   {pid} : prix {p['prix']} €")
+        dispo = asc.req("GET", f"{V2}/inAppPurchases/{iid}/inAppPurchaseAvailability", ok=(200, 404), fatal=False) or {}
+        if not dispo.get("data"):
+            terr = [t["id"] for t in asc.tout("/territories") if t["id"] not in exclure]
+            asc.req("POST", "/inAppPurchaseAvailabilities", {"data": {
+                "type": "inAppPurchaseAvailabilities", "attributes": {"availableInNewTerritories": True},
+                "relationships": {"inAppPurchase": lien("inAppPurchases", iid),
+                                  "availableTerritories": {"data": [{"type": "territories", "id": t} for t in terr]}}}})
+            print(f"   {pid} : {len(terr)} pays")
+    voir_achats(asc, aid)
+
+
 # ---------------------------------------------------------------- Vérifier (lecture seule)
 def verifier(asc, f):
     app = appli(asc, f["bundleId"])
@@ -205,6 +271,7 @@ def verifier(asc, f):
     print("   prix :", "réglé" if (ps.get("data") or {}).get("id") else "pas encore réglé")
     av = asc.req("GET", f"/apps/{aid}/appAvailabilityV2", ok=(200, 404), fatal=False) or {}
     print("   pays :", "réglés" if (av.get("data") or {}).get("id") else "pas encore réglés")
+    voir_achats(asc, aid)
     print("   builds :")
     for b in builds(asc, aid):
         print(f"     {b.get('versionAppli')} ({b.get('version')}) {b.get('processingState')}, "
@@ -491,6 +558,8 @@ def main():
         testflight(asc, f)
     elif action.startswith("f"):
         fiche_app_store(asc, f)
+    elif action.startswith("a"):
+        achats(asc, f)
     else:
         raise SystemExit(f"Action inconnue : {action}")
 

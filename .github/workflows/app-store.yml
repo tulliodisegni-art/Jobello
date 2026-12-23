@@ -7,6 +7,8 @@ name: App Store Connect (TestFlight et fiche)
 #   « À tester », puis à la relecture bêta d'Apple (si le compte de revue est prêt quand l'appli en demande un).
 # - « Fiche App Store » : textes, catégories, âge, contact et captures de stores/app-store/. Rien n'est envoyé
 #   à la relecture de l'App Store : c'est fait à la main, après les tests.
+# - « Achats Coach+ » : crée le pass et la recharge en brouillon (textes, prix, pays). Rien n'est envoyé à la relecture,
+#   donc rien n'est en vente.
 # Le mot de passe du compte de revue n'est jamais lu, affiché ni écrit ici : il se tape dans App Store Connect.
 # Sur une PR qui touche ces fichiers : « Vérifier » seulement (lecture seule).
 
@@ -16,7 +18,7 @@ on:
       action:
         description: "Que faire ?"
         type: choice
-        options: ["Vérifier", "TestFlight", "Fiche App Store"]
+        options: ["Vérifier", "TestFlight", "Fiche App Store", "Achats Coach+"]
         default: "Vérifier"
   pull_request:
     paths: [".github/workflows/app-store.yml", "stores/app-store/**"]

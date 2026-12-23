@@ -2,13 +2,24 @@
 // à chaque achat ou remboursement. La fonction vérifie le secret, puis écrit dans la base (coachplus.evenement) :
 // pass de 30 jours ouvert, recharge ajoutée, pass coupé si Apple ou Google rembourse.
 // Fonction Supabase de la base Jobolino (plfxbkyxgjeovxlahasg), « Verify JWT » DÉCOCHÉ (RevenueCat n'a pas de jeton Supabase).
-// Secret à poser (Edge Functions › Secrets) : COACHPLUS_WEBHOOK = un long mot de passe au hasard ;
-// le même est mis dans RevenueCat › Integrations › Webhooks › Authorization header, sous la forme « Bearer <le secret> ».
+// Mot de passe : dans le coffre de la base (coachplus_webhook, créé par coachplus-paiements.sql). Tullio le copie depuis
+// l'appli (Coach+ › tableau des coûts › Copier l'en-tête du webhook) et le colle dans RevenueCat › Webhooks › Authorization header.
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis par Supabase.
 
 const BASE = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const SECRET = Deno.env.get("COACHPLUS_WEBHOOK") ?? "";
+
+// Appel d'une fonction du schéma coachplus, avec la clé serveur
+const rpc = (nom: string, corps: unknown) => fetch(`${BASE}/rest/v1/rpc/${nom}`, {
+  method: "POST",
+  headers: { apikey: SERVICE, authorization: `Bearer ${SERVICE}`, "content-type": "application/json", "content-profile": "coachplus" },
+  body: JSON.stringify(corps),
+});
+let secret = "";
+async function lireSecret() {
+  if (!secret) { const r = await rpc("cle_webhook", {}); if (r.ok) secret = (await r.json()) ?? ""; else console.error("cle_webhook", r.status); }
+  return secret;
+}
 
 // Comparaison en temps constant (on ne laisse pas deviner le secret lettre par lettre)
 function egal(a: string, b: string) {
@@ -22,7 +33,11 @@ const reponse = (code: number, o: unknown) => new Response(JSON.stringify(o), { 
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return reponse(405, { ok: false });
-  if (!SECRET || !egal(req.headers.get("authorization") ?? "", "Bearer " + SECRET)) return reponse(401, { ok: false });
+  const entete = req.headers.get("authorization") ?? "";
+  if (!entete.startsWith("Bearer ")) return reponse(401, { ok: false });
+  const attendu = await lireSecret();
+  if (!attendu) return reponse(503, { ok: false }); // base injoignable : RevenueCat réessaiera
+  if (!egal(entete, "Bearer " + attendu)) return reponse(401, { ok: false });
   let corps: { event?: Record<string, unknown> };
   try { corps = await req.json(); } catch { return reponse(400, { ok: false }); }
   const e = corps.event ?? {};
@@ -36,11 +51,7 @@ Deno.serve(async (req) => {
     prix_eur: prix == null ? "" : String(prix), motif: e.cancel_reason ?? "",
   };
   if (e.type === "TEST") return reponse(200, { ok: true, resultat: "essai reçu" });
-  const r = await fetch(`${BASE}/rest/v1/rpc/evenement`, {
-    method: "POST",
-    headers: { apikey: SERVICE, authorization: `Bearer ${SERVICE}`, "content-type": "application/json", "content-profile": "coachplus" },
-    body: JSON.stringify({ p }),
-  });
+  const r = await rpc("evenement", { p });
   if (!r.ok) { console.error("evenement", r.status, await r.text()); return reponse(500, { ok: false }); } // RevenueCat réessaiera
   const resultat = await r.json();
   console.log(e.type, e.product_id, e.environment, resultat);

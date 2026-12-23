@@ -417,6 +417,7 @@
   async function offre() {
     await lire();
     if (betaLibre()) return offreBeta();
+    if (!etat || !etat.ouvert) return offreFermee();
     const P = pass(), R = recharge(), A = window.jobelloAchats, actif = etat && etat.actif;
     const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
       <div class="cp-card cp-plus">
@@ -464,6 +465,14 @@
         if (etat && etat.actif) setTimeout(() => guide(false), 1500);
       } catch (err) { msg.textContent = "Le paiement n'est pas passé : " + (err && err.message ? err.message : "réessaie."); b.disabled = false; }
     });
+  }
+  // Paiement coupé (bêta) : l'état du pass ou de la bêta, jamais un prix ni un bouton d'achat
+  function offreFermee() {
+    const a = etat && etat.actif, b = a && etat.palier === "beta";
+    feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
+      <div class="cp-card cp-plus">${a
+        ? `<p style="margin-top:0"><b>${b ? "Ta bêta gratuite est active" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>`
+        : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>`);
   }
   function offreBeta() {
     const B = etat.beta;
@@ -544,13 +553,14 @@
       <div class="cp-card"><h3>Personnes</h3><p style="margin:0">${a.personnes ? `${a.personnes.en_cours || 0} pass en cours, ${a.personnes.rachats || 0} personnes ont racheté un pass.` : ""}</p>
         ${(a.gros_couts || []).length ? `<table class="cp-tab" style="margin-top:6px"><tr><th>Compte</th><th>Envois</th><th>Claude</th><th>Budget</th></tr>${a.gros_couts.map((g) => `<tr><td>${E(g.compte)}…</td><td>${g.envoyees}</td><td>${usd(g.cout_usd)}</td><td>${usd(g.budget_usd, 0)}</td></tr>`).join("")}</table>` : ""}</div>
       <div class="cp-card"><h3>Réglages</h3>
-        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-ouvert" ${cfg.ouvert ? "checked" : ""}> Proposer Coach+ dans l'appli</label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-ouvert" ${cfg.ouvert ? "checked" : ""}> Paiement ouvert : vendre Coach+ à tout le monde (décoché pendant la bêta)</label>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-beta-on" ${cfg.beta ? "checked" : ""}> Bêta gratuite ouverte</label>
         <p class="muted" style="margin:0">Bêta : ${E(cfg.beta_prises ?? 0)} place${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} prise${(cfg.beta_prises ?? 0) > 1 ? "s" : ""} sur <input id="cp-beta-places" type="number" min="0" max="1000" value="${E(cfg.beta_places ?? 10)}" style="width:70px">, <input id="cp-beta-envois" type="number" min="1" max="200" value="${E(cfg.beta_envois ?? 50)}" style="width:70px"> candidatures chacun pendant 30 jours.</p>
         <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cp-actif" ${cfg.actif ? "checked" : ""}> Agents en marche (décocher = tout s'arrête)</label>
         <label style="display:grid;gap:4px;margin-top:6px">Dépense Claude maximum par mois, tous clients (en $)<input id="cp-plafond" type="number" min="0" step="10" value="${E(cfg.plafond_mois_usd ?? 50)}"></label>
         <label style="display:grid;gap:4px;margin-top:6px">Clé publique RevenueCat iPhone (appl_…) ${cfg.cle_ios ? "✓" : ""}<input id="cp-ios" placeholder="${cfg.cle_ios ? "déjà enregistrée" : "appl_…"}" autocomplete="off"></label>
         <label style="display:grid;gap:4px;margin-top:6px">Clé publique RevenueCat Android (goog_…) ${cfg.cle_android ? "✓" : ""}<input id="cp-and" placeholder="${cfg.cle_android ? "déjà enregistrée" : "goog_…"}" autocomplete="off"></label>
+        <button type="button" class="ghost" style="margin-top:6px" data-cpx="webhook">Copier l'en-tête du webhook (à coller dans RevenueCat)</button>
         <button type="button" style="margin-top:8px" data-cpx="enreg">Enregistrer</button>
         <label style="display:grid;gap:4px;margin-top:12px">Offrir un pass d'essai (adresse du compte)<input id="cp-offre" type="email" autocomplete="off"></label>
         <button type="button" class="ghost" style="margin-top:6px" data-cpx="offrir">Offrir 30 jours (30 candidatures)</button>
@@ -566,6 +576,12 @@
         const { error } = await s.sb.rpc("coachplus_reglages", { p });
         rmsg.textContent = error ? "Pas enregistré : " + error.message : "Enregistré ✓";
         if (!error) { adminEssaye = false; lire(); }
+      }
+      if (e.target.closest("[data-cpx=webhook]")) {
+        const { data, error } = await s.sb.rpc("coachplus_webhook_entete");
+        if (error || !data) { rmsg.textContent = "Pas disponible : " + (error ? error.message : "réessaie"); return; }
+        try { await navigator.clipboard.writeText(data); rmsg.textContent = "Copié ✓ Colle-le dans RevenueCat › Webhooks › Authorization header, nulle part ailleurs."; }
+        catch { rmsg.textContent = "La copie est bloquée par le navigateur : réessaie depuis l'ordi."; }
       }
       if (e.target.closest("[data-cpx=offrir]")) {
         const m = f.$("#cp-offre").value.trim(); if (!m) return;
