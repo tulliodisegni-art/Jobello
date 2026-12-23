@@ -194,9 +194,13 @@
       const lien = () => (window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname);
       const meta = () => ({ app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() });
       const sayer = () => { const err = $(d, "#jb-err"); return (t, ok) => { err.textContent = t; err.className = "err" + (ok ? " ok" : ""); }; };
-      const finish = (u) => { d.remove(); res(u); };
+      const finish = (u) => { try { localStorage.setItem("td.deja", "1"); } catch (e) {} d.remove(); res(u); };
       let lastMail = "";
-      function main() {
+      /* Premier écran (reel « onboarding premium ») : un nouveau venu voit « Créer mon compte » en gros bouton et
+         « J'ai déjà un compte » en simple lien ; quelqu'un qui s'est déjà connecté sur cet appareil voit « Se connecter ». */
+      let mode = (() => { try { return localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
+      function main(msg) {
+        const up = mode === "up";
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.35">
           <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span style="color:#0e7a5a;font-weight:700;white-space:nowrap">92 %</span></div>
@@ -205,10 +209,11 @@
         </div>
         <div id="jb-soc" style="display:grid;gap:10px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
-        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
+        <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
-        <button id="jb-in">Se connecter</button><button class="ghost" id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
+        ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
         const say = sayer();
+        if (msg) say(msg);
         const go = async (up) => {
           const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; lastMail = email; say("");
           if (!email || password.length < 6) { say("E-mail et mot de passe (6 caractères minimum)"); return; }
@@ -221,7 +226,7 @@
             say(/Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect. Pas sûr de ton mot de passe ? Touche « Me connecter sans mot de passe » : tu recevras un code par e-mail." : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le code reçu par mail" : offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : r.error.message); return;
           }
           // adresse déjà inscrite : Supabase ne le dit pas et n'envoie rien
-          if (up && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) { say("Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."); return; }
+          if (up && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) { mode = "in"; main("Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."); return; }
           try { window.mesure && mesure(up ? "compte_cree" : "connexion"); } catch (e) {} 
           if (!r.data.session) return codeStep("inscription", email);
           finish(r.data.user);
@@ -278,9 +283,10 @@
           if (r.error && !tooSoon(r.error.message)) { say(offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : "Envoi impossible, réessaie dans un moment."); return; }
           codeStep(kind, email);
         };
-        $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-up").onclick = () => go(true);
-        $(d, "#jb-otp").onclick = () => sendCode("connexion"); $(d, "#jb-fg").onclick = () => sendCode("oubli");
-        $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(false); };
+        if (up) $(d, "#jb-up").onclick = () => go(true);
+        else { $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-otp").onclick = () => sendCode("connexion"); $(d, "#jb-fg").onclick = () => sendCode("oubli"); }
+        $(d, "#jb-sw").onclick = () => { lastMail = $(d, "#jb-mail").value.trim(); mode = up ? "in" : "up"; main(); };
+        $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(up); };
         $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
       }
       // kind : "inscription" (confirmer l'adresse), "connexion" (sans mot de passe) ou "oubli" (nouveau mot de passe)
