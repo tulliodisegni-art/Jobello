@@ -56,7 +56,7 @@ async function jetonGoogle(params) {
 }
 
 // Retour de Google : on garde le jeton (chiffré) puis on renvoie la personne dans l'appli
-export async function retourConnexion(cp, url, adresse) {
+export async function retourConnexion(cp, url, adresse, emailCompte) {
   const q = new URL(url, "https://x").searchParams;
   const aller = (r) => APPLI + "?gmail=" + r;
   if (q.get("error")) return aller("annule");
@@ -75,12 +75,45 @@ export async function retourConnexion(cp, url, adresse) {
     try { const p = JSON.parse(deB64url(String(j.id_token || "").split(".")[1]).toString("utf8")); if (p.email_verified !== false) email = p.email || ""; } catch {}
     const jeton = chiffrer({ r: j.refresh_token });
     if (!jeton || !email) return aller("erreur");
-    const { data: avant } = await cp.from("gmail").select("transfert").eq("owner", o.o).maybeSingle();
-    const { error } = await cp.from("gmail").upsert({ owner: o.o, email, jeton, depuis: new Date().toISOString(), lecture, adresse: adresseTransfert(o.o), transfert: avant?.transfert || {},
-      lu_jusqua: new Date(Date.now() - 3 * 864e5).toISOString(), traites: [], erreur: null, maj: new Date().toISOString() });
-    if (error) throw error;
-    return aller("ok");
+    // 2e passe du 23/12/2026 : un lien « Connecter mon Gmail » envoyé à quelqu'un d'autre rattacherait SON Gmail au compte
+    // de l'expéditeur. Si le Gmail n'est pas l'adresse du compte Jobolino, la personne qui vient de passer chez Google
+    // confirme d'abord, en voyant à quel compte elle relie sa boîte.
+    const compte = emailCompte ? String((await emailCompte(o.o).catch(() => "")) || "").toLowerCase() : "";
+    const ligne = { owner: o.o, email, jeton, lecture };
+    if (compte && compte === email.toLowerCase()) { await enregistrerGmail(cp, ligne); return aller("ok"); }
+    for (const [k, v] of EN_ATTENTE) if (v.fin < Date.now()) EN_ATTENTE.delete(k);
+    const id = crypto.randomBytes(24).toString("base64url");
+    EN_ATTENTE.set(id, { ...ligne, fin: Date.now() + 10 * 60e3 });
+    return { page: pageConfirmer(id, email, masquer(compte)) };
   } catch (e) { console.error("gmail retour :", e.message); return aller("erreur"); }
+}
+const EN_ATTENTE = new Map();
+async function enregistrerGmail(cp, { owner, email, jeton, lecture }) {
+  const { data: avant } = await cp.from("gmail").select("transfert").eq("owner", owner).maybeSingle();
+  const { error } = await cp.from("gmail").upsert({ owner, email, jeton, depuis: new Date().toISOString(), lecture, adresse: adresseTransfert(owner), transfert: avant?.transfert || {},
+    lu_jusqua: new Date(Date.now() - 3 * 864e5).toISOString(), traites: [], erreur: null, maj: new Date().toISOString() });
+  if (error) throw error;
+}
+const masquer = (a) => { const [u, d] = String(a || "").split("@"); return d ? u.slice(0, 2) + "•••@" + d : "inconnu"; };
+const echap = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function pageConfirmer(id, email, compte) {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relier ton Gmail</title>
+<style>body{font:17px/1.45 system-ui,sans-serif;margin:0;padding:28px 20px;background:#f4f7f6;color:#17262b}main{max-width:460px;margin:auto;background:#fff;border-radius:18px;padding:22px}h1{font-size:1.3rem;margin:0 0 12px}b{word-break:break-all}form{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:12px 16px;cursor:pointer}.oui{background:#0E7A5A;color:#fff}.non{background:#e8edec;color:#17262b}</style></head>
+<body><main><h1>Relier ce Gmail à Jobolino ?</h1><p>Tu relies <b>${echap(email)}</b> au compte Jobolino <b>${echap(compte)}</b>.</p><p>Coach+ pourra envoyer depuis cette boîte les mails que tu valides. Si ce compte Jobolino n'est pas le tien, refuse.</p>
+<form method="post" action="/gmail/confirmer"><input type="hidden" name="id" value="${echap(id)}"><button class="oui" name="choix" value="oui">Oui, c'est mon compte</button><button class="non" name="choix" value="non">Non, annuler</button></form></main></body></html>`;
+}
+// Réponse de la page ci-dessus (formulaire) : renvoie l'adresse où renvoyer la personne
+export async function confirmerConnexion(cp, corps) {
+  const q = new URLSearchParams(String(corps || ""));
+  const id = q.get("id") || "", v = EN_ATTENTE.get(id);
+  EN_ATTENTE.delete(id);
+  const aller = (r) => APPLI + "?gmail=" + r;
+  if (!v || v.fin < Date.now()) return aller("expire");
+  if (q.get("choix") !== "oui") {
+    try { await fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(dechiffrer(v.jeton)?.r || ""), { method: "POST" }); } catch {}
+    return aller("annule");
+  }
+  try { await enregistrerGmail(cp, v); return aller("ok"); } catch (e) { console.error("gmail confirmer :", e.message); return aller("erreur"); }
 }
 
 // Testeurs sans Gmail (22/12/2026, Tullio) : leur boîte (iCloud, Outlook, Orange…) transfère ses mails vers leur adresse

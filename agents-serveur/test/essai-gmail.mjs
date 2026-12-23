@@ -81,7 +81,20 @@ assert.match(lien.searchParams.get("scope"), /gmail\.send/);
 const etat = lien.searchParams.get("state");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + etat.split(".")[0] + ".faussesignature" + "&scope=gmail.readonly%20gmail.send", "https://srv"), /gmail=erreur/, "signature fausse refusée");
 assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + "&scope=gmail.readonly", "https://srv"), /gmail=incomplet/, "envoi non coché");
-assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + "&scope=" + encodeURIComponent("email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send"), "https://srv"), /gmail=ok/);
+const scopeOk = "&scope=" + encodeURIComponent("email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send");
+// Gmail ≠ adresse du compte : page de confirmation, rien d'enregistré avant « Oui »
+const enAttente = await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + scopeOk, "https://srv", async () => "autre.personne@icloud.com");
+assert.ok(enAttente.page && /testeur@gmail\.com/.test(enAttente.page) && /au•••@icloud\.com/.test(enAttente.page), "confirmation affichée");
+assert.equal(tables.gmail.length, 0, "rien d'enregistré avant la confirmation");
+const idAttente = enAttente.page.match(/name="id" value="([^"]+)"/)[1];
+assert.match(await G.confirmerConnexion(cp, "id=" + idAttente + "&choix=non"), /gmail=annule/);
+assert.equal(tables.gmail.length, 0, "refus : rien d'enregistré");
+assert.match(await G.confirmerConnexion(cp, "id=" + idAttente + "&choix=oui"), /gmail=expire/, "un lien de confirmation ne sert qu'une fois");
+const enAttente2 = await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + scopeOk, "https://srv", async () => "autre.personne@icloud.com");
+assert.match(await G.confirmerConnexion(cp, "id=" + enAttente2.page.match(/name="id" value="([^"]+)"/)[1] + "&choix=oui"), /gmail=ok/);
+tables.gmail.length = 0;
+// Gmail = adresse du compte : relié tout de suite
+assert.match(await G.retourConnexion(cp, "/gmail/retour?code=c&state=" + encodeURIComponent(etat) + scopeOk, "https://srv", async () => "Testeur@gmail.com"), /gmail=ok/);
 const row = tables.gmail[0];
 assert.equal(row.email, "testeur@gmail.com"); assert.ok(!row.jeton.includes("ref-secret")); assert.equal(dechiffrer(row.jeton).r, "ref-secret");
 console.log("✓ Connexion Gmail (lien signé, jeton chiffré)");

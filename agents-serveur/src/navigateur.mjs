@@ -40,17 +40,18 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
   const c = cacheDns.get(h);
   if (c && c.t > Date.now() - 60000) return c.v;
   let v;
-  try { const r = await resoudre(h); v = r.some((x) => ipInterne(x.address)); } catch { v = false; } // nom introuvable : le navigateur échouera aussi
+  // nom introuvable ou sans adresse : refusé (2e passe du 23/12/2026), le navigateur pourrait le résoudre autrement
+  try { const r = await resoudre(h); v = !r.length || r.some((x) => ipInterne(x.address)); } catch { v = true; }
   cacheDns.set(h, { v, t: Date.now() });
   return v;
 }
 // Les redirections ne repassent pas par context.route : pour les pages, images et appels de la page, on va chercher la réponse
 // nous-mêmes sans suivre la redirection, on vérifie la destination, puis on rend la réponse au navigateur (qui redemande la suite, revérifiée).
-const A_VERIFIER = new Set(["document", "xhr", "fetch", "image", "other"]);
+// 2e passe du 23/12/2026 : TOUS les types (scripts, feuilles de style, polices, médias…) ; avant, seuls quelques-uns l'étaient.
 export async function garderReseau(route) {
   const req = route.request(), url = req.url();
   if (await hoteInterne(url)) return route.abort("blockedbyclient");
-  if (!A_VERIFIER.has(req.resourceType()) || !/^https?:/i.test(url)) return route.continue();
+  if (!/^https?:/i.test(url)) return route.continue();
   let rep;
   try { rep = await route.fetch({ maxRedirects: 0 }); } catch { return route.abort("failed"); }
   const loc = rep.status() >= 300 && rep.status() < 400 ? rep.headers()["location"] : "";
@@ -83,12 +84,21 @@ export async function ouvrirNavigateur(etatSession) {
     locale: "fr-FR", timezoneId: "Europe/Paris", viewport: { width: 1280, height: 900 },
     ...(etatSession ? { storageState: etatSession } : {}),
     acceptDownloads: false, permissions: [],
+    serviceWorkers: "block", // un service worker passerait à côté de context.route
   });
   context.setDefaultTimeout(15000);
   // Garde (contrôle de sécurité du 21/12/2026) : le lien de l'offre vient des données de la personne. Le navigateur ne va jamais
   // vers le réseau interne de l'hébergeur (localhost, adresses privées, *.internal) ni vers autre chose que http(s).
   // (Seul l'essai local, qui imite un site sur 127.0.0.1, coupe cette garde : variable AGENTS_ESSAI_LOCAL=1.)
-  if (process.env.AGENTS_ESSAI_LOCAL !== "1") await context.route("**/*", garderReseau);
+  if (process.env.AGENTS_ESSAI_LOCAL !== "1") {
+    await context.route("**/*", garderReseau);
+    // WebSocket : ne passe pas par context.route ; même vérification de l'adresse (ws → http pour la vérifier)
+    await context.routeWebSocket(/.*/, async (ws) => {
+      const http = ws.url().replace(/^ws(s?):/i, "http$1:");
+      if (!/^https?:/i.test(http) || (await hoteInterne(http))) return ws.close({ code: 1008, reason: "bloqué" });
+      ws.connectToServer();
+    });
+  }
   // Jamais de paiement, jamais de pop-up de permission
   const page = await context.newPage();
   return { browser, context, page };
