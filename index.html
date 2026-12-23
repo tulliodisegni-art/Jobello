@@ -12,6 +12,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
+<!-- Polices demandées dès le début : sans ça, elles arrivaient après le premier affichage et faisaient sauter la page (note Google du 23/12/2026). -->
+<link rel="preload" href="fonts/bricolage-grotesque-latin-1.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/instrument-sans-latin-3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>body{margin:0}[hidden]{display:none!important}.mail-warn{margin:4px 0 0;font-size:.84rem;color:#b45309;background:rgba(245,158,11,.12);border-radius:8px;padding:6px 8px}
 </style>
 <script>/* Garde-fou du chargement (v72) : si le carnet n'est pas chargé au bout de 15 s, on montre où ça bloque et un bouton pour tout recharger. */
@@ -39,7 +43,6 @@ setTimeout(montrer,15000);})();</script>
 <body>
 <noscript><p>Jobolino : toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre. <a href="decouvrir.html">Découvrir Jobolino</a>.</p></noscript>
 
-<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 /* Layout : une appli calme. Accueil = ce qu'il faut faire aujourd'hui ; chaque candidature est un dossier rangé par société, groupe, domaine ou statut ; onglets en bas sur téléphone, en haut sur ordinateur */
 :root {
