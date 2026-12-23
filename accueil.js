@@ -390,6 +390,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       cvFile = null; cvText = "";
       const premiere = !f0.version || f0.version < 2, cl = F.claude;
       fermer(); ls.set("fiche.brouillon", null);
+      // Jugement du 23/12/2026 : sans ça, l'onglet Offres était vide en arrivant. Première recherche lancée tout de suite.
+      if (premiere && !owner() && window.jobelloOffresAuto) setTimeout(() => { try { window.jobelloOffresAuto(); } catch {} }, 1200);
       if (premiere) visite(cl); else { location.hash = "#documents"; setTimeout(() => document.getElementById("fi-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400); }
     } catch { toast("Enregistrement refusé, réessaie."); btn.disabled = false; btn.textContent = "Enregistrer ma fiche"; }
   }
