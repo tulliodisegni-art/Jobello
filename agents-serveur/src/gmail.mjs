@@ -223,9 +223,13 @@ export function appliquer(c, r, mail) {
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
   c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: r.emailExpediteur || mail.adresse, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
     hash: "g" + mail.id, mailId: mail.id, ...(mail.thread ? { gmailId: mail.id, gmailThread: mail.thread } : {}), messageId: mail.messageId || "", transfere: !mail.thread || undefined, boite: mail.boite || "", auto: true }].slice(-12);
-  const a = okMail(r.emailExpediteur) ? r.emailExpediteur : mail.adresse;
+  // Sécurité (jugement du 23/12/2026) : l'adresse lue par l'IA dans le TEXTE du mail peut être piégée (« répondez à x@… »).
+  // On répond à l'expéditeur réel ; l'adresse lue dans le texte ne sert que si l'expéditeur est un relais (noreply, plateforme),
+  // et alors la réponse n'est jamais envoyée toute seule (aSure = false) : la personne la relit et la valide.
+  const reel = String(mail.adresse || "").trim(), reelOk = okMail(reel) && !relais(reel);
+  const a = reelOk ? reel : okMail(r.emailExpediteur) ? r.emailExpediteur : reel;
   if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
-    c.reponseMail = { type: r.type, a: relais(a) ? "" : a, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
+    c.reponseMail = { type: r.type, a: relais(a) ? "" : a, aSure: reelOk && a === reel, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
       dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui", gmailId: mail.id, gmailThread: mail.thread, messageId: mail.messageId };
   }
   return c;

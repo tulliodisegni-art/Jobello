@@ -39,13 +39,24 @@ public class WidgetPlugin extends Plugin {
                 ecrire(new File(d, nom), data);
                 gardes.add(nom);
             }
+            // D'abord les nouvelles données, ensuite le ménage : si l'écriture échoue, le widget garde l'ancien état complet.
+            ecrire(new File(d, "donnees.json"), call.getString("donnees", "{}").getBytes(StandardCharsets.UTF_8));
             File[] fichiers = d.listFiles();
             if (fichiers != null) for (File f : fichiers) if (!gardes.contains(f.getName())) f.delete();
-            ecrire(new File(d, "donnees.json"), call.getString("donnees", "{}").getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             call.reject("Écriture impossible", "ECRITURE");
             return;
         }
+        WidgetAccueil.majTous(ctx);
+        call.resolve(new JSObject());
+    }
+
+    /** Déconnexion ou suppression du compte : le widget n'affiche plus rien de la personne. */
+    @PluginMethod
+    public void vider(PluginCall call) {
+        Context ctx = getContext();
+        File[] fichiers = dossier(ctx).listFiles();
+        if (fichiers != null) for (File f : fichiers) f.delete();
         WidgetAccueil.majTous(ctx);
         call.resolve(new JSObject());
     }

@@ -12,7 +12,8 @@ public class WidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "WidgetPlugin"
     public let jsName = "Widget"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "maj", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "maj", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "vider", returnType: CAPPluginReturnPromise)
     ]
 
     private var groupe: String { Bundle.main.object(forInfoDictionaryKey: "AppGroupe") as? String ?? "" }
@@ -24,13 +25,37 @@ public class WidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         return q
     }
 
+    // « ThisDeviceOnly » : ces données (sociétés, postes, entretiens) ne partent ni dans les sauvegardes iCloud ni sur un autre iPhone.
     private func ecrire(_ nom: String, _ data: Data) -> Bool {
-        let maj = SecItemUpdate(base(nom) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        let maj = SecItemUpdate(base(nom) as CFDictionary, [kSecValueData as String: data,
+                                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly] as CFDictionary)
         if maj == errSecSuccess { return true }
         var q = base(nom)
         q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func toutEffacer() {
+        for n in noms() { SecItemDelete(base(n) as CFDictionary) }
+        if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    // Le trousseau survit à la désinstallation de l'appli : au premier lancement après une installation, on efface
+    // ce qu'un ancien compte avait laissé pour le widget (les réglages de l'appli, eux, sont effacés avec elle).
+    override public func load() {
+        let cle = "jobolino.widget.installe"
+        if !groupe.isEmpty && !UserDefaults.standard.bool(forKey: cle) {
+            toutEffacer()
+            UserDefaults.standard.set(true, forKey: cle)
+        }
+    }
+
+    // Déconnexion ou suppression du compte : le widget n'affiche plus rien de la personne.
+    @objc func vider(_ call: CAPPluginCall) {
+        if groupe.isEmpty { call.resolve(); return }
+        toutEffacer()
+        call.resolve()
     }
 
     private func noms() -> [String] {
@@ -51,9 +76,10 @@ public class WidgetPlugin: CAPPlugin, CAPBridgedPlugin {
                   let data = Data(base64Encoded: b64), data.count < 600_000 else { continue }
             if ecrire(nom, data) { gardes.insert(nom) }
         }
-        for n in noms() where !gardes.contains(n) { SecItemDelete(base(n) as CFDictionary) }
+        // D'abord les nouvelles données, ensuite seulement le ménage : si l'écriture échoue, le widget garde l'ancien état complet.
         let texte = call.getString("donnees") ?? "{}"
         if !ecrire("donnees.json", Data(texte.utf8)) { call.reject("Écriture impossible", "ECRITURE"); return }
+        for n in noms() where !gardes.contains(n) { SecItemDelete(base(n) as CFDictionary) }
         if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
         call.resolve()
     }

@@ -3,6 +3,7 @@
 // Les garde-fous sont ici, dans le code : ils ne dépendent pas de ce que Claude décide.
 
 import { chromium } from "playwright";
+import dns from "node:dns/promises";
 
 // LinkedIn interdit toute automatisation (même avec la personne connectée) : on s'arrête toujours.
 const SITES_INTERDITS = [/(^|\.)linkedin\.com$/i];
@@ -19,12 +20,45 @@ export function adresseInterne(url) {
     if (u.protocol !== "http:" && u.protocol !== "https:") return true;
     const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h.endsWith(".flycast")) return true;
-    if (h.includes(":")) return h === "::1" || /^(fc|fd|fe80)/i.test(h) || h.startsWith("::ffff:"); // IPv6 local ou privée
+    if (h.includes(":")) return h === "::1" || h === "::" || /^(fc|fd|fe80)/i.test(h) || h.startsWith("::ffff:"); // IPv6 local ou privée
     const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
     if (!ip) return /^\d+$/.test(h) || /^0x/i.test(h); // adresses écrites en un seul nombre
     const [a, b] = [+ip[1], +ip[2]];
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
   } catch { return true; }
+}
+// Garde renforcée (jugement du 23/12/2026) : un nom d'apparence publique peut pointer vers une adresse interne
+// (DNS vers 127.0.0.1 ou fdaa:: du réseau privé de Fly). On résout le nom et on vérifie chaque adresse IP obtenue.
+const cacheDns = new Map();
+const ipInterne = (ip) => adresseInterne("http://" + (String(ip).includes(":") ? "[" + ip + "]" : ip) + "/");
+export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: true, verbatim: true })) {
+  if (adresseInterne(url)) return true;
+  let u; try { u = new URL(url); } catch { return true; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false; // data:, blob:, about: (déjà triés par adresseInterne)
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h.includes(":") || /^\d+\.\d+\.\d+\.\d+$/.test(h)) return false; // adresse IP écrite telle quelle : déjà vérifiée
+  const c = cacheDns.get(h);
+  if (c && c.t > Date.now() - 60000) return c.v;
+  let v;
+  try { const r = await resoudre(h); v = r.some((x) => ipInterne(x.address)); } catch { v = false; } // nom introuvable : le navigateur échouera aussi
+  cacheDns.set(h, { v, t: Date.now() });
+  return v;
+}
+// Les redirections ne repassent pas par context.route : pour les pages, images et appels de la page, on va chercher la réponse
+// nous-mêmes sans suivre la redirection, on vérifie la destination, puis on rend la réponse au navigateur (qui redemande la suite, revérifiée).
+const A_VERIFIER = new Set(["document", "xhr", "fetch", "image", "other"]);
+export async function garderReseau(route) {
+  const req = route.request(), url = req.url();
+  if (await hoteInterne(url)) return route.abort("blockedbyclient");
+  if (!A_VERIFIER.has(req.resourceType()) || !/^https?:/i.test(url)) return route.continue();
+  let rep;
+  try { rep = await route.fetch({ maxRedirects: 0 }); } catch { return route.abort("failed"); }
+  const loc = rep.status() >= 300 && rep.status() < 400 ? rep.headers()["location"] : "";
+  if (loc) {
+    let cible; try { cible = new URL(loc, url).href; } catch { return route.abort("blockedbyclient"); }
+    if (await hoteInterne(cible)) return route.abort("blockedbyclient");
+  }
+  return route.fulfill({ response: rep });
 }
 // Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge
 // que des liens signés du stockage Supabase, dans le dossier de CETTE personne (fichiers/<owner>/…) : jamais le CV d'un autre
@@ -54,7 +88,7 @@ export async function ouvrirNavigateur(etatSession) {
   // Garde (contrôle de sécurité du 21/12/2026) : le lien de l'offre vient des données de la personne. Le navigateur ne va jamais
   // vers le réseau interne de l'hébergeur (localhost, adresses privées, *.internal) ni vers autre chose que http(s).
   // (Seul l'essai local, qui imite un site sur 127.0.0.1, coupe cette garde : variable AGENTS_ESSAI_LOCAL=1.)
-  if (process.env.AGENTS_ESSAI_LOCAL !== "1") await context.route("**/*", (route) => (adresseInterne(route.request().url()) ? route.abort("blockedbyclient") : route.continue()));
+  if (process.env.AGENTS_ESSAI_LOCAL !== "1") await context.route("**/*", garderReseau);
   // Jamais de paiement, jamais de pop-up de permission
   const page = await context.newPage();
   return { browser, context, page };

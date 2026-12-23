@@ -79,6 +79,8 @@ export function validerSeul(c, profil, cands) {
   const R = c.reponseMail;
   if (!(profil.coachplus && profil.coachplus.reponsesAuto) || !R || R.valide || R.envoye || !String(R.texte || "").trim()) return false;
   if (["offre", "autre", "accuse"].includes(R.type) || !okMail(R.a) || relais(R.a)) return false;
+  // Jamais d'envoi tout seul vers une adresse qui n'est pas l'expéditeur réel du mail (adresse lue dans le texte, ou ancienne réponse)
+  if (R.aSure !== true) return false;
   if (R.type === "entretien" && R.dateProp && R.dateProp < today()) return false;
   const conflit = R.type === "entretien" && R.dateProp && occupe(R.dateProp, c, cands);
   if (conflit) R.mode = "autre";
