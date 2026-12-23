@@ -512,6 +512,7 @@
       </div>
       <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
       ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-debut" style="margin-top:3px"> Je demande que mon agent commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
         <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
       : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
@@ -519,7 +520,7 @@
       ${lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
-    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), compris = f.$("#cp-compris");
+    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut")];
     let produits = [];
     try {
       const s = supa(); await A.preparer(etat && etat.cles, s && s.user && s.user.id);
@@ -529,8 +530,8 @@
     zone.innerHTML = (actif ? "" : pp ? `<button type="button" class="primary" data-cpbuy="${E(pp.id)}" disabled>${passFini() && etat.palier === "coach_plus_pass" ? "Reprendre un pass" : "Prendre le pass"} · ${E(pp.prix)}</button>` : "")
       + (actif && pr ? `<button type="button" class="primary" data-cpbuy="${E(pr.id)}" disabled>+${R.envois} candidatures · ${E(pr.prix)}</button>` : "")
       + (!pp && !pr ? `<p class="muted" style="margin:0">Produit introuvable dans le store.</p>` : "");
-    const maj = () => zone.querySelectorAll("[data-cpbuy]").forEach((b) => (b.disabled = !compris.checked));
-    compris.addEventListener("change", maj);
+    const maj = () => zone.querySelectorAll("[data-cpbuy]").forEach((b) => (b.disabled = !cases.every((c) => c.checked)));
+    cases.forEach((c) => c.addEventListener("change", maj));
     f.ov.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-cpbuy]");
       if (e.target.closest("[data-cpx=restaurer]")) { msg.textContent = "Je vérifie tes achats…"; try { await A.restaurer(); await attendreActif(); msg.textContent = etat && etat.actif ? "Ton pass est bien actif ✓" : "Aucun pass en cours sur ce compte."; } catch { msg.textContent = "Impossible de vérifier pour l'instant."; } return; }

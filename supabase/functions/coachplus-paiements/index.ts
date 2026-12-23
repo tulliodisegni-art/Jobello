@@ -49,6 +49,7 @@ Deno.serve(async (req) => {
   const p = {
     id: e.id, type: e.type, owner, produit: e.product_id, store: e.store, environnement: e.environment,
     prix_eur: prix == null ? "" : String(prix), motif: e.cancel_reason ?? "",
+    transaction: e.transaction_id ?? "", // le remboursement porte le même numéro que l'achat
   };
   if (e.type === "TEST") return reponse(200, { ok: true, resultat: "essai reçu" });
   const r = await rpc("evenement", { p });

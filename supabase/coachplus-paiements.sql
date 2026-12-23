@@ -72,6 +72,10 @@ create table if not exists coachplus.evenements (
   prix_eur numeric(8,2),
   resultat text
 );
+-- Numéro de l'achat chez Apple ou Google : le remboursement porte le même, on sait donc quel achat est remboursé
+alter table coachplus.evenements add column if not exists transaction_id text;
+-- Candidatures de l'ancien pass passées en réserve par cet achat (à reprendre si l'ancien pass est remboursé)
+alter table coachplus.evenements add column if not exists report int not null default 0;
 create index if not exists evenements_owner on coachplus.evenements (owner, recu desc);
 
 -- Connexions gardées après « Prends la main » : chiffrées par le serveur des agents (clé SESSIONS_CLE, jamais ici)
@@ -192,7 +196,8 @@ $$;
 -- ---------- un achat du store (appelé par la fonction coachplus-paiements, jamais par l'appli) ----------
 -- p : { id, type, owner, produit, store, environnement, prix_eur, motif }
 create or replace function coachplus.evenement(p jsonb) returns text language plpgsql security definer set search_path = public, coachplus as $$
-declare o uuid; t text := p->>'type'; pal coachplus.paliers; a coachplus.abonnes; res text := 'ignore'; reste_avant int := 0;
+declare o uuid; t text := p->>'type'; pal coachplus.paliers; a coachplus.abonnes; res text := 'ignore'; reste_avant int := 0; tx text := nullif(p->>'transaction', '');
+  achete timestamptz; suivant coachplus.evenements;
   essai boolean := coalesce(p->>'environnement', '') <> 'PRODUCTION';
 begin
   if p->>'id' is null or coalesce(p->>'owner', '') !~ '^[0-9a-f-]{36}$' then return 'incomplet'; end if;
@@ -230,12 +235,22 @@ begin
     update coachplus.abonnes set recharges = greatest(0, recharges - pal.envois), updated_at = now() where owner = o;
     res := 'recharge remboursée';
   elsif t = 'CANCELLATION' and p->>'motif' = 'CUSTOMER_SUPPORT' and pal.type = 'pass' then
-    -- remboursé par Apple ou Google : le pass s'arrête tout de suite
-    update coachplus.abonnes set jusqu_au = now(), updated_at = now() where owner = o and not (source = 'manuel' and jusqu_au is null);
-    res := 'pass remboursé';
+    -- remboursé par Apple ou Google : le pass s'arrête tout de suite, sauf si un autre pass a été acheté depuis.
+    -- Dans ce cas le nouveau continue, sans les candidatures de l'ancien passées en réserve.
+    select recu into achete from coachplus.evenements
+    where owner = o and transaction_id = tx and resultat ~ '^pass \d+ jours$' order by recu limit 1;
+    select * into suivant from coachplus.evenements
+    where owner = o and recu > achete and resultat ~ '^pass \d+ jours$' order by recu limit 1;
+    if suivant.id is not null then
+      update coachplus.abonnes set recharges = greatest(0, recharges - suivant.report), updated_at = now() where owner = o;
+      res := 'ancien pass remboursé';
+    else
+      update coachplus.abonnes set jusqu_au = now(), updated_at = now() where owner = o and not (source = 'manuel' and jusqu_au is null);
+      res := 'pass remboursé';
+    end if;
   end if;
-  insert into coachplus.evenements (id, type, owner, produit, store, environnement, prix_eur, resultat)
-  values (p->>'id', t, o, p->>'produit', p->>'store', p->>'environnement', nullif(p->>'prix_eur', '')::numeric, res);
+  insert into coachplus.evenements (id, type, owner, produit, store, environnement, prix_eur, resultat, transaction_id, report)
+  values (p->>'id', t, o, p->>'produit', p->>'store', p->>'environnement', nullif(p->>'prix_eur', '')::numeric, res, tx, reste_avant);
   return res;
 end $$;
 
@@ -320,15 +335,15 @@ begin
       'erreurs', (select count(*) from coachplus.envois where debut >= debut_m and resultat = 'erreur'),
       'cout_moyen_usd', (select round(avg(cout_usd), 3) from coachplus.envois where debut >= debut_m and resultat = 'envoyee'),
       'cout_par_envoi_usd', (select round(sum(cout_usd) / nullif(count(*) filter (where resultat = 'envoyee'), 0), 3) from coachplus.envois where debut >= debut_m),
-      'passes', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat like 'pass %'),
+      'passes', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat ~ '^pass \d+ jours$'),
       'recharges', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat like 'recharge +%'),
-      'ventes_eur', (select coalesce(sum(prix_eur), 0) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and (resultat like 'pass %' or resultat like 'recharge +%')),
+      'ventes_eur', (select coalesce(sum(prix_eur), 0) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and (resultat ~ '^pass \d+ jours$' or resultat like 'recharge +%')),
       'remboursements', (select count(*) from coachplus.evenements where recu >= debut_m and environnement = 'PRODUCTION' and resultat like '%remboursé%')),
     'historique', coalesce((select jsonb_agg(h order by h.mois desc) from (
       select to_char(m.l, 'YYYY-MM') as mois,
-        (select coalesce(sum(prix_eur), 0) from coachplus.evenements v where v.environnement = 'PRODUCTION' and (v.resultat like 'pass %' or v.resultat like 'recharge +%')
+        (select coalesce(sum(prix_eur), 0) from coachplus.evenements v where v.environnement = 'PRODUCTION' and (v.resultat ~ '^pass \d+ jours$' or v.resultat like 'recharge +%')
            and v.recu >= m.d and v.recu < m.f) as ventes_eur,
-        (select count(*) from coachplus.evenements v where v.environnement = 'PRODUCTION' and v.resultat like 'pass %' and v.recu >= m.d and v.recu < m.f) as passes,
+        (select count(*) from coachplus.evenements v where v.environnement = 'PRODUCTION' and v.resultat ~ '^pass \d+ jours$' and v.recu >= m.d and v.recu < m.f) as passes,
         (select coalesce(sum(cout_usd), 0) from coachplus.envois e where e.debut >= m.d and e.debut < m.f) as cout_usd,
         (select count(*) from coachplus.envois e where e.resultat = 'envoyee' and e.debut >= m.d and e.debut < m.f) as envoyees
       -- mois à l'heure de Paris : l = 1er du mois (heure locale), d et f = début et fin en temps universel
