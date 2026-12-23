@@ -95,27 +95,56 @@
     realOpen(SITE + u.pathname.replace(/^\//, "") + u.search + u.hash, "_blank");
   }, true);
 
-  /* ---------- bouton retour d'Android : ferme d'abord ce qui est ouvert, puis revient à l'accueil ---------- */
+  /* ---------- retour (bouton d'Android, glissement depuis le bord sur iPhone) : ferme d'abord ce qui est ouvert ---------- */
   const App = plugin("App");
+  const retour = (siRien) => { // siRien : appelé si rien n'était ouvert
+    const sheet = document.querySelector("#overlay:not([hidden])");
+    if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
+    const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
+    if (btn) { btn.click(); return; }
+    // les autres fenêtres se ferment avec la touche Échap : on regarde si quelque chose a bougé
+    let bouge = false;
+    const mo = new MutationObserver(() => { bouge = true; });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
+    (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    setTimeout(() => {
+      mo.disconnect();
+      if (!bouge && siRien) siRien();
+    }, 120);
+  };
   if (App && platform === "android") {
-    App.addListener("backButton", () => {
-      const sheet = document.querySelector("#overlay:not([hidden])");
-      if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
-      const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
-      if (btn) { btn.click(); return; }
-      // les autres fenêtres se ferment avec la touche Échap : on regarde si quelque chose a bougé
-      let bouge = false;
-      const mo = new MutationObserver(() => { bouge = true; });
-      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style"] });
-      (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      setTimeout(() => {
-        mo.disconnect();
-        if (bouge) return;
-        if (document.querySelector(".jb-ov")) { App.exitApp(); return; } // écran de connexion
-        const onglet = location.hash.slice(1);
-        if (onglet && !onglet.startsWith("accueil")) { location.hash = "accueil"; return; }
-        App.exitApp();
-      }, 120);
+    // Android : si rien n'était ouvert, revient à l'accueil, puis quitte
+    App.addListener("backButton", () => retour(() => {
+      if (document.querySelector(".jb-ov")) { App.exitApp(); return; } // écran de connexion
+      const onglet = location.hash.slice(1);
+      if (onglet && !onglet.startsWith("accueil")) { location.hash = "accueil"; return; }
+      App.exitApp();
+    }));
+  }
+
+  /* ---------- iPhone : glisser depuis le bord gauche ferme ce qui est ouvert (comme la croix),
+     et toucher l'heure en haut de l'écran remonte aussi dans une fiche ouverte (l'iPhone ne le fait que pour la page) ---------- */
+  if (platform === "ios") {
+    let bord = null;
+    document.addEventListener("touchstart", (e) => {
+      const t = e.touches.length === 1 && e.touches[0];
+      bord = t && t.clientX <= 24 ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+    }, { capture: true, passive: true });
+    document.addEventListener("touchend", (e) => {
+      const s = bord; bord = null;
+      const t = s && e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - s.x, dy = Math.abs(t.clientY - s.y);
+      if (dx > 70 && dy < dx * 0.6 && Date.now() - s.t < 800) retour();
+    }, { capture: true, passive: true });
+    window.addEventListener("statusTap", () => {
+      // la première zone qui défile sous le milieu de l'écran (une petite bulle par-dessus ne compte pas)
+      for (const haut of document.elementsFromPoint(innerWidth / 2, innerHeight / 2)) {
+        for (let el = haut; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+          const o = getComputedStyle(el).overflowY;
+          if ((o === "auto" || o === "scroll") && el.scrollTop > 0) { el.scrollTo({ top: 0, behavior: "smooth" }); return; }
+        }
+      }
     });
   }
 
