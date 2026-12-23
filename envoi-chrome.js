@@ -88,7 +88,7 @@
   function draw() {
     if (!ov) return;
     ov.innerHTML = `<div class="sheet fi ec" role="dialog" aria-modal="true" aria-label="Envoi automatique">
-      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Bonus si tu as Claude Pro</span><h2>🤖 Envoi automatique après le swipe</h2></div><button type="button" class="ghost" data-ec="fermer">Fermer</button></div>
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Bonus si tu as Claude Pro</span><h2>Envoi automatique après le swipe</h2></div><button type="button" class="ghost" data-ec="fermer">Fermer</button></div>
       ${corps()}</div>`;
   }
   function ouvrir() {

@@ -17,7 +17,7 @@
     { k: "entretien", g: "Entretiens", ic: "📅", c: "var(--s-interview)", t: "Rappels d'entretien", d: "La veille à 19 h, puis 1 h avant, avec le lien visio ou l'adresse." },
     { k: "apres", g: "Entretiens", ic: "💬", c: "#e0559b", t: "Après l'entretien", d: "Une heure après un entretien au téléphone, en visio ou sur place : comment ça s'est passé ?" },
     { k: "merci", g: "Entretiens", ic: "🙏", c: "var(--s-offer)", t: "Remerciement", d: "Le lendemain matin, si le mail de remerciement n'est pas encore parti." },
-    { k: "offres", g: "Offres", ic: "✨", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
+    { k: "offres", g: "Offres", ic: "🔎", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
     { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
     { k: "reseau", g: "Réseau", ic: "🤝", c: "#0a66c2", t: "Messages LinkedIn", d: "Le matin, quand des messages à ton réseau sont prévus.", off: true },
   ];

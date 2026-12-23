@@ -235,7 +235,7 @@
     const sous = etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? (x.dc ? "Dossier de compétences enregistré" : "Candidature envoyée") + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
     const st = { ok: x.dc ? "Enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit…" : "Postule…", ko: "À toi", wait: "En attente", stop: "Annulée" }[etat];
     const fin = etat === "ok" ? `<div class="dv-end ok">🎉 ${x.dc ? "Dossier enregistré et recruteur prévenu" : "Candidature envoyée"}${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}. Ouvre la fiche pour finir.</div>` : "";
-    return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">🤖</span><span class="tx"><b>${x.dc ? "Agent Dossier" : "Agent Candidature"}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
+    return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">${x.dc ? "📝" : "📨"}</span><span class="tx"><b>${x.dc ? "Agent Dossier" : "Agent Candidature"}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
   }
   /* ---------- Bureau : chaque agent a son curseur, sa couleur et sa vraie tâche ---------- */
   const COUL = ["#2f6fde", "#12a37a", "#e0781f", "#b04fd6", "#d6455d", "#0f8fa6", "#c2410c", "#4f46e5"];
@@ -375,7 +375,7 @@
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
     }
-    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">🤖</span><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
+    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">📨</span><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
     ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>
