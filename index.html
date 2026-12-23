@@ -2924,7 +2924,11 @@ function fusionCand(c) {
 async function saveCand(c) {
   if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return null; }
   // 2e passe du 23/12/2026 : dossier supprimé sur un autre appareil pendant qu'il était ouvert ici : on ne le recrée pas sans le dire
-  if (c.id && candBase.has(c.id) && !state.cands.some((x) => x.id === c.id) && !confirm("Ce dossier a été supprimé sur un autre appareil. Le garder quand même ?")) { closeSheet(); return null; }
+  // (liste vide un instant pendant une resynchro : on relit le dossier lui-même avant de poser la question)
+  if (c.id && candBase.has(c.id) && !state.cands.some((x) => x.id === c.id)) {
+    let parti = false; try { parti = !(await state.db.collection("candidatures").doc(c.id).get()).exists; } catch {}
+    if (parti && !confirm("Ce dossier a été supprimé sur un autre appareil. Le garder quand même ?")) { closeSheet(); toast("Dossier laissé supprimé"); return null; }
+  }
   if (c.id) fusionCand(c);
   const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
   try {
