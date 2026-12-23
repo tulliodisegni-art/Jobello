@@ -1928,7 +1928,7 @@ function drawContact() {
     ${p ? `<details class="sec" open><summary>LinkedIn <small>${esc(contactDue(e) ? "À faire : " + nextActionLabel(e) : e.prochaineAction && !FINAL.includes(et) ? "Prochaine action le " + fmt(e.prochaineAction) : ELABEL[et])}</small></summary><div class="body">
       ${!FINAL.includes(et) ? `${langBtns(contactLang(e), "cl-lang")}<div class="seg" role="group" aria-label="Modèle de message">${[["invitation", "Invitation"], ["message", "Message"], ["relance", "Relance"]].map(([k, l]) => `<button type="button" data-tpl="${k}" aria-pressed="${liTpl === k}">${l}</button>`).join("")}</div>
       <textarea id="li-text" rows="7">${esc(tpls[liTpl])}</textarea>
-      <div class="row between"><span class="counter" id="li-count"></span><div class="row"><button type="button" class="small" data-act="li-ai">Personnaliser avec Claude</button><button type="button" class="small" data-act="li-copy">Copier</button>${e.linkedin ? `<a class="btn small primary" href="${esc(safeUrl(e.linkedin))}" target="_blank" rel="noopener">Ouvrir son profil</a>` : `<a class="btn small" href="${esc(liPeople([e.nom, e.entreprise].filter(Boolean).join(" ")))}" target="_blank" rel="noopener">Trouver sur LinkedIn</a>`}</div></div>` : ""}
+      <div class="row between"><span class="counter" id="li-count"></span><div class="row"><button type="button" class="small" data-act="li-ai">Personnaliser</button><button type="button" class="small" data-act="li-copy">Copier</button>${e.linkedin ? `<a class="btn small primary" href="${esc(safeUrl(e.linkedin))}" target="_blank" rel="noopener">Ouvrir son profil</a>` : `<a class="btn small" href="${esc(liPeople([e.nom, e.entreprise].filter(Boolean).join(" ")))}" target="_blank" rel="noopener">Trouver sur LinkedIn</a>`}</div></div>` : ""}
       <span class="muted" style="font-size:.8rem">Aujourd'hui : ${sentToday()} / ${LI_LIMIT} messages envoyés${sentToday() >= LI_LIMIT ? " · limite atteinte" : ""}</span>
       <div class="row">${acts.map(([a, l, cls]) => `<button type="button" class="${cls}" data-li="${a}">${l}</button>`).join("")}${!FINAL.includes(et) ? `<button type="button" class="ghost" data-li="no-reply">Ne répondra pas</button>` : ""}</div>
     </div></details>` : `<p class="muted">Enregistre la personne : l'appli te proposera ensuite le message LinkedIn à envoyer et te rappellera de relancer.</p>`}
@@ -2114,7 +2114,7 @@ function renderEntr() {
   const d = state.entr || {}, Q = d.questions || [], ok = new Set(d.ok || []);
   $("#fs-entr").textContent = Q.length ? `${Q.filter((x) => ok.has(x.id)).length} / ${Q.length} maîtrisées` : "";
   if (!Q.length) { el.innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Les questions qu'on te posera presque partout (parcours, motivation, qualités, salaire…), avec une réponse tirée de ton CV à dire à voix haute.</p>
-    <div class="row"><button type="button" class="small primary" data-entr-gen${entrGen ? " disabled" : ""}>${entrGen ? "Claude prépare tes questions…" : "Préparer mes questions avec Claude"}</button></div>`; return; }
+    <div class="row"><button type="button" class="small primary" data-entr-gen${entrGen ? " disabled" : ""}>${entrGen ? "Claude prépare tes questions…" : "Préparer mes questions"}</button></div>`; return; }
   const themes = ["Tous", ...new Set(Q.map((x) => x.theme))];
   const list = Q.filter((x) => entrTheme === "Tous" || x.theme === entrTheme);
   el.innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Lis la question, réponds à voix haute, puis ouvre la réponse pour comparer. Adapte-la avec tes mots ; les passages entre [crochets] sont à compléter.</p>
@@ -2329,7 +2329,7 @@ function renderComp() {
   const cond = state.profil?.conditions || {};
   el.innerHTML = `<p class="muted" style="margin:0;font-size:.88rem">Je m'en sers pour noter les offres, écarter celles qui ne te vont pas et ne jamais t'attribuer une compétence que tu n'as pas. Touche un chiffre pour donner ton niveau.</p>
     <div class="comp-legend">${COMP_LV.map((l, n) => `<span><b>${n}</b> ${l}</span>`).join("")}</div>
-    ${L.length ? "" : `<div class="row"><button type="button" class="small primary" data-comp-ai>Remplir depuis mon CV avec Claude</button></div>`}
+    ${L.length ? "" : `<div class="row"><button type="button" class="small primary" data-comp-ai>Remplir depuis mon CV</button></div>`}
     ${todo.length ? `<details class="sec" ${op("todo")}><summary>À me dire <small>${todo.length}</small></summary><div class="body">${todo.map(row).join("")}</div></details>` : ""}
     ${cats.map((c) => { const xs = L.filter((x) => (x.categorie || "Autres") === c && x.niveau != null); return xs.length ? `<details class="sec" ${op("c:" + c)}><summary>${esc(c)} <small>${xs.length}</small></summary><div class="body">${xs.map(row).join("")}</div></details>` : ""; }).join("")}
     <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
@@ -2349,7 +2349,7 @@ ${cvs.map((d) => d.contenu.slice(0, 4000)).join("\n\n---\n\n")}`, { cache: false
     const list = (Array.isArray(r) ? r : []).filter((x) => x?.nom).map((x) => ({ nom: String(x.nom), categorie: String(x.categorie || "Autres"), niveau: [0, 1, 2, 3].includes(x.niveau) ? x.niveau : null, source: String(x.source || ""), aConfirmer: true }));
     if (!list.length) throw { code: "invalid_json" };
     await compSave(list, "Compétences remplies : vérifie les niveaux");
-  } catch (e) { toast(e?.code === "invalid_json" ? "Ça n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Remplir depuis mon CV avec Claude"; }
+  } catch (e) { toast(e?.code === "invalid_json" ? "Ça n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Remplir depuis mon CV"; }
 }
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("[data-comp-lv],[data-comp-del],[data-comp-add],[data-comp-ai]"); if (!t || !t.closest("#comp")) return;
@@ -2753,7 +2753,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-lettre">Lettre</label><select id="f-lettre">${docOpts("lettre", c.lettre)}</select></div>
       </div>
       <div class="row">${c.lettre ? `<button type="button" class="small" data-act="open-lettre">Voir la lettre</button>` : ""}
-        <button type="button" class="small" data-act="ai-letter" id="ai-letter-btn">Écrire une lettre pour cette offre avec Claude</button></div>
+        <button type="button" class="small" data-act="ai-letter" id="ai-letter-btn">Écrire une lettre pour cette offre</button></div>
       <div class="ai-box" id="ai-letter" hidden></div>
     </div></details>
     <details class="sec"><summary>Notes et historique <small>${hist.length} étape${hist.length > 1 ? "s" : ""}</small></summary><div class="body">
@@ -2774,7 +2774,7 @@ function fitSection(c) {
       <div class="muted" style="font-size:.8rem">${n("oui")} acquise${n("oui") > 1 ? "s" : ""} · ${n("partiel")} en partie · ${n("non")} manquante${n("non") > 1 ? "s" : ""}${a.date ? " · analysé le " + fmt(a.date) : ""}${a.source ? " · " + esc(a.source) : ""}</div>
       <ul class="skills">${sk.map((x) => { const L = LVL[x.niveau] || LVL.non; return `<li><span class="k" style="color:${L[1]}" title="${L[2]}">${L[0]}</span><span>${esc(x.nom)}<span class="p">${esc(x.preuve || L[2])}</span></span></li>`; }).join("")}</ul>` : `<p class="muted" style="margin:0">Colle le texte de l'offre ci-dessous, puis demande l'analyse : Claude liste chaque compétence demandée, dit si tu l'as d'après ton CV, et te donne un avis sur l'intérêt de postuler.</p>`}
     <details ${a ? "" : "open"}><summary class="muted" style="cursor:pointer;font-size:.85rem">Texte de l'offre${c.description ? "" : " (vide)"}</summary><textarea id="f-desc" style="margin-top:6px" placeholder="Colle ici la description du poste (missions, profil recherché)">${esc(c.description || "")}</textarea></details>
-    <div class="row"><button type="button" class="small${a ? "" : " primary"}" data-act="ai-fit" id="ai-fit-btn">${a ? "Refaire l'analyse" : "Analyser avec Claude"}</button><span class="muted" id="fit-status" style="font-size:.8rem"></span></div>
+    <div class="row"><button type="button" class="small${a ? "" : " primary"}" data-act="ai-fit" id="ai-fit-btn">${a ? "Refaire l'analyse" : "Analyser l'offre"}</button><span class="muted" id="fit-status" style="font-size:.8rem"></span></div>
   </div></details>`;
 }
 async function aiFit() {
@@ -3620,7 +3620,7 @@ async function openMail() {
       <span id="m-img-wrap" hidden><label class="btn small" for="m-imgs">Ajouter des captures</label><input type="file" id="m-imgs" accept="image/*" multiple hidden></span></div>
     <div class="thumbs" id="m-thumbs"></div>
     <p class="muted" id="m-img-note" style="margin:0;font-size:.8rem" hidden>Les captures ne passent pas dans cette vue : colle plutôt le texte du mail.</p>
-    <div class="row"><button type="button" class="primary" data-act="m-read" id="m-read">Lire le mail avec Claude</button><button type="button" class="ghost" data-act="close">Annuler</button></div>
+    <div class="row"><button type="button" class="primary" data-act="m-read" id="m-read">Lire le mail</button><button type="button" class="ghost" data-act="close">Annuler</button></div>
     <div id="m-out"></div>`, "mail");
   const caps = state.sample?.limits ? await state.sample.limits().catch(() => null) : null;
   mailImgCaps = caps?.images || null;
@@ -3644,7 +3644,7 @@ async function openLiMaj() {
     <div class="thumbs" id="m-thumbs"></div>
     <label class="check"><input type="checkbox" id="lm-post" checked> Préparer aussi un post d'annonce</label>
     ${cvs.length ? `<div class="field"><label for="lm-cv">CV à mettre à jour dans l'appli</label><select id="lm-cv"><option value="">Aucun</option>${cvs.map((d) => `<option value="${esc(d.id)}">${esc(d.nom)}</option>`).join("")}</select></div>` : ""}
-    <div class="row"><button type="button" class="primary" data-act="lm-go" id="lm-go">Préparer les textes avec Claude</button></div>
+    <div class="row"><button type="button" class="primary" data-act="lm-go" id="lm-go">Préparer les textes</button></div>
     <div id="lm-out"></div>`, "limaj");
   const caps = state.sample?.limits ? await state.sample.limits().catch(() => null) : null;
   mailImgCaps = caps?.images || null; if (sheetKind === "limaj" && mailImgCaps) $("#m-img-wrap").hidden = false;
@@ -3673,7 +3673,7 @@ SON RÉSUMÉ ACTUEL : ${(kit.resume || p.pitch || "").slice(0, 2000)}
 SON CV ACTUEL :
 ${(cv?.contenu || "").slice(0, 7000)}`, opts);
     liRes = { ...r, cvId }; drawLiRes(); btn.textContent = "Refaire les textes";
-  } catch (e) { out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "La préparation n'a pas abouti, réessaie." : aiError(e))}</p>`; btn.textContent = "Préparer les textes avec Claude"; }
+  } catch (e) { out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "La préparation n'a pas abouti, réessaie." : aiError(e))}</p>`; btn.textContent = "Préparer les textes"; }
   btn.disabled = false;
 }
 function drawLiRes() {
@@ -4309,7 +4309,7 @@ function drawCandSum() {
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
       ${rt.k === "li" && (envoiAuto() || LI_AUTO_ON(c)) ? liAutoBox(c, rt) : ""}${rt.k === "mail" && (gmailOk() || RM_ON(c)) ? relanceMailBox(c, rt) : ""}
-      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser avec Claude</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
+      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
   /* 17/12/2026 (Tullio) : fiche rangée en une page : où j'en suis + 4 boutons en haut, ce qui presse juste dessous, puis 5 tiroirs fermés. Rien n'a disparu. */
@@ -4500,7 +4500,7 @@ function societeHTML(c) {
       ${sub("Ambiance, salaires et entretiens", kv([["Culture", s.culture], ["Avis des salariés", s.avis], ["Salaires constatés", s.salaire], ["Les entretiens", s.entretien]]))}
       ${sources.length ? sub("Sources", `<ul>${sources.map((u) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></li>`).join("")}</ul>`) : ""}
       <span class="muted" style="font-size:.78rem">${esc(s.origine || "Infos publiques")}${s.date ? " · " + fmt(s.date) : ""} · à vérifier</span>
-      ${iaDemande(c.id, "societe") || !s.date || s.date < addDays(todayISO(), -30) || !s.aRetenir ? majBtn("Mettre à jour avec Claude", false) : ""}`
+      ${iaDemande(c.id, "societe") || !s.date || s.date < addDays(todayISO(), -30) || !s.aRetenir ? majBtn("Mettre à jour", false) : ""}`
       : `${socAnnonce(c) ? `<span class="lbl">D'après l'annonce</span><p style="margin:0">${esc(socAnnonce(c))}</p>` : ""}${majBtn("Demander à Claude qui ils sont", true)}`}
     ${ppl.length ? `<span class="lbl">Tes contacts</span><div class="row">${ppl.map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom)}${p.role ? " · " + esc(p.role.split(",")[0]) : ""}</button>`).join("")}</div>` : ""}
     ${links}</div></details>`;
@@ -4525,7 +4525,7 @@ N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas 
     const doc = { ...r, nom: r.nom || c.entreprise, origine: "Fiche rédigée par Claude de mémoire, sans recherche web", date: todayISO() };
     await state.db.collection("societes").doc(id).set(doc);
     state.societes = state.societes.filter((x) => x.id !== id).concat({ id, ...doc }); drawCandSum(); toast("Fiche société prête");
-  } catch (e) { toast(e?.code === "invalid_json" ? "La fiche n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Créer la fiche avec Claude"; }
+  } catch (e) { toast(e?.code === "invalid_json" ? "La fiche n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Créer la fiche"; }
 }
 
 /* ---------- Préparation d'entretien et 5 questions sans clé Anthropic ----------
@@ -4778,7 +4778,7 @@ function prepaHTML(c) {
       ${p.attention?.length ? `<span class="lbl">Points d'attention</span><ul>${p.attention.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <span class="muted" style="font-size:.78rem">Préparé le ${fmt(p.date)}${p.origine ? " · " + esc(p.origine) : ""}</span>`
       : `<p class="muted" style="margin:0">Claude prépare la fiche : ta présentation, les questions probables avec des réponses tirées de ton parcours, tes questions à poser et la négociation.</p>`}
-    ${iaBoutonHTML(c, "prepa", p ? "Refaire la préparation" : "Préparer avec Claude", `<button type="button" class="small${p ? "" : " primary"}" data-act="prepa-ai" id="prepa-btn">${p ? "Refaire la préparation" : "Préparer avec Claude"}</button>`, !p)}
+    ${iaBoutonHTML(c, "prepa", p ? "Refaire la préparation" : "Préparer l'entretien", `<button type="button" class="small${p ? "" : " primary"}" data-act="prepa-ai" id="prepa-btn">${p ? "Refaire la préparation" : "Préparer l'entretien"}</button>`, !p)}
     ${window.jobelloCombine && window.jobelloCombine.estCombine(c) ? `<a class="btn small primary" href="#entrainement" data-entr-cand="${esc(c.id)}" data-pc-cand="${esc(c.id)}">🧩 Entretien combiné : parcours, plan, cotation ISO, chaînes de cotes</a>` : ""}
     ${estMecanique() ? `<a class="btn small" href="#entrainement" data-entr-cand="${esc(c.id)}">🎯 S'entraîner à l'entretien technique</a>` : ""}
     ${window.jobelloJourJ ? window.jobelloJourJ.ficheHTML(c) : ""}
@@ -4808,7 +4808,7 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false, modelTier: "complex" })
     const qa = (a) => (Array.isArray(a) ? a : []).slice(0, 10).map((x) => ({ q: String(x.q || ""), r: String(x.r || "") })).filter((x) => x.q);
     editing.prepa = { pitch: String(r.pitch || ""), techniques: qa(r.techniques), rh: qa(r.rh), cas: String(r.cas || ""), aPoser: (r.aPoser || []).map(String).slice(0, 8), salaire: String(r.salaire || ""), attention: (r.attention || []).map(String).slice(0, 5), date: todayISO(), origine: "par Claude" };
     if (await saveCand(editing)) { drawCandSum(); toast("Préparation prête"); }
-  } catch (e) { if (e?.code !== "cancelled") toast(e?.code === "invalid_json" ? "La préparation n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Préparer avec Claude"; }
+  } catch (e) { if (e?.code !== "cancelled") toast(e?.code === "invalid_json" ? "La préparation n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Préparer l'entretien"; }
 }
 
 /* ---------- Suivi après entretien ---------- */
@@ -5666,7 +5666,7 @@ ${(c.mails || []).length ? "DERNIER MAIL REÇU : " + ((c.mails.slice(-1)[0].resu
 ${profileText().slice(0, 2500)}`, { cache: false, onText: ({ text }) => { ta.value = text; } });
     ta.value = text; c.messageRelance = text; if (c.id && await saveCand(c)) { toast("Relance personnalisée"); drawCandSum(); return; }
   } catch (e) { toast(aiError(e)); }
-  btn.disabled = false; btn.textContent = "Personnaliser avec Claude";
+  btn.disabled = false; btn.textContent = "Personnaliser";
 }
 async function adaptCV(btn) {
   const c = editing, cv = state.docs.find((d) => d.id === c.cv);
@@ -5703,7 +5703,7 @@ async function apMsgAI(btn) {
     ta.value = text; c.messageCandidature = text;
     if (c.id && await saveCand(c)) toast("Message enregistré");
   } catch (e) { toast(aiError(e)); }
-  btn.disabled = false; btn.textContent = "Réécrire avec Claude pour cette offre";
+  btn.disabled = false; btn.textContent = "Réécrire pour cette offre";
 }
 const offerHref = (o) => /to\.indeed\.com/i.test(o?.url || "") ? indeedFind({ poste: o.titre, entreprise: o.entreprise, ville: o.ville }) : safeUrl(o?.url);
 const isIndeed = (u) => /(^|\.)indeed\.(com|fr)\b|to\.indeed\.com/i.test(String(u || ""));
@@ -5765,7 +5765,7 @@ function applyBoxHTML(c) {
     </ol>
     <details class="sec"><summary>Ou postuler toi-même (iPhone, sans Claude)</summary><div class="body"><ol class="apply-steps">
       <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>
-      ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.82rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire avec Claude pour cette offre</button></div></li>` : ""}
+      ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.82rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire pour cette offre</button></div></li>` : ""}
       <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.82rem">Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :</span>${idChips("ap")}</li>
       <li><b>Envoie</b>${isIndeed(c.lien) ? `<span class="muted" style="font-size:.82rem" id="ap-go-hint">J'ouvre la recherche Indeed sur ce poste : touche l'offre ${esc(c.groupe || c.entreprise || "")}.</span>
         <ol class="indeed-steps">
