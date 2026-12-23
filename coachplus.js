@@ -399,10 +399,18 @@
     } catch { toast("Pas de réseau, réessaie"); }
   }
   // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
-  window.jbGmailOublier = async () => { try { await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
+  // renvoie true si l'accès Gmail est coupé (ou n'existait pas), false si le serveur ou Google n'a pas répondu
+  window.jbGmailOublier = async () => {
+    try {
+      const r = await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
+      if (!r.ok) return false;
+      const j = await r.json().catch(() => ({}));
+      return j.revoque !== false;
+    } catch { return false; }
+  };
   async function gmailOff() {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
-    try { await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {}
+    if (!(await window.jbGmailOublier())) { toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
     gmail = {}; panneau(); toast("Gmail déconnecté");
   }
   (function retourGmail() {

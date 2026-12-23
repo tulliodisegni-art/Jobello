@@ -470,13 +470,18 @@
   }
   async function deleteAccount() {
     if (!sb || !user) throw new Error("pas connecté");
+    // 2e passe du 23/12/2026 : on vérifie le réseau et la session AVANT d'effacer quoi que ce soit
+    if (navigator.onLine === false) throw new Error("pas de réseau, rien n'a été effacé");
+    const { error: ue } = await sb.auth.getUser();
+    if (ue) throw new Error("connexion au serveur impossible, rien n'a été effacé");
     await wipeDir("fichiers", user.id);
     // Accès Gmail de Coach+ : révoqué chez Google avant que le compte disparaisse (après, le serveur ne saurait plus à qui il est)
-    if (window.jbGmailOublier) await window.jbGmailOublier();
+    const gmailCoupe = window.jbGmailOublier ? await window.jbGmailOublier() : true;
     await appleRevoque();
     const { error } = await sb.rpc("delete_my_account");
-    if (error) throw new Error(error.message);
+    if (error) throw new Error("tes fichiers sont déjà effacés, mais ton compte n'a pas pu être supprimé (" + error.message + ")");
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
+    if (!gmailCoupe) alert("Ton compte est supprimé. Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.");
     await nettoyerAppareil();
     location.reload();
   }

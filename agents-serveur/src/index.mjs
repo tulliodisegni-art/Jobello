@@ -258,7 +258,7 @@ http.createServer(async (req, res) => {
           const source = (new URL(req.url, "https://x").searchParams.get("source") || "").toLowerCase();
           res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(await adresseSansGmail(cp, owner, source))); return;
         }
-        if (chemin === "/gmail/deconnecter") { await deconnecter(cp, owner); res.writeHead(200, { ...CORS, "content-type": "application/json" }).end('{"ok":true}'); return; }
+        if (chemin === "/gmail/deconnecter") { const r = await deconnecter(cp, owner); res.writeHead(200, { ...CORS, "content-type": "application/json" }).end(JSON.stringify({ ok: true, revoque: r?.revoque !== false })); return; }
         if (!clesGoogle().id) { res.writeHead(503, CORS).end(); return; }
         res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ url: lienConnexion(owner, ADRESSE) })); return;
       }

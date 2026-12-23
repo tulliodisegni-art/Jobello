@@ -102,8 +102,11 @@ export async function adresseSansGmail(cp, owner, source) {
 export async function deconnecter(cp, owner) {
   const { data } = await cp.from("gmail").select("jeton").eq("owner", owner).maybeSingle();
   const j = dechiffrer(data?.jeton);
-  if (j?.r) { try { await fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(j.r), { method: "POST" }); } catch {} }
+  // 2e passe du 23/12/2026 : on dit à l'appli si Google a bien coupé l'accès (400 = jeton déjà invalide, donc coupé)
+  let revoque = true;
+  if (j?.r) { try { const r = await fetch("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(j.r), { method: "POST" }); revoque = r.ok || r.status === 400; } catch { revoque = false; } }
   await cp.from("gmail").delete().eq("owner", owner);
+  return { revoque };
 }
 
 // ---------- Appels Gmail ----------

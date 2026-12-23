@@ -22,6 +22,9 @@
     capture_pageview: "history_change",
     capture_pageleave: true,
     autocapture: true,
+    // 2e passe du 23/12/2026 : la mesure est anonyme, elle ne garde jamais le texte touché (noms de sociétés, contacts…)
+    mask_all_text: true,
+    mask_all_element_attributes: true,
     person_profiles: "never",
     capture_exceptions: true,
     loaded: function (ph) { ph.register({ app: APP }); }
