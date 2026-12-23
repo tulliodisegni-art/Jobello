@@ -1255,6 +1255,7 @@ function showTab(t) {
   if (t === "accueil:a-faire") { t = "accueil"; setTimeout(() => { document.getElementById("todo-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", "#accueil"); }, 60); }
   if (!TABS.includes(t)) t = "accueil";
   TABS.forEach((x) => { $("#v-" + x).hidden = x !== t; });
+  rattraperOnglet(t);
   document.querySelectorAll("nav.tabs a").forEach((a) => a.dataset.tab === t ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   window.scrollTo(0, 0);
   focusDay = focus.startsWith("d-") ? focus.slice(2) : "";
@@ -2527,14 +2528,30 @@ function renderCareers(q) {
 /* Vitesse (jugement du 23/12/2026) : les mises à jour qui arrivent en rafale (synchro, agents, refus automatique) ne redessinent
    l'appli qu'une fois par image au lieu d'une fois chacune (53 rendus complets d'affilée figeaient l'iPhone). Les appels directs
    à render() restent immédiats. Les suites demandées (« ensuite ») passent juste après ce rendu. */
+/* Vitesse (jugement du 23/12/2026) : ce que chaque onglet redessine. renderHome, renderVeille, renderOffers et renderPrep
+   touchent l'accueil, le point rouge et plusieurs onglets à la fois : ils passent toujours. */
+function rendusOnglet() { return {
+  accueil: [() => renderPicks()],
+  candidatures: [() => renderCands(), () => renderDash()],
+  agenda: [() => renderAgenda()],
+  contacts: [() => renderContacts()],
+  documents: [() => renderDocs(), () => renderComp()],
+  plateformes: [() => renderPlats(), () => renderKit(), () => renderAlerts()],
+}; }
+function ongletsEnRetard() { return (window.__ongletsEnRetard ||= new Set()); }
+function rattraperOnglet(t) { if (!ongletsEnRetard().delete(t)) return; (rendusOnglet()[t] || []).forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); }
 let renderPrevu = 0; const renderSuites = [];
 function renderBientot(ensuite) {
   if (ensuite) renderSuites.push(ensuite);
   if (renderPrevu) return;
   renderPrevu = setTimeout(() => { renderPrevu = 0; render(); renderSuites.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); }, 16);
 }
-function render() { if (renderPrevu) { clearTimeout(renderPrevu); renderPrevu = 0; setTimeout(() => renderSuites.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } })); } renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
-
+function render() { if (renderPrevu) { clearTimeout(renderPrevu); renderPrevu = 0; setTimeout(() => renderSuites.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } })); } renderHome(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderPrep();
+  // chaque onglet caché attend d'être ouvert (showTab) : 300 candidatures coûtaient ~0,5 s par rendu de la liste sur iPhone
+  const vu = TABS.find((x) => { const v = document.getElementById("v-" + x); return v && !v.hidden; });
+  for (const [o, fs] of Object.entries(rendusOnglet())) { if (!vu || o === vu) fs.forEach((f) => f()); else ongletsEnRetard().add(o); }
+  if (!vu) ongletsEnRetard().clear();
+}
 /* ---------- Feuilles (dossier, document, profil) ---------- */
 let sheetKind = null, editing = null;
 /* Fenêtre ouverte : la page de fond ne bouge plus (body figé, y compris sur iPhone), et reprend sa position à la fermeture */
