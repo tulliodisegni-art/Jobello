@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>AppGroupe</key>
-	<string>group.fr.officinadisegni.jobolino</string>
+	<string>P5NW5SQ9Q9.fr.officinadisegni.jobolino.widget</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
