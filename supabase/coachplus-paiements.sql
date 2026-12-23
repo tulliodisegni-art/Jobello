@@ -44,6 +44,8 @@ create table if not exists coachplus.config (
   updated_at timestamptz not null default now()
 );
 insert into coachplus.config (id) values (1) on conflict (id) do nothing;
+-- Comptes qui voient l'achat AVANT l'ouverture (avec le compte de Tullio), pour l'essayer sans payer : compte de revue d'Apple
+alter table coachplus.config add column if not exists essai_achats text[] not null default '{revue@officinadisegni.fr}';
 -- Bêta gratuite : chaque compte peut l'activer UNE fois lui-même dans l'appli, tant qu'il reste des places
 alter table coachplus.config add column if not exists beta boolean not null default true;
 alter table coachplus.config add column if not exists beta_places int not null default 10;
@@ -191,6 +193,7 @@ $$;
 -- p : { id, type, owner, produit, store, environnement, prix_eur, motif }
 create or replace function coachplus.evenement(p jsonb) returns text language plpgsql security definer set search_path = public, coachplus as $$
 declare o uuid; t text := p->>'type'; pal coachplus.paliers; a coachplus.abonnes; res text := 'ignore'; reste_avant int := 0;
+  essai boolean := coalesce(p->>'environnement', '') <> 'PRODUCTION';
 begin
   if p->>'id' is null or coalesce(p->>'owner', '') !~ '^[0-9a-f-]{36}$' then return 'incomplet'; end if;
   o := (p->>'owner')::uuid;
@@ -201,6 +204,9 @@ begin
   end if;
   select * into pal from coachplus.paliers where id = split_part(coalesce(p->>'produit', ''), ':', 1);
   select * into a from coachplus.abonnes where owner = o for update;
+  -- Achat d'essai (TestFlight, testeurs Google, revue d'Apple : rien n'est payé) : seulement de quoi vérifier que tout marche
+  if essai and pal.type = 'pass' then select * into pal from coachplus.paliers where id = 'testeur'; pal.type := 'pass'; end if;
+  if essai and pal.type = 'recharge' then pal.envois := 1; end if;
 
   if t in ('NON_RENEWING_PURCHASE', 'INITIAL_PURCHASE') and pal.type = 'pass' then
     if a.owner is not null and a.source = 'manuel' and a.jusqu_au is null then
@@ -261,6 +267,16 @@ revoke all on all functions in schema coachplus from public, anon, authenticated
 grant execute on all functions in schema coachplus to service_role;
 
 -- ---------- ce que l'appli lit pour la personne connectée ----------
+-- L'achat est-il visible pour ce compte ? Oui si Tullio a ouvert l'offre ; sinon seulement pour les comptes d'essai,
+-- et seulement une fois RevenueCat branché. Tant que c'est non, l'appli ne reçoit pas les clés : aucun achat possible.
+create or replace function coachplus.est_proprio() returns boolean language sql stable as $$
+  select lower(coalesce(auth.jwt()->>'email', '')) = 'tulliodisegni@icloud.com';
+$$;
+create or replace function coachplus.achat_visible() returns boolean language sql stable as $$
+  select c.ouvert or ((c.rc_ios is not null or c.rc_android is not null)
+      and (coachplus.est_proprio() or lower(coalesce(auth.jwt()->>'email', '')) = any (c.essai_achats)))
+  from coachplus.config c where c.id = 1;
+$$;
 create or replace function public.coachplus_etat() returns jsonb language sql stable security definer set search_path = public, coachplus as $$
   select jsonb_build_object(
     'actif', coachplus.abonne_actif(auth.uid()),
@@ -270,10 +286,10 @@ create or replace function public.coachplus_etat() returns jsonb language sql st
     'reste', coachplus.reste(auth.uid()),
     'palier', a.palier, 'source', a.source, 'jusqu_au', a.jusqu_au, 'debut', a.periode_debut,
     'passes', coalesce(a.passes, 0), 'probleme', a.probleme,
-    'ouvert', c.ouvert, 'enService', c.actif,
-    'beta', jsonb_build_object('ouverte', c.beta and (select count(*) from coachplus.abonnes where beta_le is not null) < c.beta_places,
+    'ouvert', coachplus.achat_visible(), 'enService', c.actif,
+    'beta', jsonb_build_object('ouverte', c.beta and (c.ouvert or not coachplus.achat_visible()) and (select count(*) from coachplus.abonnes where beta_le is not null) < c.beta_places,
                                'deja', a.beta_le is not null, 'envois', c.beta_envois, 'jours', 30),
-    'cles', jsonb_build_object('ios', c.rc_ios, 'android', c.rc_android),
+    'cles', case when coachplus.achat_visible() then jsonb_build_object('ios', c.rc_ios, 'android', c.rc_android) else '{}'::jsonb end,
     'paliers', (select jsonb_agg(jsonb_build_object('id', p.id, 'nom', p.nom, 'type', p.type, 'prix', p.prix_eur, 'envois', p.envois, 'jours', p.duree_jours) order by p.ordre)
                 from coachplus.paliers p where p.type not in ('testeur', 'beta')))
   from coachplus.config c left join coachplus.abonnes a on a.owner = auth.uid() where c.id = 1;
@@ -282,9 +298,6 @@ revoke all on function public.coachplus_etat() from public, anon;
 grant execute on function public.coachplus_etat() to authenticated;
 
 -- ---------- tableau de bord de Tullio (lui seul) ----------
-create or replace function coachplus.est_proprio() returns boolean language sql stable as $$
-  select lower(coalesce(auth.jwt()->>'email', '')) = 'tulliodisegni@icloud.com';
-$$;
 
 -- Tableau des coûts : par mois civil (12 derniers mois) et en direct pour le mois en cours.
 -- Prix nets : TVA 20 % retirée, puis commission du store (15 % : programme petites entreprises d'Apple et Google).
@@ -413,7 +426,29 @@ end $$;
 create or replace function coachplus.cles_serveur() returns jsonb language sql stable security definer set search_path = public, vault as $$
   select jsonb_build_object(
     'coachplus', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_cle'),
-    'sessions', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_sessions'));
+    'sessions', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_sessions'),
+    'google_id', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_google_id'),
+    'google_secret', (select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_google_secret'));
 $$;
 revoke all on function coachplus.cles_serveur() from public, anon, authenticated;
 grant execute on function coachplus.cles_serveur() to service_role;
+
+-- Mot de passe du webhook RevenueCat : créé ici dans le coffre, lu par la fonction « coachplus-paiements » ;
+-- Tullio seul peut le copier (tableau des coûts › Copier l'en-tête du webhook) pour le coller dans RevenueCat.
+do $$ begin
+  if not exists (select 1 from vault.secrets where name = 'coachplus_webhook') then
+    perform vault.create_secret(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'coachplus_webhook');
+  end if;
+end $$;
+create or replace function coachplus.cle_webhook() returns text language sql stable security definer set search_path = public, vault as $$
+  select decrypted_secret from vault.decrypted_secrets where name = 'coachplus_webhook';
+$$;
+revoke all on function coachplus.cle_webhook() from public, anon, authenticated;
+grant execute on function coachplus.cle_webhook() to service_role;
+create or replace function public.coachplus_webhook_entete() returns text language plpgsql stable security definer set search_path = public, coachplus as $$
+begin
+  if not coachplus.est_proprio() then raise exception 'réservé au propriétaire'; end if;
+  return 'Bearer ' || coachplus.cle_webhook();
+end $$;
+revoke all on function public.coachplus_webhook_entete() from public, anon;
+grant execute on function public.coachplus_webhook_entete() to authenticated;

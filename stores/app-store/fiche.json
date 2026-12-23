@@ -61,6 +61,26 @@
   "connexion": true,
   "aTester": "Merci de tester Jobolino ! À essayer : ajouter ton CV en PDF, garder une offre, suivre une candidature jusqu'à la relance, préparer un entretien, et la connexion avec un code reçu par e-mail.\nPour un retour : fais une capture d'écran dans l'appli, TestFlight te propose de l'envoyer avec un commentaire."
  },
+ "achats": [
+  {
+   "productId": "coach_plus_pass",
+   "type": "NON_RENEWING_SUBSCRIPTION",
+   "reference": "Pass Coach+ 30 jours",
+   "prix": "49.99",
+   "nom": "Pass Coach+ 30 jours",
+   "description": "Ton agent postule pour toi pendant 30 jours",
+   "note": "One-time purchase, 30 days, no automatic renewal. The Coach+ agent finds matching job offers and sends up to 200 applications for the user. The pass is attached to the user's Jobolino account and works on every device after sign-in."
+  },
+  {
+   "productId": "coach_plus_recharge_50",
+   "type": "CONSUMABLE",
+   "reference": "Recharge Coach+ 50 candidatures",
+   "prix": "14.99",
+   "nom": "Recharge +50 candidatures",
+   "description": "50 candidatures de plus pendant ton pass",
+   "note": "Consumable. Adds 50 job applications to an active Coach+ pass."
+  }
+ ],
  "prix": {
   "gratuit": true,
   "pays": "tous sauf la Chine continentale",
