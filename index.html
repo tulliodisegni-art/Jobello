@@ -1988,7 +1988,7 @@ async function saveContact(e) {
     if (e.id) { await state.db.collection("contacts").doc(e.id).set(data); return e.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Ajouté au réseau" }];
     const ref = state.db.collection("contacts").doc(); await ref.set(data); return ref.id;
-  } catch (err) { toast(err.code === "quota_exceeded" ? "Le carnet est plein." : "Enregistrement refusé, réessaie."); return null; }
+  } catch (err) { toast(err.code === "quota_exceeded" ? "Le carnet est plein." : err.copie ? err.message : "Enregistrement refusé, réessaie."); return null; }
 }
 const LI_ACTIONS = {
   "sent-invitation": ["invitation", 5, "Invitation LinkedIn envoyée"], "accepted": ["connecte", 0, "Invitation acceptée"], "sent-message": ["message", 5, "Message LinkedIn envoyé"],
@@ -2887,7 +2887,9 @@ function setStatut(s) {
    noté par un agent, mail reçu…) est gardé. Historique et mails : les deux listes sont réunies. */
 const candBase = new Map();
 function noterBase(c) { if (c && c.id) candBase.set(c.id, structuredClone(c)); }
-const memeJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// "", null et absent comptent pareil : le formulaire écrit "" pour un champ vide qu'on n'a pas touché (2e passe du 23/12/2026)
+const videJ = (v) => v === undefined || v === null || v === "";
+const memeJ = (a, b) => (videJ(a) && videJ(b)) || JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 function fusionCand(c) {
   const base = c.id && candBase.get(c.id), cur = c.id && state.cands.find((x) => x.id === c.id);
   if (!base || !cur || memeJ({ ...cur, updatedAt: 0 }, { ...base, updatedAt: 0 })) return c;
@@ -2913,7 +2915,7 @@ async function saveCand(c) {
     if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); if (candBase.has(c.id)) candBase.set(c.id, structuredClone({ ...data, id: c.id })); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Dossier créé" }];
     const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
-  } catch (e) { toast(e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : "Enregistrement refusé, réessaie."); return null; }
+  } catch (e) { toast(e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message : "Enregistrement refusé, réessaie."); return null; }
 }
 
 /* Document (CV / lettre) */

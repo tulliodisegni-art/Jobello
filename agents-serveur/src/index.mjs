@@ -18,6 +18,7 @@ import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigat
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
+import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous } from "./chercheur.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
@@ -101,7 +102,9 @@ async function traiterUne() {
   const dir = directeur(owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res;
-  try {
+  const demo = await estDemo(sb, owner);
+  if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
+  else try {
     const fichiers = {};
     for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
@@ -124,6 +127,13 @@ async function traiterUne() {
 
   const maintenant = new Date().toISOString(), d = today();
   const ok = res.resultat === "envoyee";
+  if (demo) {
+    const patch = { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: "Compte de démonstration : rien n'est envoyé aux employeurs." } };
+    const histo = [{ date: d, texte: "Démonstration : ton agent Coach+ aurait postulé ici. Rien n'est parti (compte de démonstration)." }];
+    const { error: e3 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: { resultat: "demo", action: "", raison: "demo", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e3) console.error(`[${envoi_id}] finir (démo) :`, e3.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
   const patch = ok
     ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
@@ -184,9 +194,10 @@ function cvDeBaseDoc(docs, profil) {
   const d = parId || cvs.find((x) => /mon cv actuel/i.test(x.data.nom || "")) || cvs.filter((x) => !x.data.adapte).sort((a, b) => String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")))[0];
   return d ? { ...d.data, id: d.path.split("/")[1] } : null;
 }
-function lancerDossiers(owners) {
+async function lancerDossiers(owners) {
   for (const owner of owners) {
     if (dossiersEnCours.has(owner)) continue;
+    if (await estDemo(sb, owner)) continue;   // compte de démonstration : pas d'agent sur un vrai site
     dossiersEnCours.add(owner); dernierTravail = Date.now();
     dossiersTous(sb, cp, [owner], outilsDossier).then((b) => b.length && console.log("dossiers :", JSON.stringify(b))).catch((e) => console.error("dossiers :", e.message))
       .finally(() => { dossiersEnCours.delete(owner); dernierTravail = Date.now(); });

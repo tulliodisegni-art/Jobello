@@ -45,7 +45,7 @@ create table if not exists coachplus.config (
 );
 insert into coachplus.config (id) values (1) on conflict (id) do nothing;
 -- Comptes qui voient l'achat AVANT l'ouverture (avec le compte de Tullio), pour l'essayer sans payer : compte de revue d'Apple
-alter table coachplus.config add column if not exists essai_achats text[] not null default '{revue@officinadisegni.fr}';
+alter table coachplus.config add column if not exists essai_achats text[] not null default '{}'; -- 2e passe du 23/12/2026 : le compte de revue voit ce que voit le public (règle Apple 2.3.1)
 -- Bêta gratuite : chaque compte peut l'activer UNE fois lui-même dans l'appli, tant qu'il reste des places
 alter table coachplus.config add column if not exists beta boolean not null default true;
 alter table coachplus.config add column if not exists beta_places int not null default 10;

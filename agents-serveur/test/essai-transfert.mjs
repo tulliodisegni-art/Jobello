@@ -12,7 +12,7 @@ const adresse = G.adresseTransfert(OWNER);
 assert.match(adresse, /^j[0-9a-f]{12}@suivi\.officinadisegni\.fr$/);
 assert.equal(G.adresseTransfert(OWNER), adresse, "toujours la même adresse pour la même personne");
 assert.notEqual(G.adresseTransfert("autre"), adresse);
-assert.equal(G.LECTURE_DIRECTE, true, "lecture directe gardée tant que GMAIL_LECTURE n'est pas à 0");
+assert.equal(G.LECTURE_DIRECTE, false, "pas de lecture directe de la boîte (gmail.readonly) sauf GMAIL_LECTURE=1");
 
 // fausse base : une ligne gmail
 const ligne = { owner: OWNER, email: "lea@gmail.com", adresse, transfert: {}, traites: [], erreur: null };

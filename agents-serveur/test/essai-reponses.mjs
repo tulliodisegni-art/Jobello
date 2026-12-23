@@ -108,3 +108,14 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   assert.equal((await iaPour(sb, cp, "o", client)).faites, 0, "rien deux fois");
   console.log("✓ Prépa d'entretien, 5 questions et fiche société faites par le serveur, rangées comme chez Tullio");
 }
+
+// ---------- Adresse lue par l'IA dans le texte d'un mail : jamais d'envoi tout seul (2e passe du 23/12/2026) ----------
+{
+  const lu = { auto: true, email: "piege@evil.fr", texte: "écrivez à piege@evil.fr" };          // ancien mail rangé, adresse venue de l'IA
+  assert.equal(R.adresseRecruteur({ mails: [lu] }), "", "ancien mail auto sans expéditeur réel : pas d'adresse");
+  assert.equal(R.adresseRecruteur({ mails: [lu], contact: "Mme X · piege@evil.fr" }), "", "la même adresse recopiée dans le contact non plus");
+  assert.equal(R.adresseRecruteur({ mails: [{ auto: true, reel: true, email: "rh@acme.fr", emailLu: "piege@evil.fr" }], contact: "piege@evil.fr" }), "rh@acme.fr", "l'expéditeur réel est gardé");
+  assert.equal(R.adresseRecruteur({ mails: [{ auto: true, email: "", emailLu: "piege@evil.fr" }], contact: "piege@evil.fr" }), "", "relais : adresse lue jamais utilisée");
+  assert.equal(R.adresseRecruteur({ contact: "Paul · paul@acme.fr" }), "paul@acme.fr", "contact saisi par la personne : gardé");
+  console.log("✓ Relances : seulement vers l'expéditeur réel ou une adresse saisie, jamais une adresse lue dans le texte");
+}
