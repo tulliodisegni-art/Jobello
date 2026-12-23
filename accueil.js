@@ -335,7 +335,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const t = e.target.closest("button,[data-fi-go]"); if (!t) return;
     const d = t.dataset;
     if (d.fiGo) {
-      if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast("Ta fiche t'attend dans l'onglet Moi"); }
+      if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
       if (d.fiGo === "enregistrer") return enregistrer(t);
       ovEl.querySelectorAll("[data-fi-new]").forEach((i) => { if (i.value.trim()) ajout(i.dataset.fiNew); });
       step = Math.max(0, Math.min(ETAPES.length - 1, step + Number(d.fiGo))); garder(); draw(); const s = ovEl.querySelector(".sheet"); if (s) s.scrollTop = 0; return;
