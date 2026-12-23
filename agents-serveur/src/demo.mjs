@@ -6,10 +6,15 @@ const EMAILS = new Set(String(process.env.COACHPLUS_DEMO_EMAILS ?? "revue@offici
 const cache = new Map();
 export async function estDemo(sb, owner) {
   if (!owner || !EMAILS.size) return false;
+  if (!sb?.auth?.admin?.getUserById) return false;   // base sans comptes (essais locaux)
   if (cache.has(owner)) return cache.get(owner);
-  let oui = false;
-  try { const { data } = await sb.auth.admin.getUserById(owner); oui = EMAILS.has(String(data?.user?.email || "").toLowerCase()); }
-  catch { oui = false; return false; } // pas de réponse : on réessaiera, sans garder le résultat
-  cache.set(owner, oui); return oui;
+  // 3 essais ; sans réponse, on ne sait pas : null, et l'appelant ne fait rien partir (il réessaie plus tard)
+  for (let i = 0; i < 3; i++) {
+    try {
+      const { data, error } = await sb.auth.admin.getUserById(owner); if (error || !data?.user) throw error || new Error("introuvable");
+      const oui = EMAILS.has(String(data.user.email || "").toLowerCase()); cache.set(owner, oui); return oui;
+    } catch { await new Promise((r) => setTimeout(r, 500 * (i + 1))); }
+  }
+  return null;
 }
 export const RES_DEMO = { resultat: "demo", action: "", raison: "", page: "", etapes: 0, jetons: {}, coutUsd: 0 };

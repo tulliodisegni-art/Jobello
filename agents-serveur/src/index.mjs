@@ -102,7 +102,11 @@ async function traiterUne() {
   const dir = directeur(owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res;
-  const demo = await estDemo(sb, owner);
+  const demo = await estDemo(sb, owner);   // null = on ne sait pas : rien ne part, la personne relance
+  if (demo === null) {
+    await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }, p_histo: [], p_suivi: { resultat: "erreur", action: "", raison: "demo inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
@@ -199,7 +203,7 @@ async function lancerDossiers(owners) {
   for (const owner of owners) {
     if (dossiersEnCours.has(owner)) continue;
     dossiersEnCours.add(owner);   // verrou posé avant l'attente : deux appels proches ne traitent pas deux fois
-    if (await estDemo(sb, owner)) { dossiersEnCours.delete(owner); continue; }   // compte de démonstration : pas d'agent sur un vrai site
+    if ((await estDemo(sb, owner)) !== false) { dossiersEnCours.delete(owner); continue; }   // démo, ou on ne sait pas : plus tard   // compte de démonstration : pas d'agent sur un vrai site
     dernierTravail = Date.now();
     dossiersTous(sb, cp, [owner], outilsDossier).then((b) => b.length && console.log("dossiers :", JSON.stringify(b))).catch((e) => console.error("dossiers :", e.message))
       .finally(() => { dossiersEnCours.delete(owner); dernierTravail = Date.now(); });
