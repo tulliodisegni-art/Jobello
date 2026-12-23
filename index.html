@@ -480,6 +480,7 @@ details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-botto
 /* Appli Claude sur iPhone : la flèche retour et « … » flottent en haut de l'écran. La barre verte remplit cette zone et les accueille à ses deux bouts. */
 /* 2e passe du 23/12/2026 : sur téléphone, le contenu ne passe plus sous l'heure et la batterie en défilant */
 @media (max-width: 819px) { body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 24; pointer-events: none; } }
+.signaler { margin: 14px 0 0; text-align: center; font-size: .78rem; } .signaler a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .hm-inset .hero-mini { top: 0; z-index: 25; }
 .hm-inset .hero-mini .in { padding: 0; max-width: none; }
 .hm-inset .hero-mini .bar { border-radius: 0 0 18px 18px; flex-wrap: nowrap; min-height: var(--sat); padding: max(8px, calc(var(--sat) - 50px)) 62px 8px; align-items: center; box-shadow: 0 4px 14px color-mix(in srgb, #000 30%, transparent); }
@@ -2578,6 +2579,8 @@ function openSheet(html, kind) {
   }
   sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? "");
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false; lockScroll();
+  // Règle Google sur les contenus créés par IA (23/12/2026) : un petit lien discret pour signaler un texte de l'IA
+  if (SIGNALABLES.has(kind)) ov.querySelector(".sheet").insertAdjacentHTML("beforeend", lienSignaler(kind));
   if (!meme) { ov.__vals = undefined; setTimeout(() => { if (sheetKind === kind) ov.__vals = valeursSheet(); }, 0); } // fiche neuve : point de départ des changements
   if (garde) {
     const sh = ov.querySelector(".sheet");
@@ -2600,6 +2603,12 @@ function fermerSheet() {
   closeSheet(); return true;
 }
 window.fermerSheet = fermerSheet;
+var SIGNALABLES = new Set(["dossier", "doc", "docview", "mail", "limaj"]);
+function lienSignaler(kind) {
+  const ecran = { dossier: "fiche candidature", doc: "CV ou lettre", docview: "CV ou lettre", mail: "lecture d'un mail", limaj: "message LinkedIn" }[kind] || kind;
+  const corps = `Bonjour,\n\nJe signale un texte écrit par l'IA dans Jobolino (écran : ${ecran}).\n\nLe texte en question (copie-le ici) :\n\n\nCe qui ne va pas :\n`;
+  return `<p class="signaler"><a href="mailto:contact@officinadisegni.fr?subject=${encodeURIComponent("Signaler un texte de l'IA (Jobolino)")}&body=${encodeURIComponent(corps)}">Signaler ce texte</a></p>`;
+}
 function cheminEl(el, racine) { const p = []; while (el && el !== racine) { const par = el.parentElement; if (!par) break; p.unshift(`:scope > :nth-child(${[...par.children].indexOf(el) + 1})`); el = par; } return p.join(" ").replace(/ :scope/g, ""); }
 let docBack = null;
 function closeSheet() { suiteMode = ""; hadCallOpen = false; stopOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; }
