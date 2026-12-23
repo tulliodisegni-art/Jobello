@@ -111,6 +111,7 @@
   .cg{color:#0e7a5a;font-weight:800}.co{color:#c2591a;font-weight:800}.cr{color:#d9433a;font-weight:800}
   [data-theme="dark"] :is(span,b).cg,[data-theme="dark"] .en-c.cg b{color:#3fcf9b}[data-theme="dark"] :is(span,b).co,[data-theme="dark"] .en-c.co b{color:#ffa25c}[data-theme="dark"] .en-c.cb b{color:#86aef0}
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(span,b).cg,:root:not([data-theme="light"]) .en-c.cg b{color:#3fcf9b}:root:not([data-theme="light"]) :is(span,b).co,:root:not([data-theme="light"]) .en-c.co b{color:#ffa25c}:root:not([data-theme="light"]) .en-c.cb b{color:#86aef0}}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(span,b).cr,:root:not([data-theme=light]) .en-c.cr b{color:#ff8a80}}[data-theme=dark] :is(span,b).cr,[data-theme=dark] .en-c.cr b{color:#ff8a80}
   .en-errs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
   .en-errs li{display:flex;gap:10px;align-items:flex-start;font-size:.92rem;line-height:1.4}
   .en-errs .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:.8rem}
