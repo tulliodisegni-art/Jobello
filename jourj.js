@@ -45,6 +45,7 @@
   .jj-items li{display:flex;flex-direction:column;gap:2px;line-height:1.45}
   .jj-items li b{font-weight:700}.jj-items li span{font-size:.88rem;color:var(--muted)}
   .jj-items.rouge li b{color:#b3261e}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .en-c.cr b,:root:not([data-theme=light]) .jj-items.rouge li b{color:#ff8a80}}[data-theme=dark] .en-c.cr b,[data-theme=dark] .jj-items.rouge li b{color:#ff8a80}
   .jj-items li .l{display:flex;gap:8px;align-items:flex-start}.jj-items li .l b{flex:1}
   .jj-star{background:transparent;border:0;padding:0 2px;font-size:1.15rem;line-height:1;min-height:0;cursor:pointer;color:var(--muted)}
   .jj-star[aria-pressed="true"]{color:#d9a400}
