@@ -1454,7 +1454,7 @@ function renderHomeDay(evs) {
   };
   if (homeDay === today) { box.innerHTML = `<div class="hd-none">Touche un jour pour voir ce qui est prévu. Pour aujourd'hui, c'est la liste « À faire ».</div>`; return; }
   const shown = list.slice(0, 5), more = list.slice(5);
-  box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? `<details class="task-more"><summary>Voir les ${more.length} autres</summary>${more.map(it).join("")}</details>` : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
+  box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? plusTard("hd", `Voir les ${more.length} autres`, () => more.map(it).join("")) : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
 }
 // Lignes grises à la forme des tâches, le temps que le carnet s'ouvre.
 function skelRows(n) { return `<div role="status"><span class="skel-sr">On ouvre ton carnet…</span>${Array.from({ length: n }, () => `<div class="skel-row" aria-hidden="true"><span class="skel-b skel-dot"></span><span><span class="skel-b skel-t"></span><span class="skel-b skel-s"></span></span></div>`).join("")}</div>`; }
@@ -1482,7 +1482,7 @@ function renderHome() {
   $("#todo-n").textContent = rest.length ? `${rest.length} action${rest.length > 1 ? "s" : ""}` : "";
   $("#todo-panel").hidden = false;
   if (!rest.length && state.loaded) $("#todo").innerHTML = `<div class="empty" style="padding:18px">Tout est à jour. Profites-en pour regarder les offres du jour.</div>`;
-  if (rest.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? `<details class="task-more"><summary>Voir les ${more.length} autres</summary>${more.map(row).join("")}</details>` : "");
+  if (rest.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? plusTard("todo", `Voir les ${more.length} autres`, () => more.map(row).join("")) : "");
   if (!state.loaded) $("#todo").innerHTML = skelRows(3);
 
   const sentN = all.filter((c) => c.statut !== "a_envoyer").length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
@@ -2576,6 +2576,7 @@ function openSheet(html, kind) {
   }
   sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? "");
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false; lockScroll();
+  if (!meme) { ov.__vals = undefined; setTimeout(() => { if (sheetKind === kind) ov.__vals = valeursSheet(); }, 0); } // fiche neuve : point de départ des changements
   if (garde) {
     const sh = ov.querySelector(".sheet");
     const ds = [...sh.querySelectorAll("details")];
@@ -2584,6 +2585,19 @@ function openSheet(html, kind) {
     remet(); requestAnimationFrame(remet);
   }
 }
+/* 2e passe du 23/12/2026 : fermer une fiche en cours de saisie (fond, Fermer, Échap, retour Android, glissement iPhone)
+   demande avant de perdre ce qui n'est pas enregistré. Les fermetures après « Enregistrer » passent par closeSheet, sans question. */
+const SHEETS_GARDEES = new Set(["dossier", "doc", "contact", "profil"]);
+function valeursSheet() {
+  const sh = $("#overlay .sheet"); if (!sh) return "";
+  return JSON.stringify([...sh.querySelectorAll("input:not([type=file]):not([type=search]), textarea, select")].map((el) => (el.type === "checkbox" || el.type === "radio" ? el.checked : el.value)));
+}
+function fermerSheet() {
+  const ov = $("#overlay");
+  if (SHEETS_GARDEES.has(sheetKind) && ov.__vals !== undefined && valeursSheet() !== ov.__vals && !confirm("Fermer sans enregistrer tes changements ?")) return false;
+  closeSheet(); return true;
+}
+window.fermerSheet = fermerSheet;
 function cheminEl(el, racine) { const p = []; while (el && el !== racine) { const par = el.parentElement; if (!par) break; p.unshift(`:scope > :nth-child(${[...par.children].indexOf(el) + 1})`); el = par; } return p.join(" ").replace(/ :scope/g, ""); }
 let docBack = null;
 function closeSheet() { suiteMode = ""; hadCallOpen = false; stopOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; }
@@ -2909,6 +2923,8 @@ function fusionCand(c) {
 }
 async function saveCand(c) {
   if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return null; }
+  // 2e passe du 23/12/2026 : dossier supprimé sur un autre appareil pendant qu'il était ouvert ici : on ne le recrée pas sans le dire
+  if (c.id && candBase.has(c.id) && !state.cands.some((x) => x.id === c.id) && !confirm("Ce dossier a été supprimé sur un autre appareil. Le garder quand même ?")) { closeSheet(); return null; }
   if (c.id) fusionCand(c);
   const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
   try {
@@ -4515,6 +4531,11 @@ async function autoRelanceFaite(k) {
   return markRelanced();
 }
 async function markRelanced() {
+  if (markRelanced.encours) return; // double toucher : une seule entrée (2e passe du 23/12/2026)
+  markRelanced.encours = true;
+  try { await markRelanced0(); } finally { markRelanced.encours = false; }
+}
+async function markRelanced0() {
   const c = editing; if (c.statut !== "entretien") c.statut = "relancee";
   c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Relance envoyée" + (relanceRoutes(c)[sumRoute] ? " (" + relanceRoutes(c)[sumRoute].label + ")" : "") });
   if (await saveCand(c)) { toast("Relance notée. Prochaine dans 7 jours si pas de réponse."); closeSheet(); }
@@ -5904,8 +5925,19 @@ async function autoAlerts() {
 }
 
 /* ---------- Événements ---------- */
+/* Vitesse (2e passe du 23/12/2026) : les tâches cachées sous « Voir les N autres » ne sont fabriquées qu'à l'ouverture */
+var PLUS_TARD; // var : render() peut tourner avant cette ligne
+function plusTard(cle, titre, faire) {
+  (PLUS_TARD = PLUS_TARD || new Map()).set(cle, faire);
+  return `<details class="task-more" data-plus="${cle}"><summary>${esc(titre)}</summary></details>`;
+}
+document.addEventListener("toggle", (e) => {
+  const d = e.target; if (!d.open || !d.matches || !d.matches("details[data-plus]")) return;
+  const f = PLUS_TARD && PLUS_TARD.get(d.dataset.plus); if (!f) return;
+  PLUS_TARD.delete(d.dataset.plus); delete d.dataset.plus; d.insertAdjacentHTML("beforeend", f());
+}, true);
 $("#overlay").addEventListener("click", async (e) => {
-  if (e.target === $("#overlay")) return closeSheet();
+  if (e.target === $("#overlay")) return fermerSheet();
   const t = e.target.closest("[data-act],[data-statut],[data-dec],[data-open],[data-contact],[data-copy],[data-etape],[data-tpl],[data-li],[data-route],[data-relance],[data-doc],[data-dl]"); if (!t) return;
   if (t.dataset.dl) return downloadDoc(t.dataset.dl, t);
   if (t.dataset.doc) {
@@ -5926,7 +5958,7 @@ $("#overlay").addEventListener("click", async (e) => {
   if (t.dataset.open) { closeSheet(); return openCand(t.dataset.open); }
   if (t.dataset.contact) { if (sheetKind === "dossier") { readDossier(); if (editing.id) await saveCand(editing); } closeSheet(); return openContactSum(t.dataset.contact); }
   const act = t.dataset.act;
-  if (act === "close") return closeSheet();
+  if (act === "close") return fermerSheet();
   if (act === "ai-stop") return aiCtl?.abort();
   /* Langue d'un contact LinkedIn : valable sur la fiche contact comme sur son résumé */
   if (act === "cl-lang") {
@@ -5956,7 +5988,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.statut) { readDossier(); setStatut(t.dataset.statut); return drawDossier(!editing.id); }
     if (t.dataset.dec) { readDossier(); editing.decision = t.dataset.dec; if (t.dataset.dec === "stop") editing.historique.push({ date: todayISO(), texte: "Décision : j'arrête" }); return drawDossier(!editing.id); }
     if (act === "copy-relance") return copyText($("#relance-msg").textContent, $("#relance-msg"), t);
-    if (act === "relanced") { readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); editing.historique.push({ date: todayISO(), texte: "Relance envoyée" }); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
+    if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); editing.historique.push({ date: todayISO(), texte: "Relance envoyée" }); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
     if (act === "save") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société"); t.disabled = true; if (await saveCand(editing)) { toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
     if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer la suppression"; return; } try { await state.db.collection("candidatures").doc(editing.id).delete(); toast("Dossier supprimé"); closeSheet(); } catch { toast("Suppression refusée"); } return; }
     if (act === "open-lettre") { const id = $("#f-lettre").value; closeSheet(); return openDoc(id); }
@@ -6271,7 +6303,7 @@ $("#overlay").addEventListener("change", (e) => {
   if (e.target.id === "m-target" && mailRes) { mailRes.match = e.target.value; return drawMailResult(); }
   if (e.target.id === "d-file") $("#d-file-name").textContent = e.target.files[0] ? "Sera joint : " + e.target.files[0].name : ""; });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("#overlay").hidden) return closeSheet();
+  if (e.key === "Escape" && !$("#overlay").hidden) return fermerSheet();
   if (e.ctrlKey || e.metaKey || e.altKey || !$("#overlay").hidden || e.target.closest("input, textarea, select")) return;
   if (e.key === "n" || e.key === "N") { e.preventDefault(); openDossier(null); }
   if (e.key === "/") { e.preventDefault(); location.hash = "candidatures"; $("#q").focus(); }
@@ -6328,9 +6360,11 @@ document.addEventListener("change", async (e) => {
   try { await state.db.doc("profil/main").set({ ...(state.profil || {}), comptes, updatedAt: new Date().toISOString() }); toast(e.target.checked ? "Noté comme inscrit" : "Décoché"); }
   catch { e.target.checked = !e.target.checked; toast("Enregistrement refusé, réessaie."); }
 });
-$("#q").addEventListener("input", (e) => { state.q = e.target.value; renderCands(); });
-$("#cq").addEventListener("input", (e) => { cq = e.target.value; renderContacts(); });
-$("#cib-q").addEventListener("input", (e) => { cibq = e.target.value; renderContacts(); });
+// recherche : on redessine une fois la frappe posée (150 ms), pas à chaque lettre (2e passe du 23/12/2026)
+const apresFrappe = (f) => { let t = 0; return (e) => { clearTimeout(t); t = setTimeout(() => f(e), 150); }; };
+$("#q").addEventListener("input", apresFrappe((e) => { state.q = e.target.value; renderCands(); }));
+$("#cq").addEventListener("input", apresFrappe((e) => { cq = e.target.value; renderContacts(); }));
+$("#cib-q").addEventListener("input", apresFrappe((e) => { cibq = e.target.value; renderContacts(); }));
 $("#s-q").addEventListener("input", renderPlats); $("#s-loc").addEventListener("input", renderPlats);
 
 /* ---------- Offres Indeed ---------- */

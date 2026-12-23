@@ -99,6 +99,7 @@
   const App = plugin("App");
   const retour = (siRien) => { // siRien : appelé si rien n'était ouvert
     const sheet = document.querySelector("#overlay:not([hidden])");
+    if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
     if (btn) { btn.click(); return; }
