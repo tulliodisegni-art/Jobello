@@ -53,7 +53,7 @@
   const dayFr = (d) => d ? fmt(d, { day: "numeric", month: "long", year: "numeric" }) : "";
   function resume() {
     const r = R(), m = mode();
-    if (pauseFinie()) return `Ta pause est finie depuis le ${dayFr(r.jusqua)} : en attendant ta réponse, Jobello fait une veille douce.`;
+    if (pauseFinie()) return `Ta pause est finie depuis le ${dayFr(r.jusqua)} : en attendant ta réponse, Jobolino fait une veille douce.`;
     if (m === "pause") return r.jusqua ? `En pause jusqu'au ${dayFr(r.jusqua)}. Aucune candidature ni relance ne part.` : "En pause. Aucune candidature ni relance ne part.";
     if (m === "douce") return "Veille douce : un point par semaine, seulement les très belles offres.";
     if (m === "oeil") { const c = r.cible || {}; const q = [(c.postes || []).slice(0, 2).join(", "), (c.societes || []).slice(0, 2).join(", ")].filter(Boolean).join(" · "); return `Un œil sur ton évolution${q ? " : " + q : ""}, un point par ${c.frequence === "mois" ? "mois" : "semaine"}.`; }
@@ -107,7 +107,7 @@
     const opt = (k) => `<label class="rj-opt"><input type="radio" name="rj-mode" value="${k}"${b.mode === k ? " checked" : ""}><div><b>${MODES[k].ic} ${MODES[k].t}</b><span>${MODES[k].s}</span></div></label>`;
     const c = b.cible;
     openSheet(`<div class="sheet-head"><div><span class="label">Ma recherche</span><h2>${R().mode && R().mode !== "active" ? "Changer ma recherche" : "J'ai trouvé un job 🎉"}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-      <p class="muted" style="margin:0">Bravo ! Dis-moi où tu vas, puis ce que Jobello doit faire de ta recherche. Tu peux tout changer plus tard dans CV &amp; lettres, « Ma recherche ».</p>
+      <p class="muted" style="margin:0">Bravo ! Dis-moi où tu vas, puis ce que Jobolino doit faire de ta recherche. Tu peux tout changer plus tard dans CV &amp; lettres, « Ma recherche ».</p>
       <section class="rj-step"><h3><i>1</i>Ton nouveau poste</h3>
         ${choixSoc}
         <div class="grid2"><div class="field"><label for="rj-ent">Société</label><input id="rj-ent" value="${esc(b.np.entreprise || "")}" placeholder="ex. Safran"></div>
@@ -117,7 +117,7 @@
       <section class="rj-step"><h3><i>2</i>Et ta recherche ?</h3><div class="rj-opts">${["pause", "douce", "oeil", "arret", "active"].map(opt).join("")}</div>
         <div class="rj-more" id="rj-pause"${b.mode === "pause" ? "" : " hidden"}><div class="field"><label for="rj-jusqua">Pause jusqu'au</label><input id="rj-jusqua" type="date" value="${esc(b.jusqua)}"></div>
           <div class="row" style="gap:6px">${[["Fin d'essai (4 mois)", 120], ["6 mois", 182], ["1 an", 365]].map(([l, j]) => `<button type="button" class="small" data-rj-jours="${j}">${l}</button>`).join("")}</div>
-          <p class="rj-note">À cette date, Jobello te demandera si tu reprends. D'ici là : aucune offre, aucun agent, aucune relance.</p></div>
+          <p class="rj-note">À cette date, Jobolino te demandera si tu reprends. D'ici là : aucune offre, aucun agent, aucune relance.</p></div>
         <div class="rj-more" id="rj-oeil"${b.mode === "oeil" ? "" : " hidden"}>
           <div class="field"><label for="rj-postes">Les postes d'après (un par ligne)</label><textarea id="rj-postes" rows="3" placeholder="ex. Responsable bureau d'études&#10;Chef de projet mécanique&#10;Ingénieur mécanique senior">${esc((c.postes || []).join("\n"))}</textarea></div>
           <div class="field"><label for="rj-socs">Sociétés qui te font rêver (une par ligne)</label><textarea id="rj-socs" rows="2" placeholder="ex. Safran&#10;Dassault Aviation">${esc((c.societes || []).join("\n"))}</textarea></div>
@@ -179,7 +179,7 @@
     const patch = { recherche: r }, vp = veillePatch(m); if (vp) patch.veille = vp;
     if (m === "active") { const ap = aboReprise(false); if (ap) patch.abonnement = ap; }
     else { const ap = aboPatch(document.querySelector('input[name="rj-abo"]:checked')?.value || "garder"); if (ap) patch.abonnement = ap; }
-    const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobello cherche à fond" : `${MODES[m].t} : c'est noté`);
+    const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobolino cherche à fond" : `${MODES[m].t} : c'est noté`);
     if (!ok) return;
     if (np.candId && m !== "active") { const c = state.cands.find((x) => x.id === np.candId); if (c && !c.accepte) { c.statut = "offre"; c.accepte = today(); c.decision = "continuer"; c.historique = [...(c.historique || []), { date: today(), texte: "Offre acceptée : j'ai trouvé mon job 🎉" }]; await saveCand(c); } }
     if (m === "active") { const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`); }
@@ -214,7 +214,7 @@
     const patch = { recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
     const vp = veillePatch("active"); if (vp) patch.veille = vp;
     const ap = aboReprise(!!document.getElementById("rj-reabo")?.checked); if (ap) patch.abonnement = ap;
-    const ok = await saveProfil(patch, "C'est reparti : Jobello cherche à fond");
+    const ok = await saveProfil(patch, "C'est reparti : Jobolino cherche à fond");
     if (!ok) return; const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`);
     try { closeSheet(); } catch {} try { render(); } catch {}
   }
@@ -229,7 +229,7 @@
     const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
       const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);
-      el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre de ${esc(offre.entreprise || "cette société")} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
+      el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre ${offre.entreprise ? (/^[aeiouyàâéèêëîïôûh]/i.test(offre.entreprise) ? "d'" : "de ") + esc(offre.entreprise) : "de cette société"} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
       return;
     }
     const titre = pauseFinie() ? "Ta pause est finie" : r.nouveauPoste?.entreprise ? `Bravo pour ${esc(r.nouveauPoste.entreprise)} !` : MODES[m].t;

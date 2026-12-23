@@ -554,7 +554,7 @@ details.qa { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-left: auto; flex: none; transition: transform .15s; }
 .fold[open] > summary::after { transform: rotate(-135deg); }
-.fold-t { font-weight: 600; font-size: 1.02rem; } .fold-s { color: var(--muted); font-size: .85rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-t { font-weight: 600; font-size: 1.02rem; flex-shrink: 0; max-width: 72%; } .fold-s { color: var(--muted); font-size: .85rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold-b { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fold.slim { background: transparent; border: none; } .fold.slim > summary { padding: 6px 2px; min-height: 36px; } .fold.slim .fold-t { font-size: .9rem; font-weight: 600; color: var(--muted); } .fold.slim .fold-b { padding: 4px 2px 8px; }
 .view { gap: 14px; }
@@ -959,7 +959,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <a href="#candidatures" data-tab="candidatures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="desk">Candidatures</span><span class="mob">Suivi</span></a>
     <a href="#contacts" data-tab="contacts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Réseau</a>
     <a href="#agenda" data-tab="agenda"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Agenda</a>
-    <a href="#documents" data-tab="documents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>CV<span class="desk">&nbsp;&amp; lettres</span></a>
+    <a href="#documents" data-tab="documents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>CV<span class="desk">&amp; lettres</span></a>
     <a href="#plateformes" data-tab="plateformes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Offres</a>
   </nav>
 
@@ -1066,7 +1066,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <form class="panel" id="search-form">
       <h2>Chercher une offre</h2>
       <div class="search-grid">
-        <div class="field full"><label for="s-q">Poste ou mots-clés</label><input id="s-q" required placeholder="ex. Ingénieur R&D"></div>
+        <div class="field full"><label for="s-q">Poste ou mots-clés</label><input id="s-q" required placeholder="ex. Chargé de clientèle"></div>
         <div class="field"><label for="s-loc">Ville</label><input id="s-loc" placeholder="France entière"></div>
         <div class="field"><label for="s-type">Contrat</label>
           <select id="s-type"><option value="">Tous</option><option value="fulltime">Temps plein</option><option value="contract">CDD / mission</option><option value="internship">Stage / alternance</option><option value="temporary">Intérim</option></select></div>
@@ -1386,7 +1386,7 @@ function homeTasks() {
     const pc = viaContact(c);
     const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", t: `Valider ${av[0]} à ${ent}`, s: "Prêt à partir de ton Gmail, rien ne part sans ton accord", w: "à valider", hot: true });
     if (c.reponseMail && !c.reponseMail.envoye && !repAuto(c.reponseMail)) return T.push({ ...base, p: 0, k: "rep", t: `Répondre à ${ent}`, s: c.reponseMail.type === "entretien" && c.reponseMail.dateProp ? `Entretien proposé le ${dayFr(c.reponseMail.dateProp)}${c.reponseMail.heureProp ? " à " + hFr(c.reponseMail.heureProp) : ""}` : (MAILTYPES[c.reponseMail.type] || "Mail reçu"), w: "réponse prête", hot: true });
-    if (c.statut === "offre") return T.push({ ...base, p: 0, k: "offre", t: `Répondre à l'offre de ${ent}` });
+    if (c.statut === "offre") return T.push({ ...base, p: 0, k: "offre", t: `Répondre à l'offre ${deSoc(ent)}` });
     if (entretienAVenir(c) && c.dateEntretien > today) return; // entretien des jours suivants : bloc « À venir », pas une action
     if (entretienAVenir(c) && c.dateEntretien <= addDays(today, 14)) {
       const d = c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric" });
@@ -1443,7 +1443,7 @@ function renderHomeDay(evs) {
     if (e.p) return `<button type="button" class="pl-it li" data-contact="${esc(e.p.id)}"><b>${esc(e.p.nom || e.p.entreprise || "Contact")}</b><span>${esc(e.kind)}${late ? " · en retard" : ""}</span></button>`;
     return `<button type="button" class="pl-it rel${late ? " late" : ""}" data-open="${esc(e.c.id)}"${e.task ? ` data-task="${e.task}"` : ""}><b>${esc(e.c.entreprise || "")}</b><span>${esc(e.kind === "Relance" ? "Relancer" : e.kind)}${late ? " · en retard" : ""}</span></button>`;
   };
-  if (homeDay === today) { box.innerHTML = `<div class="hd-none">Touche un jour pour voir ce qui est prévu. Pour aujourd'hui, c'est la liste « À faire » au-dessus.</div>`; return; }
+  if (homeDay === today) { box.innerHTML = `<div class="hd-none">Touche un jour pour voir ce qui est prévu. Pour aujourd'hui, c'est la liste « À faire ».</div>`; return; }
   const shown = list.slice(0, 5), more = list.slice(5);
   box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? `<details class="task-more"><summary>Voir les ${more.length} autres</summary>${more.map(it).join("")}</details>` : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
 }
@@ -1838,7 +1838,7 @@ function renderContacts() {
   $("#cibles-count").textContent = state.cibles.length ? "· " + state.cibles.length : "";
   $("#cibles").innerHTML = cibs.length ? cibs.map((c) => { const ps = contactsOf(c.nom); return `<div class="cible"><div class="row between"><span class="n">${esc(c.nom)}</span><button type="button" class="small ghost" data-cible="${esc(c.id)}" aria-label="Modifier ${esc(c.nom)}">⋯</button></div>
       <span class="muted" style="font-size:.8rem">${esc(c.domaine || "")}${ps.length ? ` · ${ps.length} contact${ps.length > 1 ? "s" : ""}` : ""}</span>
-      <div class="links"><a href="${esc(liPeople(c.nom + " recrutement"))}" target="_blank" rel="noopener">Recruteurs</a><a href="${esc(liPeople(c.nom + " " + (c.recherche || "ingénieur R&D")))}" target="_blank" rel="noopener">Équipes ${esc(c.recherche ? "" : "R&D")}</a><button type="button" data-action="new-contact" data-ent="${esc(c.nom)}">+ Personne</button></div></div>`; }).join("")
+      <div class="links"><a href="${esc(liPeople(c.nom + " recrutement"))}" target="_blank" rel="noopener">Recruteurs</a><a href="${esc(liPeople(c.nom + " " + (c.recherche || (proprio() ? "ingénieur R&D" : metierProfil()))))}" target="_blank" rel="noopener">Équipes${c.recherche || !proprio() ? "" : " R&D"}</a><button type="button" data-action="new-contact" data-ent="${esc(c.nom)}">+ Personne</button></div></div>`; }).join("")
     : `<div class="empty" style="grid-column:1/-1">Aucune société cible.</div>`;
   // groupby & filters
   $("#cgroupby").innerHTML = [["etape", "Étape"], ["entreprise", "Société"], ["type", "Type"]].map(([k, l]) => `<button type="button" data-cgroup="${k}" aria-pressed="${cgroup === k}">${l}</button>`).join("");
@@ -1874,8 +1874,10 @@ function liTemplates(p) {
   const fn = firstName(p.nom);
   const hi = fn ? `Bonjour ${fn},` : "Bonjour,";
   const soc = p.entreprise || "votre entreprise";
-  const poste = (pr.postes || [])[0] || "ingénieur";
-  const pitch = pr.pitch || pr.titre || "Je suis à l'écoute d'un nouveau poste";
+  const posteBrut = String((pr.postes || [])[0] || metierProfil() || (proprio() ? "ingénieur" : "")).trim();
+  const poste = /^\p{Lu}\p{Ll}/u.test(posteBrut) ? posteBrut.charAt(0).toLowerCase() + posteBrut.slice(1) : posteBrut;
+  const ing = proprio(), ravi = prenomFeminin(firstName(pr.nom)) ? "ravie" : "ravi";
+  const pitch = pr.pitch || (ing ? pr.titre : "") || "Je suis à l'écoute d'un nouveau poste";
   const sig = firstName(pr.nom) || pr.nom || "";
   const lastSent = [...(p.historique || [])].reverse().find((h) => /message|relance|invitation/i.test(h.texte));
   const recruteur = /recrut|rh|talent|cabinet/i.test((p.type || "") + " " + (p.role || ""));
@@ -1883,15 +1885,15 @@ function liTemplates(p) {
     const hiEn = fn ? `Hello ${fn},` : "Hello,", own = (t) => t && txtLang(t) === "en" ? t.replace(/^Hello,/, hiEn) : "";
     const lc = p.id && state.cands.find((c) => c.relancePar === p.id && !archivedCand(c));
     return {
-      invitation: own(p.inviteTexte) || (lc ? candInvite(lc).replace(/^Hello,/, hiEn) : `${hiEn} I am a mechanical R&D engineer (CNAM, 5 years in design and qualification testing) and I am very interested in ${soc}${p.detail ? " and " + p.detail : ""}. I would be glad to connect with you ${recruteur ? "about your engineering recruitment" : "about your work and projects"}. Best regards`),
-      message: own(p.messageTexte) || (lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nThank you for accepting my invitation. I am a mechanical engineer looking for a design position, and ${soc} is one of the companies that interest me most. ${recruteur ? "Would you have any current or upcoming openings that could match my profile? I can send you my CV." : "Would you be open to a short 15 minute conversation about your work and your projects?"}\n\nBest regards,\n${pr.nom || ""}`),
-      relance: lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nI am following up on my message${lastSent ? " of " + dateEnL(lastSent.date) : ""}. I imagine you are very busy. If you have fifteen minutes in the coming days to talk about ${recruteur ? "your engineering recruitment" : "your team"}, it would help me a lot.\n\nHave a nice day,\n${pr.nom || ""}`
+      invitation: own(p.inviteTexte) || (lc ? candInvite(lc).replace(/^Hello,/, hiEn) : `${hiEn} ${ing ? "I am a mechanical R&D engineer (CNAM, 5 years in design and qualification testing) and I" : "I"} am very interested in ${soc}${p.detail ? " and " + p.detail : ""}. I would be glad to connect with you ${recruteur ? (ing ? "about your engineering recruitment" : "about your recruitment") : "about your work and projects"}. Best regards`),
+      message: own(p.messageTexte) || (lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nThank you for accepting my invitation. ${ing ? "I am a mechanical engineer looking for a design position" : "I am looking for a new position"}, and ${soc} is one of the companies that interest me most. ${recruteur ? "Would you have any current or upcoming openings that could match my profile? I can send you my CV." : "Would you be open to a short 15 minute conversation about your work and your projects?"}\n\nBest regards,\n${pr.nom || ""}`),
+      relance: lc ? relanceTextEn(lc).replace(/^(Dear [^\n]*|Hello),/, hiEn) : `${hiEn}\n\nI am following up on my message${lastSent ? " of " + dateEnL(lastSent.date) : ""}. I imagine you are very busy. If you have fifteen minutes in the coming days to talk about ${recruteur ? (ing ? "your engineering recruitment" : "your recruitment") : "your team"}, it would help me a lot.\n\nHave a nice day,\n${pr.nom || ""}`
     };
   }
   return {
-    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${accroche()}, je m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ravi d'échanger avec vous ${recruteur ? "sur vos recrutements en ingénierie" : "sur votre métier et vos projets"}. Cordialement`,
-    message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\nJe recherche un poste d'${poste.replace(/^ingénieur/i, "ingénieur")} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
-    relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très ${prenomFeminin(fn) ? "sollicitée" : "sollicité"}. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? "de vos recrutements en ingénierie" : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
+    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${ing || String(pr.accroche || "").trim() ? accroche() + ", je" : "je suis " + accroche() + " et je"} m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. Je serais ${ravi} d'échanger avec vous ${recruteur ? (ing ? "sur vos recrutements en ingénierie" : "sur vos recrutements") : "sur votre métier et vos projets"}. Cordialement`,
+    message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\n${poste ? "Je recherche un poste " + dePoste(poste) : "Je recherche un nouveau poste"} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
+    relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très ${prenomFeminin(fn) ? "sollicitée" : "sollicité"}. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? (ing ? "de vos recrutements en ingénierie" : "de vos recrutements") : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
   };
 }
 const tplFor = (p) => ({ a_contacter: "invitation", invitation: "message", connecte: "message", message: "relance", relance: "relance" })[p.etape || "a_contacter"] || "message";
@@ -1999,7 +2001,7 @@ async function liAction(a) {
   drawContact();
 }
 async function liPersonalize() {
-  const out = $("#li-text"); if (!state.sample) return toast("Demande-le à Claude dans ton projet Jobello");
+  const out = $("#li-text"); if (!state.sample) return toast("Claude n'est pas disponible pour le moment");
   readContact();
   const btn = document.querySelector("[data-act=li-ai]"); btn.disabled = true; const before = out.value; out.value = "Claude personnalise ton message…";
   aiCtl = new AbortController();
@@ -2167,7 +2169,7 @@ function qPosteHTML(c) {
   return `<details class="sec" id="sec-qposte"${c.statut === "entretien" ? " open" : ""}><summary>Questions d'entretien <small>${Q.length ? Q.length + " pour ce poste" : ""}${Q.length && G.length ? " + " : ""}${G.length ? G.length + " types" : ""}</small></summary><div class="body">${propres}${types}</div></details>`;
 }
 async function qPosteAI(btn) {
-  const c = editing; if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  const c = editing; if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   btn.disabled = true; btn.textContent = "Claude prépare…";
   try {
     const r = await state.sample.json(`Prépare 5 questions d'entretien probables et spécifiques à CE poste (techniques ou liées aux missions, pas les questions générales de parcours, de motivation ou de salaire), avec pour chacune une réponse de 60 à 110 mots à la première personne, fondée uniquement sur des faits réels du CV. Si le CV ne prouve pas une compétence demandée, la réponse le dit honnêtement et montre comment compenser. Réponds uniquement en JSON : [{"q":"…","a":"…"}]
@@ -2337,7 +2339,7 @@ function renderComp() {
 }
 async function compSave(list, msg) { const ok = await saveProfil({ competencesDetail: list }, msg); renderComp(); return ok; }
 async function compAI(btn) {
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
   if (!cvs.length) return toast("Ajoute d'abord un CV dans « Mes CV »");
   btn.disabled = true; btn.textContent = "Claude lit tes CV…";
@@ -2563,9 +2565,28 @@ function openDossier(id, preset) {
   drawDossier(!c);
 }
 const dePoste = (x) => (/^[aeiouyéèêàâîôûh]/i.test(x) ? "d'" : "de ") + x;
+const deSoc = (x) => (/^[aeiouyàâéèêëîïôûh]/i.test(String(x || "")) ? "d'" : "de ") + x; // « l'offre d'Auchan », « de Decathlon »
 const KW_KEEP = /^(Matlab|Catia|Creo|Python|Ansys|Abaqus|Excel|Inventor|Nastran|Comsol)/;
 const kwLow = (k) => { const w = String(k).trim(), f = w.split(/\s+/)[0]; return !KW_KEEP.test(w) && /^[A-ZÀ-Ý][a-zà-ÿ'’-]*$/.test(f) ? w[0].toLowerCase() + w.slice(1) : w; };
 const andList = (a) => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " et " + a[a.length - 1];
+/* Les modèles de mails sont écrits au masculin : on les accorde quand la personne a un prénom féminin.
+   Seuls les adjectifs qui parlent d'elle (« je suis ravi », « je reste motivé », « m'ont intéressé »…) changent, jamais ceux du destinataire. */
+const ADJ_F = { heureux: "heureuse", ravi: "ravie", reconnaissant: "reconnaissante", motivé: "motivée", touché: "touchée", intéressé: "intéressée", curieux: "curieuse", convaincu: "convaincue", honoré: "honorée", disponible: "disponible", enthousiaste: "enthousiaste", sûr: "sûre", attaché: "attachée", déçu: "déçue", désolé: "désolée", certain: "certaine", impatient: "impatiente", ouvert: "ouverte", passionné: "passionnée", prêt: "prête", sensible: "sensible" };
+function accordeMoi(t) {
+  if (typeof t !== "string" || !prenomFeminin(firstName((state.profil || {}).nom))) return t;
+  const adj = Object.keys(ADJ_F).join("|"), adv = "(?:(?:très|tout à fait|vraiment|particulièrement|toujours|bien|aussi|encore|si|déjà) )*";
+  return t.replace(new RegExp(`((?<![\\p{L}'])(?:je suis|je serais|je serai|je reste|je resterai|j'ai été|j'étais|je me sens|m'ont|m'a|m'avez) ${adv})(${adj})(?![\\p{L}])`, "giu"), (m, a, w) => a + (ADJ_F[w.toLowerCase()] || w))
+    .replace(/, curieux d/g, ", curieuse d");
+}
+/* (les fonctions ci-dessous sont déclarées plus bas : elles sont remontées, on peut donc les envelopper ici) */
+relanceText = ((f) => (...a) => accordeMoi(f(...a)))(relanceText);
+candMessage = ((f) => (...a) => accordeMoi(f(...a)))(candMessage);
+replyText = ((f) => (...a) => accordeMoi(f(...a)))(replyText);
+rrText = ((f) => (...a) => accordeMoi(f(...a)))(rrText);
+merciViaRH = ((f) => (...a) => accordeMoi(f(...a)))(merciViaRH);
+thanksText = ((f) => (...a) => accordeMoi(f(...a)))(thanksText);
+negoText = ((f) => (...a) => accordeMoi(f(...a)))(negoText);
+liTemplates = ((f) => (...a) => { const r = f(...a); if (r && typeof r === "object") for (const k of Object.keys(r)) r[k] = accordeMoi(r[k]); return r; })(liTemplates);
 function relanceText(c) {
   if (relLang(c) === "en") return relanceTextEn(c);
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
@@ -2710,13 +2731,13 @@ function drawDossier(isNew) {
   const canRelance = c.id && (ACTIVE.includes(c.statut) || (c.statut === "entretien" && ownRelance(c))) && c.decision !== "stop";
   const ofr = [c.groupe && c.groupe !== c.entreprise ? "Groupe " + c.groupe : "", c.domaine, c.ville].filter(Boolean).join(" · ");
   openSheet(`
-    <div class="sheet-head"><div style="min-width:0"><span class="label">${isNew ? "Nouvelle candidature" : "Dossier"}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? " · " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close" aria-label="Fermer">Fermer</button></div>
+    <div class="sheet-head"><div style="min-width:0"><span class="label">${isNew ? "Nouvelle candidature" : "Dossier"}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close" aria-label="Fermer">Fermer</button></div>
     ${refusAutoBox(c)}${visioBox(c)}
     ${briefHTML(c)}
     <div class="status-chips" role="group" aria-label="Statut">${STATUTS.map(([k, l]) => `<button type="button" class="st-${k}" data-statut="${k}" aria-pressed="${c.statut === k}">${l}</button>`).join("")}</div>
     <details class="sec" ${isNew || !c.entreprise ? "open" : ""}><summary>L'offre <small>${esc(ofr || c.source || "")}</small></summary><div class="body">
       <div class="grid2">
-        <div class="field"><label for="f-poste">Poste</label><input id="f-poste" value="${esc(c.poste)}" placeholder="ex. Ingénieur R&D"></div>
+        <div class="field"><label for="f-poste">Poste</label><input id="f-poste" value="${esc(c.poste)}" placeholder="ex. ${esc(metierProfil() || "Chargé de clientèle")}"></div>
         <div class="field"><label for="f-entreprise">Société</label><input id="f-entreprise" list="dl-ent" value="${esc(c.entreprise)}">${datalist("dl-ent", uniq("entreprise"))}</div>
         <div class="field"><label for="f-groupe">Groupe</label><input id="f-groupe" list="dl-grp" value="${esc(c.groupe)}" placeholder="ex. Safran, Stellantis…">${datalist("dl-grp", uniq("groupe"))}</div>
         <div class="field"><label for="f-domaine">Domaine</label><input id="f-domaine" list="dl-dom" value="${esc(c.domaine)}">${datalist("dl-dom", [...new Set(DOMAINES.concat(uniq("domaine")))])}</div>
@@ -2779,7 +2800,7 @@ function fitSection(c) {
 }
 async function aiFit() {
   readDossier();
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const btn = $("#ai-fit-btn"), st = $("#fit-status"); btn.disabled = true; st.textContent = "Claude compare l'offre à ton CV…";
   aiCtl = new AbortController();
   try {
@@ -2913,8 +2934,8 @@ function openProfil() {
 /* ---------- Claude : lettres ---------- */
 let aiCtl = null;
 function aiError(e) {
-  return ({ not_granted: window.jobelloStore ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
-    cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: "Demande-le à Claude dans ton projet Jobello.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
+  return ({ not_granted: window.jobelloStore ? (proprio() ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Claude n'est pas disponible pour le moment. Réessaie dans un instant.") : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
+    cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: proprio() ? "Demande-le à Claude dans ton projet Jobello." : "Ta session a expiré : ferme et rouvre Jobolino, puis réessaie.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
 }
 const dispo = () => { const E = window.jobelloPeriodes; return (E && E.etudiant() && E.dispo()) || state.profil?.disponibilite || (E && E.etudiant() ? "Disponible rapidement" : "Disponible sous 1 mois (préavis)"); }; // alternants et stagiaires : leurs périodes (etudiant.js)
 function profileText() {
@@ -3045,12 +3066,12 @@ Je serais ravi d'en discuter avec vous, par téléphone ou en visio.
 Bien cordialement,
 ${[p.nom, p.telephone, p.email].filter(Boolean).join("\n")}`;
 }
-const letterObjet = (c) => `Candidature au poste ${dePoste(c.poste || "ingénieur")}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
+const letterObjet = (c) => `${c.poste ? "Candidature au poste " + dePoste(c.poste) : "Candidature spontanée"}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
 const letterMetaFields = (c) => ({ societe: c.entreprise || "", poste: c.poste || "", ville: c.ville || "", objet: letterObjet(c) });
 async function aiLetter() {
   readDossier();
   const box = $("#ai-letter"), btn = $("#ai-letter-btn");
-  if (!state.sample) { box.hidden = false; box.innerHTML = `<span class="muted">Demande-le à Claude dans ton projet Jobello.</span>`; return; }
+  if (!state.sample) { box.hidden = false; box.innerHTML = `<span class="muted">Claude n'est pas disponible pour le moment.</span>`; return; }
   const c = editing;
   const base = state.docs.find((d) => d.id === c.lettre) || state.docs.find((d) => d.type === "lettre" && d.domaine && c.domaine && d.domaine === c.domaine) || state.docs.find((d) => d.type === "lettre" && d.contenu);
   const prompt = `Rédige en français une lettre de motivation complète et prête à envoyer pour l'offre ci-dessous. Réponds uniquement avec le texte de la lettre, sans titre ni commentaire.\n\n${letterRules(c)}\n\nOFFRE :\nPoste : ${c.poste}\nSociété : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}\nDomaine : ${c.domaine}\nVille : ${c.ville}\nRecruteur : ${c.contact}\nNotes sur l'offre : ${(c.notes || "").slice(0, 2000)}\nRésumé : ${c.resume || ""}\nTexte de l'offre : ${(c.description || "").slice(0, 4000)}\n\n${socText(c)}\n\n${profileText()}\n\n${base?.contenu ? "LETTRE DE BASE (reprends ses faits, pas sa structure) :\n" + base.contenu.slice(0, 5000) : ""}`;
@@ -3080,7 +3101,7 @@ async function keepAiLetter() {
 }
 async function aiImproveDoc() {
   const out = $("#ai-doc-out"), txt = $("#d-contenu").value.trim(), instr = $("#ai-instr").value.trim();
-  if (!state.sample) { out.hidden = false; out.innerHTML = `<span class="muted">Demande-le à Claude dans ton projet Jobello.</span>`; return; }
+  if (!state.sample) { out.hidden = false; out.innerHTML = `<span class="muted">Claude n'est pas disponible pour le moment.</span>`; return; }
   if (!txt) { toast("Écris ou colle d'abord un texte"); return; }
   const btn = document.querySelector("[data-act=ai-doc]"); btn.disabled = true;
   out.hidden = false; out.innerHTML = `<div class="msg" id="ai-doc-text">Claude réfléchit…</div><div class="row" id="ai-doc-actions"><button type="button" class="small" data-act="ai-stop">Arrêter</button></div>`;
@@ -3639,7 +3660,7 @@ async function openLiMaj() {
     <div class="sheet-head"><div style="min-width:0"><span class="label">LinkedIn</span><h2>Mettre à jour mon profil</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
     <p class="muted" style="margin:0">LinkedIn ne laisse aucune appli modifier ton profil à ta place. Dis-moi ce qui change : je prépare chaque texte, tu n'as plus qu'à copier et coller sur la bonne page.${last ? ` Dernière mise à jour : ${esc(fmt(last.date))} (${esc(last.quoi)}).` : ""}</p>
     <div class="seg" role="group" aria-label="Ce qui change">${[["poste", "Nouveau poste"], ["projet", "Nouveau projet"], ["competence", "Formation"]].map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${k === liKind}">${l}</button>`).join("")}</div>
-    <div class="field"><label for="lm-text">Ce qui change, en quelques lignes</label><textarea id="lm-text" rows="5" placeholder="Ex. : depuis novembre, ingénieur R&D chez X à Massy (CDI). Je conçois… / Nouveau projet chez TOHTEM : banc d'essai de fatigue pour…, résultats…"></textarea></div>
+    <div class="field"><label for="lm-text">Ce qui change, en quelques lignes</label><textarea id="lm-text" rows="5" placeholder="${proprio() ? "Ex. : depuis novembre, ingénieur R&D chez X à Massy (CDI). Je conçois… / Nouveau projet chez TOHTEM : banc d'essai de fatigue pour…, résultats…" : "Ex. : depuis novembre, " + esc(metierProfil() ? metierProfil().charAt(0).toLowerCase() + metierProfil().slice(1) : "chargé de clientèle") + " chez X à Lyon (CDI). Je m'occupe de… / Nouveau projet : …, résultats…"}"></textarea></div>
     <div class="row"><span id="m-img-wrap" hidden><label class="btn small" for="m-imgs">Ajouter des captures</label><input type="file" id="m-imgs" accept="image/*" multiple hidden></span></div>
     <div class="thumbs" id="m-thumbs"></div>
     <label class="check"><input type="checkbox" id="lm-post" checked> Préparer aussi un post d'annonce</label>
@@ -3651,7 +3672,7 @@ async function openLiMaj() {
 }
 async function runLiMaj(btn) {
   const txt = $("#lm-text").value.trim(); if (!txt && !mailImgs.length) return toast("Écris ce qui change, en 2 lignes");
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const p = state.profil || {}, kit = p.kit || {}, cvId = $("#lm-cv")?.value || "";
   const cv = state.docs.find((d) => d.id === cvId) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
   const post = $("#lm-post").checked, out = $("#lm-out");
@@ -3659,12 +3680,12 @@ async function runLiMaj(btn) {
   const kinds = { poste: "un nouveau poste", projet: "un nouveau projet dans son poste actuel", competence: "une nouvelle compétence, certification ou formation" };
   try {
     const opts = { cache: false, modelTier: "complex" }; if (mailImgs.length && mailImgCaps) opts.images = mailImgs;
-    const r = await state.sample.json(`Un ingénieur met à jour son profil LinkedIn après ${kinds[liKind]}. Prépare en français les textes prêts à coller. Réponds uniquement en JSON :
+    const r = await state.sample.json(`${proprio() ? "Un ingénieur" : "Un candidat" + (metierProfil() ? " (" + metierProfil() + ")" : "")} met à jour son profil LinkedIn après ${kinds[liKind]}. Prépare en français les textes prêts à coller. Réponds uniquement en JSON :
 {"resume":"ce qui change sur le profil, 1 phrase en tutoiement","titre":"nouveau titre du profil, 220 caractères max, mots-clés recherchés par les recruteurs séparés par | ou ·","infos":"section Infos complète réécrite, 1 200 à 2 000 caractères, paragraphes courts, 1re personne","poste":{"intitule":"","entreprise":"","contrat":"CDI|CDD|Freelance|Alternance|","lieu":"","debut":"mois année","description":"description du poste, 600 à 1 200 caractères : 1 phrase de contexte puis 3 à 5 lignes commençant par • avec des résultats concrets","competences":["5 compétences max"]},"projet":{"nom":"","associe":"poste ou entreprise associés","debut":"mois année","description":"400 à 900 caractères : objectif, ce qu'il a fait, résultat","competences":["5 max"]},"competences":["compétences à ajouter au profil, 3 à 8"],"post":"${post ? "post d'annonce LinkedIn, 600 à 1 100 caractères, ton sobre et positif, 1 accroche, ce qu'il fera ou a fait, un remerciement si pertinent, 3 à 5 hashtags à la fin" : ""}","cv":"${cvId ? "texte COMPLET du CV mis à jour, même structure et mêmes sections que le CV fourni, avec la nouveauté intégrée au bon endroit" : ""}"}
 Règles :
 - Mets "poste" à null si ce n'est pas un nouveau poste, et "projet" à null si ce n'est pas un projet.
 - N'invente aucun fait, chiffre ou outil absent de ce qu'il dit et de son CV. S'il manque une info utile (date, lieu), laisse le champ vide.
-- Vocabulaire des offres d'ingénieur R&D, conception, essais et industrialisation qu'il vise : ${(p.postes || []).join(", ")}.
+- Vocabulaire des offres ${proprio() ? "d'ingénieur R&D, conception, essais et industrialisation " : ""}qu'il vise : ${(p.postes || []).join(", ") || metierProfil() || "voir son CV"}.
 CE QUI CHANGE (ses mots) :
 ${txt || "(voir les captures jointes)"}
 
@@ -3720,7 +3741,7 @@ function addMailImgs(files) {
 }
 async function readMail() {
   const text = $("#m-text").value.trim();
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   if (!text && !mailImgs.length) return toast("Colle le mail ou ajoute une capture");
   const btn = $("#m-read"), out = $("#m-out"); btn.disabled = true; btn.textContent = "Claude lit le mail…"; out.innerHTML = "";
   const list = state.cands.map((c) => `${c.id} | ${c.entreprise || ""} | ${c.groupe || ""} | ${c.poste || ""} | ${LABEL[c.statut] || c.statut} | envoyée ${c.dateEnvoi || "?"}`).join("\n");
@@ -3888,7 +3909,7 @@ function replyBoxHTML(c) {
   if (!R || R.envoye) return "";
   if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (toutes les heures, en journée).<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
   const ent = R.type === "entretien" && R.dateProp;
-  const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}`);
+  const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || (c.poste ? `Candidature au poste ${dePoste(c.poste)}` : "Ma candidature"));
   if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c, R.type === "entretien" && R.dateProp && R.mode !== "autre" ? 0 : 3); R.draft = ""; }
   const txt = R.draft || replyText(c), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   return `<div class="relance-box reply-box"><span class="lbl" style="font-weight:600">Répondre au mail du ${esc(fmt(R.date))}</span>
@@ -4062,9 +4083,9 @@ function rrText(c) {
 function rrSubject(c) {
   if (rr.lang === "en") {
     const k = { merci: "Thank you for our conversation", confirmer: "Confirmation of our meeting", decaler: "Rescheduling our meeting" }[rr.type];
-    return k ? `${k}${c.poste ? ": " + posteNet(c) : ""}` : `Re: Application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`;
+    return k ? `${k}${c.poste ? ": " + posteNet(c) : ""}` : `Re: Application for the ${posteNet(c) || (proprio() ? "engineering" : "open")} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`;
   }
-  const base = `Candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
+  const base = `${c.poste ? "Candidature au poste " + dePoste(c.poste) : "Candidature"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   return { merci: "Merci pour notre échange", confirmer: "Confirmation de notre rendez-vous", decaler: "Report de notre rendez-vous" }[rr.type] ? `${{ merci: "Merci pour notre échange", confirmer: "Confirmation de notre rendez-vous", decaler: "Report de notre rendez-vous" }[rr.type]}${c.poste ? " : " + c.poste : ""}` : "Re: " + base;
 }
 const hTok = (H, M) => hEn(H + ":" + (M || "00"));
@@ -4232,8 +4253,8 @@ const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCas
 function candInvite(c) {
   if (relLang(c) === "en") {
     const pr = state.profil || {}, quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
-    const t = apresEntretien(c) ? `Hello, I recently had an interview for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}. I am a mechanical engineer (CNAM, 5 years in design and testing) and the role still interests me very much. Thank you and have a nice day, ${pr.nom || ""}`.trim()
-      : `Hello, I applied${quand} for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}. I am a mechanical engineer (CNAM, 5 years in design and testing) and I would be glad to talk with you about it. Thank you and have a nice day, ${pr.nom || ""}`.trim();
+    const t = apresEntretien(c) ? `Hello, I recently had an interview for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}.${proprio() ? " I am a mechanical engineer (CNAM, 5 years in design and testing) and" : ""} the role still interests me very much. Thank you and have a nice day, ${pr.nom || ""}`.trim()
+      : `Hello, I applied${quand} for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}.${proprio() ? " I am a mechanical engineer (CNAM, 5 years in design and testing) and" : ""} I would be glad to talk with you about it. Thank you and have a nice day, ${pr.nom || ""}`.trim();
     return t.length <= 300 ? t : t.replace(/ \(ref\. [^)]*\)/, "").replace(" (CNAM, 5 years in design and testing)", "").slice(0, 300);
   }
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
@@ -4257,7 +4278,7 @@ function relanceRoutes(c) {
   if (p) r.push({ k: "contact", p, label: `Relancer via ${firstName(p.nom) || p.nom} (LinkedIn)`, hint: `${p.nom}${p.role ? " (" + p.role + ")" : ""} est la personne à qui écrire pour cette candidature : j'ouvre sa fiche avec son profil LinkedIn et le message prêt.${pMail0(p) ? " Pas en relation sur LinkedIn ? Choisis « Relancer par e-mail »." : ""}` });
   const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
   const subj = en ? (apresEntretien(c) ? `Following our interview: ${posteNet(c)}` : `My application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`)
-    : `Ma candidature au poste ${dePoste(c.poste || "d'ingénieur")}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
+    : `${c.poste ? "Ma candidature au poste " + dePoste(c.poste) : "Ma candidature"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
   if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: gmailOk() ? `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.` : `Ouvre le mail déjà rempli pour ${mail[0]} et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
@@ -4293,7 +4314,7 @@ function drawCandSum() {
   const routes = canRel ? relanceRoutes(c) : [], rt = routes[sumRoute] || routes[0];
   const pc = viaContact(c);
   const urgent = isDue(c) || needsRecruiter(c) || (!!pc && (pc.prochaineAction || "9") <= todayISO());
-  const md = modeOf(c), chips = [canalLabel(c), MODEL[md], c.ville, c.contrat, c.salaire, c.dateEnvoi && `Envoyée le ${fmt(c.dateEnvoi)}`].filter(Boolean);
+  const md = modeOf(c), chips = [canalLabel(c), MODEL[md], c.ville, c.contrat, c.salaire, c.dateEnvoi && !["envoyee", "relancee"].includes(c.statut) && `Envoyée le ${fmt(c.dateEnvoi)}`].filter(Boolean);
   const next = pc ? `Relance via ${pc.nom}${pc.prochaineAction ? " le " + fmt(pc.prochaineAction) : ""}` : ownRelance(c) ? (isDue(c) ? "Relance à faire maintenant" : `Prochaine relance le ${fmt(c.prochaineRelance)}`) : "";
   const fold = (t, sub, body, open, id) => body ? `<details class="sec"${id ? ` id="${id}"` : ""}${open ? " open" : ""}><summary>${t} <small>${esc(sub || "")}</small></summary><div class="body">${body}</div></details>` : "";
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre);
@@ -4363,7 +4384,7 @@ function drawCandSum() {
   const tDos = tir("tir-dossier", "📎", "Mon dossier", [cv && "CV", lt && "lettre", c.notes && "notes"].filter(Boolean).join(" + ") || "CV, lettre, notes",
     (arch || c.statut === "a_envoyer" ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.88rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
-    <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + "% adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? " · " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + " % adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
     ${refusAutoBox(c)}${sansNouvellesBox(c)}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
       <div class="ou-jen-suis"><b>${esc(ouTitre)}</b>${ouSous ? `<p>${esc(ouSous)}${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}</div>
       <div class="fiche-acts">${b1}${b2}${b3}${b4}</div>
@@ -4468,12 +4489,15 @@ function societeOf(c) {
   const has = (a, b) => (" " + a + " ").includes(" " + b + " ");
   return state.societes.find((s) => [s.nom, String(s.id || "").replace(/-/g, " "), ...(s.alias || [])].map(socKey).some((k) => k && keys.some((x) => has(x, k) || has(k, x)))) || null;
 }
-const kEur = (s) => { const m = String(s || "").replace(/\s| /g, "").match(/(\d{2,3})(?:[.,]\d+)?k|(\d{2,3})000/gi); return m ? m.map((x) => parseInt(x)) : []; };
+const kEur = (s) => { const m = String(s || "").replace(/\s| /g, "").match(/(\d{2,3})(?:[.,]\d+)?k|(\d{2,3})000/gi); return m ? m.map((x) => /000$/.test(x) ? Math.round(parseInt(x) / 1000) : parseInt(x)) : []; };
+/* Salaire minimum de la personne : celui de sa fiche ; 45 k€ par défaut seulement pour le propriétaire */
+const salaireMin = () => state.profil?.salaire || (proprio() ? "45 k€" : "");
 function salaryLine(c, s) {
-  const min = state.profil?.salaire || "45 k€", minN = kEur(min)[0] || 45;
+  const min = salaireMin(), minN = kEur(min)[0] || 0;
   const offer = c.salaire ? kEur(c.salaire) : [], top = offer.length ? Math.max(...offer) : null;
-  const parts = [c.salaire && `Offre : ${c.salaire}`, s?.salaire && `Marché : ${s.salaire}`, `Ton minimum : ${min}`].filter(Boolean);
-  const warn = top && top < minN ? ` Le haut de la fourchette est sous ton minimum : vise ${minN} k€ et appuie-toi sur tes 5 ans d'expérience et ton diplôme d'ingénieur.` : "";
+  const parts = [c.salaire && `Offre : ${c.salaire}`, s?.salaire && `Marché : ${s.salaire}`, min && `Ton minimum : ${min}`].filter(Boolean);
+  if (!parts.length) return "";
+  const warn = top && minN && top < minN ? ` Le haut de la fourchette est sous ton minimum : vise ${minN} k€${proprio() ? " et appuie-toi sur tes 5 ans d'expérience et ton diplôme d'ingénieur" : " et appuie-toi sur ton expérience"}.` : "";
   return `<div class="tip"><b>Salaire.</b> ${esc(parts.join(" · "))}.${esc(warn)}</div>`;
 }
 /* Résumé de la société tiré de l'annonce, affiché tout de suite en attendant la fiche complète */
@@ -4513,7 +4537,7 @@ function salaireConsigne() {
   return `fourchette habituelle pour ce poste${f.experience ? " avec une expérience de " + String(f.experience).toLowerCase().replace(/\s*\(.*\)/, "") : ""}${villeProfil() ? " autour de " + villeProfil() : ""}`;
 }
 async function aiSociete(btn) {
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const c = editing; btn.disabled = true; btn.textContent = "Claude prépare la fiche…";
   try {
     const r = await state.sample.json(`Fais une fiche société en français pour un candidat ${metierProfil() || "en recherche d'emploi"}. Société : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}, ${c.ville || ""}. Poste visé : ${c.poste || ""}.
@@ -4785,7 +4809,7 @@ function prepaHTML(c) {
   </div></details>`;
 }
 async function aiPrepa(btn) {
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const c = editing, s = societeOf(c); btn.disabled = true; btn.textContent = "Claude prépare ton entretien…";
   aiCtl = new AbortController();
   try {
@@ -4946,10 +4970,10 @@ function dcAskHTML(c) {
   const d = c.dossierCompetences || null, st = d && d.statut, ent = esc(c.entreprise || "la société");
   if (st === "reponse_a_valider" || st === "reponse_validee") return "";
   const voir = d && d.lien ? ` <a href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir le dossier</a>` : "";
-  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui de ${ent} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « En direct »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
+  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui ${deSoc(ent)} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « En direct »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
   if (st === "cv_a_deposer") return `<div class="tip warn-tip">📋 <b>À toi de jouer : dépose ton CV dans l'onglet du dossier</b>${proprio() ? " (CV_Tullio_Disegni_general.pdf, sur ton Bureau)" : ""}, je fais le reste au passage suivant.${voir}</div>`;
   if (st === "bloque") return `<div class="tip warn-tip">📋 <b>Ton dossier ${ent} t'attend</b> : ${esc(d.raison || "je n'ai pas pu le finir")}.${d.pageAFinir ? ` <a href="${esc(d.pageAFinir)}" target="_blank" rel="noopener">Ouvrir la page à finir</a>` : voir}<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="dc-ask">C'est fait, reprends</button></div></div>`;
-  const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail de ${c.entreprise || "cette société"} qui demande un dossier de compétences`)}${dcServeur() ? "" : ". Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie"}.</p>` : "";
+  const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail ${deSoc(c.entreprise || "cette société")} qui demande un dossier de compétences`)}${dcServeur() ? "" : ". Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie"}.</p>` : "";
   const colle = st === "introuvable" || dcServeur() ? `<div class="field" style="margin:4px 0"><label for="dc-colle">${st === "introuvable" ? "Colle ici le lien du dossier (ou le mail entier)" : "Le lien du dossier, si tu l'as (facultatif)"}</label><textarea id="dc-colle" class="short" rows="2" placeholder="https://…"></textarea></div>` : "";
   const fait = st === "fait" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">✓ Dossier de compétences rempli${d.reponseEnvoyeeLe ? " et réponse envoyée le " + esc(fmt(String(d.reponseEnvoyeeLe).slice(0, 10))) : ""}.${voir}</p>` : "";
   return `${ko}${fait}${colle}<div class="row"><button type="button" class="${modeOf(c) === "prestataire" ? "" : "small "}${st ? "ghost" : ""}" data-act="dc-ask">📋 ${st === "fait" ? "Refaire" : "Créer"} le dossier de compétences</button></div>`;
@@ -5036,7 +5060,7 @@ function roundsHTML(c, plat) {
   return `<details class="sec"><summary>Mes entretiens passés <small>${R.length}</small></summary><div class="body">${R.map((r) => `<div class="round"><b>${r.n}. ${esc(roundTxt(r))}</b>${r.merci ? ` <span class="muted" style="font-size:.8rem">· remerciement envoyé</span>` : ""}${r.notes ? `<p style="margin:2px 0 0;white-space:pre-wrap;font-size:.9rem">${esc(r.notes)}</p>` : ""}</div>`).join("")}</div></details>`;
 }
 function negoText(c) {
-  const o = c.offre || {}, min = state.profil?.salaire || (window.jobelloIsOwner && window.jobelloIsOwner() ? "45 k€" : "…"), pr = state.profil || {};
+  const o = c.offre || {}, min = salaireMin() || "[montant]", pr = state.profil || {};
   return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
 }
 /* Écran « Offre reçue » (évolution du 23/12/2026) : Claude compare le salaire proposé au marché, liste les points à négocier
@@ -5052,11 +5076,12 @@ function offreAnalyseHTML(c) {
       <span class="of-rng" style="left:${pc(mn)}%;width:${pc(mx) - pc(mn)}%"></span>${pr ? `<span class="of-pin pos-${esc(a.position || "milieu")}" style="left:${pc(pr)}%"><b>${pr} k€</b></span>` : ""}
       <span class="of-l" style="left:${pc(mn)}%">${mn}</span><span class="of-l" style="left:${pc(mx)}%">${mx} k€</span></div>` : "";
   const pts = (a.points || []).filter((x) => x && x.titre).slice(0, 6);
+  const ty = (t) => esc(String(t || "").replace(/ ([?!:;»%€])/g, "\u00a0$1").replace(/« /g, "«\u00a0")); // pas de « ? » ni de « € » seul en début de ligne
   return `<div class="of-ia">
     <span class="lbl">Le salaire face au marché</span>
-    <p style="margin:0">${a.marche ? `Pour ce poste${c.ville ? " à " + esc(c.ville) : ""}, on paie en général <b>${esc(a.marche)}</b>.` : ""} ${esc(a.verdict || "")}</p>
+    <p style="margin:0">${a.marche ? `Pour ce poste${c.ville ? " à " + esc(c.ville) : ""}, on paie en général <b>${esc(a.marche)}</b>.` : ""} ${ty(a.verdict)}</p>
     ${barre}
-    ${pts.length ? `<span class="lbl">Ce que tu peux négocier</span><ol class="of-pts">${pts.map((x) => `<li><b>${esc(x.titre)}</b>${x.pourquoi ? `<span class="muted of-why">${esc(x.pourquoi)}</span>` : ""}${x.phrase ? `<span class="of-say">« ${esc(x.phrase)} »</span>` : ""}</li>`).join("")}</ol>` : ""}
+    ${pts.length ? `<span class="lbl">Ce que tu peux négocier</span><ol class="of-pts">${pts.map((x) => `<li><b>${ty(x.titre)}</b>${x.pourquoi ? `<span class="muted of-why">${ty(x.pourquoi)}</span>` : ""}${x.phrase ? `<span class="of-say">«\u00a0${ty(x.phrase)}\u00a0»</span>` : ""}</li>`).join("")}</ol>` : ""}
     ${a.reponse ? `<span class="lbl">Ta réponse, prête à envoyer</span><textarea id="of-rep" rows="10">${esc(a.reponse)}</textarea><div class="row">${copyBtn("of-rep", "Copier la réponse")}<button type="button" class="small ghost" data-act="offre-ia">Refaire l'analyse</button></div>` : ""}
     <span class="muted" style="font-size:.78rem">Estimation de Claude${a.le ? " du " + fmt(a.le) : ""}, sans recherche web : à recouper (Glassdoor, APEC, ton réseau).</span></div>`;
 }
@@ -5083,15 +5108,15 @@ Règles : marcheMin/marcheMax/proposeK en k€ brut annuel (nombres) ; le march�
 function offreHTML(c) {
   if (c.statut !== "offre") return "";
   if (c.issue === "acceptee") return `<div class="relance-box done-box"><span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/></svg> Poste accepté</span><p style="margin:0">${c.offre?.debut ? `Début le ${fmt(c.offre.debut, { day: "numeric", month: "long", year: "numeric" })}. ` : ""}Pense à prévenir les autres recruteurs et à poser ta démission (préavis).</p></div>`;
-  const o = c.offre || {}, minN = kEur(state.profil?.salaire || "45 k€")[0] || 45, sN = kEur(o.salaire || "")[0];
+  const o = c.offre || {}, minN = kEur(salaireMin())[0] || 0, sN = kEur(o.salaire || "")[0];
   return `<div class="relance-box"><span class="lbl" style="font-weight:600">Répondre à l'offre</span>
-    <p style="margin:0">${o.salaire ? `Salaire proposé : <b>${esc(o.salaire)}</b>${sN && sN < minN ? ` <span class="flag">sous ton minimum de ${minN} k€</span>` : ""}. ` : ""}${o.debut ? `Début : ${fmt(o.debut)}. ` : ""}${o.limite ? `<b>Réponse avant le ${fmt(o.limite, { weekday: "long", day: "numeric", month: "long" })}.</b>` : ""}</p>
+    <p style="margin:0">${o.salaire ? `Salaire proposé : <b>${esc(o.salaire)}</b>${sN && minN && sN < minN ? ` <span class="flag">sous ton minimum de ${minN} k€</span>` : ""}. ` : ""}${o.debut ? `Début : ${fmt(o.debut)}. ` : ""}${o.limite ? `<b>Réponse avant le ${fmt(o.limite, { weekday: "long", day: "numeric", month: "long" })}.</b>` : ""}</p>
     ${offreAnalyseHTML(c)}
     ${c.offreAnalyse ? "" : `<details class="sec"><summary>Négocier le salaire</summary><div class="body"><textarea id="of-nego" rows="10">${esc(negoText(c))}</textarea><div class="row">${copyBtn("of-nego")}</div></div></details>`}
     <div class="row"><button type="button" class="primary" data-act="offre-ok">J'accepte le poste</button><button type="button" class="ghost danger" data-act="offre-non">Je décline</button></div></div>`;
 }
 async function aiThanks(btn) {
-  if (!state.sample) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample) return toast("Claude n'est pas disponible pour le moment");
   const c = editing, out = $("#ni-msg"); c.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) c.avecQui = $("#ni-qui").value.trim(); btn.disabled = true;
   const R = recruiterOf(c), who = interviewersOf(c);
   const pour = who.length ? `Le mail part à ${R.nom || "la personne des RH"}, qui a organisé l'entretien, mais l'entretien a été mené par ${listFr(who)}. Ne remercie PAS ${R.nom || "la RH"} pour l'entretien lui-même : remercie-la d'avoir organisé la rencontre et prie-la de transmettre les remerciements du candidat à ${listFr(who)}, nommés. Redis ensuite qu'il reste très motivé par le poste et disponible pour la suite. Salutation « Bonjour Madame/Monsieur NOM, ».` : `Interlocuteur : ${c.contact || "inconnu"}.`;
@@ -5104,7 +5129,7 @@ async function aiThanks(btn) {
 
 /* ---------- CV et lettre en un clic ---------- */
 async function oneClick(btn) {
-  if (!state.sample?.json) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const c = editing, cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
   btn.disabled = true; btn.textContent = "Claude choisit ton CV et écrit la lettre…";
   try {
@@ -5169,10 +5194,10 @@ function renderAlerts() {
   const a = state.alertes || {}, isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire", list = openOffers().sort((x, y) => isP(x) - isP(y) || (y.score ?? 0) - (x.score ?? 0));
   $("#alerts-meta").textContent = a.date ? `${list.length} nouvelle${list.length > 1 ? "s" : ""} · ${fmt(a.date).replace(/\.$/, "")}` : "À lancer";
   el.innerHTML = prestaToggle() + (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
-      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score}% adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
+      <span>${esc(o.entreprise)} <span class="muted">· ${esc(o.ville)}</span>${distTag(o)} ${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? ` <span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % adapté</span>` : ""} ${window.jobelloChancesPill ? window.jobelloChancesPill(o) : ""}</span>
       ${o.pourquoi ? `<span class="muted" style="font-size:.85rem">${esc(o.pourquoi)}</span>` : ""}
       <span class="muted" style="font-size:.78rem">${ageTag(o)}${o.source ? " · " + esc(o.source) : ""}</span><div class="row">${prepBtn(o)}<button type="button" class="small" data-alert-keep="${esc(o.url)}">Garder</button><button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Ignorer</button></div></div>`).join("")
-    : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? "Tes offres arrivent ici toutes seules, 5 fois par jour, d'après ta fiche. Pas encore de fiche ? Remplis-la dans CV." : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
+    : `<p class="muted" style="margin:0">${a.date === todayISO() ? "Aucune nouvelle offre pertinente aujourd'hui." : window.jobelloParRelais && window.jobelloParRelais() ? (state.profil?.fiche ? "Tes offres arrivent ici toutes seules, 5 fois par jour, d'après ta fiche." : "Tes offres arrivent ici toutes seules, 5 fois par jour, d'après ta fiche. Pas encore de fiche ? Remplis-la dans « CV & lettres ».") : "Lance la recherche du jour : je cherche sur Indeed les postes de ton profil et je note chaque offre."}</p>`)
     /* Par relais (comptes des testeurs), « Chercher maintenant » est déjà dans « Mes offres automatiques » juste au-dessus :
        pas de 2e bouton qui fait la même chose (retour testeuse du 22/12/2026 : « fouillis »). */
     + (veilleArretee() || (window.jobelloParRelais && window.jobelloParRelais()) ? "" : `<div class="row"><button type="button" class="small" data-action="alerts-run" ${alertBusy ? "disabled" : ""}>${alertBusy ? "Recherche en cours…" : a.date === todayISO() ? "Relancer la recherche" : "Chercher les offres du jour"}</button><span class="muted" id="alerts-st" style="font-size:.8rem"></span></div>`);
@@ -5470,7 +5495,7 @@ function prepBtn(o) {
   return `<button type="button" class="small primary" data-prep="${esc(o.url)}">Préparer mon dossier</button>`;
 }
 async function demanderDossier(o) {
-  if (!state.db) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.db) return toast("Claude n'est pas disponible pour le moment");
   if (demandeOf(o) && demandeOf(o).statut !== "erreur") return toast("C'est déjà demandé : Claude s'en occupe.");
   const cur = state.demandes || { liste: [] };
   const offre = { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "" };
@@ -5575,7 +5600,7 @@ async function prepDossier(url, btn) {
   const dup = state.cands.find((c) => c.lien === o.url || offerKey(c) === offerKey(o));
   if (dup) { toast("Tu as déjà un dossier pour cette offre : je l'ouvre."); return openCand(dup.id); }
   if (sansCle() || !state.sample?.json) return demanderDossier(o);
-  if (!state.db) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.db) return toast("Claude n'est pas disponible pour le moment");
   if (prepBusy) return toast("Un dossier est déjà en préparation…");
   prepBusy = true; const lbl = btn.textContent; btn.disabled = true;
   const ctl = new AbortController(); liveStart(o, ctl);
@@ -5651,7 +5676,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
 }
 async function relanceAI(btn) {
   const c = editing, ta = $("#rl-msg"); if (!ta) return;
-  if (!state.sample) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample) return toast("Claude n'est pas disponible pour le moment");
   const n = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
   btn.disabled = true; btn.textContent = "Claude écrit…";
   try {
@@ -5670,7 +5695,7 @@ ${profileText().slice(0, 2500)}`, { cache: false, onText: ({ text }) => { ta.val
 }
 async function adaptCV(btn) {
   const c = editing, cv = state.docs.find((d) => d.id === c.cv);
-  if (!state.sample?.json || !state.db) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample?.json || !state.db) return toast("Claude n'est pas disponible pour le moment");
   if (!cv?.contenu) return toast("Ce CV n'a pas de texte à adapter");
   btn.disabled = true; btn.textContent = "Claude adapte ton CV…"; window.mesure && mesure("cv_adapte");
   try {
@@ -5694,7 +5719,7 @@ ${cv.contenu.slice(0, 6000)}`, { cache: false, modelTier: "complex" });
 }
 async function apMsgAI(btn) {
   const c = editing, ta = $("#ap-msg"); if (!ta) return;
-  if (!state.sample) return toast("Demande-le à Claude dans ton projet Jobello");
+  if (!state.sample) return toast("Claude n'est pas disponible pour le moment");
   const cv = state.docs.find((d) => d.id === c.cv) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
   btn.disabled = true; btn.textContent = "Claude écrit…";
   try {
@@ -5724,7 +5749,7 @@ function chromePrompt(c, stop = true) {
   const url = c.lien && !/to\.indeed\.com/i.test(c.lien) ? c.lien : (isIndeed(c.lien) ? indeedFind(c) : c.lien || "");
   const L = [];
   L.push(`Fais ma candidature à ma place, directement dans mon navigateur : ouvre l'offre dans un nouvel onglet, clique sur « Postuler » et remplis tout le formulaire toi-même. Je n'interviens que pour les identifiants, les codes reçus et le fichier du CV. Offre : ${c.poste || "le poste"} chez ${c.entreprise || "cette société"}${c.ville ? " (" + c.ville + ")" : ""}.`);
-  L.push(url ? `Lien : ${url}${isIndeed(c.lien) ? `\n(C'est une recherche Indeed : ouvre l'annonce de ${c.groupe || c.entreprise || "cette société"} qui correspond à ce poste.${c.lien ? " Lien court d'origine : " + c.lien : ""})` : ""}` : `Lien : je n'ai pas le lien, cherche l'offre sur le site carrière de ${c.entreprise || "la société"}.`);
+  L.push(url ? `Lien : ${url}${isIndeed(c.lien) ? `\n(C'est une recherche Indeed : ouvre l'annonce ${deSoc(c.groupe || c.entreprise || "cette société")} qui correspond à ce poste.${c.lien ? " Lien court d'origine : " + c.lien : ""})` : ""}` : `Lien : je n'ai pas le lien, cherche l'offre sur le site carrière ${deSoc(c.entreprise || "la société")}.`);
   L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
   L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France ; availability: within 1 month (notice period) ; salary expectations: annual gross ; contract: permanent (CDI)). Mon CV et ma lettre sont en anglais.` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
@@ -5971,7 +5996,7 @@ $("#overlay").addEventListener("click", async (e) => {
         c.dossierCompetences = d.statut === "bloque" || d.statut === "cv_a_deposer" ? { ...d, statut: d.lien ? "a_remplir" : "a_chercher", reprendreLe: new Date().toISOString() }
           : { statut: "a_chercher", demandeLe: new Date().toISOString(), parBouton: true, ...(d.statut === "fait" && d.gmailInvitation ? { ancienneInvitation: d.gmailInvitation } : {}) };
         const colle = ($("#dc-colle")?.value || "").trim().slice(0, 8000); if (colle) c.dossierCompetences.colle = colle;
-        c.historique.push({ date: todayISO(), texte: `Dossier de compétences demandé : Claude cherche le mail de ${c.entreprise || "la société"} et le remplit` });
+        c.historique.push({ date: todayISO(), texte: `Dossier de compétences demandé : Claude cherche le mail ${deSoc(c.entreprise || "la société")} et le remplit` });
       } else { c.dossierCompetences = { ...d, statut: "annule", annuleLe: new Date().toISOString() }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences annulé par toi" }); }
       if (await saveCand(c)) { if (act === "dc-ask" && dcServeur() && window.jobelloDossierServeur) window.jobelloDossierServeur(); toast(act === "dc-ask" ? `C'est parti : je cherche le mail et je remplis le dossier ${dcNextRun()}` : "D'accord, j'arrête"); drawCandSum(); }
       return;
