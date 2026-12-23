@@ -192,13 +192,14 @@
   })();
 
   /* ---------- Pass Coach+ ---------- */
-  let etat = null, admin = null, adminEssaye = false, gmail = null;
+  let etat = null, admin = null, adminEssaye = false, gmail = null, retr = null;
   // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
     if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
+    if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     if (!adminEssaye) { adminEssaye = true; try { const { data, error } = await s.sb.rpc("coachplus_admin"); if (!error && data) admin = data; } catch {} }
     panneau(); majGuide();
     if (etat && etat.actif && gmail && !lire.vu) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
@@ -211,7 +212,7 @@
   function panneau() {
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
-    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre()));
+    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre())) || retractable() || demandes().length;
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
     if (p.nextSibling !== ref) ref.before(p);
@@ -225,6 +226,7 @@
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
+    h += lienRenoncer();
     if (admin) h += `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="couts">Coach+ : tableau des coûts</button></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
   }
@@ -415,6 +417,58 @@
     return { ov, fermer, $: (s) => ov.querySelector(s) };
   }
 
+  /* ---------- « Renoncer au contrat ici » (droit de rétractation, 14 jours) ----------
+     Obligatoire depuis le 19/06/2026 pour ce qui est vendu en ligne : le bouton, puis « Confirmer la rétractation », puis
+     un accusé de réception daté. La base (coachplus-retractation.sql) dit quels achats sont concernés : sans achat payé
+     récent, rien ne s'affiche. Il ne dépend pas de « Paiement ouvert » : un acheteur garde le bouton si la vente ferme. */
+  const retractable = () => !!(retr && (retr.achats || []).length);
+  const demandes = () => (retr && retr.demandes) || [];
+  const jourFr = (d) => dateFr(String(d).slice(0, 10) + "T12:00:00");
+  function lienRenoncer() {
+    return (retractable() ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="renoncer">Renoncer au contrat ici</button></div>` : "")
+      + (demandes().length ? `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="accuses">Ma rétractation : accusé de réception</button></div>` : "");
+  }
+  function renoncer() {
+    if (!retractable()) return;
+    const L = retr.achats, s = supa(), k = (state.profil && state.profil.kit) || {}, u = (s && s.user) || {};
+    const nom = (state.profil && state.profil.nom) || k.nom || "", mail = u.email || (state.profil && state.profil.email) || "";
+    const f = feuille(`<h2 style="font-size:1.3rem">Renoncer au contrat</h2>
+      <p style="margin:0">Tu as 14 jours après l'achat pour changer d'avis, sans donner de raison.</p>
+      <label style="display:grid;gap:4px">Achat à annuler<select id="cp-r-achat">${L.map((a) => `<option value="${E(a.id)}">${E(a.nom)} · ${E(dateFr(a.achete_le))}</option>`).join("")}</select></label>
+      <label style="display:grid;gap:4px">Ton nom<input id="cp-r-nom" type="text" autocomplete="name" maxlength="120" value="${E(nom)}"></label>
+      <label style="display:grid;gap:4px">E-mail pour l'accusé de réception<input id="cp-r-mail" type="email" autocomplete="email" maxlength="200" value="${E(mail)}"></label>
+      <div class="cp-avert" id="cp-r-effet"></div>
+      <button type="button" class="primary" id="cp-r-ok">Confirmer la rétractation</button>
+      <p id="cp-r-msg" class="muted" role="status" style="margin:0"></p>`);
+    const choix = () => L.find((a) => a.id === f.$("#cp-r-achat").value) || L[0], msg = f.$("#cp-r-msg"), ok = f.$("#cp-r-ok");
+    const effet = () => { const a = choix();
+      f.$("#cp-r-effet").textContent = `Tu peux renoncer à cet achat jusqu'au ${jourFr(a.jusqu_au)}. ` + (a.type === "pass" ? "Dès que tu confirmes, ton pass s'arrête et ton agent ne postule plus. " : "Les candidatures de la recharge sont retirées au remboursement. ")
+        + (a.store === "APP_STORE" ? "Apple a encaissé ton paiement et fait les remboursements : après avoir confirmé, tu auras le lien pour lui faire ta demande." : a.store === "PLAY_STORE" ? "Le remboursement passe par Google Play." : "Le remboursement passe par le magasin où tu as payé."); };
+    effet(); f.$("#cp-r-achat").addEventListener("change", effet);
+    ok.addEventListener("click", async () => {
+      if (ok.disabled) return;
+      ok.disabled = true; msg.textContent = "J'enregistre ta demande…";
+      const { data, error } = await s.sb.rpc("coachplus_retracter", { p_achat: choix().id, p_nom: f.$("#cp-r-nom").value, p_email: f.$("#cp-r-mail").value }).then((x) => x, (e) => ({ error: e }));
+      if (error || !data) { ok.disabled = false; msg.textContent = "Ta demande n'est pas enregistrée : " + ((error && error.message) || "réessaie") + ". Tu peux aussi écrire à contact@officinadisegni.fr."; return; }
+      f.fermer(); accuse(data); lire();
+    });
+  }
+  function accuse(d) {
+    const url = URL.createObjectURL(new Blob([d.accuse], { type: "text/plain;charset=utf-8" }));
+    const f = feuille(`<h2 style="font-size:1.3rem">Rétractation bien reçue</h2>
+      <div class="cp-card" style="white-space:pre-line;overflow-wrap:anywhere;font-size:.9rem;line-height:1.45">${E(d.accuse)}</div>
+      <p style="margin:0">${d.mail ? `Une copie part à ${E(d.email)}.` : "Enregistre cet accusé de réception : il prouve ta demande."} Tu le retrouves aussi dans Coach+.</p>
+      ${d.store === "APP_STORE" ? `<a class="btn primary" href="https://reportaproblem.apple.com" target="_blank" rel="noopener" style="text-align:center">Demander le remboursement à Apple</a>` : ""}
+      <a class="btn" href="${url}" download="retractation-${E(d.reference)}.txt" style="text-align:center">Enregistrer l'accusé de réception</a>`);
+    f.ov.addEventListener("click", (e) => { if (e.target.closest("[data-cpx=fermer]")) setTimeout(() => URL.revokeObjectURL(url), 1000); });
+  }
+  function accuses() {
+    const L = demandes(); if (!L.length) return;
+    if (L.length === 1) return accuse(L[0]);
+    const f = feuille(`<h2 style="font-size:1.3rem">Mes rétractations</h2>${L.map((d, i) => `<button type="button" class="ghost" data-cpr="${i}">${E(d.reference)} · ${E(dateFr(d.demande_le))}</button>`).join("")}`);
+    f.ov.addEventListener("click", (e) => { const b = e.target.closest("[data-cpr]"); if (b) { f.fermer(); accuse(L[+b.dataset.cpr]); } });
+  }
+
   async function offre() {
     await lire();
     if (betaLibre()) return offreBeta();
@@ -436,6 +490,7 @@
         <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
       : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
       <p class="muted" style="font-size:.8rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      ${lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
     const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), compris = f.$("#cp-compris");
@@ -473,7 +528,7 @@
     feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
       <div class="cp-card cp-plus">${a
         ? `<p style="margin-top:0"><b>${b ? "Ta bêta gratuite est active" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>`
-        : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>`);
+        : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
   }
   function offreBeta() {
     const B = etat.beta;
@@ -533,7 +588,9 @@
     const ligne = (n) => { const ia = n * iaUsd * usdEur, m = netPass - ia - H.serveurEur; return `<tr><td>${n} candidatures</td><td>${eur(ia)}</td><td class="${m < 0 ? "cp-neg" : "cp-pos"}">${eur(m)}</td></tr>`; };
     const M = a.mois || {}, cfg = a.config || {};
     const venteNet = (M.ventes_eur || 0) / (1 + H.tva) * (1 - H.store), iaMois = (M.cout_usd || 0) * usdEur;
+    let R = []; try { const x = await s.sb.rpc("coachplus_retractations"); if (!x.error && x.data) R = x.data; } catch {}
     const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · tableau des coûts</h2>
+      ${R.length ? `<div class="cp-card"><h3>Rétractations à traiter</h3>${R.map((d) => `<div style="margin:8px 0;overflow-wrap:anywhere"><b>${E(d.nom)}</b> · ${E(d.email)}<br><span class="muted">${E(d.produit)}, acheté le ${E(dateFr(d.achete_le))}, demande du ${E(dateFr(d.demande_le))} · ${E(d.reference)}. ${d.store === "PLAY_STORE" ? "À rembourser dans Play Console › Gestion des commandes." : "Apple rembourse quand la personne lui en fait la demande."}${d.mail ? "" : " Accusé non envoyé par e-mail."}</span><div class="row" style="margin-top:4px"><button type="button" class="ghost small" data-cpfait="${E(d.reference)}">Remboursement vérifié</button></div></div>`).join("")}</div>` : ""}
       <div class="cp-card"><h3>Ce mois-ci</h3><table class="cp-tab">
         <tr><td>Pass vendus</td><td>${M.passes || 0}</td></tr>
         <tr><td>Recharges vendues</td><td>${M.recharges || 0}</td></tr>
@@ -570,6 +627,8 @@
         ${(a.derniers || []).map((d) => `<tr><td>${E(new Date(d.debut).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</td><td style="text-align:left">${E(d.resultat || "en cours")}${d.raison && d.resultat !== "envoyee" ? `<br><small class="muted">${E(d.raison)}</small>` : ""}</td><td>${d.cout_usd != null ? usd(d.cout_usd, 3) : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="muted">Aucun envoi encore.</td></tr>`}</table></div>`);
     const rmsg = f.$("#cp-rmsg");
     f.ov.addEventListener("click", async (e) => {
+      const fait = e.target.closest("[data-cpfait]");
+      if (fait) { fait.disabled = true; const { error } = await s.sb.rpc("coachplus_retractations", { p_traitee: fait.dataset.cpfait }); fait.textContent = error ? "Pas enregistré, réessaie" : "Traité ✓"; if (error) fait.disabled = false; }
       if (e.target.closest("[data-cpx=enreg]")) {
         const p = { beta: f.$("#cp-beta-on").checked, beta_places: +f.$("#cp-beta-places").value || 0, beta_envois: +f.$("#cp-beta-envois").value || 50, ouvert: f.$("#cp-ouvert").checked, actif: f.$("#cp-actif").checked, plafond_mois_usd: +f.$("#cp-plafond").value || 0 };
         if (f.$("#cp-ios").value.trim()) p.rc_ios = f.$("#cp-ios").value.trim();
@@ -597,6 +656,8 @@
     e.preventDefault();
     if (b.dataset.cpp === "offre") offre();
     if (b.dataset.cpp === "couts") couts();
+    if (b.dataset.cpp === "renoncer") renoncer();
+    if (b.dataset.cpp === "accuses") accuses();
     if (b.dataset.cpp === "gmail-on") gmailOn();
     if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
     if (b.dataset.cpp === "gmail-off") gmailOff();
