@@ -1800,11 +1800,12 @@ async function refusAutoPasse() {
   if (refusAutoFait || !state.db || !state.loaded) return; refusAutoFait = true;
   await new Promise((ok) => setTimeout(ok, 8000)); // laisse arriver les dernières mises à jour (mails, agents) avant de classer
   const today = todayISO();
-  for (const c of state.cands.filter(refusAutoDu)) {
+  // toutes d'un coup (et un seul rendu grâce à renderBientot) au lieu d'une par une
+  await Promise.all(state.cands.filter(refusAutoDu).map((c) => {
     const d = derniereNouvelle(c), n = daysBetween(d, today);
-    await saveCand({ ...c, statut: "refus", prochaineRelance: "", refusAuto: { le: today, depuis: d, avant: c.statut }, refusAutoRepris: "",
+    return saveCand({ ...c, statut: "refus", prochaineRelance: "", refusAuto: { le: today, depuis: d, avant: c.statut }, refusAutoRepris: "",
       historique: [...(c.historique || []), { date: today, texte: `Refus auto : sans nouvelles depuis ${n} jours` }] });
-  }
+  }));
 }
 function refusAutoSortir(c, statut, texte) {
   c.historique = [...(c.historique || []), { date: todayISO(), texte }];
@@ -2517,7 +2518,16 @@ function renderCareers(q) {
   $("#car-presta").innerHTML = x.length ? `<div class="car-grid">${x.map(card).join("")}</div>` : `<div class="empty">Aucune société de prestation dans ta liste.</div>`;
   $("#car-g-count").textContent = g.length + " sociétés"; $("#car-p-count").textContent = p.length + " sociétés"; $("#car-x-count").textContent = x.length + " sociétés";
 }
-function render() { renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
+/* Vitesse (jugement du 23/12/2026) : les mises à jour qui arrivent en rafale (synchro, agents, refus automatique) ne redessinent
+   l'appli qu'une fois par image au lieu d'une fois chacune (53 rendus complets d'affilée figeaient l'iPhone). Les appels directs
+   à render() restent immédiats. Les suites demandées (« ensuite ») passent juste après ce rendu. */
+let renderPrevu = 0; const renderSuites = [];
+function renderBientot(ensuite) {
+  if (ensuite) renderSuites.push(ensuite);
+  if (renderPrevu) return;
+  renderPrevu = setTimeout(() => { renderPrevu = 0; render(); renderSuites.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); }, 16);
+}
+function render() { if (renderPrevu) { clearTimeout(renderPrevu); renderPrevu = 0; setTimeout(() => renderSuites.splice(0).forEach((f) => { try { f(); } catch (e) { console.warn(e); } })); } renderHome(); renderCands(); renderAgenda(); renderContacts(); renderDocs(); renderComp(); renderPlats(); renderKit(); renderPicks(); renderVeille(); if (typeof renderOffers === "function") renderOffers(); renderDash(); renderAlerts(); renderPrep(); }
 
 /* ---------- Feuilles (dossier, document, profil) ---------- */
 let sheetKind = null, editing = null;
@@ -2563,7 +2573,7 @@ function blankCand() { return { id: null, poste: "", entreprise: "", groupe: "",
 function openDossier(id, preset) {
   const c = id ? state.cands.find((x) => x.id === id) : null;
   if (id && !c) return;
-  editing = c ? structuredClone(c) : Object.assign(blankCand(), preset || {});
+  editing = c ? structuredClone(c) : Object.assign(blankCand(), preset || {}); noterBase(c);
   editing.historique = editing.historique || [];
   drawDossier(!c);
 }
@@ -2849,11 +2859,35 @@ function setStatut(s) {
   if (["entretien", "offre", "refus"].includes(s) && !editing.dateReponse) editing.dateReponse = todayISO();
   editing.statut = s;
 }
+/* Fiche ouverte pendant qu'un agent ou l'autre appareil la modifie (jugement du 23/12/2026) : on garde la version de départ.
+   À l'enregistrement, seuls les champs que la personne a changés écrasent la version la plus récente ; le reste (entretien
+   noté par un agent, mail reçu…) est gardé. Historique et mails : les deux listes sont réunies. */
+const candBase = new Map();
+function noterBase(c) { if (c && c.id) candBase.set(c.id, structuredClone(c)); }
+const memeJ = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+function fusionCand(c) {
+  const base = c.id && candBase.get(c.id), cur = c.id && state.cands.find((x) => x.id === c.id);
+  if (!base || !cur || memeJ({ ...cur, updatedAt: 0 }, { ...base, updatedAt: 0 })) return c;
+  const out = { ...cur };
+  for (const k of new Set([...Object.keys(c), ...Object.keys(base)])) {
+    if (k === "id" || memeJ(c[k], base[k])) continue;           // pas touché ici : la version la plus récente gagne
+    if ((k === "historique" || k === "mails") && Array.isArray(c[k]) && Array.isArray(cur[k]) && !memeJ(cur[k], base[k])) {
+      const vus = new Set(), tout = [];
+      for (const x of [...cur[k], ...c[k]]) { const j = JSON.stringify(x); if (!vus.has(j)) { vus.add(j); tout.push(x); } }
+      out[k] = k === "mails" ? tout.slice(-12) : tout; continue;
+    }
+    if (c[k] === undefined) delete out[k]; else out[k] = c[k];
+  }
+  out.id = c.id;
+  Object.keys(c).forEach((k) => { if (!(k in out)) delete c[k]; }); Object.assign(c, out); // la fiche à l'écran suit
+  return c;
+}
 async function saveCand(c) {
   if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return null; }
+  if (c.id) fusionCand(c);
   const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
   try {
-    if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
+    if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); if (candBase.has(c.id)) candBase.set(c.id, structuredClone({ ...data, id: c.id })); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Dossier créé" }];
     const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
   } catch (e) { toast(e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : "Enregistrement refusé, réessaie."); return null; }
@@ -3167,8 +3201,13 @@ function paperHTML(d) {
   }
   return `<div class="paper ${d.type === "cv" ? "cv" : "lettre"}">${h}${ul ? "</ul>" : ""}</div>`;
 }
+/* La police des PDF (Helvetica) ne connaît que l'alphabet d'Europe de l'Ouest. Jugement du 23/12/2026 : au lieu de supprimer
+   les autres lettres (« Łukasz Wiśniewski » devenait « ukasz Winiewski »), on garde la lettre sans son accent : « Lukasz Wisniewski »,
+   « Nguyen Thi Hang ». Les lettres déjà connues (é, ç, ö, ñ…) restent telles quelles. */
+const PDF_LETTRES = { "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Ħ": "H", "ħ": "h", "ı": "i", "Ŀ": "L", "ŀ": "l", "Ŧ": "T", "ŧ": "t", "Ə": "E", "ə": "e" };
+const pdfLettre = (ch) => PDF_LETTRES[ch] || ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const pdfSafe = (s) => String(s).replace(/[→⇒➜]/g, "›").replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[‐‑−]/g, "-").replace(/ | /g, " ")
-  .replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, "");
+  .replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, pdfLettre).replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, "");
 const SALUT_RE = /^(madame|monsieur|mesdames|messieurs|cher|chère|bonjour|dear|hello|to whom)\b/i;
 /* Candidatures en anglais (sites en anglais) : le document porte langue "en", sinon on le reconnaît à son texte */
 const cvEnglish = (d) => d.langue ? d.langue === "en" : /^(PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EDUCATION|KEY SKILLS|SKILLS)\b/m.test(d.contenu || "");
@@ -4304,7 +4343,7 @@ const needsRecruiter = (c) => c.canal === "plateforme" && !archivedCand(c) && ![
 function openDoc(id, type) { const d = id && state.docs.find((x) => x.id === id); return d ? viewDoc(d) : editDoc(null, type); }
 function openCand(id, task, obj) {
   const c = obj || state.cands.find((x) => x.id === id); if (!c) return;
-  editing = structuredClone(c); editing.historique = editing.historique || [];
+  editing = structuredClone(c); editing.historique = editing.historique || []; noterBase(c);
   if (rangeAncienEntretien(editing)) saveCand(editing);
   const rs = relanceRoutes(editing), li = rs.findIndex((r) => r.k === "li");
   stopOpen = false;
@@ -5260,12 +5299,18 @@ ${profileText().slice(0, 3500)}${state.profil?.salaire ? "\nSalaire minimum : " 
 let horsMetierCache = { cle: null, re: null };
 function horsMetierRe() {
   const p = state.profil || {};
-  const mots = [...(Array.isArray(p.metiersAEviter) ? p.metiersAEviter : []), ...String(p.fiche?.eviter || "").split(/[,;\n]+/)].map((x) => String(x || "").trim()).filter((x) => x.length > 2);
-  const cle = mots.join("|");
+  const net = (l) => l.map((x) => String(x || "").trim()).filter((x) => /[\p{L}\d]{2}/u.test(x) && x.length > 2);
+  const regs = net(Array.isArray(p.metiersAEviter) ? p.metiersAEviter : []), mots = net(String(p.fiche?.eviter || "").split(/[,;\n]+/));
+  const cle = regs.join("|") + "§" + mots.join("|");
   if (cle === horsMetierCache.cle) return horsMetierCache.re;
   let re = null;
-  const sur = (m) => { try { new RegExp(m); return m; } catch { return m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); } };
-  if (mots.length) re = new RegExp(mots.map(sur).join("|"), "i");
+  // Jugement du 23/12/2026 : le texte de la personne est toujours lu comme du texte (« ... » masquait toutes les offres,
+  // « Bac+2 » ne masquait rien). L'écriture inclusive « Commercial(e) » ou « Vendeur·se » vise aussi « Commercial », « Vendeur ».
+  const sur = (m) => m.replace(/\s*(\((e|ne|se|ère|euse|rice)\)|[·.](e|ne|se|ère|euse|rice))$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // metiersAEviter (liste rangée par l'appli) : expressions régulières acceptées, sauf celles qui attrapent tout
+  const reg = (m) => { try { const r = new RegExp(m, "i"); return r.test("") || r.test("zq") ? sur(m) : m; } catch { return sur(m); } };
+  const tout = [...regs.map(reg), ...mots.map(sur)];
+  if (tout.length) re = new RegExp(tout.join("|"), "i");
   horsMetierCache = { cle, re };
   return re;
 }
@@ -5762,6 +5807,8 @@ function chromePrompt(c, stop = true) {
   L.push(`\nNe paie rien, n'accepte aucune newsletter ni offre commerciale, et ne modifie pas mes autres candidatures.`);
   return L.join("\n");
 }
+/* Sur téléphone (appli des stores ou navigateur mobile), l'extension Claude de Chrome n'existe pas : on ne la met pas en avant */
+const surTelephone = () => !!window.JB_NATIVE || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || "");
 function chromeBoxHTML(c, inline) {
   return `${inline ? `<div class="chrome-box">` : `<details class="sec chrome-box"><summary>Postuler avec Claude dans Chrome</summary>`}<div class="body">
     <ol class="chrome-steps"><li>Sur ton ordinateur, dans Chrome, clique sur l'icône <b>Claude</b> en haut à droite (l'extension) pour ouvrir son panneau.</li><li>Copie la consigne ci-dessous, colle-la dans ce panneau et envoie. Claude ouvre l'offre et remplit le formulaire ; quand il faut joindre ton CV, il te demande de choisir le fichier téléchargé.</li></ol>
@@ -5788,10 +5835,10 @@ function applyBoxHTML(c) {
       ${liUrl() ? `<li><b>Ton LinkedIn</b> <span class="muted" style="font-size:.82rem">si le site demande le lien</span><div class="row">${liBtns("a")}</div></li>` : ""}
       ${window.jobelloPortfolioLi ? window.jobelloPortfolioLi(c) : ""}
       ${state.profil?.photoAssetId ? `<li><b>Ta photo</b> <span class="muted" style="font-size:.82rem">si le site la demande</span><div class="row">${photoBtns()}</div></li>` : ""}
-      <li><b>Candidate avec Claude</b> <span class="muted" style="font-size:.82rem">il remplit tout, tu tapes juste les codes et tu valides</span>${chromeBoxHTML(c, true)}</li>
+      ${surTelephone() ? "" : `<li><b>Candidate avec Claude</b> <span class="muted" style="font-size:.82rem">il remplit tout, tu tapes juste les codes et tu valides</span>${chromeBoxHTML(c, true)}</li>`}
       <li><b>C'est envoyé ?</b><div class="row"><button type="button" data-act="ap-sent">C'est envoyé</button></div></li>
     </ol>
-    <details class="sec"><summary>Ou postuler toi-même (iPhone, sans Claude)</summary><div class="body"><ol class="apply-steps">
+    <details class="sec"${surTelephone() ? " open" : ""}><summary>${surTelephone() ? "Postuler depuis ton téléphone" : "Ou postuler toi-même (iPhone, sans Claude)"}</summary><div class="body"><ol class="apply-steps">
       <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>
       ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.82rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire pour cette offre</button></div></li>` : ""}
       <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.82rem">Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :</span>${idChips("ap")}</li>
@@ -6314,17 +6361,17 @@ render();
   use("assets").then((a) => { state.assets = a; });
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
-  db.collection("candidatures").onSnapshot((snap) => { state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); render(); iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || ""); banner(/abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas : tes candidatures ne se chargent pas. Vérifie ta connexion puis recharge." : "Tes candidatures ne se chargent pas (" + (e?.message || "erreur") + "). Recharge la page."); });
-  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
-  db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); render(); }, () => {});
-  db.collection("contacts").onSnapshot((snap) => { state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; render(); window.jbContactsAuto?.(); }, () => {});
+  db.collection("candidatures").onSnapshot((snap) => { state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || ""); banner(/abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas : tes candidatures ne se chargent pas. Vérifie ta connexion puis recharge." : "Tes candidatures ne se chargent pas (" + (e?.message || "erreur") + "). Recharge la page."); });
+  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
+  db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
+  db.collection("contacts").onSnapshot((snap) => { state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
   db.doc("alertes/jour").onSnapshot((snap) => { if (!alertBusy) { state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); } }, () => {});
   db.doc("demandes/dossiers").onSnapshot((snap) => { state.demandes = snap.exists ? snap.data() : null; renderPrep(); renderAlerts(); renderPicks(); try { renderOffers(); } catch {} }, () => {});
   db.doc("demandes/ia").onSnapshot((snap) => { state.ia = snap.exists ? snap.data() : null; iaRafraichir(); iaAuto(); }, () => {});
   db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); }, () => {});
   setTimeout(autoAlerts, 2500);
-  db.doc("profil/main").onSnapshot((snap) => { state.profil = snap.exists ? snap.data() : null; state.profilVu = true; render(); }, () => {});
+  db.doc("profil/main").onSnapshot((snap) => { state.profil = snap.exists ? snap.data() : null; state.profilVu = true; renderBientot(); }, () => {});
   db.doc("accueil/vus").onSnapshot((snap) => { state.vus = snap.exists ? (snap.data().vus || {}) : {}; renderNews(); }, () => {});
   db.doc("entrainement/main").onSnapshot((snap) => { state.entr = snap.exists ? snap.data() : null; if (!entrEdit) renderEntr(); }, () => {});
 })();
