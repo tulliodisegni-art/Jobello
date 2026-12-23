@@ -206,6 +206,7 @@
     if (d.pfMv) { const [i, k] = d.pfMv.split(":"); return deplacer(+i, +k); }
     if ("pfLienOk" in d) { const v = t.parentElement.querySelector("[data-pf-lien]")?.value || ""; const u = url(v);
       if (u && !/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(u)) return toast("Ce lien ne semble pas valide");
+      if (!u && !pf().lien) return toast("Colle d'abord le lien de ton portfolio");
       return garder({ lien: u }, u ? "Lien du portfolio enregistré" : "Lien retiré"); }
     if ("pfEnv" in d) return envoyer();
     if ("pfCopy" in d) return copier();

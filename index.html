@@ -1114,7 +1114,10 @@ const STATUTS = [["a_envoyer", "À envoyer"], ["envoyee", "Envoyée"], ["relance
 const LABEL = Object.fromEntries(STATUTS);
 const DECISIONS = [["continuer", "Je continue"], ["pause", "En pause"], ["stop", "J'arrête"]];
 const ACTIVE = ["envoyee", "relancee"];
-const DOMAINES = ["R&D", "Bureau d'études", "Essais et validation", "Industrialisation", "Qualité", "Dispositifs médicaux", "Automobile", "Aéronautique", "Énergie", "Autre"];
+const DOMAINES_ING = ["R&D", "Bureau d'études", "Essais et validation", "Industrialisation", "Qualité", "Dispositifs médicaux", "Automobile", "Aéronautique", "Énergie", "Autre"];
+// Jugement du 23/12/2026 : les domaines d'ingénieur seulement pour le propriétaire et les métiers techniques
+const DOMAINES_TOUS = ["Vente et commerce", "Administratif", "Comptabilité et finance", "Ressources humaines", "Logistique", "Santé et social", "Hôtellerie et restauration", "Informatique", "Marketing et communication", "Industrie", "Autre"];
+const domaines = () => (proprio() || /ing[ée]ni|technici|m[ée]cani|bureau d|r&d/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`) ? DOMAINES_ING : DOMAINES_TOUS);
 const enc = encodeURIComponent;
 const PLATS = [
   { id: "linkedin", signup: "https://www.linkedin.com/signup", nom: "LinkedIn", desc: "Offres et réseau professionnel", home: "https://www.linkedin.com/jobs/",
@@ -1248,6 +1251,8 @@ const TABS = ["accueil", "candidatures", "contacts", "agenda", "documents", "pla
 function showTab(t) {
   let focus = "";
   if (t.startsWith("agenda:")) { focus = t.slice(7); t = "agenda"; }
+  // tuile « urgente » de l'accueil : descend jusqu'à « À faire » (jugement du 23/12/2026 : elle ne menait nulle part)
+  if (t === "accueil:a-faire") { t = "accueil"; setTimeout(() => { document.getElementById("todo-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", "#accueil"); }, 60); }
   if (!TABS.includes(t)) t = "accueil";
   TABS.forEach((x) => { $("#v-" + x).hidden = x !== t; });
   document.querySelectorAll("nav.tabs a").forEach((a) => a.dataset.tab === t ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -1482,7 +1487,7 @@ function renderHome() {
   const sentN = all.filter((c) => c.statut !== "a_envoyer").length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
   const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => ["entretien", "offre"].includes(c.statut)).length;
   const kpi = (n, l, href, cls) => `<a class="kpi ${cls || ""}" href="${href}"><b data-compteur="kpi-${href}-${cls || l}">${n}</b><span>${l}</span></a>`;
-  $("#kpis").innerHTML = state.loaded ? kpi(nDue, nDue > 1 ? "urgentes" : "urgente", "#accueil", nDue ? "hot" : "") + kpi(act.filter((c) => c.statut !== "a_envoyer").length, "en cours", "#candidatures") + kpi(nEnt, nEnt > 1 ? "entretiens" : "entretien", "#candidatures", nEnt ? "ent" : "") + kpi(act.filter((c) => c.statut === "a_envoyer").length, "à envoyer", "#candidatures") : "";
+  $("#kpis").innerHTML = state.loaded ? kpi(nDue, nDue > 1 ? "urgentes" : "urgente", "#accueil:a-faire", nDue ? "hot" : "") + kpi(act.filter((c) => c.statut !== "a_envoyer").length, "en cours", "#candidatures") + kpi(nEnt, nEnt > 1 ? "entretiens" : "entretien", "#candidatures", nEnt ? "ent" : "") + kpi(act.filter((c) => c.statut === "a_envoyer").length, "à envoyer", "#candidatures") : "";
   // semaine : 7 jours à partir d'aujourd'hui
   const evs = agendaEvents();
   $("#home-week").innerHTML = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), e = evs.filter((x) => x.date === d || (i === 0 && x.date < today)); const ent = e.some((x) => x.st === "entretien");
@@ -1491,7 +1496,8 @@ function renderHome() {
   const sent = all.filter((c) => c.statut !== "a_envoyer"), F = [["Envoyées", sent.length, "envoyee"], ["Réponses", sent.filter(answered).length, "relancee"], ["Entretiens", all.filter(eueEntretien).length, "entretien"], ["Offres", all.filter((c) => c.statut === "offre" || c.offre).length, "offre"]];
   const mx = Math.max(1, F[0][1]);
   $("#funnel").innerHTML = F.map(([l, n, st]) => `<div class="fn st-${st}"><span class="fn-l">${l}</span><span class="fn-bar"><i style="width:${Math.max(n ? 6 : 0, Math.round(n / mx * 100))}%"></i></span><b>${n}</b></div>`).join("");
-  $("#home-foot").innerHTML = all.length ? `Toutes mes candidatures · ${live} en cours ${ICON.chev}` : "";
+  // même compte que la tuile « en cours » de l'accueil (sans les « à envoyer ») : jugement du 23/12/2026
+  $("#home-foot").innerHTML = all.length ? `Toutes mes candidatures · ${all.filter((c) => !archivedCand(c) && c.statut !== "a_envoyer").length} en cours ${ICON.chev}` : "";
   $("#stats").innerHTML = [[sentN, sentN > 1 ? "envoyées" : "envoyée"], [all.filter((c) => ACTIVE.includes(c.statut)).length, "en attente"], [all.filter(isDue).length, "à relancer"], [all.filter(eueEntretien).length, all.filter(eueEntretien).length > 1 ? "entretiens ou appels" : "entretien ou appel"], [sentN ? Math.round(rep / sentN * 100) + " %" : "–", "de réponses"]]
     .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join("");
   const counts = STATUTS.map(([k, l]) => [k, l, all.filter((c) => c.statut === k).length]).filter((x) => x[2]);
@@ -1501,7 +1507,7 @@ function renderHome() {
     if (ee.length) $("#legend").innerHTML += `<span style="flex-basis:100%;margin-top:4px">🎤 <b>${ee.length}</b> candidature${ee.length > 1 ? "s" : ""} avec entretien ou appel : ${enCours} en cours${fini ? `, ${fini} terminée${fini > 1 ? "s" : ""} par un refus` : ""}. Les entretiens comptent même après un refus.</span>`; }
   renderNews();
   const n = all.filter(isDue).length + state.contacts.filter(contactDue).length; $("#due-dot").hidden = !n; $("#due-dot").textContent = n;
-  $("#fs-stats").textContent = all.length ? `${all.length} candidatures · ${sentN ? Math.round(rep / sentN * 100) : 0} % de réponses` : "";
+  $("#fs-stats").textContent = all.length ? `${all.length} candidature${all.length > 1 ? "s" : ""} · ${sentN ? Math.round(rep / sentN * 100) : 0} % de réponses` : "";
 }
 
 /* ---------- Accueil : nouvelles réponses (restent 12 h, puis seulement dans Suivi) ---------- */
@@ -2339,7 +2345,7 @@ function renderComp() {
     ${todo.length ? `<details class="sec" ${op("todo")}><summary>À me dire <small>${todo.length}</small></summary><div class="body">${todo.map(row).join("")}</div></details>` : ""}
     ${cats.map((c) => { const xs = L.filter((x) => (x.categorie || "Autres") === c && x.niveau != null); return xs.length ? `<details class="sec" ${op("c:" + c)}><summary>${esc(c)} <small>${xs.length}</small></summary><div class="body">${xs.map(row).join("")}</div></details>` : ""; }).join("")}
     <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
-    <div class="row"><input id="comp-new" placeholder="Ajouter une compétence (ex. Ansys)" style="flex:1 1 200px"><select id="comp-cat" style="flex:0 1 200px">${(cats.length ? cats : ["Autres"]).map((c) => `<option>${esc(c)}</option>`).join("")}</select><button type="button" class="small" data-comp-add>Ajouter</button></div>`;
+    <div class="row"><input id="comp-new" placeholder="Ajouter une compétence (ex. Excel, Anglais)" style="flex:1 1 200px"><select id="comp-cat" style="flex:0 1 200px">${(cats.length ? cats : ["Autres"]).map((c) => `<option>${esc(c)}</option>`).join("")}</select><button type="button" class="small" data-comp-add>Ajouter</button></div>`;
 }
 async function compSave(list, msg) { const ok = await saveProfil({ competencesDetail: list }, msg); renderComp(); return ok; }
 async function compAI(btn) {
@@ -2348,7 +2354,7 @@ async function compAI(btn) {
   if (!cvs.length) return toast("Ajoute d'abord un CV dans « Mes CV »");
   btn.disabled = true; btn.textContent = "Claude lit tes CV…";
   try {
-    const r = await state.sample.json(`Liste les compétences techniques de ce candidat d'après ses CV. Réponds uniquement en JSON : [{"nom":"","categorie":"CAO et outils|Calcul et simulation|Essais et validation|Qualité et normes|Procédés et matériaux|Gestion de projet|Langues|Autres","niveau":0,"source":"expérience où il l'a pratiquée"}]
+    const r = await state.sample.json(`Liste les compétences techniques de ce candidat d'après ses CV. Réponds uniquement en JSON : [{"nom":"","categorie":"${estTechnique() ? "CAO et outils|Calcul et simulation|Essais et validation|Qualité et normes|Procédés et matériaux|Gestion de projet|Langues|Autres" : "Savoir-faire du métier|Outils et logiciels|Relation client|Organisation et gestion|Langues|Autres"}","niveau":0,"source":"expérience où il l'a pratiquée"}]
 niveau : 3 maîtrisé, 2 pratiqué, 1 notions. Ajoute aussi 8 à 12 compétences courantes de son métier absentes des CV avec "niveau": null, pour qu'il dise son niveau. N'invente rien.
 
 ${cvs.map((d) => d.contenu.slice(0, 4000)).join("\n\n---\n\n")}`, { cache: false });
@@ -2752,8 +2758,8 @@ function drawDossier(isNew) {
       <div class="grid2">
         <div class="field"><label for="f-poste">Poste</label><input id="f-poste" value="${esc(c.poste)}" placeholder="ex. ${esc(metierProfil() || "Chargé de clientèle")}"></div>
         <div class="field"><label for="f-entreprise">Société</label><input id="f-entreprise" list="dl-ent" value="${esc(c.entreprise)}">${datalist("dl-ent", uniq("entreprise"))}</div>
-        <div class="field"><label for="f-groupe">Groupe</label><input id="f-groupe" list="dl-grp" value="${esc(c.groupe)}" placeholder="ex. Safran, Stellantis…">${datalist("dl-grp", uniq("groupe"))}</div>
-        <div class="field"><label for="f-domaine">Domaine</label><input id="f-domaine" list="dl-dom" value="${esc(c.domaine)}">${datalist("dl-dom", [...new Set(DOMAINES.concat(uniq("domaine")))])}</div>
+        <div class="field"><label for="f-groupe">Groupe</label><input id="f-groupe" list="dl-grp" value="${esc(c.groupe)}" placeholder="ex. LVMH, Carrefour, Safran…">${datalist("dl-grp", uniq("groupe"))}</div>
+        <div class="field"><label for="f-domaine">Domaine</label><input id="f-domaine" list="dl-dom" value="${esc(c.domaine)}">${datalist("dl-dom", [...new Set(domaines().concat(uniq("domaine")))])}</div>
         <div class="field"><label for="f-ville">Ville</label><input id="f-ville" value="${esc(c.ville)}"></div>
         <div class="field"><label for="f-source">Plateforme</label><input id="f-source" list="dl-src" value="${esc(c.source)}">${datalist("dl-src", SOURCES)}</div>
         <div class="field"><label for="f-lien">Lien de l'offre</label><input id="f-lien" type="url" value="${esc(c.lien)}" placeholder="https://"></div>
@@ -2904,7 +2910,7 @@ function editDoc(id, type) {
     <div class="grid2">
       <div class="field"><label for="d-nom">Nom</label><input id="d-nom" value="${esc(editing.nom)}" placeholder="ex. Lettre bureau d'études"></div>
       <div class="field"><label for="d-type">Type</label><select id="d-type">${opts([["cv", "CV"], ["lettre", "Lettre de motivation"]], editing.type)}</select></div>
-      <div class="field"><label for="d-domaine">Domaine visé</label><input id="d-domaine" list="dl-dom2" value="${esc(editing.domaine)}">${datalist("dl-dom2", DOMAINES)}</div>
+      <div class="field"><label for="d-domaine">Domaine visé</label><input id="d-domaine" list="dl-dom2" value="${esc(editing.domaine)}">${datalist("dl-dom2", domaines())}</div>
       <div class="field"><span class="lbl">Fichier (PDF, Word…)</span>
         <div class="row">${editing.assetId ? `<a class="btn small" href="/_blob/${esc(editing.assetId)}" target="_blank" rel="noopener">Ouvrir ${esc(editing.fichier || "le fichier")}</a>` : ""}
         <label class="btn small" for="d-file">${editing.assetId ? "Remplacer" : "Joindre un fichier"}</label><input type="file" id="d-file" accept=".pdf,.doc,.docx,.odt,.txt,.md,image/*" hidden></div><span class="muted" id="d-file-name" style="font-size:.8rem"></span></div>
@@ -3061,6 +3067,7 @@ const msgModele = () => String((state.profil || {}).modeleMessage || "").trim();
 /* Ville de l'utilisateur, sans valeur par défaut */
 /* Métier de l'utilisateur, d'après son profil (titre, fiche d'accueil ou premier poste visé) */
 const metierProfil = () => { const p = state.profil || {}; return String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split("·")[0].trim(); };
+const estTechnique = () => proprio() || /ing[ée]ni|technici|m[ée]cani|bureau d|r&d|cao|dessinat/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 /* Préfère-t-il les entreprises qui recrutent en direct (fiche d'accueil, ou profil/main.preferenceDirect) ? */
 const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.typeEntreprise ? p.fiche.typeEntreprise === "direct" : !!p.preferenceDirect; };
