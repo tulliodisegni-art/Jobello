@@ -103,6 +103,7 @@ Réponds uniquement en JSON : {"Nom exact donné": "domaine.fr", ...}`, { modelT
   :root[data-theme=dark] .jl:not(.jl-ok){background:hsl(var(--jlh) 35% 24%);color:hsl(var(--jlh) 70% 82%)}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jl:not(.jl-ok){background:hsl(var(--jlh) 35% 24%);color:hsl(var(--jlh) 70% 82%)}}
   .cc-top .jl{margin-right:4px}
+  .cc-top>.cc-co{min-width:0;max-width:calc(100% - 40px)}
   .task.jl-row{grid-template-columns:34px minmax(0,1fr) auto 16px}
   .news-row .task.jl-row{grid-template-columns:34px minmax(0,1fr) auto}
   .task .jl-st{position:relative;width:34px;height:34px;display:grid;place-items:center}
