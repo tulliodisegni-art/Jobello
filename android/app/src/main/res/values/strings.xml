@@ -4,4 +4,6 @@
     <string name="title_activity_main">Jobolino</string>
     <string name="package_name">fr.officinadisegni.jobolino</string>
     <string name="custom_url_scheme">fr.officinadisegni.jobolino</string>
+    <string name="widget_nom">Ma recherche</string>
+    <string name="widget_description">Ta prochaine action, tes entretiens et les offres à trier.</string>
 </resources>
