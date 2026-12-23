@@ -526,7 +526,8 @@ details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-botto
 .of-pin.pos-bas { background: var(--s-follow); } .of-pin.pos-haut { background: var(--s-offer); }
 .of-l { position: absolute; top: 34px; transform: translateX(-50%); font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .of-pts { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; }
-.of-say { display: block; margin-top: 2px; font-style: italic; }
+.of-why { display: block; font-size: .88rem; }
+.of-say { display: block; margin-top: 2px; }
 .relance-box .seg { flex-wrap: wrap; } .mail-card ul.changes { margin: 0; padding-left: 1.1em; }
 .alerts, .dash { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .bars { display: flex; align-items: flex-end; gap: 6px; height: 104px; }
@@ -5055,7 +5056,7 @@ function offreAnalyseHTML(c) {
     <span class="lbl">Le salaire face au marché</span>
     <p style="margin:0">${a.marche ? `Pour ce poste${c.ville ? " à " + esc(c.ville) : ""}, on paie en général <b>${esc(a.marche)}</b>.` : ""} ${esc(a.verdict || "")}</p>
     ${barre}
-    ${pts.length ? `<span class="lbl">Ce que tu peux négocier</span><ol class="of-pts">${pts.map((x) => `<li><b>${esc(x.titre)}</b>${x.pourquoi ? `<span class="muted"> · ${esc(x.pourquoi)}</span>` : ""}${x.phrase ? `<span class="of-say">« ${esc(x.phrase)} »</span>` : ""}</li>`).join("")}</ol>` : ""}
+    ${pts.length ? `<span class="lbl">Ce que tu peux négocier</span><ol class="of-pts">${pts.map((x) => `<li><b>${esc(x.titre)}</b>${x.pourquoi ? `<span class="muted of-why">${esc(x.pourquoi)}</span>` : ""}${x.phrase ? `<span class="of-say">« ${esc(x.phrase)} »</span>` : ""}</li>`).join("")}</ol>` : ""}
     ${a.reponse ? `<span class="lbl">Ta réponse, prête à envoyer</span><textarea id="of-rep" rows="10">${esc(a.reponse)}</textarea><div class="row">${copyBtn("of-rep", "Copier la réponse")}<button type="button" class="small ghost" data-act="offre-ia">Refaire l'analyse</button></div>` : ""}
     <span class="muted" style="font-size:.78rem">Estimation de Claude${a.le ? " du " + fmt(a.le) : ""}, sans recherche web : à recouper (Glassdoor, APEC, ton réseau).</span></div>`;
 }
