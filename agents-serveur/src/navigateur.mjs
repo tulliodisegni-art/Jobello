@@ -41,8 +41,9 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
   if (c && c.t > Date.now() - 60000) return c.v;
   let v;
   // nom introuvable ou sans adresse : refusé (2e passe du 23/12/2026), le navigateur pourrait le résoudre autrement
-  try { const r = await resoudre(h); v = !r.length || r.some((x) => ipInterne(x.address)); } catch { v = true; }
-  cacheDns.set(h, { v, t: Date.now() });
+  let panne = false;
+  try { const r = await resoudre(h); v = !r.length || r.some((x) => ipInterne(x.address)); } catch { v = true; panne = true; }
+  if (!panne) cacheDns.set(h, { v, t: Date.now() }); // une panne DNS passagère n'est pas gardée en mémoire
   return v;
 }
 // Les redirections ne repassent pas par context.route : pour les pages, images et appels de la page, on va chercher la réponse
@@ -51,7 +52,8 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
 export async function garderReseau(route) {
   const req = route.request(), url = req.url();
   if (await hoteInterne(url)) return route.abort("blockedbyclient");
-  if (!/^https?:/i.test(url)) return route.continue();
+  // médias et flux (vidéo, EventSource) : pas lus d'un bloc en mémoire ; l'adresse est vérifiée ci-dessus, et la page ne peut pas lire leur contenu d'un autre site
+  if (!/^https?:/i.test(url) || req.resourceType() === "media" || req.resourceType() === "eventsource") return route.continue();
   let rep;
   try { rep = await route.fetch({ maxRedirects: 0 }); } catch { return route.abort("failed"); }
   const loc = rep.status() >= 300 && rep.status() < 400 ? rep.headers()["location"] : "";
