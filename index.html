@@ -5791,16 +5791,16 @@ function drawLive() {
   if (!live) { el.hidden = true; el.innerHTML = ""; return; }
   const curI = LIVE_STEPS.findIndex(([k]) => k === live.cur), body = el.querySelector(".live-body"), keep = body ? body.scrollTop : 0;
   const streamEl = el.querySelector(".dt.stream"), streamBottom = streamEl ? streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight < 24 : true;
-  el.className = "live" + (live.min ? " min" : "") + (live.state === "done" ? " done" : live.state === "err" ? " err" : "");
+  el.className = "live" + (live.min ? " min" : "") + (live.state === "done" ? " done" : live.state === "err" || live.state === "pause" ? " err" : "");
   const run = live.state === "run";
-  el.innerHTML = `<div class="live-head"><span class="live-dot" aria-hidden="true"></span><div class="lt"><b>${run ? "Je prépare ton dossier" : live.state === "done" ? "Dossier prêt" : "Préparation interrompue"} · ${esc(live.ent || live.titre || "")}</b><span></span></div>
+  el.innerHTML = `<div class="live-head"><span class="live-dot" aria-hidden="true"></span><div class="lt"><b>${run ? "Je prépare ton dossier" : live.state === "done" ? "Dossier prêt" : live.state === "pause" ? "Préparation en pause" : "Préparation interrompue"} · ${esc(live.ent || live.titre || "")}</b><span></span></div>
     <button type="button" class="small ghost" data-live="toggle" aria-expanded="${!live.min}">${live.min ? "Afficher" : "Masquer"}</button>
     ${run ? `<button type="button" class="small ghost" data-live="stop">Arrêter</button>` : `${live.candId ? `<button type="button" class="small primary" data-live="open">Ouvrir</button>` : ""}<button type="button" class="small ghost" data-live="close" aria-label="Fermer">✕</button>`}</div>
     <div class="live-body"><ol class="live-steps">${LIVE_STEPS.map(([k, todo, doing], i) => {
       const st = live.state === "done" || i < curI ? "ok" : i === curI && run ? "on" : i === curI ? "stop" : "wait";
       const d = live.det[k];
       return `<li class="${st}"><span class="ic" aria-hidden="true">${st === "stop" ? "!" : ""}</span><div><b>${st === "ok" ? LIVE_DONE[k] : st === "on" ? doing + "…" : todo}</b>${d ? `<div class="dt${d.stream ? " stream" : ""}">${d.html || esc(d.text || "")}</div>` : ""}</div></li>`;
-    }).join("")}</ol>${live.state === "err" && live.msg ? `<p class="muted" style="margin:10px 0 0;font-size:.85rem">${esc(live.msg)}</p>` : ""}</div>`;
+    }).join("")}</ol>${(live.state === "err" || live.state === "pause") && live.msg ? `<p class="muted" style="margin:10px 0 0;font-size:.85rem">${esc(live.msg)}</p>` : ""}</div>`;
   el.hidden = false; liveHead();
   const b = el.querySelector(".live-body"); if (b) b.scrollTop = keep;
   const s2 = el.querySelector(".dt.stream"); if (s2 && streamBottom) s2.scrollTop = s2.scrollHeight;
@@ -5852,6 +5852,8 @@ async function jobText(o) {
     return String(t || "").replace(/^[\s\S]*?\*\*Compensation:\*\*[^\n]*\n/, "").trim();
   } catch { return ""; }
 }
+/* Renvoie "ok", "cache" (l'appli est passée en arrière-plan pendant la préparation : l'iPhone coupe alors les requêtes),
+   "annule" ou "erreur". preparerGardees (postuler.js) s'en sert pour reprendre toute seule une préparation coupée. */
 async function prepDossier(url, btn) {
   const o = offerByUrl(url); if (!o) return toast("Offre introuvable, relance la recherche.");
   const dup = state.cands.find((c) => c.lien === o.url || offerKey(c) === offerKey(o));
@@ -5861,6 +5863,8 @@ async function prepDossier(url, btn) {
   if (prepBusy) return toast("Un dossier est déjà en préparation…");
   prepBusy = true; const lbl = btn.textContent; btn.disabled = true;
   const ctl = new AbortController(); liveStart(o, ctl);
+  let cache = document.hidden; const onVis = () => { if (document.hidden) cache = true; };
+  document.addEventListener("visibilitychange", onVis);
   try {
     btn.textContent = "Je lis l'offre…";
     liveStep("read", { text: o.jobId ? "J'ouvre l'offre complète sur Indeed…" : "Je reprends la description de l'offre…" });
@@ -5918,6 +5922,8 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
       historique: [{ date: todayISO(), texte: "Dossier préparé par Claude : résumé, CV, lettre et message" }]
     });
     liveStep("save", { text: "Lettre enregistrée. Je crée la candidature « À envoyer »…" });
+    // un autre appareil (site / iPhone) a pu finir le même dossier entre-temps : jamais deux dossiers pour une offre
+    if (state.cands.some((x) => x.lien === o.url)) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); if (cvAdapte) { try { await state.db.collection("documents").doc(cvAdapte).delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== cvAdapte); } throw { code: "doublon" }; }
     const id = await saveCand(c); if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
     live && (live.det.save = { text: "Lettre enregistrée dans CV & lettres.\nCandidature créée avec le statut « À envoyer »." });
     const a = state.alertes || { offres: [], vus: [] }; a.vus = [...(a.vus || []), o.url, offerKey(o)].slice(-400); state.alertes = a; try { await state.db.doc("alertes/jour").set(a); } catch {}
@@ -5925,11 +5931,16 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     toast("Dossier prêt"); prepBusy = false; renderPicks(); renderAlerts();
     liveEnd("done", `Prêt en ${secs} s`, id); if (live) { live.min = true; drawLive(); }
     openCand(id, null, { ...c, id });
+    return "ok";
   } catch (e) {
     prepBusy = false; btn.disabled = false; btn.textContent = lbl;
-    const m = e?.code === "cancelled" || e?.name === "AbortError" ? "Tu as arrêté la préparation. Rien n'a été enregistré." : e?.code === "save" ? "L'enregistrement a été refusé. Réessaie." : e?.code === "invalid_json" ? "Le dossier n'a pas abouti, réessaie." : aiError(e);
-    liveEnd("err", m); if (e?.code !== "save" && e?.code !== "cancelled") toast(m);
-  }
+    const annule = e?.code === "cancelled" || (e?.name === "AbortError" && ctl.signal.aborted);
+    if (e?.code === "doublon") { liveEnd("done", "Dossier déjà prêt"); if (live) { live.min = true; drawLive(); } return "ok"; }
+    if (cache && !annule) { liveEnd("pause", "Ton téléphone a mis l'appli en veille pendant la préparation. Elle reprend toute seule dès que tu reviens dans Jobolino."); return "cache"; }
+    const m = annule ? "Tu as arrêté la préparation. Rien n'a été enregistré." : e?.code === "save" ? "L'enregistrement a été refusé. Réessaie." : e?.code === "invalid_json" ? "Le dossier n'a pas abouti, réessaie." : aiError(e);
+    liveEnd("err", m); if (e?.code !== "save" && !annule) toast(m);
+    return annule ? "annule" : "erreur";
+  } finally { document.removeEventListener("visibilitychange", onVis); }
 }
 async function relanceAI(btn) {
   const c = editing, ta = $("#rl-msg"); if (!ta) return;
