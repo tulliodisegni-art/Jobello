@@ -65,6 +65,7 @@ export async function garderReseau(route) {
   for (let n = 0; ; n++) {
     try {
       const entetes = { ...req.headers() };
+      if (n) { delete entetes.host; if (!corps) { delete entetes["content-length"]; delete entetes["content-type"]; } } // saut suivant : en-têtes du nouveau domaine
       if (n && new URL(ici).origin !== new URL(url).origin) { delete entetes.cookie; delete entetes.authorization; }
       rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { maxRedirects: 0 });
     } catch { return route.abort("failed"); }
