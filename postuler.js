@@ -81,7 +81,9 @@
   const cpCand = (e) => !!(e && e.agent === "coachplus");
   // Coach+ mis : ⚡ reste là tant que des candidatures d'avant la bascule (ou swipées sur le site) attendent tes agents Claude
   const claudeAttend = () => { try { return (state.cands || []).some((c) => c.statut === "a_envoyer" && c.envoi && !cpCand(c.envoi) && ["valide", "en_cours"].includes(c.envoi.statut)) || (state.demandes?.liste || []).some((d) => d.auto && ["en_attente", "en_preparation"].includes(d.statut)); } catch { return false; } };
-  const lancerMode = () => !!(lien && lien.lancer) && (!cpMoi() || claudeAttend()); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
+  // … et ⚡ ne s'affiche pas quand seules des candidatures Coach+ attendent (tes agents Claude n'y ont rien à faire)
+  const cpAttend = () => { try { return (state.cands || []).some((c) => c.statut === "a_envoyer" && cpCand(c.envoi) && ["valide", "en_cours", "a_valider"].includes(c.envoi.statut)); } catch { return false; } };
+  const lancerMode = () => !!(lien && lien.lancer) && (claudeAttend() || (!cpMoi() && !cpAttend())); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
   const occupe = () => lancerMode() && !!lien.enCours; // un passage des agents est en cours
   const cand = (id) => state.cands.find((c) => c.id === id);
   const nextSlot = () => { const S = slots(), m = parisMin(), s = S.find((x) => x > m); return s != null ? hhmm(s) : "demain " + hhmm(S[0]); };
@@ -128,7 +130,8 @@
 
   /* ---------- Les offres à faire défiler ---------- */
   const isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire";
-  const aDefiler = () => openOffers().filter((o) => !demandeOf(o)).sort((x, y) => isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50));
+  const enPrep = new Set(); // offres gardées dont le dossier est en train de se préparer : on ne les repropose pas
+  const aDefiler = () => openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50));
   window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
   /* ---------- Le deck ---------- */
@@ -158,14 +161,18 @@
       if (liste.length) toast(`C'est envoyé à Claude : ${liste.length > 1 ? "tes dossiers arriveront" : "ton dossier arrivera"} dans Candidatures d'ici une heure environ, rien d'autre à faire.`);
       return;
     }
-    for (let k = 0; k < liste.length; k++) {
-      const o = liste[k], btn = document.createElement("button");
-      if (typeof prepDossier !== "function") break;
-      if (liste.length > 1) toast(`Dossier ${k + 1} sur ${liste.length} : ${o.entreprise || o.titre || "offre"}`);
-      if (state.cands.some((c) => c.lien === o.url)) continue; // déjà un dossier
-      try { await prepDossier(o.url, btn); } catch {}
-      if (!btn.disabled) break; // annulé ou en erreur : on s'arrête là, les autres offres restent à trier
-    }
+    liste.forEach((o) => enPrep.add(o.url));
+    try {
+      for (let k = 0; k < liste.length; k++) {
+        const o = liste[k], btn = document.createElement("button");
+        if (typeof prepDossier !== "function") break;
+        if (liste.length > 1) toast(`Dossier ${k + 1} sur ${liste.length} : ${o.entreprise || o.titre || "offre"}`);
+        if (state.cands.some((c) => c.lien === o.url)) { enPrep.delete(o.url); continue; } // déjà un dossier
+        try { await prepDossier(o.url, btn); } catch {}
+        enPrep.delete(o.url);
+        if (!btn.disabled) break; // annulé ou en erreur : on s'arrête là, les autres offres restent à trier
+      }
+    } finally { liste.forEach((o) => enPrep.delete(o.url)); }
   }
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
@@ -454,6 +461,7 @@
     }
     if (a === "stop") c.envoi = { ...c.envoi, statut: "annulee", auto: false, annuleLe: new Date().toISOString() };
     if (await saveCand(c)) {
+      if (cpCand(c.envoi) && (a === "ok" || a === "retry")) { toast("C'est noté : ton agent Coach+ s'en occupe depuis le serveur, rien d'autre à faire"); closeSheet(); render(); preparer(); return; }
       toast(a === "fait" ? "Bravo, elle est envoyée. Je te rappelle de relancer dans 7 jours." : a === "stop" ? "D'accord, les agents n'y touchent plus" : relie() ? "C'est parti : un agent l'envoie tout de suite" : lance ? "C'est noté : sur la page Claude, touche « Exécuter maintenant »" : occupe() ? "C'est noté : ton agent la reprend dans ce passage, rien d'autre à faire" : lancerMode() ? "C'est noté : touche ⚡ « Lancer mes agents maintenant »" : `Les agents l'enverront vers ${nextSlot()}`);
       closeSheet(); render(); preparer();
       if (lancerMode() && !lance && a !== "stop" && a !== "fait") setTimeout(() => { try { drawPanel(); document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {} }, 300);

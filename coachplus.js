@@ -52,8 +52,8 @@
         let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
         if (!consigne) continue;
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
-        // le propriétaire qui a coché « Me demander un dernier OK » valide lui-même chaque envoi (bouton « Envoyer »)
-        const ok = owner() && !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
+        // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
+        const ok = !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
         c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);
