@@ -1421,7 +1421,7 @@ function homeTasks() {
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: `Candidature ${ent} : elle est partie ?`, s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
     if (c.statut === "a_envoyer" && sansPresta() && modeOf(c) === "prestataire") return; // offres de prestataires refusées dans le profil : on ne les propose plus
     if (c.statut === "a_envoyer" && c.decision !== "stop") return T.push({ ...base, p: 3, k: "send", t: `Postuler chez ${ent}`, w: c.analyse ? `${c.analyse.score} %` : "", score: c.analyse?.score ?? 50, presta: modeOf(c) === "prestataire" });
-    if (needsRecruiter(c)) return T.push({ ...base, p: 5, k: "li", t: `Trouver un contact chez ${ent}`, s: "Un message à la bonne personne double tes chances", task: "li" });
+    // 24/12/2026 (Tullio) : « Trouver un contact » n'est plus une tâche à faire, juste une suggestion facultative dans la fiche (tiroir Échanges et relances)
   });
   const net = state.contacts.filter(contactDue);
   if (net.length) T.push({ p: 4, k: "net", t: `${net.length} message${net.length > 1 ? "s" : ""} LinkedIn à envoyer`, s: `${sentToday()} / ${LI_LIMIT} envoyés aujourd'hui`, href: "#contacts" });
@@ -1642,7 +1642,6 @@ function agendaEvents() {
   const today = todayISO(), ev = [];
   state.cands.forEach((c) => {
     if (ownRelance(c)) ev.push({ date: c.prochaineRelance, kind: "Relance", st: "relancee", c, key: "r-" + c.id });
-    if (needsRecruiter(c) && !ownRelance(c)) ev.push({ date: today, kind: "Trouver un recruteur LinkedIn", st: "relancee", c, task: "li", key: "li-" + c.id });
     if (c.dateEntretien && c.dateEntretien >= today && !archivedCand(c)) ev.push({ date: c.dateEntretien, kind: "Entretien" + (c.heureEntretien ? " à " + c.heureEntretien : ""), st: "entretien", c, key: "e-" + c.id });
   });
   state.contacts.forEach((p) => { if (p.prochaineAction && !FINAL.includes(p.etape) && !contactMuted(p)) ev.push({ date: p.prochaineAction, p, st: "", kind: nextActionLabel(p), key: "p-" + p.id }); });
@@ -4560,7 +4559,7 @@ function drawCandSum() {
   const canRel = !archivedCand(c) && c.statut !== "a_envoyer" && c.statut !== "offre";
   const routes = canRel ? relanceRoutes(c) : [], rt = routes[sumRoute] || routes[0];
   const pc = viaContact(c);
-  const urgent = isDue(c) || needsRecruiter(c) || (!!pc && (pc.prochaineAction || "9") <= todayISO());
+  const urgent = isDue(c) || (!!pc && (pc.prochaineAction || "9") <= todayISO());
   const md = modeOf(c), chips = [canalLabel(c), MODEL[md], c.ville, c.contrat, c.salaire, c.dateEnvoi && !["envoyee", "relancee"].includes(c.statut) && `Envoyée le ${fmt(c.dateEnvoi)}`].filter(Boolean);
   const next = pc ? `Relance via ${pc.nom}${pc.prochaineAction ? " le " + fmt(pc.prochaineAction) : ""}` : ownRelance(c) ? (isDue(c) ? "Relance à faire maintenant" : `Prochaine relance le ${fmt(c.prochaineRelance)}`) : "";
   const fold = (t, sub, body, open, id) => body ? `<details class="sec"${id ? ` id="${id}"` : ""}${open ? " open" : ""}><summary>${t} <small>${esc(sub || "")}</small></summary><div class="body">${body}</div></details>` : "";
@@ -4571,7 +4570,7 @@ function drawCandSum() {
     + salaryLine(c, societeOf(c))
     + `<details class="annonce" id="annonce"><summary>${c.description || c.annonce ? "Lire l'annonce complète" : "Annonce non gardée"}</summary>${c.description || c.annonce ? annonceHTML(c) : `<p class="muted" style="margin:0;font-size:.88rem">Ouvre l'offre tant qu'elle est en ligne, copie son texte et colle-le dans « Modifier les infos » (Texte de l'offre) : tu pourras la relire ici même quand l'annonce aura disparu.</p>`}</details>`
     + `<div class="row">${offerLinks(c, false)}</div>`;
-  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? "Trouver un recruteur LinkedIn" : "Relancer"}</span>${rt.k !== "contact" ? langBtns(relLang(c), "rl-lang") : ""}
+  const relBox = rt ? `<div class="relance-box"><span class="lbl" style="font-weight:600">${needsRecruiter(c) && rt.k === "li" ? `Trouver un recruteur LinkedIn <small class="muted" style="font-weight:400">facultatif</small>` : "Relancer"}</span>${rt.k !== "contact" ? langBtns(relLang(c), "rl-lang") : ""}
       ${routes.length > 1 ? `<div class="seg" role="group" aria-label="Comment relancer">${routes.map((x, i) => `<button type="button" data-route="${i}" aria-pressed="${x === rt}">${esc(x.label)}</button>`).join("")}</div>` : ""}
       <p class="muted" style="margin:0;font-size:.88rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
