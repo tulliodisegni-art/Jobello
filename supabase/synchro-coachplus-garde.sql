@@ -4,8 +4,11 @@
 -- version (« valide ») revenait des deux côtés et le serveur la renvoyait. Maintenant, pour une candidature dont
 -- envoi.agent = 'coachplus', l'envoi ne recule jamais (comparaison date par date, voir envoi_recule). « Réessayer », « Envoyer » et « Ne pas l'envoyer »
 -- posent une date neuve et passent. Après une fusion, le document fusionné est noté au journal pour repartir vers l'autre base.
--- À lancer dans LES DEUX bases (Jobello vvxkkq… et Jobolino plfxbkyx…), avant d'activer Coach+ sur le compte de Tullio.
--- Rejouable. Pour revenir en arrière : relancer la partie 00 de supabase/synchro-tullio.sql.
+-- À lancer SEULEMENT dans la base Jobolino (plfxbkyx…), celle où le serveur Coach+ travaille, avant d'activer Coach+ sur le compte
+-- de Tullio. Pas dans la base Jobello : avec la garde des deux côtés, les deux copies peuvent rester différentes et se renvoyer le
+-- document à chaque minute (essai du 24/12 : 6 à 12 cas sur 1200). D'un seul côté : aucun cas sur 4200, aucun double envoi.
+-- Rejouable. Pour revenir en arrière : éteindre d'abord Coach+ sur le compte de Tullio, puis relancer la partie 00 de
+-- supabase/synchro-tullio.sql (les deux petites fonctions envoi_date et envoi_recule restent, sans effet).
 
 -- Une date de l'envoi, ou null si elle manque ou ne se lit pas (une date mal écrite ne doit jamais bloquer la synchro)
 create or replace function synchro.envoi_date(e jsonb, k text) returns timestamptz language plpgsql stable set search_path to '' as $$
@@ -17,14 +20,19 @@ end $$;
 -- La copie reçue ferait-elle reculer l'envoi d'une candidature Coach+ ? On compare date par date (même clé, donc même horloge :
 -- debut et fin viennent du serveur, valideLe, relanceLe et annuleLe de l'appareil). Elle recule si une date locale est plus
 -- récente ou lui manque, sans qu'elle apporte elle-même une date plus neuve. Si chacune a du neuf (ex. « Réessayer » sur le
--- site pendant que l'agent envoie), l'envoi en cours gagne : on n'interrompt jamais un agent au travail.
+-- site pendant que l'agent envoie), l'envoi en cours gagne, sauf
+-- « Annuler l'envoi », qui doit toujours arrêter l'agent.
 create or replace function synchro.envoi_recule(local jsonb, recu jsonb) returns boolean language sql stable set search_path to '' as $$
   with k(c) as (select unnest(array['debut', 'fin', 'demandeLe', 'valideLe', 'relanceLe', 'annuleLe'])),
-  d as (select synchro.envoi_date(local->'envoi', c) l, synchro.envoi_date(recu->'envoi', c) r from k)
+  d as (select c, synchro.envoi_date(local->'envoi', c) l, synchro.envoi_date(recu->'envoi', c) r from k)
   select coalesce(local->'envoi'->>'agent', '') = 'coachplus'
+     -- « Annuler l'envoi » (annuleLe plus neuf) arrête aussi un agent au travail : il relit la fiche avant chaque clic
+     and not (local->'envoi'->>'statut' = 'en_cours' and coalesce(recu->'envoi'->>'statut', '') in ('pause', 'annulee')
+              and exists (select 1 from d where c = 'annuleLe' and r is not null and (l is null or r > l)))
      and coalesce(recu->'envoi'->>'statut', '') <> 'envoyee'  -- « envoyée » gagne toujours, d'un côté comme de l'autre : les deux bases se rejoignent
      and ((local->'envoi'->>'statut' = 'envoyee' and coalesce(recu->'envoi'->>'statut', '') <> 'envoyee')  -- une candidature partie ne redevient jamais « à envoyer » ni « annulée »
-      or (local->'envoi'->>'statut' = 'en_cours' and recu->'envoi'->>'statut' = 'valide')  -- « Réessayer » pendant que l'agent envoie : ignoré (le serveur reprend seul après 45 min)
+      or (local->'envoi'->>'statut' = 'en_cours' and recu->'envoi'->>'statut' = 'valide'
+          and not exists (select 1 from d where c in ('debut', 'fin') and r is not null and (l is null or r > l)))  -- sauf si le serveur a déjà fini ce travail-là ; « Réessayer » pendant que l'agent envoie : ignoré (le serveur reprend seul après 45 min)
       or exists (select 1 from d where l is not null and (r is null or r < l))
      and (not exists (select 1 from d where r is not null and (l is null or r > l)) or local->'envoi'->>'statut' = 'en_cours'));
 $$;
