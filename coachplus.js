@@ -88,26 +88,26 @@
   const usd = (n, d = 2) => (+n).toFixed(d).replace(".", ",") + " $";
   const eur = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const css = `
-  .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
-  .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8rem;line-height:1.3}
+  .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
+  .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8125rem;line-height:1.3}
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
-  .cp-ov h2{margin:0;font-size:1.05rem}.cp-ov .cp-raison{font-size:.86rem;color:var(--muted,#5a6172);margin:2px 0 8px}
-  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:14px;position:relative}
+  .cp-ov h2{margin:0;font-size:1rem}.cp-ov .cp-raison{font-size:.875rem;color:var(--muted,#5a6172);margin:2px 0 8px}
+  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:12px;position:relative}
   .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
-  .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.72rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:99px}
+  .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.75rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:999px}
   .cp-touche{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;animation:cpt .5s ease-out forwards}
   .cp-ligne{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-  .cp-ligne input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border-radius:12px;border:1px solid var(--line,#d5dbe0);background:var(--surface,#fff);color:inherit}
+  .cp-ligne input{flex:1;min-width:0;font:inherit;font-size:1rem;padding:10px 12px;min-height:44px;border-radius:12px;border:1px solid var(--line,#d5dbe0);background:var(--surface,#fff);color:inherit}
   .cp-ligne button{min-height:44px;padding:8px 12px;border-radius:12px;font-weight:600}
-  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1.02rem;font-weight:800;border-radius:14px;background:#1e8c6e;color:#fff;border:0}
-  .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:16px;padding:14px;background:var(--surface,#fff)}
-  .cp-card h3{margin:0 0 6px;font-size:1.05rem}
-  .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:10px;font-size:.88rem;line-height:1.45}
+  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1rem;font-weight:800;border-radius:12px;background:#1e8c6e;color:#fff;border:0}
+  .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:18px;padding:14px;background:var(--surface,#fff)}
+  .cp-card h3{margin:0 0 6px;font-size:1rem}
+  .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:12px;font-size:.875rem;line-height:1.45}
   .cp-ov input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0}
-  .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.6rem;font-weight:800}
-  .cp-tab{width:100%;border-collapse:collapse;font-size:.85rem}.cp-tab td,.cp-tab th{padding:5px 4px;border-bottom:1px solid var(--line,#e3e7ea);text-align:right}.cp-tab td:first-child,.cp-tab th:first-child{text-align:left}
+  .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.75rem;font-weight:800}
+  .cp-tab{width:100%;border-collapse:collapse;font-size:.875rem}.cp-tab td,.cp-tab th{padding:5px 4px;border-bottom:1px solid var(--line,#e3e7ea);text-align:right}.cp-tab td:first-child,.cp-tab th:first-child{text-align:left}
   .cp-neg{color:#c0392b}.cp-pos{color:#1e8c6e}
   @keyframes cpin{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
   @keyframes cpt{from{transform:scale(.6);opacity:1}to{transform:scale(1.6);opacity:0}}`;
@@ -141,7 +141,7 @@
       <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
       <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
       <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
-      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.85rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.85rem;color:#c0392b" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
+      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:#c0392b" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
     document.body.appendChild(ov); try { lockScroll(); } catch {}
     const img = ov.querySelector("#cp-img"), etat = ov.querySelector("#cp-etat"), txt = ov.querySelector("#cp-txt");
     let fini = false, url = null, timer = null, enVol = false;
@@ -284,10 +284,10 @@
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
   function boiteMail() {
-    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${transfert()}${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
+    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${transfert()}${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
-    if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
-    return `<div class="cp-gmail" style="margin-top:10px;font-size:.9rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : ""}</div>`;
+    if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
+    return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : ""}</div>`;
   }
   // Transfert (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
   // pour lire les réponses des recruteurs, la boîte de la personne (Gmail ou autre) transfère ses mails vers SON adresse
@@ -349,7 +349,7 @@
     const src = source(), g1 = gmailOk(), g2 = transfertOk(), t = (gmail && gmail.transfert) || {};
     const coche = (ok, n) => `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;flex:none;font-weight:700;${ok ? "background:var(--ok,#1f8a5b);color:#fff" : "border:2px solid currentColor;opacity:.6"}">${ok ? "✓" : n}</span>`;
     const carte = (ok, n, corps, terne) => `<div class="cp-card" style="display:flex;gap:10px;${terne ? "opacity:.55" : ""}"><div>${coche(ok, n)}</div><div style="flex:1;min-width:0">${corps}</div></div>`;
-    const choix = `<div class="cp-card"><b>Où arrivent tes mails ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>${src && src !== "gmail" ? `<p class="muted" style="margin:6px 0 0;font-size:.85rem">Pas besoin de Gmail : ta boîte me fait suivre tes mails directement.</p>` : ""}</div>`;
+    const choix = `<div class="cp-card"><b>Où arrivent tes mails ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>${src && src !== "gmail" ? `<p class="muted" style="margin:6px 0 0;font-size:.875rem">Pas besoin de Gmail : ta boîte me fait suivre tes mails directement.</p>` : ""}</div>`;
     const connecter = (facultatif) => `
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
           ${facultatif ? `<li>Pas encore de Gmail ? ${`<a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a>`} (2 minutes, choisis « Pour mon usage personnel »).</li>` : ""}
@@ -363,7 +363,7 @@
         : terne ? `<p class="muted" style="margin:4px 0 0">Après l'étape 1 : Gmail me transférera une copie de tes mails pour que je lise les réponses des recruteurs.</p>`
         : `<p style="margin:4px 0 0">${E(NOMS[src] && src !== "autre" ? NOMS[src] : "Ta boîte")} me transfère une copie de tes mails : je lis les réponses des recruteurs (entretiens, refus, demandes) et je range chacune dans la bonne fiche. Les autres mails sont ignorés. À faire une seule fois.</p>
         ${gmail && gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${etapes(src)}` : `<p class="muted">Ton adresse Jobolino arrive dans un instant…</p>`}
-        <p class="muted" style="margin:8px 0 0;font-size:.85rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule dès que je recevrai ton premier mail transféré."}</p>
+        <p class="muted" style="margin:8px 0 0;font-size:.875rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule dès que je recevrai ton premier mail transféré."}</p>
         <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>`}`, terne);
     let etapesHtml = "";
     if (!src) etapesHtml = "";
@@ -373,11 +373,11 @@
         ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées et tes relances partent de ${E(gmail.email)}. Pense à faire suivre aussi les mails de ce Gmail à ton adresse Jobolino (mêmes gestes, dans Gmail).</p>`
         : `<p style="margin:4px 0 0">Sans rien de plus, tes réponses t'attendent sur chaque fiche et tu les envoies d'un geste depuis ton téléphone. Pour que je les envoie moi-même et que tes relances partent toutes seules, il faut un Gmail : ${E(NOMS[src] && src !== "autre" ? NOMS[src] : "ta boîte")} ne me laisse pas envoyer à ta place.</p>${connecter(true)}`}`);
     const fini = mailsFaits();
-    return `<h2 style="font-size:1.3rem">📩 Branche tes mails</h2>
+    return `<h2 style="font-size:1.375rem">📩 Branche tes mails</h2>
       <p style="margin:0">Pour que ton agent suive tout comme un vrai assistant : il lit les réponses des recruteurs, met tes candidatures à jour, te prévient d'un entretien et prépare tes réponses. Cinq minutes, une seule fois.</p>
       ${choix}${etapesHtml}
-      ${fini ? `<div class="cp-card cp-plus"><b>Tout est branché ✓</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche ${g1 ? "et ne partent qu'après ton « Valider et envoyer » (sauf si tu coches « Répondre tout seul aux recruteurs » dans Coach+)" : "et tu les envoies d'un geste"}.</p></div>` : `<p class="muted" style="font-size:.85rem;margin:0">Tu peux le finir plus tard : le guide est aussi dans le bloc Coach+ de l'accueil.</p>`}
-      <p class="muted" style="font-size:.8rem;margin:0">Tu peux tout débrancher quand tu veux depuis Coach+. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
+      ${fini ? `<div class="cp-card cp-plus"><b>Tout est branché ✓</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche ${g1 ? "et ne partent qu'après ton « Valider et envoyer » (sauf si tu coches « Répondre tout seul aux recruteurs » dans Coach+)" : "et tu les envoies d'un geste"}.</p></div>` : `<p class="muted" style="font-size:.875rem;margin:0">Tu peux le finir plus tard : le guide est aussi dans le bloc Coach+ de l'accueil.</p>`}
+      <p class="muted" style="font-size:.8125rem;margin:0">Tu peux tout débrancher quand tu veux depuis Coach+. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
   }
   function guide(auto) {
     if (owner() || !etat || !etat.actif) return;
@@ -402,7 +402,7 @@
   // ton « Valider et envoyer ». Jamais pour une proposition d'embauche. Réglage : profil.coachplus.reponsesAuto.
   const repAutoOn = () => !!(state && state.profil && state.profil.coachplus && state.profil.coachplus.reponsesAuto);
   function caseAuto() {
-    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.85rem">${repAutoOn() ? "Activé : j'accepte les entretiens proposés (ou je propose d'autres moments si tu as déjà un entretien ce jour-là) et je réponds aux autres mails sans attendre ta validation. Jamais pour une proposition d'embauche." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.875rem">${repAutoOn() ? "Activé : j'accepte les entretiens proposés (ou je propose d'autres moments si tu as déjà un entretien ce jour-là) et je réponds aux autres mails sans attendre ta validation. Jamais pour une proposition d'embauche." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
   }
   async function basculerAuto(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), reponsesAuto: !!on, reponsesAutoLe: new Date().toISOString() };
@@ -461,17 +461,17 @@
     const ici = defini ? (r ? `dans un rayon de ${r} km autour de chez toi` : "dans toute la France") : "dans ta zone";
     const jours = Math.round(fen) > 1 ? `ces ${Math.round(fen)} derniers jours` : "depuis hier";
     const dit = `<b>${ici.charAt(0).toUpperCase() + ici.slice(1)}, j'ai trouvé seulement ${n} offre${n > 1 ? "s" : ""} où ton CV correspond à 50 % ou plus</b> ${jours}. Pour envoyer tes ${etat.plafond} candidatures, il en faudrait environ ${besoin}.`;
-    if (defini && !r) return `<p class="muted" style="margin:10px 0 0;font-size:.9rem">${dit} Peu d'offres correspondent vraiment à ton profil en ce moment : je préfère en envoyer moins que postuler au hasard. Tu peux ajouter d'autres postes visés dans ta fiche.</p>`;
+    if (defini && !r) return `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${dit} Peu d'offres correspondent vraiment à ton profil en ce moment : je préfère en envoyer moins que postuler au hasard. Tu peux ajouter d'autres postes visés dans ta fiche.</p>`;
     const plus = [50, 100, 200].filter((k) => !r || k > r);
-    return `<div style="margin-top:10px;font-size:.9rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
+    return `<div style="margin-top:10px;font-size:.875rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
   }
 
   // Accord avant l'activation (règle Apple 5.1.2) : ce que l'agent envoie, à qui, et le droit de refuser
-  const ACCORD_IA = `<div class="cp-card" style="font-size:.9rem"><b>Ce que ton agent envoie, et à qui</b>
+  const ACCORD_IA = `<div class="cp-card" style="font-size:.875rem"><b>Ce que ton agent envoie, et à qui</b>
       <p style="margin:6px 0 0">À <b>Claude (Anthropic)</b>, l'IA qui fait le travail : ta fiche, ton CV et les offres trouvées, pour trier les offres, adapter ton CV et écrire tes lettres.</p>
       <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même.</p>
       <p class="muted" style="margin:6px 0 0">Tu peux refuser : ferme cette fenêtre, rien n'est envoyé, et Jobolino reste utilisable sans Coach+. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que mon agent envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que mon agent envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
   function feuille(html) {
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
@@ -500,7 +500,7 @@
   }
   function moiOn() {
     const pret = !!(etat && etat.actif);
-    const f = feuille(`<div class="cp-plus"><h2 style="font-size:1.3rem;margin:0 0 6px">Tester Coach+ avec ton compte</h2>
+    const f = feuille(`<div class="cp-plus"><h2 style="font-size:1.375rem;margin:0 0 6px">Tester Coach+ avec ton compte</h2>
         <p>Tes prochaines candidatures partiront exactement comme pour un client Coach+ : tu swipes, tu touches « Préparer mes dossiers », Claude écrit ton CV et ta lettre, puis l'agent du serveur remplit le formulaire et envoie, même ordinateur et téléphone éteints. Plus de page « Exécuter maintenant ».</p>
         <p>Tes agents Claude ne touchent plus à ces candidatures-là, il n'y a donc pas de double envoi. Ils continuent le reste (dossiers de compétences, mails à valider). Chaque candidature coûte un peu d'IA, environ 0,30 € (estimation de décembre), visible dans le tableau des coûts.</p>
         <p class="muted" style="margin-bottom:0">Tu reviens à tes agents Claude quand tu veux, d'un bouton.</p></div>
@@ -529,7 +529,7 @@
     if (!retractable()) return;
     const L = retr.achats, s = supa(), k = (state.profil && state.profil.kit) || {}, u = (s && s.user) || {};
     const nom = (state.profil && state.profil.nom) || k.nom || "", mail = u.email || (state.profil && state.profil.email) || "";
-    const f = feuille(`<h2 style="font-size:1.3rem">Renoncer au contrat</h2>
+    const f = feuille(`<h2 style="font-size:1.375rem">Renoncer au contrat</h2>
       <p style="margin:0">Tu as 14 jours après l'achat pour changer d'avis, sans donner de raison.</p>
       <label style="display:grid;gap:4px">Achat à annuler<select id="cp-r-achat">${L.map((a) => `<option value="${E(a.id)}">${E(a.nom)} · ${E(dateFr(a.achete_le))}</option>`).join("")}</select></label>
       <label style="display:grid;gap:4px">Ton nom<input id="cp-r-nom" type="text" autocomplete="name" maxlength="120" value="${E(nom)}"></label>
@@ -552,8 +552,8 @@
   }
   function accuse(d) {
     const url = URL.createObjectURL(new Blob([d.accuse], { type: "text/plain;charset=utf-8" }));
-    const f = feuille(`<h2 style="font-size:1.3rem">Rétractation bien reçue</h2>
-      <div class="cp-card" style="white-space:pre-line;overflow-wrap:anywhere;font-size:.9rem;line-height:1.45">${E(d.accuse)}</div>
+    const f = feuille(`<h2 style="font-size:1.375rem">Rétractation bien reçue</h2>
+      <div class="cp-card" style="white-space:pre-line;overflow-wrap:anywhere;font-size:.875rem;line-height:1.45">${E(d.accuse)}</div>
       <p style="margin:0">${d.mail ? `Une copie part à ${E(d.email)}.` : "Enregistre cet accusé de réception : il prouve ta demande."} Tu le retrouves aussi dans Coach+.</p>
       ${d.store === "APP_STORE" ? `<a class="btn primary" href="https://reportaproblem.apple.com" target="_blank" rel="noopener" style="text-align:center">Demander le remboursement à Apple</a>` : ""}
       <a class="btn" href="${url}" download="retractation-${E(d.reference)}.txt" style="text-align:center">Enregistrer l'accusé de réception</a>`);
@@ -562,7 +562,7 @@
   function accuses() {
     const L = demandes(); if (!L.length) return;
     if (L.length === 1) return accuse(L[0]);
-    const f = feuille(`<h2 style="font-size:1.3rem">Mes rétractations</h2>${L.map((d, i) => `<button type="button" class="ghost" data-cpr="${i}">${E(d.reference)} · ${E(dateFr(d.demande_le))}</button>`).join("")}`);
+    const f = feuille(`<h2 style="font-size:1.375rem">Mes rétractations</h2>${L.map((d, i) => `<button type="button" class="ghost" data-cpr="${i}">${E(d.reference)} · ${E(dateFr(d.demande_le))}</button>`).join("")}`);
     f.ov.addEventListener("click", (e) => { const b = e.target.closest("[data-cpr]"); if (b) { f.fermer(); accuse(L[+b.dataset.cpr]); } });
   }
 
@@ -580,7 +580,7 @@
     if (!apercuSeul && betaLibre()) return offreBeta();
     if (!apercuSeul && (!etat || !etat.ouvert)) return offreFermee();
     const P = pass(), R = recharge(), A = apercuSeul ? null : window.jobelloAchats, actif = !apercuSeul && etat && etat.actif;
-    const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
+    const f = feuille(`<h2 style="font-size:1.375rem">Coach+</h2>
       ${apercuSeul ? BANDE_APERCU(etat && etat.beta ? ["apercu-beta", "Voir l'essai offert"] : null) : `${bientotFini()}${passFini() ? `<div class="cp-card">${finiCarte()}</div>` : ""}`}
       <div class="cp-card cp-plus">
         ${actif ? `<p><b>Ton pass est actif${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p>` : `<div class="cp-prix">${E(String(P.prix).replace(".", ","))} €</div><p style="margin-top:0">Une seule fois, pour ${P.jours} jours. Pas d'abonnement : rien ne se renouvelle tout seul.</p>`}
@@ -593,12 +593,12 @@
       </div>
       <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
       ${A && !actif ? ACCORD_IA : ""}
-      ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
-        <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-debut" style="margin-top:3px"> Je demande que mon agent commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>
+      ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-debut" style="margin-top:3px"> Je demande que mon agent commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
-        <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
+        <div class="row"><button type="button" class="ghost" style="font-size:.875rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
       : apercuSeul ? `<button type="button" class="primary" disabled>Prendre le pass · ${prixPass()} €</button>` : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
-      <p class="muted" style="font-size:.8rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="muted" style="font-size:.8125rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       ${apercuSeul ? "" : lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
@@ -634,14 +634,14 @@
   // Paiement coupé (bêta) : l'état du pass ou de la bêta, jamais un prix ni un bouton d'achat
   function offreFermee() {
     const a = etat && etat.actif, b = a && etat.palier === "beta";
-    feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
+    feuille(`<h2 style="font-size:1.375rem">Coach+</h2>
       <div class="cp-card cp-plus">${a
         ? `<p style="margin-top:0"><b>${b ? "Ton essai offert est actif" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>${bientotFini()}`
         : passFini() ? finiCarte() : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
   }
   function offreBeta(apercuSeul) {
     const B = (etat && etat.beta) || { envois: 50, jours: 30 };
-    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · essai offert</h2>${apercuSeul ? BANDE_APERCU(["apercu-pass", "Voir l'offre payante"]) : ""}
+    const f = feuille(`<h2 style="font-size:1.375rem">Coach+ · essai offert</h2>${apercuSeul ? BANDE_APERCU(["apercu-pass", "Voir l'offre payante"]) : ""}
       <div class="cp-card cp-plus">
         <div class="cp-prix">Offert</div><p style="margin-top:0">Coach+ t'est offert pour essayer : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours, une seule fois par compte et pour un nombre de places limité. Aucun paiement, rien à résilier.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
@@ -653,9 +653,9 @@
       </div>
       <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
       ${ACCORD_IA}
-      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
       <button type="button" class="primary" id="cp-beta" disabled>Activer mon essai offert</button>
-      <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="muted" style="font-size:.8125rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
     const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris"), ia = f.$("#cp-ia");
     if (apercuSeul) return;
@@ -701,7 +701,7 @@
     const M = a.mois || {}, cfg = a.config || {};
     const venteNet = (M.ventes_eur || 0) / (1 + H.tva) * (1 - H.store), iaMois = (M.cout_usd || 0) * usdEur;
     let R = []; try { const x = await s.sb.rpc("coachplus_retractations"); if (!x.error && x.data) R = x.data; } catch {}
-    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · tableau des coûts</h2>
+    const f = feuille(`<h2 style="font-size:1.375rem">Coach+ · tableau des coûts</h2>
       ${R.length ? `<div class="cp-card"><h3>Rétractations à traiter</h3>${R.map((d) => `<div style="margin:8px 0;overflow-wrap:anywhere"><b>${E(d.nom)}</b> · ${E(d.email)}<br><span class="muted">${E(d.produit)}, acheté le ${E(dateFr(d.achete_le))}, demande du ${E(dateFr(d.demande_le))} · ${E(d.reference)}. ${d.store === "PLAY_STORE" ? "À rembourser dans Play Console › Gestion des commandes." : "Apple rembourse quand la personne lui en fait la demande."}${d.mail ? "" : " Accusé non envoyé par e-mail."}</span><div class="row" style="margin-top:4px"><button type="button" class="ghost small" data-cpfait="${E(d.reference)}">Remboursement vérifié</button></div></div>`).join("")}</div>` : ""}
       <div class="cp-card"><h3>Ce mois-ci</h3><table class="cp-tab">
         <tr><td>Pass vendus</td><td>${M.passes || 0}</td></tr>
@@ -716,7 +716,7 @@
         <tr><td>Remboursements Apple/Google</td><td>${M.remboursements || 0}</td></tr>
       </table></div>
       <div class="cp-card"><h3>Un pass à ${eur(P.prix)}</h3>
-        <p style="margin:0 0 6px;font-size:.86rem" class="muted">Il te reste ${eur(netPass)} une fois la TVA (20 %) et la part d'Apple ou Google (15 %) retirées. Coût Claude estimé : ${usd(iaUsd, 3)} par candidature (${parEnvoi != null ? "mesuré" : "estimation"} : tri des offres, CV, lettre, envoi), serveur ${eur(H.serveurEur)}.</p>
+        <p style="margin:0 0 6px;font-size:.875rem" class="muted">Il te reste ${eur(netPass)} une fois la TVA (20 %) et la part d'Apple ou Google (15 %) retirées. Coût Claude estimé : ${usd(iaUsd, 3)} par candidature (${parEnvoi != null ? "mesuré" : "estimation"} : tri des offres, CV, lettre, envoi), serveur ${eur(H.serveurEur)}.</p>
         <table class="cp-tab"><tr><th>Si la personne envoie</th><th>Coût Claude</th><th>Marge</th></tr>${[50, 100, 150, 200].map(ligne).join("")}</table></div>
       <div class="cp-card"><h3>Mois par mois</h3><table class="cp-tab"><tr><th>Mois</th><th>Pass</th><th>Ventes</th><th>Claude</th><th>Envois</th></tr>
         ${(a.historique || []).map((h) => `<tr><td>${E(h.mois)}</td><td>${h.passes}</td><td>${eur(h.ventes_eur)}</td><td>${eur(h.cout_usd * usdEur)}</td><td>${h.envoyees}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Rien encore.</td></tr>`}</table></div>

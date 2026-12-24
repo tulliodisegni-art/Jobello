@@ -6,16 +6,16 @@
    Ce fichier se charge après la page de l'appli et notifs.js : il utilise leurs données (state) et leurs outils. */
 (function () {
   const css = `
-  .serie-go{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 10px;padding:12px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:var(--accent-soft);color:var(--fg);font:inherit;cursor:pointer}
+  .serie-go{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 10px;padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:var(--accent-soft);color:var(--fg);font:inherit;cursor:pointer}
   .serie-go .sg-ic{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-size:.9rem}
-  .serie-go .sg-tx{flex:1;min-width:0;display:flex;flex-direction:column}.serie-go b{font-size:.97rem}.serie-go small{color:var(--muted);font-size:.8rem}
+  .serie-go .sg-tx{flex:1;min-width:0;display:flex;flex-direction:column}.serie-go b{font-size:1rem}.serie-go small{color:var(--muted);font-size:.8125rem}
   .serie-go .sg-ch{flex:none;color:var(--accent);font-size:1.3rem;line-height:1}
-  .serie-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line))}
-  .serie-bar .sb-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.9rem}
-  .serie-bar .sb-dots{display:flex;gap:4px;flex:1;max-width:180px}.serie-bar .sb-dots i{flex:1;height:5px;border-radius:9px;background:color-mix(in srgb,var(--accent) 22%,var(--surface))}
+  .serie-bar{display:flex;flex-direction:column;gap:8px;margin:0 0 12px;padding:12px 14px;border-radius:12px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line))}
+  .serie-bar .sb-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.875rem}
+  .serie-bar .sb-dots{display:flex;gap:4px;flex:1;max-width:180px}.serie-bar .sb-dots i{flex:1;height:5px;border-radius:8px;background:color-mix(in srgb,var(--accent) 22%,var(--surface))}
   .serie-bar .sb-dots i.on{background:var(--accent)}.serie-bar .sb-dots i.cur{background:color-mix(in srgb,var(--accent) 55%,var(--surface))}
   .serie-bar .row{gap:8px}
-  .anti .anti-when{font-size:1.02rem;margin:0}.anti .lbl{display:block;margin-top:4px}
+  .anti .anti-when{font-size:1rem;margin:0}.anti .lbl{display:block;margin-top:4px}
   .anti ul{margin:4px 0 0;padding-left:20px}.anti p{margin:4px 0 0}
   .anti .qa summary{font-weight:600}
   .anti-btn{margin-top:2px}
@@ -91,7 +91,7 @@
     return `<div class="sheet-head"><div style="min-width:0"><span class="label">Mon antisèche</span><h2>${esc(c.entreprise || "Entretien")}${c.poste ? " · " + esc(c.poste) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
       <div class="brief anti"><p class="anti-when"><b>${esc(when)}</b>${c.typeEntretien ? " · " + esc(c.typeEntretien) : ""}</p>
         ${c.avecQui ? `<p>Avec ${esc(c.avecQui)}</p>` : ""}${lieu}${c.lienVisio ? joinHTML(c, "Rejoindre la visio") : ""}</div>
-      ${vide ? `<p class="muted" style="margin:0 0 10px;font-size:.9rem">Pas encore de préparation pour cet entretien : Claude la prépare tout seul, elle arrive dans la fiche au prochain passage.</p>` : ""}
+      ${vide ? `<p class="muted" style="margin:0 0 10px;font-size:.875rem">Pas encore de préparation pour cet entretien : Claude la prépare tout seul, elle arrive dans la fiche au prochain passage.</p>` : ""}
       ${bloc("Ta présentation en 1 minute", p.pitch ? `<p class="pitch">${esc(p.pitch)}</p>` : "")}
       ${bloc("La société", s ? `${s.activite ? `<p>${esc(s.activite)}</p>` : ""}${(s.produits || []).length ? `<span class="lbl">Produits</span>${ul(s.produits.slice(0, 6))}` : ""}` : "")}
       ${bloc("Le poste", `${c.resume ? `<p>${esc(c.resume)}</p>` : ""}${(c.motsCles || []).length ? `<div class="kw">${c.motsCles.map((k) => `<i>${esc(k)}</i>`).join("")}</div>` : ""}`)}
