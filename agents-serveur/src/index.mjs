@@ -94,11 +94,11 @@ async function notifier(owner, candId, c, raison) {
 }
 
 // La personne a touché « Annuler l'envoi » (envoi.statut = pause) ou supprimé la candidature : l'agent s'arrête.
-// Lecture limitée à une toutes les 3 secondes. En cas d'erreur de lecture, on continue (on ne bloque pas un envoi pour rien).
+// Lecture limitée à une toutes les 3 secondes, sauf juste avant un clic. En cas d'erreur de lecture, on continue (on ne bloque pas un envoi pour rien).
 const lecturesAnnul = new Map();
-async function annuleeParLaPersonne(owner, path) {
+async function annuleeParLaPersonne(owner, path, frais = false) {
   const k = owner + "/" + path, m = lecturesAnnul.get(k);
-  if (m && Date.now() - m.le < 3000) return m.oui;
+  if (!frais && m && Date.now() - m.le < 3000) return m.oui; // avant un clic (peut-être « Envoyer ») : toujours relu
   const { data, error } = await sb.from("docs").select("statut:data->envoi->>statut").eq("owner", owner).eq("path", path).maybeSingle();
   if (error) return false;
   const oui = !data || data.statut === "pause";
@@ -135,7 +135,7 @@ async function traiterUne() {
       if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
       return r;
     };
-    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: () => annuleeParLaPersonne(owner, path) }, nav, dir.ligne);
+    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);

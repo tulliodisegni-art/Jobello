@@ -119,7 +119,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   const tache = [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${t.lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
 
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
-  const annulee = async () => { try { return !!(t.annule && await t.annule()); } catch { return false; } };
+  const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
   const arret = () => fin("annulee", "aucune", "Envoi annulé par la personne.");
   while (etapes < maxEtapes) {
     if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
@@ -158,7 +158,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.raison);
       }
       if (a.input.journal) await direct(a.input.journal);
-      if (a.name === "cliquer" && await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
+      if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
       catch (e) { res = "ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160); if (++echecs >= 2) monter("Plusieurs actions ont échoué"); }
