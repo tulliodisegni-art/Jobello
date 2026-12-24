@@ -23,6 +23,7 @@
   .jb-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:inherit;z-index:3;pointer-events:none}
   .jb-card button:disabled{opacity:.6;cursor:default}
   .jb-card .err.ok{color:#0E7A5A}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}:root[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}
+  .jb-card .jb-pct{color:#0e7a5a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.jb-eye{color:#9db4b1}:root:not([data-theme=light]) .jb-card .jb-pct{color:#3fcf9b}}:root[data-theme=dark] .jb-card button.jb-eye{color:#9db4b1}:root[data-theme=dark] .jb-card .jb-pct{color:#3fcf9b}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0f2a33}:root:not([data-theme=light]) .jb-card{background:#163842;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0f2a33}:root[data-theme=dark] .jb-card{background:#163842;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
@@ -324,7 +325,7 @@
         const up = mode === "up";
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.35">
-          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span style="color:#0e7a5a;font-weight:700;white-space:nowrap">92 %</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
           <div style="margin-top:6px">👉 Tu la gardes d'un swipe<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
@@ -446,7 +447,10 @@
           if (oubli) codeRecovery = true;
           let r = await sb.auth.verifyOtp({ email, token, type: oubli ? "recovery" : "email" });
           if (r.error && kind === "inscription") r = await sb.auth.verifyOtp({ email, token, type: "signup" });
-          if (r.error) { codeRecovery = false; const m = r.error.message; if (offline(m) || tooSoon(m)) { say(enFrancais(m)); return; } refuse = token; say(incorrect); return; }
+          if (r.error) { codeRecovery = false; const m = r.error.message; if (offline(m) || tooSoon(m)) { say(enFrancais(m)); return; } refuse = token;
+            const saisi = code.value.replace(/\D/g, ""); // corrigé pendant la vérification : on vérifie le nouveau
+            if (saisi !== token && saisi.length === 6) return valider();
+            say(incorrect); return; }
           try { window.mesure && mesure(kind === "inscription" ? "compte_confirme" : "connexion"); } catch (e) {} 
           if (oubli) {
             const u = await sb.auth.updateUser({ password: np.value }); codeRecovery = false;
