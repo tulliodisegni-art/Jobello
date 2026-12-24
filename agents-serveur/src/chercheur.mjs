@@ -226,7 +226,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
         const consigne = await consigneAppli(page, profil, cand, [docBase, docC, docL]);
         const fichiers = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
         if (consigne && fichiers.length === 2) {
-          const envoi = { statut: "valide", auto: true, valideLe: new Date().toISOString(), consigne, lienOffre: o.url, fichiers, fichiersLe: new Date().toISOString() };
+          const envoi = { statut: "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: o.url, fichiers, fichiersLe: new Date().toISOString() };
           const data = { ...ecrits[2].data, envoi, historique: [...ecrits[2].data.historique, { date: jour, texte: "Confiée à ton agent Coach+" }], updatedAt: new Date().toISOString() };
           const { error: e3 } = await sb.from("docs").update({ data, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
           if (e3) console.error("envoi :", e3.message); else pretes++;

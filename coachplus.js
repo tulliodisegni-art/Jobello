@@ -33,7 +33,7 @@
 
   async function lireEtat() {
     const s = supa(); if (!s || !s.sb) return;
-    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (error || !data) { clearTimeout(lireEtat.t); lireEtat.t = setTimeout(lireEtat, 30e3); } if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
   }
 
   // Les offres gardées d'un swipe sont mémorisées : leur dossier, une fois prêt, part chez l'agent
@@ -52,7 +52,9 @@
         let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
         if (!consigne) continue;
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
-        c.envoi = { statut: "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
+        // le propriétaire qui a coché « Me demander un dernier OK » valide lui-même chaque envoi (bouton « Envoyer »)
+        const ok = owner() && !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
+        c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);
       }
@@ -207,7 +209,7 @@
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
-    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; else { clearTimeout(lire.t); lire.t = setTimeout(lire, 30e3); } } catch {}
     if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
@@ -484,6 +486,7 @@
   function moiHtml() {
     if (moi()) {
       const u = (etat && etat.utilises) || 0, r = etat && etat.reste;
+      if (!etat) return `<p style="margin:8px 0 0"><b>Coach+ est choisi pour ton compte.</b> Je vérifie ton inscription côté serveur… En attendant, tes candidatures restent chez tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
       return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu swipes, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes candidatures restent chez tes agents Claude en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
     }
     return `<p style="margin:8px 0 0">Tes candidatures partent aujourd'hui par tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="small" data-cpp="moi-on">Tester Coach+ avec mon compte</button></div>`;
