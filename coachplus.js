@@ -33,7 +33,7 @@
 
   async function lireEtat() {
     const s = supa(); if (!s || !s.sb) return;
-    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (error || !data) { clearTimeout(lireEtat.t); lireEtat.t = setTimeout(lireEtat, 30e3); } if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (error || !data) { clearTimeout(lireEtat.t); if ((lireEtat.n = (lireEtat.n || 0) + 1) <= 5) lireEtat.t = setTimeout(lireEtat, 30e3); } else lireEtat.n = 0; if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
   }
 
   // Les offres gardées d'un swipe sont mémorisées : leur dossier, une fois prêt, part chez l'agent
@@ -209,7 +209,7 @@
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
-    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; else { clearTimeout(lire.t); lire.t = setTimeout(lire, 30e3); } } catch {}
+    try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; else { clearTimeout(lire.t); if ((lire.n = (lire.n || 0) + 1) <= 5) lire.t = setTimeout(lire, 30e3); } } catch {}
     if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
