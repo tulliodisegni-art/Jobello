@@ -451,6 +451,12 @@
     return `<div style="margin-top:10px;font-size:.9rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
   }
 
+  // Accord avant l'activation (règle Apple 5.1.2) : ce que l'agent envoie, à qui, et le droit de refuser
+  const ACCORD_IA = `<div class="cp-card" style="font-size:.9rem"><b>Ce que ton agent envoie, et à qui</b>
+      <p style="margin:6px 0 0">À <b>Claude (Anthropic)</b>, l'IA qui fait le travail : ta fiche, ton CV et les offres trouvées, pour trier les offres, adapter ton CV et écrire tes lettres.</p>
+      <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même.</p>
+      <p class="muted" style="margin:6px 0 0">Tu peux refuser : ferme cette fenêtre, rien n'est envoyé, et Jobolino reste utilisable sans Coach+. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que mon agent envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
   function feuille(html) {
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
@@ -538,6 +544,7 @@
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
       </div>
       <div class="cp-avert"><b>À savoir avant d'acheter.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche, et le pass n'est pas remboursé si tu ne trouves pas de travail.</div>
+      ${A && !actif ? ACCORD_IA : ""}
       ${A ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
         <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-debut" style="margin-top:3px"> Je demande que mon agent commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
@@ -547,7 +554,7 @@
       ${apercuSeul ? "" : lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
-    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut")];
+    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut"), f.$("#cp-ia")].filter(Boolean);
     let produits = [];
     try {
       const s = supa(); await A.preparer(etat && etat.cles, s && s.user && s.user.id);
@@ -597,13 +604,15 @@
         <p class="muted" style="margin-bottom:0">Dis-nous ce qui marche et ce qui coince : ça nous aide à l'améliorer.</p>
       </div>
       <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
+      ${ACCORD_IA}
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-compris" style="margin-top:3px"> Je comprends que Jobolino m'aide à obtenir des entretiens et à m'y préparer, mais que c'est moi, le candidat, qui passe ces entretiens.</label>
       <button type="button" class="primary" id="cp-beta" disabled>Activer mon essai offert</button>
       <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
-    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
+    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris"), ia = f.$("#cp-ia");
     if (apercuSeul) return;
-    compris.addEventListener("change", () => (b.disabled = !compris.checked));
+    const maj = () => (b.disabled = !(compris.checked && ia.checked));
+    compris.addEventListener("change", maj); ia.addEventListener("change", maj);
     b.addEventListener("click", async () => {
       const s = supa(); if (!s || !s.sb || b.disabled) return;
       b.disabled = true; msg.textContent = "J'active ton essai…";
