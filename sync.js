@@ -69,7 +69,7 @@
       <button id="jb-re">Réessayer</button><button class="ghost" id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-lent");
     $(d, "#jb-re").onclick = () => { d.remove(); reessayer(); };
-    $(d, "#jb-relog").onclick = () => { try { localStorage.removeItem("jobello.auth"); } catch (e) {} location.reload(); };
+    $(d, "#jb-relog").onclick = () => oublierCompte();
   }
 
   /* ---------- Copie du carnet sur le téléphone ----------
@@ -154,9 +154,11 @@
 
   /* Session gardée sur le téléphone (lue sans réseau) */
   const sessionGardee = () => { try { const a = JSON.parse(localStorage.getItem("jobello.auth") || "null"); return a && a.user && a.user.id ? a : null; } catch (e) { return null; } };
+  const MARQUE = "compte.ouvert"; // hors des préfixes « jobello » / « jb » : retirée par nettoyerAppareil
   let ouvert = false;
   function ouvrir() {
     if (ouvert) return; ouvert = true;
+    try { localStorage.setItem(MARQUE, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
     window.__jbStep = "lecture du carnet"; window.jobelloSetBackend(remote); applyOwner();
     sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); }).subscribe();
     document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else window.jobelloRefresh(); });
@@ -174,7 +176,8 @@
       const s = res && res.data && res.data.session;
       if (s) { user = s.user; sessionOk = true; essai = 0; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
       if (res && !sessionGardee()) { // le serveur a refusé la session (déconnecté) : on redemande le mot de passe
-        window.__jbStep = "connexion"; user = await login(); sessionOk = true; horsLigne(false); ouvrir(); window.jobelloRefresh(); return;
+        // rien de l'ancien compte ne doit rester pour le suivant : on nettoie et on recharge sur l'écran de connexion
+        window.__jbStep = "connexion"; await oublierCompte(); return;
       }
       window.__jbErr = (res && res.error && res.error.message) || "session (délai dépassé)";
       horsLigne(true);
@@ -248,7 +251,12 @@
     catch (e) { window.__jbStep = "session (délai dépassé)"; lent(start); return; }
     user = data && data.session ? data.session.user : null;
     if (user) sessionOk = true;
-    if (!user) { window.__jbStep = "connexion"; user = await login(); sessionOk = true; }
+    if (!user) {
+      // la session d'avant a disparu sans déconnexion (refusée pendant que l'appli tournait) : on nettoie avant de demander la connexion
+      let reste = false; try { reste = !!localStorage.getItem(MARQUE); } catch (e) {}
+      if (reste) { await oublierCompte(); return; }
+      window.__jbStep = "connexion"; user = await login(); sessionOk = true;
+    }
     ouvrir();
   }
   /* Code reçu par e-mail (6 chiffres) : confirmer l'inscription, se connecter sans mot de passe, ou choisir un nouveau
@@ -468,13 +476,13 @@
       if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }
       d.remove();
       window.Compte.open({ sb, email: user.email, app: "Jobello", shared: !window.JB_NATIVE, link: C.lien || "https://tulliodisegni-art.github.io/Jobello/", minLen: 8, accent: "#0E7A5A",
-        signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); },
+        signOut: () => deconnecter(),
         deleteAccount: async () => {
           if (!confirm(confSuppr())) return;
           try { await deleteAccount(); } catch (x) { alert("La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."); }
         } });
     };
-    if (user) $(d, "#jb-out").onclick = async () => { try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); };
+    if (user) $(d, "#jb-out").onclick = () => deconnecter();
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm(confSuppr())) return;
       const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
@@ -497,7 +505,11 @@
       try {
         const data = await exportData((m) => (err.textContent = m));
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
-        err.textContent = `C'est prêt : ${Object.keys(data.docs || {}).length} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
+        const n = Object.keys(data.docs || {}).length, m = data.fichiersManquants;
+        if (m) {
+          err.style.color = "#c0392b";
+          err.textContent = `Attention, export incomplet : ${m.liste ? "la liste de tes fichiers n'a pas pu être lue, tes fichiers (CV, lettres, documents) ne sont pas tous joints" : m.nombre > 1 ? m.nombre + " fichiers n'ont pas pu être joints" : "1 fichier n'a pas pu être joint"}. Le fichier téléchargé contient tes ${n} éléments. Réessaie avec du réseau avant de supprimer quoi que ce soit.`;
+        } else err.textContent = `C'est prêt : ${n} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
       } catch (x) { err.style.color = "#c0392b"; err.textContent = "Export impossible : " + (x.message || x); }
     };
   };
@@ -510,6 +522,7 @@
       + (window.JB_NATIVE ? "" : ", sur Jobolino et sur les autres applis qui utilisent ce compte")
       + ". Exporte tes données avant si tu veux les garder.";
   }
+  let effaces = 0; // fichiers déjà effacés pendant cette suppression (pour ne pas dire « rien » à tort)
   async function wipeDir(bucket, prefix) {
     const st = sb.storage.from(bucket);
     for (let guard = 0; guard < 50; guard++) {
@@ -522,6 +535,7 @@
       if (!files.length) return;
       const { error: rmErr } = await st.remove(files);
       if (rmErr) throw new Error("tes fichiers n'ont pas pu être effacés (" + (rmErr.message || "réseau") + ")");
+      effaces += files.length;
     }
     throw new Error("trop de fichiers à effacer d'un coup, réessaie");
   }
@@ -541,20 +555,47 @@
     if (navigator.onLine === false) throw new Error("pas de réseau, rien n'a été effacé");
     const { error: ue } = await sb.auth.getUser();
     if (ue) throw new Error("connexion au serveur impossible, rien n'a été effacé");
-    await wipeDir("fichiers", user.id);
-    // Accès Gmail de Coach+ : révoqué chez Google avant que le compte disparaisse (après, le serveur ne saurait plus à qui il est)
-    const gmailCoupe = window.jbGmailOublier ? await window.jbGmailOublier() : true;
+    effaces = 0;
+    try {
+      // sur le site, le compte sert aussi à Mijonote : mêmes dossiers que la page supprimer-compte.html
+      for (const seau of window.JB_NATIVE ? ["fichiers"] : ["fichiers", "mj-public", "mj-envois"]) await wipeDir(seau, user.id);
+      if (!window.JB_NATIVE) {
+        const { data: fams, error: fe } = await sb.from("mj_membres").select("famille").eq("membre", user.id);
+        if (fe) throw new Error("tes fichiers n'ont pas pu être effacés (" + (fe.message || "réseau") + ")");
+        for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + user.id);
+      }
+    } catch (x) {
+      if (effaces) throw new Error("une partie de tes fichiers est déjà effacée, mais pas tous : ton compte n'a pas été supprimé");
+      throw x;
+    }
+    // Accès Gmail de Coach+ (appli des stores) : révoqué chez Google avant que le compte disparaisse (après, le serveur ne saurait
+    // plus à qui il est). Seulement si un Gmail est relié : sinon le serveur, injoignable, donnerait une fausse alerte.
+    let gmailCoupe = true;
+    if (window.JB_NATIVE && window.jbGmailOublier) {
+      let relie = !!(window.jobelloGmailOk && window.jobelloGmailOk()), su = relie;
+      try { const { data, error: ge } = await sb.rpc("coachplus_gmail"); if (!ge) { relie = !!(data && data.email); su = true; } } catch (e) {}
+      if (relie || !su) { const coupe = await window.jbGmailOublier(); if (relie) gmailCoupe = coupe; }
+    }
     await appleRevoque();
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error("tes fichiers sont déjà effacés, mais ton compte n'a pas pu être supprimé (" + error.message + ")");
+    await couperNotifs();
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
     if (!gmailCoupe) alert("Ton compte est supprimé. Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.");
     await nettoyerAppareil();
     location.reload();
   }
+  /* Notifications de cet appareil coupées (ligne push_subs et abonnement), sans jamais bloquer si ça échoue */
+  async function couperNotifs() {
+    try { if (window.jbNotifsCouper) await Promise.race([window.jbNotifsCouper(), new Promise((ok) => setTimeout(ok, 4000))]); } catch (e) {}
+  }
+  async function deconnecter() { await couperNotifs(); try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); }
+  // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
+  async function oublierCompte() { await couperNotifs(); await nettoyerAppareil(); location.reload(); }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget)
   async function nettoyerAppareil() {
     try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { localStorage.removeItem(MARQUE); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
@@ -571,12 +612,13 @@
      Les données des autres applis qui partagent le compte (Mijonote, Repz, Good Food…) ne sont pas incluses. */
   const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf)\//;
   const enB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(blob); });
-  async function listeFichiers(prefix, rel) {
+  async function listeFichiers(prefix, rel, rate) {
     const out = [];
     for (let page = 0; page < 50; page++) {
       const { data, error } = await sb.storage.from("fichiers").list(prefix, { limit: 1000, offset: page * 1000 });
+      if (error) rate.liste = true;
       if (error || !data || !data.length) break;
-      for (const f of data) { if (f.id) out.push(rel + f.name); else out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/"))); }
+      for (const f of data) { if (f.id) out.push(rel + f.name); else out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/", rate))); }
       if (data.length < 1000) break;
     }
     return out;
@@ -596,13 +638,15 @@
       say(`Export : ${Object.keys(out.docs).length} éléments…`);
       if (!data || data.length < 500) break;
     }
-    const fichiers = await listeFichiers(user.id, "");
+    const rate = { liste: false, nombre: 0 }, fichiers = await listeFichiers(user.id, "", rate);
     let n = 0;
     for (const id of fichiers) {
       const { data: blob, error } = await sb.storage.from("fichiers").download(user.id + "/" + id);
       if (!error && blob) out.blobs[id] = { type: blob.type || "application/octet-stream", b64: await enB64(blob) };
+      else rate.nombre++;
       say(`Export des fichiers : ${++n} / ${fichiers.length}`);
     }
+    if (rate.liste || rate.nombre) out.fichiersManquants = rate;
     return out;
   }
   window.jobelloRemote = () => (user ? remote : null);

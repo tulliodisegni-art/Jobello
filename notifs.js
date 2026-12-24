@@ -203,9 +203,11 @@
   }
   async function couper() {
     const s = supa(), sub = await currentSub();
-    if (sub) { if (s) await s.sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => {}); }
+    // les deux en même temps : l'abonnement de l'appareil part même si la base ne répond pas
+    if (sub) await Promise.all([s && s.sb.from("push_subs").delete().eq("endpoint", sub.endpoint), sub.unsubscribe().catch(() => {})]);
     ls.set("notifOn", false); ls.set("notifJeton", ""); ls.set("notifCoupe", true); hasSubs = null;
   }
+  window.jbNotifsCouper = couper; // déconnexion et suppression du compte (sync.js)
   // l'abonnement d'un appareil peut changer tout seul : on le remet à jour à chaque ouverture
   addEventListener("load", () => setTimeout(async () => { try { if (window.JB_NATIVE) await natifAuDemarrage(); else if (ls.get("notifOn", false) && Notification.permission === "granted") { await window.jobelloReady; const sub = await currentSub(); if (sub) await enregistrer(sub); } } catch (e) {} majCloche(); }, 3000));
 
