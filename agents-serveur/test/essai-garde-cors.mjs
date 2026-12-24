@@ -3,6 +3,7 @@
 import http from "node:http";
 import assert from "node:assert/strict";
 import { creerGarde, garderReseau, hoteInterne, lancerChromium } from "../src/navigateur.mjs";
+import { garderSession, dechiffrer } from "../src/sessions.mjs";
 
 const recu = []; // tout ce que le site connecté reçoit
 const serveur = (f) => new Promise((ok) => { const s = http.createServer(f).listen(0, "127.0.0.1", () => ok(s)); });
@@ -100,6 +101,54 @@ try {
   await page.goto(SITE + "/sso");
   await page.waitForURL(SITE + "/compte");
   assert.equal(await session(), "PARSSO"); cas("SSO aller-retour : cookie posé");
+
+  // Les 4 déconnexions reproduites sur la #221 : même en-tête cookie qu'un Chromium sans garde, et la session reste
+  const ICI = SITE + "/moncompte", AILLEURS = PIEGE + "/";
+  const demander = (options) => (p) => p.evaluate(([u, o]) => fetch(u, o).then((r) => r.text()).catch(() => ""), [SITE + "/image-fond", options]);
+  const image = (p) => p.evaluate((u) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = u; }), SITE + "/image-autre");
+  async function essayer(route, depuis, action) {
+    const c = await navigateur.newContext({ serviceWorkers: "block" });
+    if (route) await c.route("**/*", route);
+    await c.addCookies([{ name: "session", value: "SECRETSESSION", url: SITE, sameSite: "Lax", httpOnly: true }]);
+    const p = await c.newPage();
+    await p.goto(depuis);
+    recu.length = 0;
+    await action(p);
+    assert.equal(recu.length, 1);
+    const envoye = recu[0].cookie;
+    await p.goto(ICI);
+    const ensuite = recu.at(-1).cookie;
+    let gardee; // ce que garderSession enregistrerait après cette requête
+    const table = { select: () => table, eq: () => table, maybeSingle: async () => ({}), upsert: async (l) => { gardee = dechiffrer(l.etat); } };
+    await garderSession({ from: () => table }, "essai", c);
+    await c.close();
+    return { envoye, ensuite, gardes: gardee.cookies.map((x) => x.value) };
+  }
+  process.env.SESSIONS_CLE = Buffer.alloc(32, 1).toString("base64");
+  for (const [nom, depuis, action] of [
+    ["1. image du site sur une page d'un autre site", AILLEURS, image],
+    ["2a. fetch d'un autre site, credentials include", AILLEURS, demander({ credentials: "include" })],
+    ["2b. fetch d'un autre site, par défaut", AILLEURS, demander({})],
+    ["2c. XHR d'un autre site, withCredentials", AILLEURS, (p) => p.evaluate((u) => new Promise((ok) => { const x = new XMLHttpRequest(); x.open("GET", u); x.withCredentials = true; x.onloadend = () => ok(); x.send(); }), SITE + "/image-xhr")],
+    ["3. fetch omit d'un autre site", AILLEURS, demander({ credentials: "omit" })],
+    ["4. fetch omit depuis le site lui-même", ICI, demander({ credentials: "omit" })],
+  ]) {
+    const natif = await essayer(null, depuis, action), sousGarde = await essayer(garde, depuis, action);
+    assert.equal(sousGarde.envoye, natif.envoye, nom);
+    assert.equal(sousGarde.ensuite, "session=SECRETSESSION", nom);
+    assert.deepEqual(sousGarde.gardes, ["SECRETSESSION"], nom);
+    cas(nom + " : session intacte et non remplacée dans ce qui est gardé");
+  }
+  // sans aucun cookie au départ : un appel ordinaire du site pose bien le sien, un appel omit n'en pose aucun
+  const neuf = await navigateur.newContext();
+  await neuf.route("**/*", garde);
+  const p = await neuf.newPage();
+  await p.goto(SITE + "/publique");
+  await neuf.clearCookies();
+  await demander({ credentials: "omit" })(p);
+  assert.deepEqual(await neuf.cookies(SITE), []);
+  await demander({})(p);
+  assert.equal((await neuf.cookies(SITE))[0]?.value, "ANONYME"); cas("premier cookie : posé sauf par une requête omit");
 
   // En production, rien ne change : la garde exportée refuse toujours les adresses locales
   const prod = await navigateur.newContext();

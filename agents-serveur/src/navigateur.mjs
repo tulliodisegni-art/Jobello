@@ -141,7 +141,9 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
         else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
         if (script && origineDe(ici) !== origine) entetes.origin = origine;
       }
-      aPart = !aDroitAuPot(req, ici);
+      // Hors navigation, une requête partie sans cookie peut être « credentials: omit », même depuis le site lui-même : route.fetch
+      // rangerait quand même son Set-Cookie (session anonyme à la place de la vraie). À part, le navigateur décide.
+      aPart = (!navigation && !req.headers().cookie) || !aDroitAuPot(req, ici);
       if (aPart) {
         entetes.cookie = entetes.cookie || "";
         const donnees = n ? corps : req.postDataBuffer();
