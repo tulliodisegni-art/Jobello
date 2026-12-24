@@ -196,7 +196,7 @@
   })();
 
   /* ---------- Pass Coach+ ---------- */
-  let etat = null, admin = null, adminEssaye = false, gmail = null, retr = null;
+  let etat = null, admin = null, adminEssaye = false, adminErr = "", gmail = null, retr = null;
   // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
@@ -204,7 +204,15 @@
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; } catch {}
     if (etat && etat.actif) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
-    if (!adminEssaye) { adminEssaye = true; try { const { data, error } = await s.sb.rpc("coachplus_admin"); if (!error && data) admin = data; } catch {} }
+    /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
+       redemande après une erreur (session pas encore là, réseau) au lieu d'abandonner jusqu'au prochain lancement. */
+    if (!adminEssaye && owner() && s.user) {
+      try {
+        const { data, error } = await s.sb.rpc("coachplus_admin");
+        if (!error && data) { admin = data; adminErr = ""; adminEssaye = true; }
+        else { adminErr = String((error && error.message) || "pas de réponse"); if (/réservé au propriétaire/i.test(adminErr)) adminEssaye = true; }
+      } catch (e) { adminErr = String((e && e.message) || e || "réseau"); }
+    }
     panneau(); majGuide();
     if (etat && etat.actif && gmail && !lire.vu) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
   }
@@ -233,7 +241,7 @@
   function panneau() {
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
-    const montrer = admin || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || retractable() || demandes().length;
+    const montrer = admin || owner() || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || retractable() || demandes().length;
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
     if (p.nextSibling !== ref) ref.before(p);
@@ -250,7 +258,9 @@
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
     h += lienRenoncer();
-    if (admin) h += `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="couts">Coach+ : tableau des coûts</button></div>`;
+    // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
+    // (aperçu sans achat possible) et ouvrir le tableau des coûts.
+    if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p><div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
   }
 
@@ -502,13 +512,22 @@
     f.ov.addEventListener("click", (e) => { const b = e.target.closest("[data-cpr]"); if (b) { f.fermer(); accuse(L[+b.dataset.cpr]); } });
   }
 
-  async function offre() {
+  /* Aperçu pour le propriétaire (24/12/2026) : l'écran qu'un nouveau client verra, sans aucun achat possible. */
+  const BANDE_APERCU = (autre) => `<div class="cp-avert"><b>Aperçu.</b> C'est l'écran que verra un nouveau client. Rien ne peut être acheté ni activé ici.${autre ? ` <a href="#" data-cpp="${autre[0]}">${autre[1]}</a>` : ""}</div>`;
+  async function apercu(quoi) {
     await lire();
-    if (betaLibre()) return offreBeta();
-    if (!etat || !etat.ouvert) return offreFermee();
-    const P = pass(), R = recharge(), A = window.jobelloAchats, actif = etat && etat.actif;
+    document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
+    const beta = !!(etat && etat.beta && etat.beta.ouverte);
+    if (quoi === "beta" || (!quoi && beta)) return offreBeta(true);
+    return offre(true);
+  }
+  async function offre(apercuSeul) {
+    if (!apercuSeul) await lire();
+    if (!apercuSeul && betaLibre()) return offreBeta();
+    if (!apercuSeul && (!etat || !etat.ouvert)) return offreFermee();
+    const P = pass(), R = recharge(), A = apercuSeul ? null : window.jobelloAchats, actif = !apercuSeul && etat && etat.actif;
     const f = feuille(`<h2 style="font-size:1.3rem">Coach+</h2>
-      ${bientotFini()}${passFini() ? `<div class="cp-card">${finiCarte()}</div>` : ""}
+      ${apercuSeul ? BANDE_APERCU(etat && etat.beta ? ["apercu-beta", "Voir l'essai offert"] : null) : `${bientotFini()}${passFini() ? `<div class="cp-card">${finiCarte()}</div>` : ""}`}
       <div class="cp-card cp-plus">
         ${actif ? `<p><b>Ton pass est actif${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p>` : `<div class="cp-prix">${E(String(P.prix).replace(".", ","))} €</div><p style="margin-top:0">Une seule fois, pour ${P.jours} jours. Pas d'abonnement : rien ne se renouvelle tout seul.</p>`}
         <p>Ton agent cherche les offres pour toi et envoie jusqu'à <b>${P.envois} candidatures</b> en ${P.jours} jours.</p>
@@ -523,9 +542,9 @@
         <label style="display:flex;gap:8px;align-items:flex-start;font-size:.9rem"><input type="checkbox" id="cp-debut" style="margin-top:3px"> Je demande que mon agent commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
         <div class="row"><button type="button" class="ghost" style="font-size:.85rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
-      : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
+      : apercuSeul ? `<button type="button" class="primary" disabled>Prendre le pass · ${prixPass()} €</button>` : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
       <p class="muted" style="font-size:.8rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
-      ${lienRenoncer()}
+      ${apercuSeul ? "" : lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
     const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut")];
@@ -565,9 +584,9 @@
         ? `<p style="margin-top:0"><b>${b ? "Ton essai offert est actif" : "Coach+ est actif"}${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p><p style="margin-bottom:0">Tu n'as rien à payer, et rien ne se renouvelle tout seul.</p>${bientotFini()}`
         : passFini() ? finiCarte() : `<p style="margin:0">Coach+ n'est pas ouvert en ce moment. Tu n'as rien à payer.</p>`}</div>${lienRenoncer()}`);
   }
-  function offreBeta() {
-    const B = etat.beta;
-    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · essai offert</h2>
+  function offreBeta(apercuSeul) {
+    const B = (etat && etat.beta) || { envois: 50, jours: 30 };
+    const f = feuille(`<h2 style="font-size:1.3rem">Coach+ · essai offert</h2>${apercuSeul ? BANDE_APERCU(["apercu-pass", "Voir l'offre payante"]) : ""}
       <div class="cp-card cp-plus">
         <div class="cp-prix">Offert</div><p style="margin-top:0">Coach+ t'est offert pour essayer : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours, une seule fois par compte et pour un nombre de places limité. Aucun paiement, rien à résilier.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
@@ -583,6 +602,7 @@
       <p class="muted" style="font-size:.8rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
     const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris");
+    if (apercuSeul) return;
     compris.addEventListener("change", () => (b.disabled = !compris.checked));
     b.addEventListener("click", async () => {
       const s = supa(); if (!s || !s.sb || b.disabled) return;
@@ -691,6 +711,9 @@
     e.preventDefault();
     if (b.dataset.cpp === "offre") offre();
     if (b.dataset.cpp === "couts") couts();
+    if (b.dataset.cpp === "apercu" && owner()) apercu();
+    if (b.dataset.cpp === "apercu-beta" && owner()) apercu("beta");
+    if (b.dataset.cpp === "apercu-pass" && owner()) apercu("pass");
     if (b.dataset.cpp === "renoncer") renoncer();
     if (b.dataset.cpp === "accuses") accuses();
     if (b.dataset.cpp === "gmail-on") gmailOn();
@@ -703,7 +726,9 @@
 
   const _render2 = render;
   render = function () { const r = _render2.apply(this, arguments); clearTimeout(render.cp2T); render.cp2T = setTimeout(panneau, 300); return r; };
-  (function go(n) { if (!supa() || !(typeof state !== "undefined" && state && state.loaded)) return n < 120 && setTimeout(() => go(n + 1), 1000); lire(); if (/[?&]coachplus\b/.test(location.search)) offre(); })(0);
-  setInterval(lire, 10 * 60e3);
+  // On attend la session (jobelloSupa n'existe qu'une fois connecté) sans abandonner : avant, au bout de 2 minutes sans
+  // connexion, Coach+ ne se chargeait plus jusqu'au prochain lancement (le tableau des coûts du propriétaire non plus).
+  (function go(n) { if (!supa() || !(typeof state !== "undefined" && state && state.loaded)) return setTimeout(() => go(n + 1), n < 120 ? 1000 : 5000); lire(); if (/[?&]coachplus\b/.test(location.search)) offre(); })(0);
+  setInterval(lire, 10 * 60e3);   // relit aussi le tableau des coûts s'il n'avait pas répondu
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && etat && etat.actif) lire(); });
 })();
