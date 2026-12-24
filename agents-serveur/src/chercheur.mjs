@@ -203,7 +203,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
       { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "documents/" + idC, col: "documents", data: { type: "cv", adapte: true, base: cv.id, nom: "CV " + (o.entreprise || ""), domaine: d.domaine, contenu: d.cv, langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "candidatures/" + idCand, col: "candidatures", data: {
-        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, canal: plateforme,
+        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: o.lienPostuler || "", canal: plateforme,
         contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", notes: "",
         contrat: o.type || "", salaire: o.salaire || "", mode: o.mode || "direct", description: String(o.description || "").slice(0, 8000),
         resume: d.resume, motsCles: d.motsCles, analyse: { date: jour, score: d.score, verdict: d.verdict, source: "d'après l'offre", resume: d.analyseResume, ats: d.ats, competences: d.competences },
