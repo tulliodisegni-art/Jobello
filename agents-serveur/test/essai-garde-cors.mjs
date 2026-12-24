@@ -24,6 +24,7 @@ const SITE = "http://127.0.0.1:" + site.address().port;
 const piege = await serveur((q, r) => {
   if (q.url === "/idp") return r.writeHead(302, { location: SITE + "/retour" }).end();
   if (q.url === "/rimage") return r.writeHead(302, { location: ATS + "/fin" }).end();
+  if (q.url === "/rimg-ats") return r.writeHead(301, { location: ATS + "/image-retour" }).end();
   if (q.url === "/rlien") return r.writeHead(302, { location: SITE + "/lien" }).end();
   if (q.url === "/r302" || q.url === "/r307") return r.writeHead(+q.url.slice(2), { location: SITE + "/moncompte" }).end();
   r.writeHead(200, { "content-type": "text/html" }).end("<h1>offre</h1>");
@@ -36,6 +37,7 @@ const ats = await serveur((q, r) => {
   if (q.url === "/cadre") return r.writeHead(200, { "content-type": "text/html" }).end('<form method="post" action="/s307"><input name="a" value="1"></form>');
   if (/^\/s30[237]$/.test(q.url)) return r.writeHead(+q.url.slice(2), { location: "/fin" }).end();
   if (q.url === "/pose") return r.writeHead(302, { location: "/verif", "set-cookie": "tok=T; Path=/; Secure; SameSite=None" }).end();
+  if (q.url === "/image-retour") return r.writeHead(200, q.headers.cookie ? {} : { "set-cookie": "vraie=ANONYME; Path=/; SameSite=Lax" }).end("ok");
   if (q.url === "/vers-publique") return r.writeHead(302, { location: "/publique", "access-control-allow-origin": SITE, "access-control-allow-credentials": "true" }).end();
   r.writeHead(200, { "content-type": "text/html", ...(q.url === "/publique" ? { "access-control-allow-origin": "*" } : {}) }).end("SECRET " + (q.headers.cookie || "sans cookie"));
 });
@@ -198,6 +200,25 @@ try {
   assert.equal(sansGarde["1re visite : 302 pose puis vérifie"][1], "tok=T");
   assert.equal(sansGarde["redirection puis « * » avec cookies"][2], "BLOQUÉ");
   for (const nom of Object.keys(sansGarde)) { assert.deepEqual(avecGarde[nom], sansGarde[nom], nom); cas(nom + " : comme sans garde"); }
+
+  // Tour 6 : ressource d'un domaine voisin (même site, autre origine) qui renvoie vers le site connecté :
+  // la session de la personne reste la sienne (avant : partie sans cookie, remplacée par une session anonyme)
+  async function retourSite(route) {
+    const c = await navigateur.newContext({ serviceWorkers: "block" });
+    if (route) await c.route("**/*", route);
+    await c.addCookies([{ name: "vraie", value: "PERSONNE", domain: "localhost", path: "/", sameSite: "Lax" }]);
+    const p = await c.newPage();
+    await p.goto(ATS + "/x");
+    recu.length = 0;
+    await p.evaluate((u) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = u; }), PIEGE + "/rimg-ats");
+    await p.waitForTimeout(500);
+    const r = [recu.find((x) => x.url === "/image-retour")?.cookie, (await c.cookies(ATS)).find((x) => x.name === "vraie")?.value];
+    await c.close();
+    return r;
+  }
+  const retourNu = await retourSite(null);
+  assert.deepEqual(retourNu, ["vraie=PERSONNE", "PERSONNE"]);
+  assert.deepEqual(await retourSite(garde), retourNu); cas("ressource voisine renvoyée vers le site : session gardée, comme sans garde");
 
   // En production, rien ne change : la garde exportée refuse toujours les adresses locales
   const prod = await navigateur.newContext();

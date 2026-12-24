@@ -185,7 +185,9 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
       }
       // Hors navigation, une requête partie sans cookie peut être « credentials: omit », même depuis le site lui-même : route.fetch
       // rangerait quand même son Set-Cookie (session anonyme à la place de la vraie). À part, le navigateur décide.
-      aPart = (!navigation && !req.headers().cookie) || !aDroitAuPot(req, ici);
+      // Saut vers une autre origine : seul le calcul à part sait quels cookies le navigateur y aurait envoyés
+      // (route.fetch partirait sans aucun cookie et rangerait la session anonyme que le site offre alors).
+      aPart = (!navigation && !req.headers().cookie) || !aDroitAuPot(req, ici) || (n > 0 && origineDe(ici) !== origineDe(url));
       if (n) {
         if (aPart) entetes.cookie = await cookiesDuSaut(req, origine, ici, recus);
         else if (origineDe(ici) !== origineDe(url)) entetes.cookie = "";
