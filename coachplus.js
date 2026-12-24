@@ -45,7 +45,12 @@
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     const G = new Set(gardes());
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (G.has(c.lien) || (c.coachplus && c.coachplus.auto)) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv));
+    // offre gardée sur cet appareil (G) ou dans la base (demandes/gardees, postuler.js) : le dossier a pu être fini sur un autre appareil
+    const garde = (u) => G.has(u) || !!(window.jobelloGardeeBase && window.jobelloGardeeBase(u));
+    // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
+    // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
+    const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
     if (!L.length) return;
     enCours = true;
     try {
