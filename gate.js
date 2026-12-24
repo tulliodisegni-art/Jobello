@@ -55,9 +55,9 @@
 
   /* ---------- écran de verrouillage ---------- */
   let lockEl = null;
-  function lock() {
-    if (lockEl) return;
-    try { window.mesure && mesure("ecran_invitation"); } catch (e) {} 
+  let montrerForm = null; // verrou affiché en attente (« Vérification… ») : montre le champ du code
+  function lock(attente) {
+    if (lockEl) { if (!attente && montrerForm) montrerForm(); return; }
     lockEl = ov(`${C.logo ? `<img src="${esc(C.logo)}" alt="">` : ""}<h1>${esc(C.name || "")}</h1>
       ${C.pitch ? `<p class="gt-pitch" style="font-weight:600;margin:0 0 6px">${esc(C.pitch)}</p>` : ""}
       <p>Cette appli est sur invitation. Entre le code que tu as reçu.</p>
@@ -67,7 +67,7 @@
       ${/[?&#]proprio\b/.test(location.href) ? `<button class="gt-ghost" id="gt-own">Je suis le propriétaire</button>` : ""}`);
     const inp = q(lockEl, "#gt-code"), err = q(lockEl, "#gt-err"), go = q(lockEl, "#gt-go");
     const fromUrl = new URLSearchParams(location.search).get("invite"); if (fromUrl) inp.value = fromUrl.toUpperCase();
-    setTimeout(() => inp.focus(), 150);
+    const cartes = [...lockEl.querySelector(".gt-card").children].filter((x) => !/^(IMG|H1)$/.test(x.tagName) && x !== err);
     const submit = async () => {
       const code = inp.value.trim().toUpperCase().replace(/\s+/g, ""); if (code.length < 6) { err.textContent = "Code trop court."; return; }
       go.disabled = true; err.textContent = "Vérification…";
@@ -79,10 +79,18 @@
       go.disabled = false;
     };
     go.onclick = submit; inp.onkeydown = (e) => { if (e.key === "Enter") submit(); };
-    if (fromUrl && fromUrl.length >= 6) setTimeout(submit, 400); // lien « Jobolino sur mon ordi » : le code est déjà dans le lien
+    montrerForm = () => {
+      montrerForm = null; cartes.forEach((x) => (x.hidden = false)); err.style.color = ""; err.textContent = "";
+      try { window.mesure && mesure("ecran_invitation"); } catch (e) {}
+      setTimeout(() => inp.focus(), 150);
+      if (fromUrl && fromUrl.length >= 6) setTimeout(submit, 400); // lien « Jobolino sur mon ordi » : le code est déjà dans le lien
+    };
+    if (attente) { cartes.forEach((x) => (x.hidden = true)); err.style.color = "inherit"; err.textContent = "Vérification…"; }
+    else montrerForm();
     if (q(lockEl, "#gt-own")) q(lockEl, "#gt-own").onclick = () => ownerLogin().then((ok) => { if (ok) unlock(); });
   }
-  function unlock() { if (lockEl) { lockEl.remove(); lockEl = null; } try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} document.dispatchEvent(new Event("gate-open")); }
+  const retirer = () => { if (lockEl) { lockEl.remove(); lockEl = null; montrerForm = null; } };
+  function unlock() { retirer(); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} document.dispatchEvent(new Event("gate-open")); }
 
   /* ---------- propriétaire ---------- */
   function ownerLogin() {
@@ -158,8 +166,11 @@
     if (!C.url || !C.key) return;           // pas de serveur configuré : pas de verrou
     if (!allowed()) {
       // tant que les invitations ne sont pas installées sur le serveur (fonction absente), on ne verrouille pas
-      rpc("app_check", { p_app: C.app, p_device: dev() }).then((ok) => { if (ok === true) { ls.set("ok", "1"); return; } if (!isOwner()) lock(); })
-        .catch((e) => { if (e && (e.status === 404 || /PGRST202|Could not find the function/i.test(e.message))) return; lock(); });
+      // le verrou est posé tout de suite : la connexion ne s'affiche pas pour être recouverte ensuite
+      lock(true);
+      const trop = setTimeout(() => { if (montrerForm) montrerForm(); }, 12000); // serveur muet : on montre le champ du code
+      rpc("app_check", { p_app: C.app, p_device: dev() }).then((ok) => { clearTimeout(trop); if (ok === true) { ls.set("ok", "1"); retirer(); return; } if (isOwner()) retirer(); else lock(); })
+        .catch((e) => { clearTimeout(trop); if (e && (e.status === 404 || /PGRST202|Could not find the function/i.test(e.message))) return retirer(); lock(); });
       return;
     }
     if (isOwner() || !navigator.onLine) return;

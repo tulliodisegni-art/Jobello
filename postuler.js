@@ -510,8 +510,10 @@
   const brut = [q.get("texte"), q.get("lien"), q.get("titre")].filter(Boolean).join("\n").trim();
   if (!brut) return;
   try { history.replaceState(null, "", location.pathname + location.hash); } catch {}
+  // iPhone : le partage rangé dans le trousseau n'est effacé qu'une fois traité (native.js)
+  const fait = () => { if (window.jbPartageFait) window.jbPartageFait(brut); };
   const m = brut.match(/https?:\/\/[^\s<>"']+/i);
-  if (!m) return setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
+  if (!m) return fait(), setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
   let url = m[0]; try { const x = new URL(url); [...x.searchParams.keys()].filter((k) => /^(utm_|trk|refId|trackingId|fbclid|gclid)/i.test(k)).forEach((k) => x.searchParams.delete(k)); url = x.href; } catch {}
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
@@ -525,21 +527,28 @@
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature." : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
         <div class="row"><button type="button" class="primary" data-partage="oui">Oui, je postule</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");
-      const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
+      const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; clearInterval(veille); ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
       ov.addEventListener("click", clic, true);
-      const veille = setInterval(() => { if (ov.hidden || !ov.querySelector("[data-partage]")) { clearInterval(veille); ov.removeEventListener("click", clic, true); fin(false); } }, 500);
+      const veille = setInterval(() => { if (ov.hidden || !ov.querySelector("[data-partage]")) { clearInterval(veille); ov.removeEventListener("click", clic, true); fin(ov.hidden ? false : null); } }, 500); // null : remplacée par une autre fenêtre, pas de réponse
     });
   }
   (async function go(k) {
-    if (!pret()) return k < 120 ? setTimeout(() => go(k + 1), 500) : toast("Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
+    if (!pret()) {
+      const garde = !!(window.jbPartageGarde && window.jbPartageGarde(brut));
+      if (k === 120) toast(garde ? "Connecte-toi à Jobolino : je te demanderai ensuite pour cette offre." : "Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
+      if (k < 120 || garde) setTimeout(() => go(k + 1), 500);
+      return;
+    }
     const dup = state.cands.find((c) => c.lien === url);
-    if (dup) { toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
+    if (dup) { fait(); toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
     let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
     const o = (typeof offerByUrl === "function" && offerByUrl(url)) || { url, titre: reste.split("\n")[0].slice(0, 140), entreprise: "", ville: "", source: hote || "Partage", description: reste.slice(0, 4000) };
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.
-    if (!(await confirmerPartage(o, hote))) return;
+    const reponse = await confirmerPartage(o, hote);
+    if (reponse !== true) { if (reponse === false) fait(); return; }
     try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    fait();
     try {
       if (typeof offerByUrl === "function" && offerByUrl(url) && typeof prepDossier === "function" && !sansCle()) { await prepDossier(url, document.createElement("button")); return; }
       await demanderDossier(o);

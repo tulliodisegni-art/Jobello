@@ -130,7 +130,8 @@
     const { error } = await s.sb.rpc("push_sync", { p_app: APP, p_kinds: kinds, p_items: items });
     if (!error) lastHash = h + kinds.length;
   }
-  const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); };
+  let timerP = 0;
+  const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); if (window.JB_NATIVE) { clearTimeout(timerP); timerP = setTimeout(() => proposer().catch(() => {}), 4000); } };
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); programmer(); return r; };
   document.addEventListener("visibilitychange", () => { if (!document.hidden) programmer(); });
@@ -187,14 +188,31 @@
     await enregistrer(subNatif(t));
     ls.set("notifJeton", t); ls.set("notifOn", true); ls.set("notifCoupe", false); hasSubs = true; lastHash = ""; await syncNow();
   }
-  // appli iPhone : à l'ouverture, on réinscrit le téléphone (le jeton peut changer) ; la 1re fois, on propose les notifications
+  // appli iPhone : à l'ouverture, on réinscrit le téléphone (le jeton peut changer). La 1re proposition vient plus tard (proposer)
   async function natifAuDemarrage() {
     const P = window.JBPush; if (!P) return;
     await window.jobelloReady; const s = supa(); if (!s) return;
     const perm = await P.permission();
     // autorisé sur l'iPhone et pas coupé dans Jobolino : on (ré)inscrit le téléphone, même si l'essai précédent avait échoué
     if (perm === "granted" && (ls.get("notifOn", false) || !ls.get("notifCoupe", false))) return activerNatif(s);
-    if (String(perm).startsWith("prompt") && !ls.get("notifPropose", false)) { ls.set("notifPropose", true); await activerNatif(s).catch(() => {}); }
+  }
+  // La fenêtre de l'iPhone ne se montre qu'une fois : on attend une 1re candidature et un écran libre, et on explique d'abord.
+  async function proposer() {
+    const P = window.JBPush, s = supa();
+    if (!P || !s || !state.loaded || !(state.cands || []).length || ls.get("notifPropose", false)) return;
+    const occupe = () => document.querySelector(".overlay:not([hidden]),.jb-ov,.gt-ov,.nt-ov,.cp-ov,.sw-ov,.pj-ov,.en-ov,.co-ov,.dv-ov,[aria-modal=true]");
+    const plusLoin = () => { clearTimeout(timerP); timerP = setTimeout(() => proposer().catch(() => {}), 4000); };
+    if (occupe()) return plusLoin();
+    if (!String(await P.permission()).startsWith("prompt")) return;
+    if (occupe()) return plusLoin();
+    const ov = document.createElement("div"); ov.className = "nt-ov";
+    ov.innerHTML = `<div class="nt" role="dialog" aria-modal="true" aria-label="Notifications"><div class="nt-hd"><h2>Je te préviens ?</h2><p>Jobolino peut t'avertir quand il faut relancer une société ou préparer un entretien, même appli fermée.</p></div><div class="nt-bd"><button type="button" class="nt-big" data-p="oui">Oui, me prévenir</button><button type="button" class="ghost" data-p="non">Plus tard</button><p class="nt-msg">Ton iPhone te demandera de confirmer. Tu peux changer d'avis dans les Réglages.</p></div></div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-p]"); if (!b) return;
+      ls.set("notifPropose", true); ov.remove();
+      if (b.dataset.p === "oui") { try { await activerNatif(s); } catch (x) {} majCloche(); }
+    });
   }
   async function enregistrer(sub) {
     const s = supa(); if (!s || !sub) return;
@@ -279,7 +297,7 @@
           if (b.dataset.nt === "on") { m.textContent = "Activation…"; await activer(); await draw("C'est activé ! Touche « M'envoyer un essai » pour vérifier."); }
           if (b.dataset.nt === "off") { await couper(); await draw("Notifications coupées sur cet appareil."); }
           if (b.dataset.nt === "test") { const s = supa(); const { error } = await s.sb.rpc("push_test", { p_app: APP, p_title: "Jobolino est prêt à te prévenir 🎉", p_body: "Les notifications marchent sur cet appareil." }); if (error) throw new Error(error.message); m.textContent = "Essai envoyé : il arrive dans la minute."; b.disabled = false; }
-        } catch (x) { m.style.color = "var(--s-refused)"; m.textContent = x.message || String(x); b.disabled = false; }
+        } catch (x) { m.style.color = "var(--t-refused)"; m.textContent = x.message || String(x); b.disabled = false; }
       }));
     };
     await draw();

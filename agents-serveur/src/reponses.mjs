@@ -104,8 +104,9 @@ function langue(c) {
   return en > fr + 2 ? "en" : "fr";
 }
 /** La vraie adresse du recruteur (jamais une adresse relais de plateforme). */
-export function adresseRecruteur(c) {
-  const ok = (a) => okMail(a) && !relais(a);
+export function adresseRecruteur(c, moi = []) {
+  const miennes = new Set(moi.map((a) => String(a || "").trim().toLowerCase()).filter(Boolean));
+  const ok = (a) => okMail(a) && !relais(a) && !miennes.has(String(a).trim().toLowerCase());
   if (ok(c.recruteur?.email)) return c.recruteur.email.trim();
   // Une adresse lue dans le texte d'un mail (« écrivez à x@… ») ne reçoit jamais d'envoi tout seul. Seul l'expéditeur réel
   // compte (x.reel, posé par le serveur) : un mail collé dans l'appli ne l'est jamais.
@@ -136,22 +137,23 @@ export function texteRelance(c, profil) {
 }
 
 /** Les candidatures à relancer aujourd'hui (même règle que « Relancer X » dans l'appli). */
-export function aRelancer(cands, profil) {
+export function aRelancer(cands, profil, moi = []) {
+  const miennes = [...moi, profil.email];
   const rech = profil.recherche || {};
   if (["pause", "arret", "oeil"].includes(rech.mode)) return [];
   const t = today();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
-    && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c)
+    && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
     && !(c.relanceAuto && c.relanceAuto.enCours));
 }
 
 /** Envoie les relances du jour depuis le Gmail de la personne. */
-export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 5 }) {
+export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 5, moi = [] }) {
   const faits = [];
-  for (const c0 of aRelancer(await lireCands(), profil)) {
+  for (const c0 of aRelancer(await lireCands(), profil, moi)) {
     if (faits.length >= max) break;
-    let c = await relire(c0.id); if (!c || !aRelancer([c], profil).length) continue;
-    const a = adresseRecruteur(c), dernier = nbRelances(c) >= 1, en = langue(c) === "en";
+    let c = await relire(c0.id); if (!c || !aRelancer([c], profil, moi).length) continue;
+    const a = adresseRecruteur(c, [...moi, profil.email]), dernier = nbRelances(c) >= 1, en = langue(c) === "en";
     try {
       const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
       if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }

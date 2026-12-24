@@ -13,6 +13,25 @@
   if (!POSTHOG_KEY) return;
   try { if (window.GATE_CFG && window.GATE_CFG.isOwner && window.GATE_CFG.isOwner()) return; } catch (e) {}
   if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+  /* Aucune adresse envoyée ne garde son « # » ni ses paramètres sensibles : le retour de Google ou d'un lien reçu par mail
+     porte les jetons de connexion dans l'adresse (#access_token=…&refresh_token=…), et PostHog peut se charger avant leur effacement. */
+  var ADRESSE = /^(?:[a-z][a-z0-9+.-]*:\/\/|\/)\S*$/i;
+  function sansSecret(u) {
+    u = u.split("#")[0];
+    var i = u.indexOf("?");
+    if (i < 0) return u;
+    var q = u.slice(i + 1).split("&").filter(function (p) {
+      var n = p.split("=")[0];
+      try { n = decodeURIComponent(n); } catch (e) {}
+      return !/^(code|type)$|token/i.test(n);
+    }).join("&");
+    return u.slice(0, i) + (q ? "?" + q : "");
+  }
+  function nettoyer(v, n) {
+    if (typeof v === "string") return ADRESSE.test(v) ? sansSecret(v) : v.replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, sansSecret);
+    if (v && typeof v === "object" && !(v instanceof Date) && n < 8) for (var k in v) v[k] = nettoyer(v[k], n + 1);
+    return v;
+  }
   /* chargeur officiel PostHog */
   !function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="capture identify alias people.set people.set_once set_config register register_once unregister opt_out_capturing has_opted_out_capturing opt_in_capturing reset isFeatureEnabled onFeatureFlags getFeatureFlag getFeatureFlagPayload reloadFeatureFlags group updateEarlyAccessFeatureEnrollment getEarlyAccessFeatures getActiveMatchingSurveys getSurveys onSessionId".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
   posthog.init(POSTHOG_KEY, {
@@ -28,6 +47,8 @@
     mask_all_element_attributes: true,
     person_profiles: "never",
     capture_exceptions: true,
+    before_send: function (ev) { return ev && nettoyer(ev, 0); },
+    advanced_disable_flags: true, // cet appel (inutilisé ici) enverrait l'adresse de départ sans passer par before_send
     loaded: function (ph) { ph.register({ app: APP }); }
   });
   posthog.register({ app: APP });
@@ -40,7 +61,7 @@
     if (!message || /^Script error\.?$|ResizeObserver loop|AbortError|NetworkError when attempting|Load failed$/i.test(message)) return;
     if (++plantages > 5) return;
     window.mesure("plantage", { message: message, source: String(source || "").slice(0, 200), ligne: ligne || 0,
-      pile: String(pile || "").slice(0, 1500), page: location.pathname + location.hash.slice(0, 40) });
+      pile: String(pile || "").slice(0, 1500), page: location.pathname });
   }
   window.addEventListener("error", function (e) {
     if (e && e.message) plantage(e.message, e.filename, e.lineno, e.error && e.error.stack);

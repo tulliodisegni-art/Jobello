@@ -84,6 +84,7 @@
   .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8rem;line-height:1.3}
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
   .cp-ov h2{margin:0;font-size:1.05rem}.cp-ov .cp-raison{font-size:.86rem;color:var(--muted,#5a6172);margin:2px 0 8px}
   .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:14px;position:relative}
   .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
