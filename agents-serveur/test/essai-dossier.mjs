@@ -8,7 +8,7 @@ const { dossiersPour } = await import("../src/dossier.mjs");
 const G = await import("../src/gmail.mjs");
 
 // ---------- fausse base ----------
-const tables = { docs: [], push_queue: [], gmail: [], envois: [] };
+const tables = { docs: [], push_queue: [], gmail: [], envois: [], abonnes: [] };
 const cles = { docs: ["owner", "path"], push_queue: ["user_id", "app", "key"], gmail: ["owner"] };
 function q(nom) {
   const t = tables[nom]; let filtres = [], action = "select", val = null, opts = {};
@@ -94,3 +94,27 @@ await G.envoyerValides(sb, cp, g, gm);
 assert.equal(envoyes.length, 1, "jamais deux fois");
 console.log("✓ La réponse part seulement après « Valider et envoyer », texte exact, une seule fois");
 console.log("✓ Dossier de compétences : tous les essais sont passés");
+
+// Compte de Tullio (abonné « manuel » sans date de fin) : ses tâches Claude s'en occupent, le serveur n'y touche pas
+{
+  const { gardeSesTaches } = await import("../src/proprio.mjs");
+  const { iaPour } = await import("../src/ia.mjs");
+  cand("proprio", { dossierCompetences: { statut: "a_chercher", demandeLe: "w" } });
+  tables.docs.push({ owner: OWNER, path: "demandes/ia", col: "demandes", data: { liste: [{ id: "d1", type: "prepa", cand: "proprio", statut: "en_attente" }] } });
+  tables.gmail.push({ owner: OWNER, jeton: "x", erreur: null });
+  tables.abonnes.push({ owner: OWNER, source: "manuel", jusqu_au: null });
+  const n = appels.length;
+  assert.deepEqual(await dossiersPour(sb, cp, OWNER, outils, client), []);
+  assert.equal(lire("proprio").dossierCompetences.statut, "a_chercher", "le dossier reste à sa tâche Claude");
+  assert.equal((await iaPour(sb, cp, OWNER, client)).faites, 0);
+  assert.equal(tables.docs.find((d) => d.path === "demandes/ia").data.liste[0].statut, "en_attente", "la préparation reste à sa tâche Claude");
+  assert.deepEqual(await G.courrierTous(sb, cp, client), [], "ses mails ne sont ni lus ni envoyés par le serveur");
+  assert.equal(appels.length, n, "aucun appel à Claude");
+  // un pass offert (manuel avec une date de fin) ou acheté : tout marche
+  tables.abonnes[0].jusqu_au = "2027-01-20T00:00:00Z";
+  assert.equal(await gardeSesTaches(cp, OWNER), false);
+  Object.assign(tables.abonnes[0], { source: "apple", jusqu_au: null }); assert.equal(await gardeSesTaches(cp, OWNER), false);
+  // base muette : on ne fait rien plutôt que travailler deux fois
+  assert.equal(await gardeSesTaches({ from: () => { throw new Error("base muette (essai)"); } }, OWNER), true);
+  console.log("✓ Compte de Tullio : préparations, dossiers et mails laissés à ses tâches Claude");
+}

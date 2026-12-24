@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import { SMTPServer } from "smtp-server";
 import { simpleParser } from "mailparser";
 import Anthropic from "@anthropic-ai/sdk";
+import { gardeSesTaches } from "./proprio.mjs";
 import { DOMAINE_RECEPTION, traiterMails, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
 
 const { sansHtml } = _pourEssais;
@@ -73,7 +74,7 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
       const mails = lot.mails.filter((m) => !deja.has(m.id));
       const t = { ...(g.transfert || {}), confirme: true, dernier: new Date().toISOString(), recus: ((g.transfert || {}).recus || 0) + mails.length };
       await cp.from("gmail").update({ transfert: t, traites: [...mails.map((m) => m.id), ...(g.traites || [])].slice(0, 400), maj: new Date().toISOString() }).eq("owner", owner);
-      if (!actif || !mails.length) return;
+      if (!actif || !mails.length || (await gardeSesTaches(cp, owner))) return;
       const r = await traiterMails(sb, cp, g, client, mails);
       if (r.auto && g.jeton && !g.erreur) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm); }
       console.log("transfert", owner.slice(0, 8), ":", JSON.stringify(r));
