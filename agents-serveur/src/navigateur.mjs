@@ -134,14 +134,20 @@ function noter(recus, ici, brut) {
   }
   recus.set(o, m);
 }
+// Le navigateur joindrait-il ses cookies à ce saut (et accepterait-il donc son Set-Cookie) ?
+function permisDuSaut(req, origine, ici) {
+  const joints = !!req.headers().cookie;
+  if (origineDe(ici) === origineDe(req.url())) return joints;
+  const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
+  return script ? joints && origine !== origineDe(req.url()) : !req.headers().origin;
+}
 async function cookiesDuSaut(req, origine, ici, recus) {
   const joints = String(req.headers().cookie || "").split(/;\s*/).filter(Boolean);
   const depart = origineDe(ici) === origineDe(req.url()), local = contexteDeSite(req, ici);
-  const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
   // Même origine que la demande : seulement si le navigateur en avait joint (sinon peut-être « credentials: omit »).
   // Autre origine : un fetch ou XHR qui joignait déjà ses cookies à un autre site (include), ou un chargement sans CORS
   // (image, script…) dont la page ne lit pas la réponse.
-  const permis = depart ? joints.length > 0 : script ? joints.length > 0 && origine !== origineDe(req.url()) : !req.headers().origin;
+  const permis = permisDuSaut(req, origine, ici);
   const envoi = new Map();
   if (permis) for (const c of await req.frame().page().context().cookies(ici)) {
     const paire = c.name + "=" + c.value;
@@ -188,7 +194,13 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
       aPart = (!navigation && !req.headers().cookie) || !aDroitAuPot(req, ici);
       if (n) {
         if (aPart) entetes.cookie = await cookiesDuSaut(req, origine, ici, recus);
-        else if (origineDe(ici) !== origineDe(url)) entetes.cookie = "";
+        else if (origineDe(ici) !== origineDe(url)) {
+          // Saut vers une autre origine : les cookies que le navigateur y aurait joints (sans eux, le site offrirait une
+          // session anonyme que route.fetch rangerait). S'il les aurait joints, route.fetch range aussi son Set-Cookie,
+          // comme le navigateur (jeton renouvelé, retour de connexion) ; sinon le saut part à part.
+          entetes.cookie = await cookiesDuSaut(req, origine, ici, recus);
+          aPart = !permisDuSaut(req, origine, ici);
+        }
         else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
       }
       avecCookies = !!entetes.cookie;

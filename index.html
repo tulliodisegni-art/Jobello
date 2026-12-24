@@ -3042,7 +3042,9 @@ const relire = (ref) => (ref.frais ? ref.frais() : ref.get());
 // un seul enregistrement à la fois par fiche (sinon le 2e relirait la version d'avant le 1er)
 const files = new Map();
 function enFile(cle, fn) { const p = (files.get(cle) || Promise.resolve()).then(fn); files.set(cle, p.catch(() => {})); return p; }
-const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message : "Enregistrement refusé, réessaie.");
+const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
+  : navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed/i.test(String(e && e.message)) ? "Pas de connexion : réessaie quand le réseau revient."
+  : "Enregistrement refusé, réessaie.");
 /* o.silencieux : écriture faite par l'appli toute seule (aucun message) ; o.si : ne l'écrire que si la version relue le demande encore */
 function saveCand(c, o = {}) {
   if (!state.db) { if (!o.silencieux) toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(null); }
