@@ -3,6 +3,7 @@
 import http from "node:http";
 import assert from "node:assert/strict";
 import { creerGarde, garderReseau, hoteInterne, lancerChromium } from "../src/navigateur.mjs";
+import { garderSession, dechiffrer } from "../src/sessions.mjs";
 
 const recu = []; // tout ce que le site connecté reçoit
 const serveur = (f) => new Promise((ok) => { const s = http.createServer(f).listen(0, "127.0.0.1", () => ok(s)); });
@@ -10,10 +11,19 @@ const site = await serveur((q, r) => {
   recu.push({ methode: q.method, url: q.url, cookie: q.headers.cookie || "" });
   const cors = q.url === "/api" ? { "access-control-allow-origin": PIEGE, "access-control-allow-credentials": "true" }
     : q.url === "/publique" ? { "access-control-allow-origin": "*" } : {};
+  // connexion (POST + 302), retour de SSO, lien de connexion en GET, session anonyme offerte à qui arrive sans cookie
+  const pose = (v) => ({ "set-cookie": `session=${v}; Path=/; SameSite=Lax; HttpOnly` });
+  if (q.url === "/login") return r.writeHead(302, { location: "/compte", ...pose("CONNECTE") }).end();
+  if (q.url === "/sso") return r.writeHead(302, { location: PIEGE + "/idp" }).end();
+  if (q.url === "/retour") return r.writeHead(302, { location: "/compte", ...pose("PARSSO") }).end();
+  if (q.url.startsWith("/lien")) return r.writeHead(200, pose("ATTAQUANT")).end("ok");
+  if (q.url.startsWith("/image")) return r.writeHead(200, q.headers.cookie ? {} : pose("ANONYME")).end("ok");
   r.writeHead(200, { "content-type": "text/html; charset=utf-8", ...cors }).end("SECRET " + (q.headers.cookie || "sans cookie"));
 });
 const SITE = "http://127.0.0.1:" + site.address().port;
 const piege = await serveur((q, r) => {
+  if (q.url === "/idp") return r.writeHead(302, { location: SITE + "/retour" }).end();
+  if (q.url === "/rlien") return r.writeHead(302, { location: SITE + "/lien" }).end();
   if (q.url === "/r302" || q.url === "/r307") return r.writeHead(+q.url.slice(2), { location: SITE + "/moncompte" }).end();
   r.writeHead(200, { "content-type": "text/html" }).end("<h1>offre</h1>");
 });
@@ -68,6 +78,77 @@ try {
   assert.match(await lire(page, SITE + "/publique", { credentials: "omit" }), /^SECRET sans cookie/); cas("API publique lisible");
   await page.goto(SITE + "/moncompte");
   assert.match(await page.textContent("body"), /SECRETSESSION/); cas("sur le site lui-même, la connexion marche toujours");
+
+  // Set-Cookie des requêtes tierces : ni déconnexion, ni compte d'un autre
+  const session = async () => (await page.context().cookies(SITE)).map((c) => c.value).join();
+  const tiers = (balise, src) => page.evaluate(([b, u]) => new Promise((ok) => {
+    const e = document.createElement(b); e.onload = e.onerror = () => ok(); e.src = u; document.body.append(e);
+  }), [balise, src]);
+  await page.goto(PIEGE + "/");
+  recu.length = 0;
+  for (const b of ["img", "iframe"]) await tiers(b, SITE + "/image-" + b);
+  assert.equal(recu.length, 2);
+  assert.equal(await session(), "SECRETSESSION"); cas("image ou cadre tiers : la personne reste connectée");
+  for (const [b, u] of [["img", SITE + "/lien"], ["iframe", SITE + "/lien"], ["img", PIEGE + "/rlien"]]) await tiers(b, u);
+  await lire(page, SITE + "/lien", { mode: "no-cors" });
+  assert.equal(recu.filter((x) => x.url === "/lien").length, 4);
+  assert.equal(await session(), "SECRETSESSION"); cas("lien de connexion tiers : aucun compte installé");
+
+  await page.goto(SITE + "/moncompte");
+  await page.evaluate(() => { const f = document.createElement("form"); f.method = "post"; f.action = "/login"; document.body.append(f); f.submit(); });
+  await page.waitForURL(SITE + "/compte");
+  assert.equal(await session(), "CONNECTE"); cas("connexion POST + 302 : cookie posé");
+  await page.goto(SITE + "/sso");
+  await page.waitForURL(SITE + "/compte");
+  assert.equal(await session(), "PARSSO"); cas("SSO aller-retour : cookie posé");
+
+  // Les 4 déconnexions reproduites sur la #221 : même en-tête cookie qu'un Chromium sans garde, et la session reste
+  const ICI = SITE + "/moncompte", AILLEURS = PIEGE + "/";
+  const demander = (options) => (p) => p.evaluate(([u, o]) => fetch(u, o).then((r) => r.text()).catch(() => ""), [SITE + "/image-fond", options]);
+  const image = (p) => p.evaluate((u) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = u; }), SITE + "/image-autre");
+  async function essayer(route, depuis, action) {
+    const c = await navigateur.newContext({ serviceWorkers: "block" });
+    if (route) await c.route("**/*", route);
+    await c.addCookies([{ name: "session", value: "SECRETSESSION", url: SITE, sameSite: "Lax", httpOnly: true }]);
+    const p = await c.newPage();
+    await p.goto(depuis);
+    recu.length = 0;
+    await action(p);
+    assert.equal(recu.length, 1);
+    const envoye = recu[0].cookie;
+    await p.goto(ICI);
+    const ensuite = recu.at(-1).cookie;
+    let gardee; // ce que garderSession enregistrerait après cette requête
+    const table = { select: () => table, eq: () => table, maybeSingle: async () => ({}), upsert: async (l) => { gardee = dechiffrer(l.etat); } };
+    await garderSession({ from: () => table }, "essai", c);
+    await c.close();
+    return { envoye, ensuite, gardes: gardee.cookies.map((x) => x.value) };
+  }
+  process.env.SESSIONS_CLE = Buffer.alloc(32, 1).toString("base64");
+  for (const [nom, depuis, action] of [
+    ["1. image du site sur une page d'un autre site", AILLEURS, image],
+    ["2a. fetch d'un autre site, credentials include", AILLEURS, demander({ credentials: "include" })],
+    ["2b. fetch d'un autre site, par défaut", AILLEURS, demander({})],
+    ["2c. XHR d'un autre site, withCredentials", AILLEURS, (p) => p.evaluate((u) => new Promise((ok) => { const x = new XMLHttpRequest(); x.open("GET", u); x.withCredentials = true; x.onloadend = () => ok(); x.send(); }), SITE + "/image-xhr")],
+    ["3. fetch omit d'un autre site", AILLEURS, demander({ credentials: "omit" })],
+    ["4. fetch omit depuis le site lui-même", ICI, demander({ credentials: "omit" })],
+  ]) {
+    const natif = await essayer(null, depuis, action), sousGarde = await essayer(garde, depuis, action);
+    assert.equal(sousGarde.envoye, natif.envoye, nom);
+    assert.equal(sousGarde.ensuite, "session=SECRETSESSION", nom);
+    assert.deepEqual(sousGarde.gardes, ["SECRETSESSION"], nom);
+    cas(nom + " : session intacte et non remplacée dans ce qui est gardé");
+  }
+  // sans aucun cookie au départ : un appel ordinaire du site pose bien le sien, un appel omit n'en pose aucun
+  const neuf = await navigateur.newContext();
+  await neuf.route("**/*", garde);
+  const p = await neuf.newPage();
+  await p.goto(SITE + "/publique");
+  await neuf.clearCookies();
+  await demander({ credentials: "omit" })(p);
+  assert.deepEqual(await neuf.cookies(SITE), []);
+  await demander({})(p);
+  assert.equal((await neuf.cookies(SITE))[0]?.value, "ANONYME"); cas("premier cookie : posé sauf par une requête omit");
 
   // En production, rien ne change : la garde exportée refuse toujours les adresses locales
   const prod = await navigateur.newContext();

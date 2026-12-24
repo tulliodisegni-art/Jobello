@@ -23,6 +23,7 @@
   .jb-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:inherit;z-index:3;pointer-events:none}
   .jb-card button:disabled{opacity:.6;cursor:default}
   .jb-card .err.ok{color:#0E7A5A}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}:root[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}
+  .jb-card .jb-pct{color:#0e7a5a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.jb-eye{color:#9db4b1}:root:not([data-theme=light]) .jb-card .jb-pct{color:#3fcf9b}}:root[data-theme=dark] .jb-card button.jb-eye{color:#9db4b1}:root[data-theme=dark] .jb-card .jb-pct{color:#3fcf9b}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0f2a33}:root:not([data-theme=light]) .jb-card{background:#163842;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0f2a33}:root[data-theme=dark] .jb-card{background:#163842;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
@@ -58,7 +59,11 @@
   /* Verrou simple, dans la page : le verrou du navigateur (navigator.locks) peut rester bloqué sur iPhone quand l'appli
      est mise en veille pendant un renouvellement de session ; la session ne se lisait alors jamais et l'appli chargeait sans fin. */
   /* Chaque appel à la base abandonne au bout de 15 s (25 s pour une écriture dans la base, sans limite pour les fichiers et les fonctions, 8 s pour la session, 20 s pour son renouvellement : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
-  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).then((r) => {
+    // panne passagère au renouvellement (500, 429, 520…) : vue comme une panne de réseau, la session est gardée et retentée
+    if (/\/auth\/v1\/token\?grant_type=refresh_token/.test(String(u)) && (r.status === 429 || r.status >= 500)) throw new TypeError("Failed to fetch");
+    return r;
+  }).finally(() => clearTimeout(t)); };
   const verrous = {};
   /* Le tour suivant n'attend jamais plus de 10 s : un renouvellement resté coincé (appli mise en veille pendant un appel réseau)
      ne peut plus bloquer toutes les connexions suivantes jusqu'à ce qu'on ferme l'appli. */
@@ -320,7 +325,7 @@
         const up = mode === "up";
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.35">
-          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span style="color:#0e7a5a;font-weight:700;white-space:nowrap">92 %</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
           <div style="margin-top:6px">👉 Tu la gardes d'un swipe<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
@@ -442,7 +447,10 @@
           if (oubli) codeRecovery = true;
           let r = await sb.auth.verifyOtp({ email, token, type: oubli ? "recovery" : "email" });
           if (r.error && kind === "inscription") r = await sb.auth.verifyOtp({ email, token, type: "signup" });
-          if (r.error) { codeRecovery = false; const m = r.error.message; if (offline(m) || tooSoon(m)) { say(enFrancais(m)); return; } refuse = token; say(incorrect); return; }
+          if (r.error) { codeRecovery = false; const m = r.error.message; if (offline(m) || tooSoon(m)) { say(enFrancais(m)); return; } refuse = token;
+            const saisi = code.value.replace(/\D/g, ""); // corrigé pendant la vérification : on vérifie le nouveau
+            if (saisi !== token && saisi.length === 6) return valider();
+            say(incorrect); return; }
           try { window.mesure && mesure(kind === "inscription" ? "compte_confirme" : "connexion"); } catch (e) {} 
           if (oubli) {
             const u = await sb.auth.updateUser({ password: np.value }); codeRecovery = false;
@@ -648,7 +656,8 @@
     const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
       <button id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-deco");
-    $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; oublierCompte(); };
+    // reconnexion déjà faite dans un autre onglet : on recharge seulement, sans effacer la nouvelle session
+    $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; if (sessionGardee()) return location.reload(); oublierCompte(); };
   }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
