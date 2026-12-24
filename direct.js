@@ -107,6 +107,47 @@
   .bu-confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:18px}
   .bu-confetti i{position:absolute;top:-8px;width:6px;height:9px;border-radius:2px;animation:bucf 1.6s ease-in forwards}
   @keyframes bucf{to{transform:translateY(240px) rotate(540deg);opacity:0}}
+
+  /* ---- iPhone : la liste, puis le détail (choix de Tullio, 24/12) ---- */
+  .dv-live.toi{background:#f2a65a;color:#2a1700}.dv-live.toi i{background:#2a1700;animation:none}
+  .tl-ov .dv-top{flex-wrap:nowrap}.tl-ov .dv-top h2{flex:1;min-width:0;font-size:1.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tl-h{margin:2px 2px 2px;font:700 1.5rem/1.15 var(--display)}
+  .tl-sub .tm{white-space:nowrap}
+  .tl-sub{font-size:.9rem;color:var(--muted);margin:-2px 2px 12px}.tl-sub b{color:var(--fg)}
+  .tl-scroll{flex:1;min-height:0;overflow:auto;margin:0 -14px;padding:0 14px 8px}
+  .tl-stop{border-radius:18px;background:var(--warn-bg);border:1px solid color-mix(in srgb,var(--warn-fg) 35%,transparent);padding:14px;margin:0 0 14px}
+  .tl-stop .t{font:700 1.05rem/1.25 var(--display);color:var(--warn-fg);margin-bottom:4px}
+  .tl-stop p{margin:0 0 10px;font-size:.92rem;line-height:1.4}
+  .tl-stop .btn,.tl-stop button{width:100%;background:#f2a65a;border-color:#f2a65a;color:#2a1700;font-weight:700;padding:11px 14px;border-radius:12px}
+  .tl-sec{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px 8px}
+  .tl-row{display:flex;gap:12px;align-items:center;width:100%;margin:0 0 10px;padding:12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);font:inherit;color:var(--fg);text-align:left;cursor:pointer}
+  .tl-row.ko{border-color:color-mix(in srgb,#f2a65a 55%,var(--line))}
+  .tl-ring{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center}
+  .tl-ring span{width:36px;height:36px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:.75rem;font-weight:800}
+  .tl-row .tx{flex:1;min-width:0;display:flex;flex-direction:column}.tl-row b{font:700 1rem/1.2 var(--display)}
+  .tl-row small{color:var(--muted);font-size:.82rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tl-row .st{font-size:.86rem;margin-top:3px;line-height:1.3}.tl-row .st.run,.tl-row .st.ok{color:var(--accent)}.tl-row .st.ko{color:var(--warn-fg)}.tl-row .st.wait,.tl-row .st.stop{color:var(--muted)}
+  .tl-row .ch{color:var(--muted);font-size:1.3rem}
+  .tl-prog{display:flex;gap:4px;margin:0 2px}.tl-prog i{flex:1;height:6px;border-radius:9px;background:var(--surface-2)}.tl-prog i.ok{background:var(--accent)}.tl-prog i.run{background:linear-gradient(90deg,var(--accent) 50%,var(--surface-2) 50%)}.tl-prog i.ko{background:#f2a65a}
+  .tl-pl{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;color:var(--muted);margin:6px 2px 12px}
+  .tl-seg{display:flex;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;margin:0 0 12px}
+  .tl-seg button{flex:1;border:0;background:transparent;padding:8px 2px;border-radius:10px;font-size:.88rem;font-weight:600;color:var(--muted);min-height:0}
+  .tl-seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 3px rgb(0 0 0 / .15)}
+  .tl-scroll{display:flex;flex-direction:column}.tl-scroll>*{flex:none}
+  .tl-view{display:flex;flex-direction:column;flex:1 0 auto}.tl-view>.dv-paper,.tl-view>.bu-w{flex:1 0 auto}
+  .tl-view .dv-paper{margin:0;flex:none;min-height:340px;font-size:14px}
+  .tl-view .dv-paper.cv{font-size:13px}
+  .tl-view .dv-lane{min-height:0}.tl-view .dv-steps{overflow:visible}
+  .tl-view .bu-w{height:auto;min-height:340px;border-radius:14px}
+  .tl-view .bu-w .bar{height:30px;font-size:12.5px;gap:5px;padding:0 10px}.tl-view .bu-w .bar i{width:8px;height:8px}
+  .tl-view .bu-w .pg{position:relative;inset:auto;min-height:310px}
+  .tl-view .bu-f{font-size:13px;gap:9px;padding:12px 14px 14px}.tl-view .bu-f .t{font-size:15px}
+  .tl-view .bu-f label{font-size:12.5px;gap:3px}.tl-view .bu-f .in{height:32px;font-size:14px;border-radius:7px;padding:0 10px}
+  .tl-view .bu-f .btn{font-size:13px;padding:7px 14px}.tl-view .bu-f .ok{font-size:17px}.tl-view .bu-f .lock{font-size:14px}
+  .tl-view .bu-w .vide{position:relative;inset:auto;min-height:310px;font-size:14px}
+  .tl-view .bu-cur span{font-size:11px;padding:2px 8px}.tl-view .bu-cur svg{width:18px;height:18px}
+  .tl-view .gm-h,.tl-view .gm-l,.tl-view .gm-send,.tl-view .gm-pj{font-size:12px}.tl-view .gm-b{font-size:13px}.tl-view .gm{position:relative;min-height:310px}
+  .tl-empty{padding:40px 16px;text-align:center;color:var(--muted)}
   .dv-back{flex:none}
   @keyframes dvp{50%{opacity:.35}}@keyframes dvc{50%{opacity:0}}@keyframes dvr{from{transform:scale(.85);opacity:.7}to{transform:scale(1.25);opacity:0}}
   @keyframes dvd{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
@@ -146,7 +187,9 @@
       }
       // En cours : seulement si les agents écrivent encore (ou attendent leur départ). Fini : visible 30 min, puis l'écran se vide.
       const enAttente = e.auto !== false && ["en_cours", "valide", "a_valider"].includes(e.statut) && c.statut === "a_envoyer" && !fige({ c, e, d: d || {} });
-      const vivant = enAttente || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
+      // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
+      const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
+      const vivant = enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
       if (!d && !(e.auto && vivant)) return;
       if (!vivant) return;
       // Annulée (offre expirée…) : on la montre 30 min avec sa raison, puis elle sort de l'écran
@@ -251,7 +294,9 @@
   const profilChamps = () => { const p = (typeof state !== "undefined" && state.profil) || {}, [pr, ...no] = String(p.nom || "").split(" "); return [["Prénom", pr], ["Nom", no.join(" ")], ["E-mail", p.email || ""], ["Téléphone", p.telephone || ""], ["Ville", p.ville || p.mobilite || ""]]; };
   /* Ce que montre la fenêtre du navigateur : l'étape réelle de l'agent (journal), les champs vraiment remplis */
   function brState(x) {
-    const J = (x.d.journal || []).filter((j) => j.qui === "postuleur" || j.qui === "connexion"), e = x.e, last = J[J.length - 1] || {};
+    const e = x.e, t0 = e.statut === "en_cours" && e.debut ? new Date(e.debut).getTime() - 5e3 : 0;
+    // Reprise : on ne rejoue pas l'ancien passage (ex. « S'arrête : 2 questions » de 12 h 05 quand l'agent repart à 12 h 52)
+    const J = (x.d.journal || []).filter((j) => (j.qui === "postuleur" || j.qui === "connexion") && (!t0 || new Date(j.le).getTime() >= t0)), last = J[J.length - 1] || { t: e.etape || "" };
     const n = J.reduce((m, j) => Math.max(m, +j.n || 0), 0), avecChamps = [...J].reverse().find((j) => Array.isArray(j.champs) && j.champs.length);
     const pj = [...J].reverse().find((j) => j.pj);
     let champs = avecChamps ? avecChamps.champs.map((c) => [c.l, c.v]) : n >= 3 ? profilChamps() : [];
@@ -283,9 +328,11 @@
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
     if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">Candidature annulée<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
+    else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
     else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
     else if (etat !== "run") body = `<div class="vide">${x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
+    else if (!b.n && !b.last.qui) body = `<div class="vide">Le site s'ouvrira ici quand la lettre et le CV seront prêts</div>`;
     else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || (x.dc ? "Ouvre le dossier" : "Ouvre l'annonce"))}</span><span class="btn" data-tg>${x.dc ? "Importer le CV" : "Postuler"}</span></div>`; cur = curHTML(a, lab); }
     else {
       const ch = b.champs.slice(0, 7), i = Math.min(anim.i, ch.length - 1);
@@ -334,7 +381,7 @@
   }
   let brT = 0;
   function tickBrowser() {
-    if (!open || vue !== "bureau") return;
+    if (!open || (vue !== "bureau" && !tel())) return;
     if (++brT % 3) return;
     let redraw = false;
     items().forEach((x, idx) => {
@@ -349,6 +396,93 @@
   }
   setInterval(() => { try { tickBrowser(); placeCursors(); } catch {} }, 60);
 
+
+  /* ---------- iPhone : la liste, puis le détail ---------- */
+  const tel = () => { try { return matchMedia("(max-width:700px)").matches; } catch { return false; } };
+  let onglet = "form", ongletChoisi = false;
+  // sans choix de Tullio, on montre ce qui bouge : la lettre ou le CV qui s'écrit, sinon le site
+  const ongletAuto = (x) => { if (etatOf(x) !== "run" || brState(x).n) return "form"; const l = laneTexte(x, "lettre"), c = laneTexte(x, "cv"); return l.texte && !l.fini ? "lettre" : c.texte && !c.fini ? "cv" : "form"; };
+  const besoin = (x) => etatOf(x) === "ko" || (etatOf(x) === "run" && !!x.e.attente);
+  const nbEtapes = (x) => (x.dc ? ETAPES_DC : ETAPES).length;
+  // étape en cours (1 à N) d'après le journal de l'agent ; N si envoyée ; 0 si pas commencée
+  const avance = (x) => { const et = etatOf(x), N = nbEtapes(x); if (et === "ok") return N; return Math.min(N, brState(x).n || 0); };
+  const dernier = (x) => { const t0 = x.e.statut === "en_cours" && x.e.debut ? new Date(x.e.debut).getTime() - 5e3 : 0; const J = (x.d.journal || []).filter((j) => !t0 || new Date(j.le).getTime() >= t0); return J[J.length - 1]; };
+  const court = (t) => String(t || "").replace(/[.\s]+$/, "");
+  function raisonOf(x) {
+    if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
+    if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
+    return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
+  }
+  function stopHTML(x, nom) {
+    const q = /question/i.test(x.e.raison || "");
+    return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${x.file ? "" : `<button type="button" data-dv="fiche" data-id="${E(x.id)}">${q ? "Répondre aux questions" : "Ouvrir la fiche"}</button>`}</div>`;
+  }
+  function statutLigne(x) {
+    const et = etatOf(x), b = brState(x), A = window.jobelloAgents || {};
+    if (besoin(x)) { if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + (court(r.replace(/^[^:]{0,40}:\s*/, "").split(/[.;(,]/)[0]).slice(0, 60) || "il a besoin de toi"); }
+    if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
+    if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + (x.e.fin ? " à " + hm(x.e.fin) : "") + (x.e.via ? " via " + x.e.via : "");
+    if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
+    const q = A.quand ? A.quand(x.e) : "";
+    return (x.file ? "En file" : x.e.statut === "a_valider" ? "Attend ton OK" : "Prête") + (q ? " · part " + q : "");
+  }
+  function ring(x) {
+    const et = etatOf(x), N = nbEtapes(x), n = avance(x), c = besoin(x) ? "#f2a65a" : "var(--accent)";
+    return `<span class="tl-ring" style="background:conic-gradient(${c} ${Math.round((n / N) * 100)}%,var(--surface-2) 0)"><span>${et === "ok" ? "✓" : n + "/" + N}</span></span>`;
+  }
+  function rowHTML(x) {
+    const et = besoin(x) ? "ko" : etatOf(x);
+    return `<button type="button" class="tl-row ${et}" data-dv="sel" data-id="${E(x.id)}">${ring(x)}<span class="tx"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")}</small><span class="st ${et}">${E(statutLigne(x))}</span></span><span class="ch">›</span></button>`;
+  }
+  function pillHTML(L) {
+    const run = L.some((i) => etatOf(i) === "run" && !besoin(i)), toi = L.some(besoin);
+    const fini = !run && !toi && L.length && L.every((i) => !i.file && ["ok", "stop"].includes(etatOf(i)));
+    const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : [" off", "PAUSE"];
+    return `<span class="dv-live${cls}"><i></i>${lab}</span>`;
+  }
+  function telListe(L, lancer) {
+    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), st = L.filter((i) => etatOf(i) === "stop");
+    const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.length && `${att.length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
+    const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
+    return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
+      <div class="tl-scroll">${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", ko.concat(run))}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+  }
+  function docVue(x, kind, etat) {
+    const k = x.id + ":" + kind, t = laneTexte(x, kind);
+    if (!t.texte) return `<div class="dv-empty" style="min-height:200px"><span>${etat === "run" ? `<span class="dv-dots">${kind === "lettre" ? "La lettre va s'écrire ici" : "Le CV va se construire ici"}</span>` : x.file ? "Elle s'écrira ici dès que les agents partent." : "Rien à écrire pour l'instant."}</span></div>`;
+    if (!cible[k] && t.fini && ago(t.le) > 15 * 60e3) shown[k] = t.texte.length;
+    cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
+    return `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>`;
+  }
+  function telDetail(x, L, lancer) {
+    if (!ongletChoisi) onglet = ongletAuto(x);
+    const et = etatOf(x), N = nbEtapes(x), n = avance(x), ko = besoin(x), idx = Math.max(0, L.indexOf(x));
+    const c0 = et === "ok" ? N : Math.max(0, n - 1); // étapes finies avant l'étape en cours
+    const segs = Array.from({ length: N }, (_, i) => `<i class="${i < c0 ? "ok" : i === c0 && ko ? "ko" : i === c0 && et === "run" ? "run" : ""}"></i>`).join("");
+    const lab = (x.dc ? ETAPES_DC : ETAPES)[Math.min(c0, N - 1)];
+    const t0 = x.e.debut, t1 = et === "ok" || et === "ko" ? x.e.fin : null;
+    const tm = t0 && et !== "wait" && et !== "stop" ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
+    const lt = laneTexte(x, "lettre"), cv = laneTexte(x, "cv");
+    const O = [["form", x.dc ? "Dossier" : isMail(x, brState(x)) ? "Mail" : "Formulaire"], ["lettre", (x.dc ? "Mail" : "Lettre") + (lt.fini ? " ✓" : "")], ["cv", "CV" + (cv.fini ? " ✓" : "")], ["etapes", "Étapes"]];
+    const vueH = onglet === "lettre" ? docVue(x, "lettre", et) : onglet === "cv" ? docVue(x, "cv", et) : onglet === "etapes" ? lanePost(x) : browserHTML(x, agentsOf(x, idx), et);
+    const retour = L.length > 1 ? `<button type="button" class="ghost dv-back" data-dv="bureau">‹ Tous</button>` : "";
+    return `<div class="dv-top">${retour}${pillHTML([x])}<span style="flex:1"></span><button type="button" class="ghost" data-dv="close">Fermer</button></div><h2 class="tl-h">${E(x.c.entreprise || "Offre")}</h2>
+      <div class="tl-sub">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}${tm ? " · " + tm : ""}</div>
+      <div class="tl-scroll">${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : "Pas encore commencée"}</span></div>
+      <div class="tl-seg">${O.map(([k, l]) => `<button type="button" class="${onglet === k ? "on" : ""}" data-dv="onglet" data-o="${k}">${E(l)}</button>`).join("")}</div>
+      <div class="tl-view">${vueH}</div>
+      <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div></div>`;
+  }
+  function drawTel(ov, L, lancer) {
+    ov.classList.add("tl-ov");
+    const y = ov.querySelector(".tl-scroll")?.scrollTop || 0;
+    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
+    const x = vue === "detail" || L.length === 1 ? L.find((i) => i.id === sel) || (L.length === 1 ? L[0] : null) : null;
+    ov.innerHTML = x ? telDetail(x, L, lancer) : telListe(L, lancer);
+    const sc = ov.querySelector(".tl-scroll"); if (sc) sc.scrollTop = y;
+    ov.querySelectorAll(".dv-paper[data-k],.dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; } });
+    placeCursors();
+  }
   function chefLine(x) {
     const J = jr(x, "chef"), last = J[J.length - 1];
     if (last) return `<b>Chef d'orchestre</b> · ${E(last.t)} <span class="muted">(${hm(last.le)})</span>`;
@@ -367,6 +501,8 @@
     const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length ? "Les agents n'ont pas encore démarré" : "";
     const A = window.jobelloAgents || {};
     const lancer = !enCours && L.some((i) => i.file || ["valide"].includes(i.e.statut)) && A.lancerMode && A.lancerMode() && !A.occupe() ? `<a class="btn primary" href="${E(A.tacheURL())}" target="_blank" rel="noopener" data-lancer>⚡ Lancer mes agents maintenant</a>` : "";
+    if (tel()) { if (!L.some((i) => i.id === sel)) vue = "bureau"; return drawTel(ov, L, lancer); }
+    ov.classList.remove("tl-ov");
     const head = `<div class="dv-top"><h2><span class="dv-live${enCours ? "" : " off"}"><i></i>${enCours ? "EN DIRECT" : toutFini ? "TERMINÉ" : "PAUSE"}</span>Mes agents</h2><span class="dv-sub">${E(sub)}</span><button type="button" class="ghost" data-dv="close">Fermer</button></div>`;
     if (x && vue === "bureau") {
       const yW = ov.querySelector(".bu-wall")?.scrollTop || 0, yO = ov.scrollTop; // garder la position quand l'écran se met à jour
@@ -417,7 +553,8 @@
     const a = s.dataset.dv;
     if (a === "open") return openDirect();
     if (a === "close") return closeDirect();
-    if (a === "sel") { sel = s.dataset.id; vue = "detail"; return draw(); }
+    if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
+    if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
     if (a === "fiche") { closeDirect(); try { openCand(s.dataset.id); } catch {} return; }
     if (a === "swipe") { closeDirect(); document.querySelector('[data-sw="open"]')?.click(); }
