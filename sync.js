@@ -133,13 +133,19 @@
   }
 
   /* ---------- Base en ligne ---------- */
+  /* Sans session (révoquée sur un autre appareil, pas encore renouvelée), la base répond « vide » : ne jamais le prendre pour vrai */
+  async function sessionLa() {
+    const r = user && (await sb.auth.getSession());
+    if (!(r && r.data && r.data.session)) throw new Error("hors ligne");
+  }
+  async function avecSession(demande) { await sessionLa(); const r = await demande(); await sessionLa(); if (r.error) throw r.error; return r.data; }
   const remote = {
-    list(col) { return viaCopie("l:" + col, async () => { const { data, error } = await sb.from("docs").select("path,data").eq("col", col); if (error) throw error; return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); }); },
-    get(path) { return viaCopie("d:" + path, async () => { const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; }); },
+    list(col) { return viaCopie("l:" + col, async () => { const data = await avecSession(() => sb.from("docs").select("path,data").eq("col", col)); return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); }); },
+    get(path) { return viaCopie("d:" + path, async () => { const data = await avecSession(() => sb.from("docs").select("data").eq("path", path).maybeSingle()); return data ? data.data : undefined; }); },
     /* Relecture juste avant d'enregistrer : le serveur ou une erreur, jamais la copie */
-    async frais(path) { await ecritureSure(path); const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; },
-    async put(path, v) { await ecritureSure(path); const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
-    async del(path) { await ecritureSure(path); const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
+    async frais(path) { await ecritureSure(path); const data = await avecSession(() => sb.from("docs").select("data").eq("path", path).maybeSingle()); return data ? data.data : undefined; },
+    async put(path, v) { await ecritureSure(path); await sessionLa(); const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
+    async del(path) { await ecritureSure(path); await sessionLa(); const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
     async putBlob(id, blob) { const { error } = await sb.storage.from("fichiers").upload(user.id + "/" + id, blob, { upsert: true, contentType: blob.type || "application/octet-stream" }); if (error) throw error; },
     async getBlob(id) { const { data, error } = await sb.storage.from("fichiers").download(user.id + "/" + id); return error ? null : data; },
   };
@@ -161,6 +167,7 @@
   const sessionGardee = () => { try { const a = JSON.parse(localStorage.getItem("jobello.auth") || "null"); return a && a.user && a.user.id ? a : null; } catch (e) { return null; } };
   const MARQUE = "compte.ouvert"; // hors des préfixes « jobello » / « jb » : retirée par nettoyerAppareil
   let ouvert = false;
+  let voulu = false; // déconnexion, suppression ou nettoyage déjà en route : l'évènement SIGNED_OUT qui suit est normal
   function ouvrir() {
     if (ouvert) return; ouvert = true;
     try { localStorage.setItem(MARQUE, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
@@ -481,6 +488,9 @@
     $(d, "#jb-nok").onclick = ok; inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };
   }
   if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY" && !codeRecovery) setTimeout(nouveauMotDePasse, 300); });
+  // Session retirée pendant que l'appli est ouverte (révoquée ailleurs) : on nettoie et on revient à l'écran de connexion.
+  // (setTimeout : supabase-js attend la fin de cet écouteur, on n'y rappelle pas la base)
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && ouvert && !voulu) setTimeout(oublierCompte, 0); });
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
 
   /* ---------- Réglages ---------- */
@@ -616,6 +626,7 @@
     const { error } = await sb.rpc("delete_my_account");
     if (error) throw new Error("tes fichiers sont déjà effacés, mais ton compte n'a pas pu être supprimé (" + error.message + ")");
     await couperNotifs();
+    voulu = true;
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
     if (!gmailCoupe) alert("Ton compte est supprimé. Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.");
     await nettoyerAppareil();
@@ -625,9 +636,10 @@
   async function couperNotifs() {
     try { if (window.jbNotifsCouper) await Promise.race([window.jbNotifsCouper(), new Promise((ok) => setTimeout(ok, 4000))]); } catch (e) {}
   }
-  async function deconnecter() { await couperNotifs(); try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); }
+  async function deconnecter() { voulu = true; await couperNotifs(); try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); }
   // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
-  async function oublierCompte() { await couperNotifs(); await nettoyerAppareil(); location.reload(); }
+  let oubli = null; // une seule fois, même si le démarrage et l'évènement SIGNED_OUT le demandent ensemble
+  function oublierCompte() { voulu = true; return oubli || (oubli = (async () => { await couperNotifs(); await nettoyerAppareil(); location.reload(); })()); }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
     try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}

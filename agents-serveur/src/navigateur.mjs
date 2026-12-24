@@ -52,6 +52,38 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
 // - Le reste (et les renvois 307/308 d'un formulaire, qui gardent les données) : la garde suit la chaîne et rend la réponse finale.
 // 2e passe du 23/12/2026 : TOUS les types (scripts, feuilles de style, polices…) ; avant, seuls quelques-uns l'étaient.
 const SAUTS_MAX = 10;
+// CORS (3e passe du 24/12/2026) : route.fulfill ajoute lui-même l'autorisation CORS quand le serveur n'en met pas, et
+// route.fetch joint les cookies du contexte : une page piégée lisait alors la page connectée d'un autre site.
+// - on n'envoie que les cookies que le navigateur aurait envoyés (en-tête de sa requête, vide s'il n'y en a pas) ;
+// - sans autorisation du serveur, on en pose une qui ne correspond à rien (Playwright n'ajoute alors pas la sienne) ;
+// - Playwright répond seul « oui » à la requête préalable (OPTIONS) : on la refait nous-mêmes au vrai serveur.
+const AUCUNE_ORIGINE = "https://refus.invalid";
+const origineDe = (u) => new URL(u).origin;
+// en-têtes ajoutés par le navigateur ou sans requête préalable ; tout autre en-tête vient de la page
+const ENTETES_LIBRES = /^(accept|accept-encoding|accept-language|content-language|content-length|user-agent|referer|origin|cookie|host|connection|cache-control|pragma|range|dnt|priority|sec-.*)$/;
+async function prealableAccepte(route, entetes, origine) {
+  const req = route.request(), methode = req.method();
+  const autres = Object.keys(entetes).filter((k) => !ENTETES_LIBRES.test(k) && !(k === "content-type" && /^\s*(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)\s*(;|$)/i.test(entetes[k])));
+  const simple = /^(GET|HEAD|POST)$/.test(methode);
+  if (simple && !autres.length) return true;
+  const avecCookies = !!(entetes.cookie || entetes.authorization);
+  const demande = { origin: origine, accept: "*/*", cookie: "", "access-control-request-method": methode };
+  if (autres.length) demande["access-control-request-headers"] = autres.sort().join(",");
+  const r = await route.fetch({ method: "OPTIONS", headers: demande, postData: Buffer.alloc(0), maxRedirects: 0 });
+  const h = r.headers();
+  if (!r.ok() || !autorise(h, origine, !!entetes.cookie)) return false;
+  const liste = (v) => String(v || "").split(",").map((x) => x.trim().toLowerCase());
+  const methodes = liste(h["access-control-allow-methods"]), noms = liste(h["access-control-allow-headers"]);
+  const joker = (l) => !avecCookies && l.includes("*");
+  if (!simple && !methodes.includes(methode.toLowerCase()) && !joker(methodes)) return false;
+  return autres.every((n) => noms.includes(n) || (n !== "authorization" && joker(noms)));
+}
+// Le serveur laisse-t-il cette origine lire sa réponse ?
+function autorise(h, origine, avecCookies) {
+  const acao = h["access-control-allow-origin"];
+  if (avecCookies) return acao === origine && h["access-control-allow-credentials"] === "true";
+  return acao === "*" || acao === origine;
+}
 const sauts = new WeakMap(); // page → nombre de renvois de suite
 export async function garderReseau(route) {
   const req = route.request(), url = req.url();
@@ -61,13 +93,24 @@ export async function garderReseau(route) {
   // l'agent n'en a pas besoin pour remplir un formulaire
   if (req.resourceType() === "media" || req.resourceType() === "eventsource") return route.abort("blockedbyclient");
   const navigation = req.isNavigationRequest();
-  let ici = url, methode = req.method(), corps, rep;
+  const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
+  const origine = req.headers().origin || origineDe(url); // origine de la page qui demande (sans en-tête : même origine)
+  let ici = url, methode = req.method(), corps, rep, ailleurs = false;
+  try {
+    if (script && origine !== origineDe(url) && !(await prealableAccepte(route, req.headers(), origine))) return route.abort("accessdenied");
+  } catch { return route.abort("failed"); }
   for (let n = 0; ; n++) {
     try {
       const entetes = { ...req.headers() };
-      if (n) { delete entetes.host; if (!corps) { delete entetes["content-length"]; delete entetes["content-type"]; } } // saut suivant : en-têtes du nouveau domaine
-      if (n && new URL(ici).origin !== new URL(url).origin) { delete entetes.cookie; delete entetes.authorization; }
-      rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { maxRedirects: 0 });
+      entetes.cookie = entetes.cookie || ""; // vide : la garde n'ajoute pas les cookies gardés par le contexte
+      if (n) {
+        delete entetes.host; // saut suivant : en-têtes du nouveau domaine
+        if (!corps) { delete entetes["content-length"]; delete entetes["content-type"]; }
+        if (origineDe(ici) !== origineDe(url)) { entetes.cookie = ""; delete entetes.authorization; }
+        else if (entetes.cookie) delete entetes.cookie; // même origine : cookies à jour (posés par la redirection)
+        if (script && origineDe(ici) !== origine) entetes.origin = origine;
+      }
+      rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { headers: entetes, maxRedirects: 0 });
     } catch { return route.abort("failed"); }
     const code = rep.status(), loc = code >= 300 && code < 400 ? rep.headers()["location"] : "";
     if (!loc) break;
@@ -84,9 +127,17 @@ export async function garderReseau(route) {
     }
     if (!garde && methode !== "GET" && methode !== "HEAD") { methode = "GET"; corps = undefined; }
     else if (methode !== "GET" && methode !== "HEAD") corps = req.postDataBuffer() || undefined;
+    // 307/308 d'un formulaire ou d'un envoi vers une autre origine : refusé (les données partiraient ailleurs)
+    if (methode !== "GET" && methode !== "HEAD" && origineDe(cible) !== origineDe(url)) return route.abort("blockedbyclient");
+    if (origineDe(cible) !== origine) ailleurs = true;
     ici = cible;
   }
-  if (navigation) sauts.delete(req.frame().page());
+  if (navigation) { sauts.delete(req.frame().page()); return route.fulfill({ response: rep }); }
+  const h = rep.headers();
+  // redirection suivie vers une autre origine : le navigateur croit lire l'adresse de départ, la garde applique donc CORS
+  if (script && ailleurs && !autorise(h, origine, false)) return route.abort("accessdenied");
+  if (req.headers().origin && origine !== origineDe(url) && !h["access-control-allow-origin"])
+    return route.fulfill({ response: rep, headers: { ...h, "access-control-allow-origin": AUCUNE_ORIGINE } });
   return route.fulfill({ response: rep });
 }
 // Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge
