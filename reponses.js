@@ -33,7 +33,14 @@
   .rp-box textarea{width:100%;margin:6px 0}`;
   document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
 
-  const R = () => (state.profil && state.profil.reponses) || {};
+  // reponsesFormulaires : réponses déjà notées par les tâches Claude (avant cet écran) ; reprises si rien de neuf
+  const R = () => {
+    const p = state.profil || {}, r = { ...(p.reponses || {}) }, a = p.reponsesFormulaires || {};
+    const oui = (v) => /^oui/i.test(String(v || "")), non = (v) => /^non/i.test(String(v || ""));
+    if (!r.nonConcurrence && (oui(a.clauseNonConcurrence) || non(a.clauseNonConcurrence))) r.nonConcurrence = oui(a.clauseNonConcurrence) ? "Oui" : "Non";
+    if (!r.public && (a.ancienEmployeEtat || a.procheEmployeEtat)) { if (oui(a.ancienEmployeEtat) || oui(a.procheEmployeEtat)) r.public = "Oui"; else if (non(a.ancienEmployeEtat) && non(a.procheEmployeEtat)) r.public = "Non, ni moi ni un proche"; }
+    return r;
+  };
   const E = (s) => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s));
   const cand = (id) => (state.cands || []).find((c) => c.id === id);
   const salaire = () => (state.profil && state.profil.salaire) || "";
@@ -45,7 +52,7 @@
     if (salaire()) L.push(`- Attentes / prétentions salariales (champ chiffré) → ${salaire()}${r.salaireOffre === "Donner le salaire affiché par l'offre" ? " ; si l'offre affiche un salaire plus haut, donne celui de l'offre" : r.salaireOffre === DEMANDER ? " ; si l'offre affiche un salaire plus haut, arrête-toi et demande-moi" : ""}`);
     (r.autres || []).filter((x) => x && x.q && x.r).forEach((x) => L.push(`- ${x.q} → ${x.r}`));
     if (!L.length) return "";
-    return `\nMes réponses aux questions des formulaires (je les ai données moi-même : utilise-les telles quelles, adapte seulement la forme au champ, Oui/Non, liste ou texte ; pour une question proche, prends la réponse qui a le même sens, sinon arrête-toi et cite-moi la question exacte, n'invente rien) :\n${L.join("\n")}`;
+    return `\nMes réponses aux questions des formulaires (je les ai données moi-même). Utilise chacune SEULEMENT si le formulaire pose cette question, telle quelle (adapte juste la forme : Oui/Non, liste ou texte ; pour une question de même sens, prends la réponse qui correspond). Ne les écris nulle part ailleurs. Les questions ouvertes (motivation, expérience, pourquoi ce poste, points forts…) : réponds toi-même avec mon CV, mon message de candidature et mes informations. Arrête-toi seulement pour un fait personnel ou une déclaration obligatoire que ni ces réponses, ni mes informations, ni mon CV ne donnent, ou quand j'ai mis « demande-moi » : cite alors la question exacte. N'invente jamais un fait.\n${L.join("\n")}`;
   }
   window.jobelloReponsesConsigne = texteConsigne;
   if (typeof chromePrompt === "function") {
@@ -70,7 +77,7 @@
     const b = brouillon;
     ov.innerHTML = `<div style="max-width:620px;margin:0 auto">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Réponses aux formulaires</h2><button type="button" class="ghost small" data-rp="fermer" aria-label="Fermer">Fermer</button></div>
-      <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte et partent seulement dans les candidatures que tu choisis.</p>
+      <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte. Ton agent (l'IA) les lit à chaque candidature que tu lui confies, et ne les écrit que dans les formulaires qui posent la question.</p>
       ${Q.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.map((o) => `<button type="button" class="small" data-rp="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="${b[q.k] === o}">${E(o)}</button>`).join("")}</div></div>`).join("")}
       <div class="rp-q"><b>Autres questions déjà répondues</b>${(b.autres || []).map((x, i) => `<div style="margin:6px 0"><input data-rp-q="${i}" value="${E(x.q)}" placeholder="Question"><textarea data-rp-r="${i}" rows="2" placeholder="Ta réponse">${E(x.r)}</textarea><button type="button" class="small ghost danger" data-rp="suppr" data-i="${i}">Retirer</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:.85rem">Aucune pour l'instant. Quand ton agent bloque sur une question, ta réponse s'ajoute ici.</p>`}
         <div class="row" style="margin-top:6px"><button type="button" class="small" data-rp="ajout">Ajouter une question</button></div></div>
@@ -89,22 +96,27 @@
   window.jobelloReponsesOuvrir = ouvrir;
   const enregistrer = (rep, msg) => saveProfil({ reponses: { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r), le: new Date().toISOString() } }, msg);
 
+  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause/i;
+  window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
+
   /* ---------- Fiche bloquée sur une question : répondre sur place, l'agent repart ---------- */
   const _oc = openCand;
   openCand = function (id) {
     const res = _oc.apply(this, arguments);
     try {
       const c = cand(id), e = c && c.envoi;
-      if (!e || e.statut !== "bloquee" || !["main", "question"].includes(e.action)) return res;
-      if (!/question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause/i.test(e.raison || "")) return res;
+      if (!window.jobelloBloqueQuestion(e)) return res;
       const box = document.querySelector("#overlay .sheet .relance-box") || document.querySelector("#overlay .sheet .sheet-head");
       if (!box || document.getElementById("rp-fiche")) return res;
       const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention" }[q.k], "i").test(e.raison || ""));
-      box.insertAdjacentHTML(box.classList.contains("relance-box") ? "beforeend" : "afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}"><b>Réponds ici, une seule fois</b>
-        <p class="muted" style="margin:2px 0 6px;font-size:.85rem">Ton agent garde ta réponse pour toutes tes candidatures, puis il reprend celle-ci tout seul.</p>
+      // le message dit clairement : une seule fois, puis tout seul les fois suivantes (demande de Tullio, 24/12)
+      const para = box.classList.contains("relance-box") && box.querySelector("p");
+      if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
+      (para || box).insertAdjacentHTML("afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}"><b>Réponds ici, une seule fois</b>
+        <p class="muted" style="margin:2px 0 6px;font-size:.85rem">La prochaine fois, c'est rempli tout seul. Tu retrouves et changes tes réponses dans Profil, « Mes réponses toutes prêtes ».</p>${manquent.length ? "" : `<p style="margin:0 0 6px;font-size:.88rem"><b>Ce que le site demande :</b> ${E((e.raison || "").replace(/[.\s]+$/, ""))}</p>`}
         ${manquent.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.filter((o) => o !== DEMANDER).map((o) => `<button type="button" class="small" data-rpf="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="false">${E(o)}</button>`).join("")}</div></div>`).join("")}
         <label class="muted" style="font-size:.85rem" for="rp-lq">${manquent.length ? "Une autre question ? Recopie-la avec ta réponse" : "Recopie la question et ta réponse"}</label>
-        <input id="rp-lq" placeholder="La question (ex. Pourquoi ce poste ?)"><textarea id="rp-lr" rows="2" placeholder="Ta réponse"></textarea>
+        <input id="rp-lq" value="${manquent.length ? "" : E(((e.raison || "").match(/«\s*([^»]+?)\s*»/) || [])[1] || "")}" placeholder="La question (ex. Pourquoi ce poste ?)"><textarea id="rp-lr" rows="2" placeholder="Ta réponse"></textarea>
         <div class="row"><button type="button" class="small primary" data-rpf="ok">Enregistrer et relancer l'agent</button><button type="button" class="small ghost" data-rpf="tout">Toutes mes réponses</button></div></div>`);
     } catch (err) {}
     return res;
@@ -117,11 +129,11 @@
     if (lq && lr) rep.autres.push({ q: lq, r: lr });
     else if (lq || lr) { toast("Écris la question et ta réponse"); return; }
     if (!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') && !lq) { toast("Choisis ou écris au moins une réponse"); return; }
-    if (!(await enregistrer(rep, "Réponses gardées pour toutes tes candidatures"))) return;
+    if (!(await enregistrer(rep, ""))) return;
     const c = cand(boite.dataset.id); if (!c || !c.envoi) return;
     let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
     c.envoi = { ...c.envoi, statut: "valide", consigne, reprise: c.envoi.page || c.envoi.reprise || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
-    if (await saveCand(c)) { toast("C'est noté : ton agent reprend cette candidature avec tes réponses"); closeSheet(); render(); }
+    if (await saveCand(c)) { toast("C'est gardé : ton agent finit celle-ci, et la prochaine fois il répondra tout seul"); closeSheet(); render(); }
   }
 
   document.addEventListener("click", async (ev) => {
