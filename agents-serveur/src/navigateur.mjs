@@ -2,7 +2,7 @@
 // Lit la page sous forme de texte (champs numérotés) et exécute les actions décidées par Claude.
 // Les garde-fous sont ici, dans le code : ils ne dépendent pas de ce que Claude décide.
 
-import { chromium } from "playwright";
+import { chromium, request } from "playwright";
 import dns from "node:dns/promises";
 
 // LinkedIn interdit toute automatisation (même avec la personne connectée) : on s'arrête toujours.
@@ -61,7 +61,7 @@ const AUCUNE_ORIGINE = "https://refus.invalid";
 const origineDe = (u) => new URL(u).origin;
 // en-têtes ajoutés par le navigateur ou sans requête préalable ; tout autre en-tête vient de la page
 const ENTETES_LIBRES = /^(accept|accept-encoding|accept-language|content-language|content-length|user-agent|referer|origin|cookie|host|connection|cache-control|pragma|range|dnt|priority|sec-.*)$/;
-async function prealableAccepte(route, entetes, origine) {
+async function prealableAccepte(route, entetes, origine, options) {
   const req = route.request(), methode = req.method();
   const autres = Object.keys(entetes).filter((k) => !ENTETES_LIBRES.test(k) && !(k === "content-type" && /^\s*(application\/x-www-form-urlencoded|multipart\/form-data|text\/plain)\s*(;|$)/i.test(entetes[k])));
   const simple = /^(GET|HEAD|POST)$/.test(methode);
@@ -69,7 +69,8 @@ async function prealableAccepte(route, entetes, origine) {
   const avecCookies = !!(entetes.cookie || entetes.authorization);
   const demande = { origin: origine, accept: "*/*", cookie: "", "access-control-request-method": methode };
   if (autres.length) demande["access-control-request-headers"] = autres.sort().join(",");
-  const r = await route.fetch({ method: "OPTIONS", headers: demande, postData: Buffer.alloc(0), maxRedirects: 0 });
+  // requête préalable : toujours à part, ses Set-Cookie ne sont jamais gardés
+  const r = await (await isole(req, options)).fetch(req.url(), { method: "OPTIONS", headers: demande, maxRedirects: 0 });
   const h = r.headers();
   if (!r.ok() || !autorise(h, origine, !!entetes.cookie)) return false;
   const liste = (v) => String(v || "").split(",").map((x) => x.trim().toLowerCase());
@@ -85,8 +86,34 @@ function autorise(h, origine, avecCookies) {
   return acao === "*" || acao === origine;
 }
 const sauts = new WeakMap(); // page → nombre de renvois de suite
+// Cookies posés par les réponses (tour 4 du 24/12/2026). route.fetch range les Set-Cookie dans le pot du contexte SANS appliquer
+// SameSite : une simple image d'un autre site déconnectait la personne, ou installait le compte d'un inconnu. Seules la page
+// principale et les requêtes de même origine (cadres compris) passent par route.fetch. Tout le reste part par un contexte de
+// requêtes à part, avec les seuls cookies que le navigateur avait joints ; sa réponse est rendue au navigateur, qui applique
+// lui-même SameSite aux Set-Cookie (SameSite=None et sous-domaines du même site restent posés).
+const isoles = new WeakMap(); // contexte du navigateur → contexte de requêtes à part
+function isole(req, options) {
+  const contexte = req.frame().page().context();
+  if (!isoles.has(contexte)) {
+    const p = request.newContext(options);
+    isoles.set(contexte, p);
+    contexte.once("close", () => p.then((c) => c.dispose()).catch(() => {}));
+  }
+  return isoles.get(contexte);
+}
+function aDroitAuPot(req, ici) {
+  try {
+    const navigation = req.isNavigationRequest();
+    let f = req.frame();
+    if (navigation) { f = f.parentFrame(); if (!f) return true; } // la page principale elle-même
+    const o = origineDe(ici), ref = req.headers().referer;
+    if (!navigation && ref && origineDe(ref) !== o) return false;
+    for (; f; f = f.parentFrame()) if (origineDe(f.url()) !== o) return false;
+    return true;
+  } catch { return false; }
+}
 // interne : la vérification d'adresse. Seul l'essai test/essai-garde-cors.mjs en passe une autre (ses deux ports locaux).
-export const creerGarde = (interne) => async function garde(route) {
+export const creerGarde = (interne, optionsIsole) => async function garde(route) {
   const req = route.request(), url = req.url();
   if (await interne(url)) return route.abort("blockedbyclient");
   if (!/^https?:/i.test(url)) return route.continue();
@@ -97,8 +124,10 @@ export const creerGarde = (interne) => async function garde(route) {
   const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
   const origine = req.headers().origin || origineDe(url); // origine de la page qui demande (sans en-tête : même origine)
   let ici = url, methode = req.method(), corps, rep, ailleurs = false;
+  const poses = []; // Set-Cookie reçus à part, de l'adresse demandée elle-même : au navigateur de juger
+  let aPart = false; // dernière réponse reçue par le contexte à part
   try {
-    if (script && origine !== origineDe(url) && !(await prealableAccepte(route, req.headers(), origine))) return route.abort("accessdenied");
+    if (script && origine !== origineDe(url) && !(await prealableAccepte(route, req.headers(), origine, optionsIsole))) return route.abort("accessdenied");
   } catch { return route.abort("failed"); }
   for (let n = 0; ; n++) {
     try {
@@ -112,8 +141,15 @@ export const creerGarde = (interne) => async function garde(route) {
         else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
         if (script && origineDe(ici) !== origine) entetes.origin = origine;
       }
-      rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { headers: entetes, maxRedirects: 0 });
+      aPart = !aDroitAuPot(req, ici);
+      if (aPart) {
+        entetes.cookie = entetes.cookie || "";
+        const donnees = n ? corps : req.postDataBuffer();
+        rep = await (await isole(req, optionsIsole)).fetch(ici, { method: methode, headers: entetes, ...(donnees ? { data: donnees } : {}), maxRedirects: 0 });
+      } else rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { headers: entetes, maxRedirects: 0 });
     } catch { return route.abort("failed"); }
+    // (un Set-Cookie d'une autre adresse, rendu ici, serait posé sur l'adresse demandée : il est jeté)
+    if (aPart && origineDe(ici) === origineDe(url) && rep.headers()["set-cookie"]) poses.push(rep.headers()["set-cookie"]);
     const code = rep.status(), loc = code >= 300 && code < 400 ? rep.headers()["location"] : "";
     if (!loc) break;
     let cible; try { cible = new URL(loc, ici).href; } catch { return route.abort("blockedbyclient"); }
@@ -125,7 +161,7 @@ export const creerGarde = (interne) => async function garde(route) {
       if (k > SAUTS_MAX) { sauts.delete(page); return route.abort("failed"); }
       sauts.set(page, k);
       const js = JSON.stringify(cible).replace(/</g, "\\u003c");
-      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "cache-control": "no-store" }, body: `<!doctype html><script>location.replace(${js})</script>` });
+      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "cache-control": "no-store", ...(poses.length ? { "set-cookie": poses.join("\n") } : {}) }, body: `<!doctype html><script>location.replace(${js})</script>` });
     }
     if (!garde && methode !== "GET" && methode !== "HEAD") { methode = "GET"; corps = undefined; }
     else if (methode !== "GET" && methode !== "HEAD") corps = req.postDataBuffer() || undefined;
@@ -134,13 +170,15 @@ export const creerGarde = (interne) => async function garde(route) {
     if (origineDe(cible) !== origine) ailleurs = true;
     ici = cible;
   }
-  if (navigation) { sauts.delete(req.frame().page()); return route.fulfill({ response: rep }); }
-  const h = rep.headers();
+  const h = { ...rep.headers() };
+  if (aPart || origineDe(ici) !== origineDe(url)) delete h["set-cookie"];
+  if (poses.length) h["set-cookie"] = poses.join("\n");
+  if (navigation) { sauts.delete(req.frame().page()); return route.fulfill({ response: rep, headers: h }); }
   // redirection suivie vers une autre origine : le navigateur croit lire l'adresse de départ, la garde applique donc CORS
   if (script && ailleurs && !autorise(h, origine, false)) return route.abort("accessdenied");
   if (req.headers().origin && origine !== origineDe(url) && !h["access-control-allow-origin"])
     return route.fulfill({ response: rep, headers: { ...h, "access-control-allow-origin": AUCUNE_ORIGINE } });
-  return route.fulfill({ response: rep });
+  return route.fulfill({ response: rep, headers: h });
 };
 export const garderReseau = creerGarde(hoteInterne);
 // Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge
