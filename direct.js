@@ -159,7 +159,7 @@
   }
   const FINI_MS = 30 * 60e3;
   // candidature déjà au bout (envoyée, annulée, refusée…) : plus rien ne travaille dessus
-  const finie = (c, e) => e.statut === "envoyee" || e.statut === "annulee" || (c.statut && c.statut !== "a_envoyer");
+  const finie = (c, e) => e.statut === "envoyee" || e.statut === "annulee" || e.statut === "pause" || (c.statut && c.statut !== "a_envoyer");
   // « en cours » resté coincé : le passage des agents est terminé depuis, ou plus rien n'a bougé depuis 45 min
   const fige = (x) => {
     if (x.e.statut !== "en_cours") return false;
@@ -167,7 +167,7 @@
     if (!x.dc && passage && /termin/i.test(passage.texte || "") && passage.le && x.e.debut && new Date(passage.le) > new Date(x.d.majLe || x.e.debut)) return true;
     return bouge > 45 * 60e3;
   };
-  const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
+  const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.e.statut === "pause" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
   const docOf = (id) => id && state.docs.find((d) => d.id === id);
   const jr = (x, qui) => (x.d.journal || []).filter((j) => j.qui === qui);
 

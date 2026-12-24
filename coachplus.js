@@ -21,6 +21,7 @@
   const gardes = () => { try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch { return []; } };
   const garder = (urls) => { try { localStorage.setItem(LS, JSON.stringify([...new Set([...gardes(), ...urls])].slice(-200))); } catch {} };
 
+  window.jobelloCoachPlusGarde = (url) => !!url && gardes().includes(url); // « Annuler l'envoi » avant que l'agent la prenne (postuler.js)
   window.jobelloCoachPlus = () => (!owner() && etat && etat.actif ? etat : null);
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
