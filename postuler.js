@@ -42,20 +42,23 @@
   .sw-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
   .sw-top h2{margin:0;font-family:var(--display);font-size:1.15rem}.sw-top .n{color:var(--muted);font-size:.85rem}
   .sw-stack{position:relative;flex:1;min-height:0;max-width:520px;width:100%;margin:0 auto}
-  .sw-card{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:18px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 30px color-mix(in srgb,#000 14%,transparent);touch-action:pan-y;user-select:none;-webkit-user-select:none;overflow:hidden;will-change:transform}
+  .sw-card{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:18px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:0 12px 30px color-mix(in srgb,#000 14%,transparent);touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;will-change:transform}
   .sw-card.back{transform:scale(.95) translateY(12px);opacity:.7;pointer-events:none}
   .sw-card .ent{font-family:var(--display);font-size:1.5rem;font-weight:700;line-height:1.15}
   .sw-card .pst{font-size:1.06rem;font-weight:600}
   .sw-card .inf{font-size:.86rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .sw-card .why{font-size:.92rem;padding:8px 10px;border-radius:12px;background:var(--accent-soft)}
-  .sw-card .desc{flex:1;min-height:0;overflow:auto;font-size:.86rem;color:var(--muted);white-space:pre-line;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  .sw-card .desc{flex:1;min-height:0;overflow:auto;touch-action:pan-y;font-size:.86rem;color:var(--muted);white-space:pre-line;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
   .sw-card .lnk{font-size:.85rem}
   .sw-stamp{position:absolute;top:22px;padding:4px 12px;border:3px solid;border-radius:10px;font-weight:800;font-size:1.25rem;opacity:0;transform:rotate(-12deg);pointer-events:none}
+  .sw-stamp.tard{left:50%;color:#c98a12;border-color:#c98a12;transform:translateX(-50%)}
   .sw-stamp.yes{left:18px;color:var(--accent);border-color:var(--accent)}.sw-stamp.no{right:18px;color:#d0573a;border-color:#d0573a;transform:rotate(12deg)}
   .sw-btns{display:flex;justify-content:center;align-items:center;gap:22px;padding-top:14px}
   .sw-btns button{width:62px;height:62px;border-radius:50%;font-size:1.6rem;display:grid;place-items:center;padding:0;border:1px solid var(--line);background:var(--surface);box-shadow:0 4px 12px color-mix(in srgb,#000 10%,transparent)}
   .sw-btns .no{color:#d0573a}.sw-btns .yes{width:74px;height:74px;background:var(--accent);color:var(--accent-ink);border:0}
   .sw-btns .undo{width:46px;height:46px;font-size:1.1rem;color:var(--muted)}
+  .sw-btns .later{width:auto;height:46px;border-radius:99px;padding:0 14px;font-size:.92rem;font-weight:700;display:flex;gap:6px;color:#b07a10}.sw-btns .later svg{width:18px;height:18px}
+  .sw-btns:has(.later){gap:12px}
   .sw-help{text-align:center;font-size:.8rem;color:var(--muted);margin-top:8px}
   .sw-end{margin:auto;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;max-width:380px}
   .sw-end .big{font-size:2.6rem}
@@ -154,7 +157,12 @@
   /* ---------- Les offres à faire défiler ---------- */
   const isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire";
   const enPrep = new Set(); // offres gardées dont le dossier est en train de se préparer : on ne les repropose pas
-  const aDefiler = () => openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50));
+  /* 24/12/2026 (Tullio) : « Plus tard » quand on hésite. Rien n'est écrit dans la base (ni demande, ni refus) :
+     l'offre reste dans Offres et revient à la fin du tri suivant. Les adresses sont seulement gardées sur l'appareil. */
+  const TARD_K = "jb-plustard";
+  const tardLus = () => { try { return JSON.parse(localStorage.getItem(TARD_K) || "[]"); } catch { return []; } };
+  const noteTard = (url) => { try { const l = tardLus().filter((u) => u !== url); l.push(url); localStorage.setItem(TARD_K, JSON.stringify(l.slice(-200))); } catch {} };
+  const aDefiler = () => { const t = new Set(tardLus()); return openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => t.has(x.url) - t.has(y.url) || isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50)); };
   window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
   /* ---------- Le deck ---------- */
@@ -167,7 +175,7 @@
   function openDeck() {
     if (!ready()) return toast("Connecte-toi d'abord");
     const list = aDefiler();
-    deck = { list, i: 0, hist: [], oui: 0, langue: {}, garde: [] };
+    deck = { list, i: 0, hist: [], oui: 0, langue: {}, garde: [], tard: [] };
     let ov = document.getElementById("sw-ov");
     if (!ov) { ov = document.createElement("div"); ov.id = "sw-ov"; ov.className = "sw-ov"; document.body.appendChild(ov); }
     ov.hidden = false; try { lockScroll(); } catch {}
@@ -206,7 +214,7 @@
   function cardHTML(o, back) {
     const sal = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
     return `<div class="sw-card${back ? " back" : ""}">
-      ${back ? "" : `<span class="sw-stamp yes">POSTULER</span><span class="sw-stamp no">NON</span>`}
+      ${back ? "" : `<span class="sw-stamp yes">POSTULER</span><span class="sw-stamp no">NON</span><span class="sw-stamp tard">PLUS TARD</span>`}
       <span class="inf">${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % pour toi</span>` : ""}${ageTag(o)}</span>
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société ?")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
@@ -232,6 +240,7 @@
     const ov = document.getElementById("sw-ov"); if (!ov || !deck) return;
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
     const head = `<div class="sw-top"><div><h2>Swipe et ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+    const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
@@ -239,7 +248,7 @@
         <span class="muted">${n ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « En direct »." : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
         ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
-        <button type="button" class="${n || !(state.profil?.fiche && (state.profil?.postes || []).length) ? "ghost" : "primary"}" data-sw="${n ? "plustard" : "close"}">${n ? "Plus tard" : "Fermer"}</button></div>`;
+        ${revoir}<button type="button" class="${n || !(state.profil?.fiche && (state.profil?.postes || []).length) ? "ghost" : "primary"}" data-sw="${n ? "plustard" : "close"}">${n ? "Plus tard" : "Fermer"}</button></div>`;
       return;
     }
     if (!o) {
@@ -250,31 +259,45 @@
         <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute 5 fois par jour. Reviens dans quelques heures !"}</span>${masquesHTML()}
         ${lanc ? `<a class="btn primary" href="${tacheURL()}" target="_blank" rel="noopener" data-lancer><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> Lancer mes agents maintenant</a>` : ""}
         ${deck.oui && !parRelais() && !chromeAuto() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
-        <button type="button" class="${deck.oui ? "ghost" : "primary"}" data-sw="close">${deck.oui ? "Voir mes agents" : "Fermer"}</button></div>`;
+        ${revoir}<button type="button" class="${deck.oui ? "ghost" : "primary"}" data-sw="close">${deck.oui ? "Voir mes agents" : "Fermer"}</button></div>`;
       return;
     }
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
-      <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
-      <p class="sw-help">${parRelais() ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")}</p>`;
+      <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
+      <p class="sw-help">${parRelais() ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
     bindSwipe(ov.querySelector(".sw-card:not(.back)"));
   }
   function bindSwipe(el) {
-    if (!el) return; let x0 = null, y0 = 0, dx = 0, drag = false;
-    const yes = el.querySelector(".sw-stamp.yes"), no = el.querySelector(".sw-stamp.no");
-    el.addEventListener("pointerdown", (e) => { if (e.target.closest("a,button")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; drag = false; el.style.transition = "none"; });
+    if (!el) return; let x0 = null, y0 = 0, dx = 0, dy = 0, drag = false, vert = false, dansTexte = false;
+    const yes = el.querySelector(".sw-stamp.yes"), no = el.querySelector(".sw-stamp.no"), tard = el.querySelector(".sw-stamp.tard");
+    el.addEventListener("pointerdown", (e) => { if (e.target.closest("a,button")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0; drag = false; vert = false; dansTexte = !!e.target.closest(".desc,.sw-lang"); el.style.transition = "none"; });
     el.addEventListener("pointermove", (e) => {
-      if (x0 == null) return; dx = e.clientX - x0; const dy = e.clientY - y0;
+      if (x0 == null) return; dx = e.clientX - x0; dy = e.clientY - y0;
       if (!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { drag = true; try { el.setPointerCapture(e.pointerId); } catch {} }
+      // geste vertical = « Plus tard », sauf dans le texte de l'offre, qui garde son défilement
+      else if (!drag && !dansTexte && Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = true; vert = true; try { el.setPointerCapture(e.pointerId); } catch {} }
       if (!drag) return;
+      if (vert) { el.style.transform = `translateY(${dy}px)`; tard.style.opacity = Math.max(0, Math.min(1, Math.abs(dy) / 80)); return; }
       el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
       yes.style.opacity = Math.max(0, Math.min(1, dx / 90)); no.style.opacity = Math.max(0, Math.min(1, -dx / 90));
     });
     const up = () => {
       if (x0 == null) return; x0 = null;
-      if (drag && Math.abs(dx) > 90) return decide(dx > 0, el);
-      el.style.transition = "transform .2s"; el.style.transform = ""; yes.style.opacity = 0; no.style.opacity = 0;
+      if (drag && vert && Math.abs(dy) > 80) return later(dy < 0 ? -1 : 1, el);
+      if (drag && !vert && Math.abs(dx) > 90) return decide(dx > 0, el);
+      el.style.transition = "transform .2s"; el.style.transform = ""; yes.style.opacity = 0; no.style.opacity = 0; tard.style.opacity = 0;
     };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  }
+  /* « Plus tard » : on passe à l'offre suivante sans rien enregistrer dans la base. Aucune demande, aucune préparation,
+     aucun envoi (ni tâche Claude, ni Coach+), et ce n'est pas un refus : l'offre reste dans Offres et revient en fin de tri. */
+  function later(sens, el) {
+    if (!deck) return; const o = deck.list[deck.i]; if (!o) return;
+    el = el || document.querySelector("#sw-ov .sw-card:not(.back)");
+    if (el) { el.style.transition = "transform .25s ease-in, opacity .25s"; el.style.transform = `translateY(${(sens || -1) * 700}px)`; el.style.opacity = "0"; }
+    try { navigator.vibrate && navigator.vibrate(5); } catch {}
+    deck.hist.push({ o, tard: true }); deck.tard.push(o); noteTard(o.url);
+    setTimeout(() => { if (!deck) return; deck.i++; drawDeck(); }, 210);
   }
   function decide(oui, el) {
     if (!deck) return; const o = deck.list[deck.i]; if (!o) return;
@@ -288,7 +311,8 @@
   }
   function undo() {
     if (!deck || !deck.hist.length) return; const h = deck.hist.pop();
-    if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); }
+    if (h.tard) deck.tard = deck.tard.filter((x) => x !== h.o);
+    else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); }
     else if (h.oui) { deck.oui--; annulerDemande(h.o).catch(() => {}); } else marquerVu(h.o, true).catch(() => {});
     deck.i = Math.max(0, deck.i - 1); drawDeck();
   }
@@ -540,6 +564,8 @@
     if (a === "yes") return decide(true);
     if (a === "no") return decide(false);
     if (a === "undo") return undo();
+    if (a === "tard") return later(-1);
+    if (a === "revoir" && deck) { deck.list = deck.tard.slice(); deck.tard = []; deck.i = 0; deck.hist = []; return drawDeck(); }
     if (a === "lang" && deck) { const o = deck.list[deck.i]; if (!o) return; deck.langue[o.url] = s.dataset.lang || ""; const row = s.closest(".sw-lang"); if (row) row.outerHTML = langRow(o); return; }
   }, true);
   document.addEventListener("click", (e) => {
@@ -554,7 +580,7 @@
     cfg = { ...cfg, valider: s.checked };
     try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Swipe à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
   });
-  document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "Escape") { if (deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
+  document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
 
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); try { drawPanel(); clearTimeout(render.agT); render.agT = setTimeout(preparer, 1500); } catch (e) {} return r; };
