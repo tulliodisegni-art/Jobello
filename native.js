@@ -41,6 +41,9 @@
     const rendre = () => { let v = ""; try { v = localStorage.getItem("jobello.auth") || ""; } catch (e) {} if (v !== derniere) { derniere = v; poste({ type: "session", valeur: v }); } };
     const brancher = () => { const s = window.jobelloSupa && window.jobelloSupa(); if (!s || !s.sb) return false; s.sb.auth.onAuthStateChange(() => setTimeout(rendre, 50)); rendre(); return true; };
     (function essai(n) { if (!brancher() && n < 40) setTimeout(() => essai(n + 1), 500); })(0);
+    // Session refusée par Supabase (révoquée) : la page n'a plus de compte et l'écouteur ci-dessus ne s'est peut-être jamais
+    // branché. On regarde aussi toutes les 3 s : une session disparue est effacée du trousseau, et l'appli en refait une.
+    setInterval(rendre, 3000);
     return;
   }
 
