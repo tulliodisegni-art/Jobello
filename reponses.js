@@ -21,6 +21,9 @@
     { k: "nonConcurrence", t: "Une clause de non-concurrence en cours ?", o: ["Non", "Oui", DEMANDER] },
     { k: "public", t: "Toi ou un proche, employé de l'État ou d'un organisme public ?", o: ["Non, ni moi ni un proche", "Oui", DEMANDER] },
     { k: "procheSociete", t: "Un proche travaille dans la société où tu postules ?", o: ["Non", DEMANDER] },
+    { k: "demenager", t: "Prêt(e) à déménager pour le poste ?", o: ["Oui", "Non", DEMANDER] },
+    { k: "antecedents", t: "D'accord pour une vérification des antécédents ?", o: ["Oui", "Non", DEMANDER] },
+    { k: "amenagements", t: "Besoin d'aménagements (handicap) pour l'entretien ou le poste ?", o: ["Non", "Je préfère ne pas répondre", DEMANDER] },
     { k: "deplacements", t: "Déplacements professionnels ?", o: ["Oui, occasionnels", "Oui, fréquents", "Non"] },
     { k: "diversite", t: "Questions facultatives (handicap, origine, genre…)", o: ["Je préfère ne pas répondre", DEMANDER] },
     { k: "salaireOffre", t: "Attentes salariales, si l'offre affiche un salaire plus haut que le tien", o: ["Donner le salaire affiché par l'offre", "Garder mon chiffre", DEMANDER] }
@@ -115,7 +118,7 @@
     return saveProfil({ reponses: propre, reponsesFormulaires: miroir }, msg);
   };
 
-  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause/i;
+  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
   window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
 
   // chez Tullio, sans Coach+ : la relance passe par sa tâche Claude (« Exécuter maintenant »)
@@ -130,7 +133,7 @@
       if (!window.jobelloBloqueQuestion(e)) return res;
       const box = document.querySelector("#overlay .sheet .relance-box") || document.querySelector("#overlay .sheet .sheet-head");
       if (!box || document.getElementById("rp-fiche")) return res;
-      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention" }[q.k], "i").test(e.raison || ""));
+      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", demenager: "déménag|demenag|relocat", antecedents: "antécédent|antecedent|background", amenagements: "aménagement|amenagement|accommodation", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention" }[q.k], "i").test(e.raison || ""));
       // le message dit clairement : une seule fois, puis tout seul les fois suivantes (demande de Tullio, 24/12)
       const para = box.classList.contains("relance-box") && box.querySelector("p");
       if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
