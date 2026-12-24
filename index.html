@@ -66,13 +66,13 @@ setTimeout(montrer,15000);})();</script>
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #0e191e; --surface: #15232a; --surface-2: #1b2d35; --line: #29414a; --fg: #e6f1ef; --muted: #9db4b1;
-  --accent: #3fcf9b; --accent-ink: #04231a; --accent-soft: #15382f; --hero: #0b2f52; --hero-fg: #f2fbf8; --hero-muted: #bcd9e4; --sun: #b8f28a;
+  --bg: #0f2a33; --surface: #163842; --surface-2: #1d4552; --line: #2d5866; --fg: #e6f1ef; --muted: #9db4b1;
+  --accent: #3fcf9b; --accent-ink: #04231a; --accent-soft: #174a40; --hero: #124663; --hero-fg: #f2fbf8; --hero-muted: #bcd9e4; --sun: #b8f28a;
   --s-todo: #a5b3b6; --s-sent: #86aef0; --s-follow: #ffa25c; --s-interview: #c39bff; --s-offer: #5fd395; --s-refused: #ff7b70; --s-dropped: #a3aeb1;
   --warn-bg: #3d2a14; --warn-fg: #f6d08f; color-scheme: dark; } }
 :root[data-theme="dark"] {
-  --bg: #0e191e; --surface: #15232a; --surface-2: #1b2d35; --line: #29414a; --fg: #e6f1ef; --muted: #9db4b1;
-  --accent: #3fcf9b; --accent-ink: #04231a; --accent-soft: #15382f; --hero: #0b2f52; --hero-fg: #f2fbf8; --hero-muted: #bcd9e4; --sun: #b8f28a;
+  --bg: #0f2a33; --surface: #163842; --surface-2: #1d4552; --line: #2d5866; --fg: #e6f1ef; --muted: #9db4b1;
+  --accent: #3fcf9b; --accent-ink: #04231a; --accent-soft: #174a40; --hero: #124663; --hero-fg: #f2fbf8; --hero-muted: #bcd9e4; --sun: #b8f28a;
   --s-todo: #a5b3b6; --s-sent: #86aef0; --s-follow: #ffa25c; --s-interview: #c39bff; --s-offer: #5fd395; --s-refused: #ff7b70; --s-dropped: #a3aeb1;
   --warn-bg: #3d2a14; --warn-fg: #f6d08f; color-scheme: dark; }
 
@@ -1049,11 +1049,11 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
     <details class="fold" id="sec-entr"><summary><span class="fold-t">S'entraîner à l'entretien</span><span class="fold-s" id="fs-entr"></span></summary><div class="fold-b" id="entr"></div></details>
     <details class="fold"><summary><span class="fold-t">Mon profil</span><span class="fold-s" id="fs-profil"></span></summary><div class="fold-b" id="profile-card"></div></details>
     <details class="fold" id="sec-comp"><summary><span class="fold-t">Mes compétences</span><span class="fold-s" id="fs-comp"></span></summary><div class="fold-b" id="comp"></div></details>
-    <div class="panel">
+    <div class="panel" id="cv-panel">
       <div class="panel-head"><h2>Mes CV</h2><button type="button" class="small" data-action="new-doc" data-type="cv">+ Nouveau CV</button></div>
       <div class="doc-grid" id="docs-cv"></div>
     </div>
-    <div class="panel">
+    <div class="panel" id="lettres-panel">
       <div class="panel-head"><h2>Mes lettres de motivation</h2><button type="button" class="small" data-action="new-doc" data-type="lettre">+ Nouvelle lettre</button></div>
       <div class="doc-grid" id="docs-lettre"></div>
     </div>
@@ -2619,6 +2619,7 @@ const uniq = (f) => [...new Set(state.cands.map((c) => (c[f] || "").trim()).filt
 /* Dossier de candidature */
 function blankCand() { return { id: null, poste: "", entreprise: "", groupe: "", domaine: "", ville: "", source: "", lien: "", contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", cv: "", lettre: "", notes: "", historique: [] }; }
 function openDossier(id, preset) {
+  replierNouveau.ouvert = false;
   const c = id ? state.cands.find((x) => x.id === id) : null;
   if (id && !c) return;
   editing = c ? structuredClone(c) : Object.assign(blankCand(), preset || {}); noterBase(c);
@@ -2844,6 +2845,25 @@ function drawDossier(isNew) {
     </div></details>
     <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-act="save">Enregistrer</button><button type="button" class="ghost" data-act="close">Annuler</button></div>
       ${c.id ? `<button type="button" class="ghost danger" data-act="delete">Supprimer</button>` : ""}</div>`, "dossier");
+  if (isNew) replierNouveau();
+}
+/* Choix de Tullio (24/12/2026) : une nouvelle candidature n'affiche que Poste, Société, Ville, Lien de l'offre et Date d'envoi.
+   Tout le reste est là, replié dans « Plus de détails » (rien n'est retiré, readDossier lit les mêmes champs).
+   Un dossier déjà enregistré s'ouvre comme avant. */
+function replierNouveau() {
+  const sh = $("#overlay .sheet"); if (!sh) return;
+  const garde = new Set(["f-poste", "f-entreprise", "f-ville", "f-lien", "f-envoi"]);
+  const secs = [...sh.querySelectorAll(":scope > details.sec")];
+  const offre = secs[0], suivi = secs.find((d) => d.querySelector("#f-envoi"));
+  if (!offre || !suivi) return;
+  const plus = document.createElement("details"); plus.className = "sec"; plus.id = "f-plus"; plus.open = !!replierNouveau.ouvert;
+  plus.innerHTML = `<summary>Plus de détails <small>facultatif · groupe, contrat, salaire, recruteur, entretien, notes…</small></summary><div class="body"><div class="grid2"></div></div>`;
+  plus.addEventListener("toggle", () => (replierNouveau.ouvert = plus.open));
+  const g = plus.querySelector(".grid2"), corps = plus.querySelector(".body");
+  for (const sec of [offre, suivi]) sec.querySelectorAll(".field").forEach((f) => { const i = f.querySelector("input,select,textarea"); if (!(i && garde.has(i.id))) g.appendChild(f); });
+  suivi.after(plus);
+  secs.filter((d) => d !== offre && d !== suivi).forEach((d) => corps.appendChild(d));
+  offre.open = true; suivi.open = true;
 }
 const VERD = { fonce: "Fonce, c'est fait pour toi", tente: "Ça vaut le coup de tenter", bof: "Pas prioritaire" };
 const LVL = { oui: ["✓", "var(--s-offer)", "Tu l'as"], partiel: ["~", "var(--s-follow)", "En partie"], non: ["✗", "var(--s-refused)", "Il te manque"] };

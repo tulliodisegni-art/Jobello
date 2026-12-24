@@ -45,6 +45,7 @@
   .fi .fi-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .vi .vi-ic{font-size:2.4rem;line-height:1;margin:4px 0 6px}
   .vi .vi-t{margin:0;font-size:1rem;line-height:1.5}
+  .vi .vi-s{margin:14px 0 4px;font-size:1rem}.vi .vi-s:first-of-type{margin-top:4px}
   .vi ol{margin:6px 0 0;padding-left:20px;line-height:1.5}.vi li{margin:4px 0}
   .vi .vi-dots{display:flex;gap:6px;justify-content:center;margin:12px 0 0}.vi .vi-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}.vi .vi-dots i.on{background:var(--accent)}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -247,65 +248,78 @@ ${text.slice(0, 12000)}`, { cache: false });
   const toggles = (key, list) => `<div class="fi-chips" role="group">${list.map((x) => `<button type="button" data-fi-tog="${key}" data-v="${esc(x)}" aria-pressed="${F[key].includes(x)}">${esc(x)}</button>`).join("")}</div>`;
   const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}></div>`;
   const choix = (k, label, list) => `<div class="field"><label for="fi-${k}">${label}</label><select id="fi-${k}" data-fi="${k}">${opts(list, F[k])}</select></div>`;
-  function corps() {
-    if (step === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes, prépare tes candidatures avec Claude${owner() || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " et les envoie pour toi" : ""}. Ça prend 5 minutes, et tout reste modifiable.</p>
+  function corpsEtape(st) {
+    if (st === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes, prépare tes candidatures avec Claude${owner() || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " et les envoie pour toi" : ""}. Ça prend 5 minutes, et tout reste modifiable.</p>
       <div class="fi-cv"><b>Ajouter mon CV actuel</b><p>Je le lis et je remplis la fiche pour toi : tu n'as plus qu'à vérifier. Ton CV est aussi rangé dans « Mes CV ».</p>
         <div class="row"><label class="btn primary" for="fi-file">${busy ? "Lecture…" : "Choisir mon CV (PDF)"}</label><input type="file" id="fi-file" accept="application/pdf,.pdf" hidden></div></div>
       ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : ""}
       <details><summary class="fi-note" style="cursor:pointer">Mon CV n'est pas en PDF : coller son texte</summary><textarea id="fi-paste" rows="6" placeholder="Colle ici tout le texte de ton CV"></textarea><div class="row" style="margin-top:6px"><button type="button" class="small" data-fi-paste>Lire ce texte</button></div></details>
       <p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`;
-    if (step === 1) { const ph = state.profil?.photoAssetId;
+    if (st === 1) { const ph = state.profil?.photoAssetId;
       return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}
       <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobolino prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
         <label class="btn small${ph ? "" : " primary"}" for="fi-photo-in">${busy === "photo" ? "Envoi…" : ph ? "Changer" : "Ajouter"}</label><input type="file" id="fi-photo-in" accept="image/png,image/jpeg" hidden></div>
       <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
       ${champ("linkedin", "Ton profil LinkedIn (si tu en as un)", "linkedin.com/in/…")}
       <p class="fi-note">Les formulaires de candidature demandent souvent l'adresse : Claude la recopie pour toi. Elle n'est jamais montrée ailleurs.</p>`; }
-    if (step === 2) return `${!owner() && PE() ? PE().choixHTML(F.objectif || "emploi") : ""}
+    if (st === 2) return `${!owner() && PE() ? PE().choixHTML(F.objectif || "emploi") : ""}
       <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Technicien méthodes, assistant RH, développeur web…")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP, Master génie mécanique")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${champ("titre", "Ton métier", "ex. Ingénieur mécanique, comptable, aide-soignante…")}${choix("experience", "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
       <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Vendeuse, comptable, ingénieur d'études")}</div>
       <div class="field"><span class="lbl">Les secteurs qui t'intéressent</span>${chips("secteurs", SECTEURS, "Autre secteur")}</div>`;
-    if (step === 3) return `<p class="fi-lead">Garde seulement ce que tu sais vraiment faire : l'appli ne t'attribuera jamais une compétence que tu n'as pas. Tu pourras préciser ton niveau dans « Mes compétences ».</p>
+    if (st === 3) return `<p class="fi-lead">Garde seulement ce que tu sais vraiment faire : l'appli ne t'attribuera jamais une compétence que tu n'as pas. Tu pourras préciser ton niveau dans « Mes compétences ».</p>
       <div class="field"><span class="lbl">Ce que tu sais faire</span>${chips("competences", [], "ex. Gestion de projet")}</div>
       <div class="field"><span class="lbl">Les logiciels et outils que tu utilises</span>${chips("logiciels", [], "ex. Excel, logiciel de caisse, SAP…")}</div>
       <div class="field"><span class="lbl">Tes langues</span>${chips("langues", ["Anglais (courant)", "Anglais (notions)", "Espagnol (notions)", "Allemand (notions)"], "ex. Italien (courant)")}</div>`;
-    if (step === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}</div>
+    if (st === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}</div>
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       ${etu() && PE() ? `<div class="field"><span class="lbl">${F.objectif === "stage" ? "Ton stage" : "Ton alternance"} : quand, combien de temps, à quel rythme</span><p class="fi-note">Tes CV et tes lettres le diront tout seuls, et se mettront à jour si tu changes les dates.</p>${PE().html(F.periodes, () => { garder(); draw(); }, F.objectif)}</div>` : ""}
       <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 42 000 € brut / an")}</div>
       ${champ("eviter", "Ce que tu ne veux pas (métiers, secteurs, mots dans les annonces)", "ex. électronique, travail de nuit")}`;
-    if (step === I_COMPTES) return `<p class="fi-lead">${appliMobile() ? "Coche les sites où tu as déjà un compte : Jobolino s'en sert pour te proposer les bonnes offres et te rappeler où postuler. Il ne te demande jamais tes mots de passe." : "Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur."}</p>
+    if (st === I_COMPTES) return `<p class="fi-lead">${appliMobile() ? "Coche les sites où tu as déjà un compte : Jobolino s'en sert pour te proposer les bonnes offres et te rappeler où postuler. Il ne te demande jamais tes mots de passe." : "Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur."}</p>
       <div class="field"><span class="lbl">Sites d'emploi</span><div class="fi-chips" role="group">${plats().map((x) => `<button type="button" data-fi-cpt="${esc(x.id)}" aria-pressed="${F.comptes.includes(x.id)}">${esc(x.nom)}</button>`).join("")}</div></div>
       <div class="field"><span class="lbl">Sites carrière d'entreprises</span><p class="fi-note">Les grandes entreprises ont leur propre espace candidat (Décathlon, L'Oréal, Safran…). Note celles où tu as un compte : Claude s'y connectera avant de postuler.</p>${chips("sites", [], "ex. Safran, Airbus")}</div>
       ${appliMobile() ? "" : `<p class="fi-found">Le bon réflexe : sur ton ordinateur, connecte-toi une fois à chacun de ces sites dans Chrome en cochant « Rester connecté ». C'est ce qui permet à Claude d'aller jusqu'au bout sans t'attendre.</p>`}`;
-    if (step === I_CLAUDE && INVITE_AUTO && !owner()) return `<p class="fi-lead">Rien à faire ici : Claude est déjà branché pour toi. Il refait ton CV, écrit tes lettres et prépare tes entretiens, sans compte ni clé à créer. Tu touches un bouton Claude dans l'appli, le résultat arrive tout de suite.</p>`;
-    if (step === I_CLAUDE) return `<p class="fi-lead">Jobolino travaille avec Claude, l'assistant d'Anthropic, et avec ton propre compte : rien à payer à Jobolino. C'est Claude qui écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens.</p>
+    if (st === I_CLAUDE && INVITE_AUTO && !owner()) return `<p class="fi-lead">Rien à faire ici : Claude est déjà branché pour toi. Il refait ton CV, écrit tes lettres et prépare tes entretiens, sans compte ni clé à créer. Tu touches un bouton Claude dans l'appli, le résultat arrive tout de suite.</p>`;
+    if (st === I_CLAUDE) return `<p class="fi-lead">Jobolino travaille avec Claude, l'assistant d'Anthropic, et avec ton propre compte : rien à payer à Jobolino. C'est Claude qui écrit tes lettres, adapte ton CV à chaque offre et prépare tes entretiens.</p>
       <div class="fi-cl" role="group" aria-label="Ton Claude">${CLAUDES.map(([v, t, d, tag]) => `<button type="button" data-fi-claude="${v}" aria-pressed="${F.claude === v}"><b>${esc(t)}${tag ? `<span class="fi-tag">${esc(tag)}</span>` : ""}</b><span>${esc(d)}</span></button>`).join("")}</div>
       ${(F.claude === "chrome" || F.claude === "gratuit") && !owner() ? blocConnexion() : ""}
       ${F.claude === "chrome" ? `<div class="fi-act"><a class="btn small" href="${URL_CHROME}" target="_blank" rel="noopener">Installer Claude dans Chrome</a></div><p class="fi-note">Sur ordinateur seulement. Ouvre Chrome, ajoute l'extension, épingle-la et connecte-toi avec ton compte Claude.</p>` : ""}
       ${F.claude === "non" ? `<div class="fi-act"><a class="btn small primary" href="${URL_CLAUDE}" target="_blank" rel="noopener">Créer mon compte Claude gratuit</a></div>${CLAUDE_OBLIGATOIRE ? `<p class="fi-found">Sans Claude, Jobolino ne serait qu'un carnet de suivi. Crée ton compte (c'est gratuit), puis reviens ici et choisis « J'ai un compte Claude gratuit ».</p>` : ""}` : ""}
       ${F.claude === "gratuit" ? `<p class="fi-note">Plus tard, avec un abonnement Claude payant et Chrome sur ordinateur, Claude pourra aussi remplir et envoyer tes candidatures à ta place.</p>` : ""}`;
-    if (step === I_PORTFOLIO) return window.jobelloPortfolioEtape ? window.jobelloPortfolioEtape() : `<p class="fi-lead">Tu pourras ajouter ton portfolio dans « CV & lettres ».</p>`;
+    if (st === I_PORTFOLIO) return window.jobelloPortfolioEtape ? window.jobelloPortfolioEtape() : `<p class="fi-lead">Tu pourras ajouter ton portfolio dans « CV & lettres ».</p>`;
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
       <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · "))}${L("Postes visés", F.postes.join(", "))}${L("Secteurs", F.secteurs.join(", "))}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Contrat", F.contrats.join(", "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
       ${!claudeOk() ? `<p class="fi-found">Il te manque Claude (étape « Ton Claude ») : c'est lui qui prépare et envoie tes candidatures.</p>` : ""}
-      ${!F.postes.length ? `<p class="fi-found">Ajoute au moins un poste visé (étape « Ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
+      ${!F.postes.length ? `<p class="fi-found">Ajoute au moins un poste visé (écran « Toi et ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
       ${cvFile || cvText ? `<p class="fi-note">Ton CV sera rangé dans « Mes CV » sous le nom « Mon CV actuel ».</p>` : ""}`;
+  }
+  /* Choix de Tullio (24/12/2026) : la fiche en 4 écrans au lieu de 9. « Tes comptes » et « Portfolio » sortent du parcours
+     (ils restent dans Plateformes et dans Moi) ; « Ton Claude » n'apparaît que s'il n'est pas encore branché ;
+     les compétences lues du CV sont sur l'écran « Ce que tu cherches », repliées. Aucune question supprimée. */
+  let PAGES = [[0], [1, 2], [4, 3], [8]];
+  const TITRE = (pg) => pg.length === 1 ? ETAPES[pg[0]] : pg[0] === 1 ? "Toi et ton métier" : "Ce que tu cherches";
+  function corps() {
+    const pg = PAGES[step] || [8];
+    if (pg[0] === 4 && pg[1] === 3) return corpsEtape(4) + `<details class="fi-plus"${F.competences.length || F.logiciels.length || F.langues.length ? "" : " open"}><summary class="fi-note" style="cursor:pointer;font-weight:600">Tes compétences${cvFile || cvText ? " (lues de ton CV)" : ""} : à vérifier</summary>${corpsEtape(3)}</details>`;
+    return pg.map(corpsEtape).join("");
   }
   function draw() {
     if (!ovEl) return;
     const sc = ovEl.querySelector(".sheet"), y = sc ? sc.scrollTop : 0;
     ovEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Ma fiche">
-      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Ma fiche · ${step + 1} / ${ETAPES.length}</span><h2>${ETAPES[step]}</h2><div class="fi-steps" aria-hidden="true">${ETAPES.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div></div><button type="button" class="ghost" data-fi-go="fermer">Plus tard</button></div>
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Ma fiche · ${step + 1} / ${PAGES.length}</span><h2>${TITRE(PAGES[step])}</h2><div class="fi-steps" aria-hidden="true">${PAGES.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div></div><button type="button" class="ghost" data-fi-go="fermer">Plus tard</button></div>
       ${corps()}
-      <div class="sheet-foot"><div class="row">${step === 0 ? `<button type="button" class="ghost" data-fi-go="+1"${busy ? " disabled" : ""}>${F.nom || F.postes.length ? "Continuer sans CV" : "Remplir à la main"}</button>` : `<button type="button" class="ghost" data-fi-go="-1">Retour</button>`}
-        ${step > 0 && step < ETAPES.length - 1 ? `<button type="button" class="primary" data-fi-go="+1"${step === I_CLAUDE && !claudeOk() ? " disabled" : ""}>Continuer</button>` : ""}${step === ETAPES.length - 1 ? `<button type="button" class="primary" data-fi-go="enregistrer"${claudeOk() ? "" : " disabled"}>Enregistrer ma fiche</button>` : ""}</div></div></div>`;
+      <div class="sheet-foot"><div class="row">${PAGES[step][0] === 0 ? `<button type="button" class="ghost" data-fi-go="+1"${busy ? " disabled" : ""}>${F.nom || F.postes.length ? "Continuer sans CV" : "Remplir à la main"}</button>` : `<button type="button" class="ghost" data-fi-go="-1">Retour</button>`}
+        ${PAGES[step][0] !== 0 && step < PAGES.length - 1 ? `<button type="button" class="primary" data-fi-go="+1"${PAGES[step].includes(I_CLAUDE) && !claudeOk() ? " disabled" : ""}>Continuer</button>` : ""}${step === PAGES.length - 1 ? `<button type="button" class="primary" data-fi-go="enregistrer"${claudeOk() ? "" : " disabled"}>Enregistrer ma fiche</button>` : ""}</div></div></div>`;
     const ns = ovEl.querySelector(".sheet"); if (ns && y) ns.scrollTop = y;
   }
   function ouvrir(etape) {
     if (ovEl) return;
-    F = depart(); step = etape || 0; found = ""; busy = false;
+    F = depart(); found = ""; busy = false;
+    PAGES = [[0], [1, 2], [4, 3], ...(claudeOk() ? [] : [[I_CLAUDE]]), [8]];
+    const e0 = etape || 0, i0 = PAGES.findIndex((pg) => pg.includes(e0));
+    if (i0 >= 0) step = i0; else { PAGES = [[e0], [8]]; step = 0; } // « Tes comptes » ou « Portfolio » ouverts seuls
     ovEl = document.createElement("div"); ovEl.className = "overlay fi-ov"; document.body.appendChild(ovEl);
     lockScroll(); draw();
     ovEl.addEventListener("click", clic); ovEl.addEventListener("input", saisie); ovEl.addEventListener("change", saisie);
@@ -338,7 +352,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
       if (d.fiGo === "enregistrer") return enregistrer(t);
       ovEl.querySelectorAll("[data-fi-new]").forEach((i) => { if (i.value.trim()) ajout(i.dataset.fiNew); });
-      step = Math.max(0, Math.min(ETAPES.length - 1, step + Number(d.fiGo))); garder(); draw(); const s = ovEl.querySelector(".sheet"); if (s) s.scrollTop = 0; return;
+      step = Math.max(0, Math.min(PAGES.length - 1, step + Number(d.fiGo))); garder(); draw(); const s = ovEl.querySelector(".sheet"); if (s) s.scrollTop = 0; return;
     }
     if (d.fiDel) { const [k, i] = d.fiDel.split(":"); F[k].splice(+i, 1); garder(); return draw(); }
     if (d.fiSug) { F[d.fiSug] = uniq([...F[d.fiSug], d.v]); garder(); return draw(); }
@@ -484,6 +498,9 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const anchor = document.getElementById("photo-panel"); if (!anchor) return;
     let el = document.getElementById("fi-panel");
     if (!el) { anchor.insertAdjacentHTML("beforebegin", `<div class="panel" id="fi-panel"></div>`); el = document.getElementById("fi-panel"); }
+    // Choix de Tullio (24/12/2026) : « Mes CV » et « Mes lettres » juste sous « Ma fiche » (c'est ce qu'on vient chercher dans Moi)
+    const cvP = document.getElementById("cv-panel"), ltP = document.getElementById("lettres-panel");
+    if (cvP && ltP && (el.nextElementSibling !== cvP || cvP.nextElementSibling !== ltP)) el.after(cvP, ltP);
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
     el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `${/^\d{4}-\d\d-\d\d/.test(String(f.maj || f.faite || "")) ? "Remplie le " + esc(fmt(String(f.maj || f.faite).slice(0, 10))) : "Remplie"}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
@@ -536,6 +553,15 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
       ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${appli ? "" : chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}${!owner() && mobile() && !window.JB_NATIVE ? `<li>Installe aussi Jobolino sur ton ordinateur : je te donne le lien juste après.</li>` : ""}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
     ];
   }
+  /* Choix de Tullio (24/12/2026) : la visite en 3 écrans au lieu de 7. « Ta fiche est prête » disparaît (la fiche vient de le dire),
+     chaque écran réunit deux étapes, chacune garde sa phrase. */
+  function slides3(cl) {
+    const S = slides(cl), sans = (t) => String(t).replace(/^\d+\.\s*/, "");
+    const duo = (a, b, titre, apres) => [a[0], titre, `${sans(a[1]) === titre ? "" : `<h3 class="vi-s">${esc(sans(a[1]))}</h3>`}${a[2]}<h3 class="vi-s">${esc(sans(b[1]))}</h3>${b[2]}${apres || ""}`];
+    const ou = innerWidth >= 820 ? "« CV & lettres »" : "« Moi »";
+    return [duo(S[1], S[2], "Les offres viennent à toi"), duo(S[3], S[4], "Ton dossier se prépare"),
+      duo(S[5], S[6], "Jobolino suit tout", `<p class="fi-note">Tu peux revoir cette visite quand tu veux dans ${ou}, bouton « Comment marche Jobolino ? ».</p>`)];
+  }
   function viDraw() {
     if (!viEl) return;
     const [ic, t, body] = viSlides[viStep], last = viStep === viSlides.length - 1;
@@ -548,7 +574,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   async function visite(cl) {
     if (viEl) return;
     await lireAuto();
-    viSlides = slides(cl); viStep = 0;
+    viSlides = slides3(cl); viStep = 0;
     viEl = document.createElement("div"); viEl.className = "overlay fi-ov"; document.body.appendChild(viEl); lockScroll(); viDraw();
     viEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vi]"); if (!b) return;

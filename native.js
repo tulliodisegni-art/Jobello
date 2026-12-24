@@ -225,7 +225,7 @@
     if (!Bar) return;
     const d = sombre();
     Bar.setStyle({ style: d ? "DARK" : "LIGHT" }).catch(() => {});
-    if (platform === "android") Bar.setBackgroundColor({ color: d ? "#0e191e" : "#f4f8f7" }).catch(() => {});
+    if (platform === "android") Bar.setBackgroundColor({ color: d ? "#0f2a33" : "#f4f8f7" }).catch(() => {});
   };
   syncBar();
   new MutationObserver(syncBar).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
