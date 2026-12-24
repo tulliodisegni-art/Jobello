@@ -22,6 +22,7 @@ create or replace function synchro.envoi_recule(local jsonb, recu jsonb) returns
   with k(c) as (select unnest(array['debut', 'fin', 'demandeLe', 'valideLe', 'relanceLe', 'annuleLe'])),
   d as (select synchro.envoi_date(local->'envoi', c) l, synchro.envoi_date(recu->'envoi', c) r from k)
   select coalesce(local->'envoi'->>'agent', '') = 'coachplus'
+     and coalesce(recu->'envoi'->>'statut', '') <> 'envoyee'  -- « envoyée » gagne toujours, d'un côté comme de l'autre : les deux bases se rejoignent
      and ((local->'envoi'->>'statut' = 'envoyee' and coalesce(recu->'envoi'->>'statut', '') <> 'envoyee')  -- une candidature partie ne redevient jamais « à envoyer » ni « annulée »
       or (local->'envoi'->>'statut' = 'en_cours' and recu->'envoi'->>'statut' = 'valide')  -- « Réessayer » pendant que l'agent envoie : ignoré (le serveur reprend seul après 45 min)
       or exists (select 1 from d where l is not null and (r is null or r < l))
