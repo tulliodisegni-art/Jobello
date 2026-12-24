@@ -557,12 +557,18 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   }
   /* Choix de Tullio (24/12/2026) : la visite en 3 écrans au lieu de 7. « Ta fiche est prête » disparaît (la fiche vient de le dire),
      chaque écran réunit deux étapes, chacune garde sa phrase. */
+  /* Demande de Tullio (24/12/2026) : la visite dit aussi ce que fait Jobolino avec les mails. La lecture des mails, les relances
+     et les réponses préparées sont dans Coach+ (coachplus.js, guide « Brancher mes mails ») : sans Coach+, on le dit. */
+  function mailsVisite() {
+    if (coachPlus()) return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Branche tes mails une fois (Gmail, iCloud, Outlook…) : toutes les heures, de 8 h à 20 h, Jobolino lit les réponses des recruteurs, met tes candidatures à jour et te prépare chaque réponse. Avec un Gmail, il relance aussi ceux qui ne répondent pas après 7 jours. Une réponse ne part qu'après ton accord, sauf si tu coches « Répondre tout seul aux recruteurs ».</p>${window.jobelloGuideMails ? `<div class="row"><button type="button" data-vi="mails">📩 Brancher mes mails</button></div>` : ""}`;
+    return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Avec Coach+, Jobolino lit aussi tes mails toutes les heures : il met tes candidatures à jour, relance les recruteurs qui ne répondent pas (avec un Gmail) et te prépare chaque réponse.</p>`;
+  }
   function slides3(cl) {
     const S = slides(cl), sans = (t) => String(t).replace(/^\d+\.\s*/, "");
     const duo = (a, b, titre, apres) => [a[0], titre, `${sans(a[1]) === titre ? "" : `<h3 class="vi-s">${esc(sans(a[1]))}</h3>`}${a[2]}<h3 class="vi-s">${esc(sans(b[1]))}</h3>${b[2]}${apres || ""}`];
     const ou = innerWidth >= 820 ? "« CV & lettres »" : "« Moi »";
     return [duo(S[1], S[2], "Les offres viennent à toi"), duo(S[3], S[4], "Ton dossier se prépare"),
-      duo(S[5], S[6], "Jobolino suit tout", `<p class="fi-note">Tu peux revoir cette visite quand tu veux dans ${ou}, bouton « Comment marche Jobolino ? ».</p>`)];
+      duo([S[5][0], S[5][1], S[5][2] + mailsVisite()], S[6], "Jobolino suit tout", `<p class="fi-note">Tu peux revoir cette visite quand tu veux dans ${ou}, bouton « Comment marche Jobolino ? ».</p>`)];
   }
   function viDraw() {
     if (!viEl) return;
@@ -581,6 +587,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     viEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vi]"); if (!b) return;
       const v = b.dataset.vi;
+      if (v === "mails") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); window.jobelloGuideMails && window.jobelloGuideMails(); return; }
       if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(() => (ordiAuto() || guideClaude()), 400); if (v === "go") location.hash = "#plateformes"; return; }
       viStep = Math.max(0, Math.min(viSlides.length - 1, viStep + Number(v))); viDraw();
     });
