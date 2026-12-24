@@ -72,12 +72,15 @@
   const ready = () => !!(state && state.loaded && state.db);
   let cfg = { valider: false };
   let lien = null; // départ immédiat : état du lien téléphone ↔ ordi (fonction agents_status de la base)
-  const relie = () => !!(lien && lien.relie);
-  const lancerMode = () => !!(lien && lien.lancer); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
+  // 24/12/2026 : le propriétaire passé sur Coach+ (coachplus.js) vit le parcours des clients : rien ne part plus
+  // par ses tâches Claude (ni ⚡, ni « Exécuter maintenant », ni départ immédiat par le lien téléphone ↔ ordi)
+  const cpMoi = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi() && window.jobelloCoachPlus && window.jobelloCoachPlus()); } catch { return false; } };
+  const relie = () => !cpMoi() && !!(lien && lien.relie);
+  const lancerMode = () => !cpMoi() && !!(lien && lien.lancer); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
   const occupe = () => lancerMode() && !!lien.enCours; // un passage des agents est en cours
   const cand = (id) => state.cands.find((c) => c.id === id);
   const nextSlot = () => { const S = slots(), m = parisMin(), s = S.find((x) => x > m); return s != null ? hhmm(s) : "demain " + hhmm(S[0]); };
-  const quand = () => relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
+  const quand = () => relie() || cpMoi() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   let chain = Promise.resolve();
@@ -126,7 +129,7 @@
   /* ---------- Le deck ---------- */
   let deck = null;
   // Utilisateur sans agents (pas le propriétaire) : à droite = Claude prépare le dossier avec SON compte Claude (relais.js)
-  const parRelais = () => { try { return !!(window.jobelloParRelais && window.jobelloParRelais()) && !chromeAuto(); } catch { return false; } };
+  const parRelais = () => { try { return (!!(window.jobelloParRelais && window.jobelloParRelais()) || cpMoi()) && !chromeAuto(); } catch { return false; } };
   // sans agents (mode relais sans Coach+) : on « garde » l'offre, Claude prépare le dossier et la personne envoie
   const sansAgents = () => parRelais() && !(window.jobelloCoachPlus && window.jobelloCoachPlus());
   const confiees = (n) => sansAgents() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
@@ -205,7 +208,7 @@
       return;
     }
     if (!o) {
-      const lc = !!(deck.oui && lien && lien.lancer), lanc = lc && !lien.enCours;
+      const lc = !!(deck.oui && lancerMode()), lanc = lc && !lien.enCours;
       const depart = relie() ? "Ça part tout de suite." : lc && lien.enCours ? "Tes agents sont déjà au travail : ils prennent aussi ces offres." : lanc ? `Touche ⚡ ci-dessous puis « Exécuter maintenant » : c'est tout. Les agents écrivent CV et lettre, se connectent au site et postulent jusqu'au bout. Si un site te demande de te connecter, tu reçois une notification : tu te connectes sur ton ordi et l'agent continue tout seul. Sans ⚡, ils partent vers ${nextSlot()}.` : `Prochain passage vers ${nextSlot()}.`;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${deck.oui ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : "Plus d'offre à trier pour l'instant"}</b>
@@ -285,17 +288,17 @@
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length;
     const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Swipe ${n} offre${n > 1 ? "s" : ""}` : "Swipe et ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : "Plus d'offre à trier pour l'instant"}</small></span><span class="ch">›</span></button>`;
     if (!L.length) return go + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
-    const pc = cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
+    const pc = !cpMoi() && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
     return go + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.retirer ? `<button type="button" class="small ghost" data-sw="retirer" data-url="${esc(x.retirer)}">Retirer</button>` : ""}</div>`).join("")}</div>
-      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
-      <label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
+      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${cpMoi() ? "Ton agent Coach+ travaille depuis le serveur : ton ordinateur et ton téléphone peuvent rester éteints." : relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
+      ${cpMoi() ? "" : `<label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`}`;
   }
   /* ---------- Départ immédiat : relier le téléphone et l'ordi ---------- */
   const heure = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   function lienHTML() {
-    if (lien && lien.lancer) return lancerHTML();
-    if (!lien || !lien.disponible) return "";
+    if (lancerMode()) return lancerHTML();
+    if (cpMoi() || !lien || !lien.disponible) return "";
     if (!relie()) return `<button type="button" class="ag-link" data-sw="lier"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span><span class="tx"><b>Relier mon téléphone et mon ordi</b><small>Une seule fois : ensuite chaque swipe part tout de suite</small></span><span class="ch">›</span></button>`;
     const ko = lien.statut && lien.statut >= 400;
     const sub = ko ? "La clé ne marche plus : touche ici pour la remplacer" : lien.enCours ? "Les agents travaillent sur ton ordi en ce moment" : "Chaque swipe part tout de suite" + (lien.dernier ? " · dernier départ " + heure(lien.dernier) : "");

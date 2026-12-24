@@ -21,7 +21,11 @@
   const gardes = () => { try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch { return []; } };
   const garder = (urls) => { try { localStorage.setItem(LS, JSON.stringify([...new Set([...gardes(), ...urls])].slice(-200))); } catch {} };
 
-  window.jobelloCoachPlus = () => (!owner() && etat && etat.actif ? etat : null);
+  // 24/12/2026 (Tullio) : le propriétaire peut confier SES candidatures à l'agent Coach+ du serveur, pour vivre exactement
+  // ce que vivront les clients (plus de page Claude « Exécuter maintenant »). Interrupteur dans sa carte « vue propriétaire »
+  // (profil/main.coachplusMoi) ; la base doit aussi avoir sa ligne dans coachplus.abonnes (écrite côté serveur).
+  window.jobelloCoachPlusMoi = () => owner() && !!(typeof state !== "undefined" && state && state.profil && state.profil.coachplusMoi && state.profil.coachplusMoi.actif);
+  window.jobelloCoachPlus = () => (etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) ? etat : null);
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
   // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
@@ -47,7 +51,8 @@
       for (const c of L) {
         let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
         if (!consigne) continue;
-        c.envoi = { statut: "valide", auto: true, valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
+        // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
+        c.envoi = { statut: "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);
       }
@@ -260,7 +265,7 @@
     h += lienRenoncer();
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
     // (aperçu sans achat possible) et ouvrir le tableau des coûts.
-    if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p><div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
+    if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
   }
 
@@ -473,6 +478,38 @@
   const retractable = () => !!(retr && (retr.achats || []).length);
   const demandes = () => (retr && retr.demandes) || [];
   const jourFr = (d) => dateFr(String(d).slice(0, 10) + "T12:00:00");
+  /* ---------- Le propriétaire sur Coach+ (24/12/2026) ---------- */
+  const moi = () => !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi());
+  function moiHtml() {
+    if (moi()) {
+      const u = (etat && etat.utilises) || 0, r = etat && etat.reste;
+      return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu swipes, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes candidatures restent chez tes agents Claude en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+    }
+    return `<p style="margin:8px 0 0">Tes candidatures partent aujourd'hui par tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="small" data-cpp="moi-on">Tester Coach+ avec mon compte</button></div>`;
+  }
+  function moiOn() {
+    const pret = !!(etat && etat.actif);
+    const f = feuille(`<div class="cp-plus"><h2 style="font-size:1.3rem;margin:0 0 6px">Tester Coach+ avec ton compte</h2>
+        <p>Tes prochaines candidatures partiront exactement comme pour un client Coach+ : tu swipes, tu touches « Préparer mes dossiers », Claude écrit ton CV et ta lettre, puis l'agent du serveur remplit le formulaire et envoie, même ordinateur et téléphone éteints. Plus de page « Exécuter maintenant ».</p>
+        <p>Tes agents Claude ne touchent plus à ces candidatures-là, il n'y a donc pas de double envoi. Ils continuent le reste (dossiers de compétences, mails à valider). Chaque candidature coûte un peu d'IA, environ 0,30 € (estimation de décembre), visible dans le tableau des coûts.</p>
+        <p class="muted" style="margin-bottom:0">Tu reviens à tes agents Claude quand tu veux, d'un bouton.</p></div>
+      ${pret ? "" : `<div class="cp-avert">La base ne t'a pas encore inscrit comme abonné Coach+ : le changement prendra effet dès que ce sera fait.</div>`}
+      ${ACCORD_IA}
+      <button type="button" class="primary" id="cp-moi" disabled>Passer mon compte sur Coach+</button>
+      <p id="cp-msg" class="muted" role="status"></p>`);
+    const b = f.$("#cp-moi"), ia = f.$("#cp-ia");
+    ia.addEventListener("change", () => (b.disabled = !ia.checked));
+    b.addEventListener("click", async () => {
+      if (b.disabled || typeof saveProfil !== "function") return; b.disabled = true;
+      const ok = await saveProfil({ coachplusMoi: { actif: true, accordIA: true, depuis: new Date().toISOString() } }, "Ton compte passe sur Coach+ ✓");
+      if (ok) { f.fermer(); try { render(); } catch {} } else b.disabled = false;
+    });
+  }
+  async function moiOff() {
+    if (typeof saveProfil !== "function" || !confirm("Revenir à tes agents Claude ? Les candidatures déjà confiées à l'agent Coach+ partent quand même ; les prochaines repasseront par tes agents Claude.")) return;
+    if (await saveProfil({ coachplusMoi: { actif: false, arreteLe: new Date().toISOString() } }, "Tes candidatures repassent par tes agents Claude")) { try { render(); } catch {} }
+  }
+
   function lienRenoncer() {
     return (retractable() ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="renoncer">Renoncer au contrat ici</button></div>` : "")
       + (demandes().length ? `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="accuses">Ma rétractation : accusé de réception</button></div>` : "");
@@ -721,6 +758,8 @@
     if (b.dataset.cpp === "offre") offre();
     if (b.dataset.cpp === "couts") couts();
     if (b.dataset.cpp === "apercu" && owner()) apercu();
+    if (b.dataset.cpp === "moi-on" && owner()) moiOn();
+    if (b.dataset.cpp === "moi-off" && owner()) moiOff();
     if (b.dataset.cpp === "apercu-beta" && owner()) apercu("beta");
     if (b.dataset.cpp === "apercu-pass" && owner()) apercu("pass");
     if (b.dataset.cpp === "renoncer") renoncer();
