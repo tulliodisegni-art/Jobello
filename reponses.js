@@ -94,10 +94,29 @@
     document.body.appendChild(ov); try { lockScroll(); } catch {} dessiner();
   }
   window.jobelloReponsesOuvrir = ouvrir;
-  const enregistrer = (rep, msg) => saveProfil({ reponses: { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r), le: new Date().toISOString() } }, msg);
+  // réponses données avant la recopie pour les tâches Claude : on recopie une fois, sans rien changer d'autre
+  let recopie = false;
+  setInterval(() => {
+    if (recopie || !state.db || !state.profil || !state.profil.reponses) return;
+    const m = state.profil.reponsesFormulaires || {}, r = R();
+    if (Q.some((q) => r[q.k] && r[q.k] !== DEMANDER && m[q.t] !== r[q.k]) || (r.autres || []).some((x) => x.q && x.r && m[x.q] !== x.r)) { recopie = true; enregistrer(r, "Tes réponses aux formulaires sont prêtes pour ton agent"); }
+    else recopie = true;
+  }, 5000);
+  // aussi recopié dans profil/main.reponsesFormulaires (question → réponse), que les tâches Claude lisent déjà
+  const enregistrer = (rep, msg) => {
+    const propre = { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r), le: new Date().toISOString() };
+    const miroir = { ...((state.profil && state.profil.reponsesFormulaires) || {}) };
+    Q.forEach((q) => { if (propre[q.k] && propre[q.k] !== DEMANDER) miroir[q.t] = propre[q.k]; else delete miroir[q.t]; });
+    propre.autres.forEach((x) => { miroir[x.q] = x.r; });
+    miroir.date = new Date().toISOString().slice(0, 10);
+    return saveProfil({ reponses: propre, reponsesFormulaires: miroir }, msg);
+  };
 
   const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause/i;
   window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
+
+  // chez Tullio, sans Coach+ : la relance passe par sa tâche Claude (« Exécuter maintenant »)
+  const lanceTache = (c) => { const A = window.jobelloAgents; return !!(A && A.lancerMode && A.lancerMode() && !A.occupe() && !(A.coachplus && A.coachplus(c.envoi))); };
 
   /* ---------- Fiche bloquée sur une question : répondre sur place, l'agent repart ---------- */
   const _oc = openCand;
@@ -112,12 +131,12 @@
       // le message dit clairement : une seule fois, puis tout seul les fois suivantes (demande de Tullio, 24/12)
       const para = box.classList.contains("relance-box") && box.querySelector("p");
       if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
-      (para || box).insertAdjacentHTML("afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}"><b>Réponds ici, une seule fois</b>
+      (para || box).insertAdjacentHTML("afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}" data-lance="${lanceTache(c) ? 1 : 0}"><b>Réponds ici, une seule fois</b>
         <p class="muted" style="margin:2px 0 6px;font-size:.85rem">La prochaine fois, c'est rempli tout seul. Tu retrouves et changes tes réponses dans Profil, « Mes réponses toutes prêtes ».</p>${manquent.length ? "" : `<p style="margin:0 0 6px;font-size:.88rem"><b>Ce que le site demande :</b> ${E((e.raison || "").replace(/[.\s]+$/, ""))}</p>`}
         ${manquent.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.filter((o) => o !== DEMANDER).map((o) => `<button type="button" class="small" data-rpf="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="false">${E(o)}</button>`).join("")}</div></div>`).join("")}
         <label class="muted" style="font-size:.85rem" for="rp-lq">${manquent.length ? "Une autre question ? Recopie-la avec ta réponse" : "Recopie la question et ta réponse"}</label>
         <input id="rp-lq" value="${manquent.length ? "" : E(((e.raison || "").match(/«\s*([^»]+?)\s*»/) || [])[1] || "")}" placeholder="La question (ex. Pourquoi ce poste ?)"><textarea id="rp-lr" rows="2" placeholder="Ta réponse"></textarea>
-        <div class="row"><button type="button" class="small primary" data-rpf="ok">Enregistrer et relancer l'agent</button><button type="button" class="small ghost" data-rpf="tout">Toutes mes réponses</button></div></div>`);
+        <div class="row">${lanceTache(c) ? `<a class="btn small primary" data-rpf="ok" href="${E(window.jobelloAgents.tacheURL())}" target="_blank" rel="noopener">Enregistrer et relancer l'agent ⚡</a>` : `<button type="button" class="small primary" data-rpf="ok">Enregistrer et relancer l'agent</button>`}<button type="button" class="small ghost" data-rpf="tout">Toutes mes réponses</button></div></div>`);
     } catch (err) {}
     return res;
   };
@@ -131,19 +150,28 @@
     if (!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') && !lq) { toast("Choisis ou écris au moins une réponse"); return; }
     if (!(await enregistrer(rep, ""))) return;
     const c = cand(boite.dataset.id); if (!c || !c.envoi) return;
+    const A = window.jobelloAgents || {};
     let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
-    c.envoi = { ...c.envoi, statut: "valide", consigne, reprise: c.envoi.page || c.envoi.reprise || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
-    if (await saveCand(c)) { toast("C'est gardé : ton agent finit celle-ci, et la prochaine fois il répondra tout seul"); closeSheet(); render(); }
+    // une étape de formulaire (Indeed Smart Apply…) ne se rouvre pas hors de l'onglet de l'agent : on repart de l'offre
+    const pg = (u) => { try { return pageEphemere(new URL(u)) ? "" : u; } catch { return ""; } };
+    const { etape, raison, action, ...reste } = c.envoi; // l'ancien blocage ne s'affiche plus
+    c.envoi = { ...reste, statut: "valide", consigne, reprise: pg(c.envoi.page || c.envoi.reprise || ""), relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
+    if (!(await saveCand(c))) return;
+    const cp = A.coachplus && A.coachplus(c.envoi), lance = boite.dataset.lance === "1";
+    toast(cp ? "Réponses gardées : ton agent Coach+ la reprend tout de suite, depuis le serveur"
+      : lance ? "Réponses gardées. Sur la page Claude qui s'ouvre, touche « Exécuter maintenant » : ton ordinateur doit être allumé, Chrome ouvert"
+      : "Réponses gardées : ton agent la reprend " + ((A.quand && A.quand(c.envoi)) || "au prochain passage"));
+    closeSheet(); render();
   }
 
   document.addEventListener("click", async (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-rp],[data-rpf]"); if (!t) return;
-    ev.preventDefault();
+    if (!(t.tagName === "A" && t.dataset.rpf === "ok")) ev.preventDefault(); // le lien ⚡ ouvre la tâche Claude pendant l'enregistrement
     if (t.dataset.rpf) {
       const boite = t.closest("#rp-fiche"); if (!boite) return;
       if (t.dataset.rpf === "choix") { boite.querySelectorAll(`[data-rpf="choix"][data-k="${t.dataset.k}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return; }
       if (t.dataset.rpf === "tout") { closeSheet(); ouvrir(); return; }
-      if (t.dataset.rpf === "ok") { t.disabled = true; await validerFiche(boite); t.disabled = false; }
+      if (t.dataset.rpf === "ok") { if (t.dataset.enCours) { ev.preventDefault(); return; } t.dataset.enCours = "1"; t.disabled = true; try { await validerFiche(boite); } finally { t.disabled = false; delete t.dataset.enCours; } }
       return;
     }
     const a = t.dataset.rp;
