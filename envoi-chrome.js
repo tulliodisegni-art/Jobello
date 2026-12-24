@@ -12,11 +12,11 @@
   const css = `.ec h3{margin:14px 0 6px;font-size:1rem}.ec ol,.ec ul{line-height:1.5;padding-left:20px;margin:0 0 8px}
   .ec .no li{list-style:none;position:relative}.ec .no li::before{content:"✕";position:absolute;left:-18px;color:var(--s-refused,#c0392b);font-weight:700}
   .ec .hrs{display:flex;gap:6px;flex-wrap:wrap}.ec .hrs button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
-  .ec textarea{width:100%;font-size:.8rem}
+  .ec textarea{width:100%;font-size:.8125rem}
   .ev-ov{position:fixed;inset:0;z-index:70;background:var(--bg);overflow:auto;padding:16px}
-  .ev-it{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;background:var(--surface)}
-  .ev-it h3{margin:0 0 4px;font-size:1.02rem}.ev-it .row{gap:6px;flex-wrap:wrap;margin-top:8px}
-  .ev-it textarea{width:100%;font-size:.78rem;margin-top:6px}`;
+  .ev-it{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--surface)}
+  .ev-it h3{margin:0 0 4px;font-size:1rem}.ev-it .row{gap:6px;flex-wrap:wrap;margin-top:8px}
+  .ev-it textarea{width:100%;font-size:.75rem;margin-top:6px}`;
   document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
 
   const SITE = (window.GATE_CFG && GATE_CFG.link) || "https://tulliodisegni-art.github.io/Jobello/";
@@ -28,7 +28,7 @@
 
   /* ---------- Avec ou sans Claude Pro : ce qui change (texte unique, réutilisé partout) ---------- */
   const NU_CSS = `.nu{display:grid;gap:8px;margin:10px 0}.nu>div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
-  .nu b.t{display:block;margin-bottom:4px}.nu ul{margin:0;padding-left:18px;line-height:1.45;font-size:.88rem}.nu .pro{border-color:var(--accent)}`;
+  .nu b.t{display:block;margin-bottom:4px}.nu ul{margin:0;padding-left:18px;line-height:1.45;font-size:.875rem}.nu .pro{border-color:var(--accent)}`;
   document.head.insertAdjacentHTML("beforeend", `<style>${NU_CSS}</style>`);
   function nuance(court) {
     return `<div class="nu">
@@ -123,13 +123,13 @@
       let txt = "ENVOI AUTOMATIQUE : personne n'est devant l'écran. Pour le CV et la lettre, n'attends personne : utilise les liens PDF à la fin de cette consigne. Si une étape demande quelqu'un (connexion, code, compte, case de conditions), arrête cette candidature et touche « Je bloque » dans Jobolino. Quand elle est partie, touche « Envoyée ✓ » dans Jobolino : c'est la seule façon de la noter.\n\n"; try { txt += chromePrompt(c, false); } catch {}
       if (F.length) txt += `\n\nFichiers à joindre (liens PDF) :\n${F.map((f) => `- ${f.type === "cv" ? "CV" : "Lettre"} : ${lienPdf(f)}`).join("\n")}`;
       return `<div class="ev-it" data-ev-id="${id}"><h3>${esc(c.entreprise || "")} · ${esc(c.poste || "")}</h3>
-        <span class="muted" style="font-size:.85rem">${F.length ? `CV${F.some((f) => f.type === "lettre") ? " et lettre" : ""} prêts en PDF` : "PDF en préparation : recharge la page dans une minute"}</span>
+        <span class="muted" style="font-size:.875rem">${F.length ? `CV${F.some((f) => f.type === "lettre") ? " et lettre" : ""} prêts en PDF` : "PDF en préparation : recharge la page dans une minute"}</span>
         <div class="row"><button type="button" class="small" data-ev="voir">Voir la consigne</button>${c.lien ? `<a class="btn small" href="${esc(safeUrl(c.lien))}" target="_blank" rel="noopener">Ouvrir l'offre</a>` : ""}${F.map((f) => `<a class="btn small" href="${esc(lienPdf(f))}" target="_blank" rel="noopener">${f.type === "cv" ? "CV (PDF)" : "Lettre (PDF)"}</a>`).join("")}</div>
         <textarea rows="12" readonly hidden>${esc(txt)}</textarea>
         ${bloque === c.id ? `<div class="row"><span class="muted">Pourquoi ?</span>${[["compte", "Compte à créer"], ["connexion", "Connexion"], ["case", "Case à cocher"], ["question", "Question sans réponse"], ["autre", "Autre"]].map(([k, l]) => `<button type="button" class="small" data-ev="raison" data-r="${k}">${l}</button>`).join("")}</div>`
           : `<div class="row"><button type="button" class="small primary" data-ev="ok">Envoyée ✓</button><button type="button" class="small ghost" data-ev="bloque">Je bloque</button></div>`}</div>`; };
     evEl.innerHTML = `<div style="max-width:760px;margin:0 auto"><div class="row between"><h2 style="margin:0">À envoyer par Claude</h2><button type="button" class="ghost" data-ev="fermer">Fermer</button></div>
-      <p class="muted" style="font-size:.88rem">Page lue par ton Claude dans Chrome. ${L.length ? `${L.length} candidature${L.length > 1 ? "s" : ""} à envoyer.` : "Rien à envoyer pour l'instant."}</p>
+      <p class="muted" style="font-size:.875rem">Page lue par ton Claude dans Chrome. ${L.length ? `${L.length} candidature${L.length > 1 ? "s" : ""} à envoyer.` : "Rien à envoyer pour l'instant."}</p>
       ${L.map(ligne).join("")}</div>`;
   }
   async function evClic(e) {

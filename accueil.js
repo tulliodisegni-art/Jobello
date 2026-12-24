@@ -15,33 +15,33 @@
   const css = `
   .fi-ov{z-index:60}
   .fi .fi-steps{display:flex;gap:4px;margin:2px 0 4px}.fi .fi-steps i{flex:1;height:4px;border-radius:4px;background:var(--line)}.fi .fi-steps i.on{background:var(--accent)}
-  .fi .fi-lead{margin:0;color:var(--muted);font-size:.92rem}
-  .fi .fi-cv{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:14px;background:var(--accent-soft)}
-  .fi .fi-cv b{font-size:1rem}.fi .fi-cv p{margin:0;font-size:.86rem;color:var(--muted)}
+  .fi .fi-lead{margin:0;color:var(--muted);font-size:.875rem}
+  .fi .fi-cv{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:12px;background:var(--accent-soft)}
+  .fi .fi-cv b{font-size:1rem}.fi .fi-cv p{margin:0;font-size:.875rem;color:var(--muted)}
   .fi .fi-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-  .fi .fi-chips button{font-size:.84rem;font-weight:500;padding:5px 10px;border-radius:999px}
+  .fi .fi-chips button{font-size:.8125rem;font-weight:500;padding:5px 10px;border-radius:999px}
   .fi .fi-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
   .fi .fi-chips button.fi-on::after{content:" ✕";opacity:.6}
   .fi .fi-add{display:flex;gap:6px;margin-top:6px}.fi .fi-add input{flex:1}.fi .fi-add button{flex:none}
-  .fi .fi-sug{margin-top:6px}.fi .fi-sug small{color:var(--muted);font-size:.78rem}
+  .fi .fi-sug{margin-top:6px}.fi .fi-sug small{color:var(--muted);font-size:.75rem}
   .fi .fi-sug button{border-style:dashed;color:var(--muted)}
-  .fi .fi-note{font-size:.84rem;color:var(--muted);margin:0}
-  .fi .fi-found{font-size:.88rem;padding:10px 12px;border-radius:12px;background:var(--surface-2);margin:0}
-  .fi .fi-recap{display:grid;gap:6px;font-size:.9rem}.fi .fi-recap div{display:flex;gap:8px}.fi .fi-recap b{flex:none;min-width:130px;color:var(--muted);font-weight:600}
+  .fi .fi-note{font-size:.8125rem;color:var(--muted);margin:0}
+  .fi .fi-found{font-size:.875rem;padding:10px 12px;border-radius:12px;background:var(--surface-2);margin:0}
+  .fi .fi-recap{display:grid;gap:6px;font-size:.875rem}.fi .fi-recap div{display:flex;gap:8px}.fi .fi-recap b{flex:none;min-width:130px;color:var(--muted);font-weight:600}
   .fi-search{display:grid;gap:8px;margin-top:8px}
   .fi-search .fi-q{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding-top:8px;border-top:1px solid var(--line)}
   .fi-search .fi-q:first-child{border-top:0;padding-top:0}
-  .fi-search .fi-q b{flex:1 1 100%;font-size:.9rem}
-  .fi-search a{font-size:.8rem}
-  .fi .fi-photo{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
+  .fi-search .fi-q b{flex:1 1 100%;font-size:.875rem}
+  .fi-search a{font-size:.8125rem}
+  .fi .fi-photo{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
   .fi .fi-photo img,.fi .fi-photo .fi-ph0{width:54px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:none}
   .fi .fi-photo .fi-ph0{display:grid;place-items:center;font-size:1.4rem;color:var(--muted);background:var(--surface-2)}
-  .fi .fi-photo div{flex:1;min-width:0}.fi .fi-photo p{margin:2px 0 0;font-size:.84rem;color:var(--muted)}
+  .fi .fi-photo div{flex:1;min-width:0}.fi .fi-photo p{margin:2px 0 0;font-size:.8125rem;color:var(--muted)}
   .fi .fi-cl{display:grid;gap:8px}
-  .fi .fi-cl button{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:14px;font-weight:400;line-height:1.35}
-  .fi .fi-cl button b{display:block;font-size:.98rem;margin-bottom:2px}.fi .fi-cl button span{font-size:.85rem;color:var(--muted)}
+  .fi .fi-cl button{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:12px;font-weight:400;line-height:1.35}
+  .fi .fi-cl button b{display:block;font-size:1rem;margin-bottom:2px}.fi .fi-cl button span{font-size:.875rem;color:var(--muted)}
   .fi .fi-cl button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-  .fi .fi-cl .fi-tag{display:inline-block;font-size:.72rem;font-weight:700;color:var(--accent);margin-left:6px}
+  .fi .fi-cl .fi-tag{display:inline-block;font-size:.75rem;font-weight:700;color:var(--accent);margin-left:6px}
   .fi .fi-act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .vi .vi-ic{font-size:2.4rem;line-height:1;margin:4px 0 6px}
   .vi .vi-t{margin:0;font-size:1rem;line-height:1.5}
@@ -453,8 +453,8 @@ ${text.slice(0, 12000)}`, { cache: false });
   }
   let cvDem = null;
   async function demandeCV() { try { const sn = await state.db.doc("demandes/cv").get(); cvDem = sn.exists ? sn.data() : null; } catch {} return cvDem; }
-  const cvDemLigne = () => cvDem && (cvDem.statut === "en_attente" || cvDem.statut === "en_cours") ? `<p class="muted" style="margin:8px 0 0;font-size:.85rem">⏳ Claude refait ton CV : il arrivera dans Mes CV, sous le nom « CV refait », d'ici une heure environ.</p>`
-    : cvDem && cvDem.statut === "fait" && cvDem.faitLe && Date.now() - new Date(cvDem.faitLe).getTime() < 3 * 864e5 ? `<p class="muted" style="margin:8px 0 0;font-size:.85rem">✓ Ton CV refait est prêt dans Mes CV.</p>` : "";
+  const cvDemLigne = () => cvDem && (cvDem.statut === "en_attente" || cvDem.statut === "en_cours") ? `<p class="muted" style="margin:8px 0 0;font-size:.875rem">⏳ Claude refait ton CV : il arrivera dans Mes CV, sous le nom « CV refait », d'ici une heure environ.</p>`
+    : cvDem && cvDem.statut === "fait" && cvDem.faitLe && Date.now() - new Date(cvDem.faitLe).getTime() < 3 * 864e5 ? `<p class="muted" style="margin:8px 0 0;font-size:.875rem">✓ Ton CV refait est prêt dans Mes CV.</p>` : "";
   async function refaireCV(btn) {
     if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     // 11/12 : invité sans clé = Claude refait le CV tout seul (tâche des invités), sans copier-coller
@@ -505,15 +505,15 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     if (cvP && ltP && (el.nextElementSibling !== cvP || cvP.nextElementSibling !== ltP)) el.after(cvP, ltP);
     const p = state.profil || {}, f = p.fiche;
     const nb = f ? [f.competences?.length && `${f.competences.length} compétences`, f.logiciels?.length && `${f.logiciels.length} logiciels`, (p.postes || []).length && `${p.postes.length} poste${p.postes.length > 1 ? "s" : ""} visé${p.postes.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ") : "";
-    el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${f ? `${/^\d{4}-\d\d-\d\d/.test(String(f.maj || f.faite || "")) ? "Remplie le " + esc(fmt(String(f.maj || f.faite).slice(0, 10))) : "Remplie"}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
+    el.innerHTML = `<h2 style="margin:0">Ma fiche</h2><p class="muted" style="margin:2px 0 0;font-size:.875rem">${f ? `${/^\d{4}-\d\d-\d\d/.test(String(f.maj || f.faite || "")) ? "Remplie le " + esc(fmt(String(f.maj || f.faite).slice(0, 10))) : "Remplie"}${nb ? " · " + esc(nb) : ""}. Elle sert à trouver tes offres et à refaire ton CV.` : "Ton métier, les postes que tu vises, tes compétences, ton trajet maximum… Avec ton CV, elle se remplit presque toute seule."}</p>
       <div class="row" style="gap:6px;margin-top:10px">${f && (f.version || 1) < 2 && !owner() ? `<button type="button" class="small primary" data-fi-open="1">Compléter ma fiche (photo, comptes, Claude)</button>` : `<button type="button" class="small${f ? "" : " primary"}" data-fi-open>${f ? "Modifier ma fiche" : "Remplir ma fiche"}</button>`}${f ? `<button type="button" class="small" data-fi-cv>Refaire mon CV</button>` : ""}<button type="button" class="small ghost" data-vi-open>Comment marche Jobolino ?</button>${!owner() ? `${window.JB_NATIVE ? "" : `<button type="button" class="small ghost" data-ordi-open>💻 Jobolino sur mon ordi</button>`}${window.JB_NATIVE && !state.profil?.envoiChrome?.actif ? "" : `<button type="button" class="small ghost" data-ec-open>Envoi automatique${state.profil?.envoiChrome?.actif ? " ✓" : ""}</button>`}` : ""}</div>`;
     if (!owner() && !aiKey() && INVITE_AUTO) el.insertAdjacentHTML("beforeend", cvDemLigne());
     else if (!owner() && !aiKey()) { const le = connecteLe();
-      el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.86rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
+      el.insertAdjacentHTML("beforeend", `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${le ? `<b>Mon Claude :</b> connecté ✓ <button type="button" class="small ghost" data-cl-connect>Refaire l'essai</button>` : `<b>Mon Claude :</b> pas encore connecté. C'est lui qui écrit tes lettres et adapte ton CV, avec ton propre compte.`}</p>${le ? "" : `<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-cl-connect>Connecter mon Claude</button></div>`}`); }
     // Sur l'accueil, tant que son Claude n'est pas connecté : une carte bien visible
     const home = document.getElementById("kpis");
     if (home) { let c = document.getElementById("cl-home"); const voir = !owner() && !aiKey() && !connecteLe();
-      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.9rem">Jobolino écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button><button type="button" class="ghost" data-cl-deja>C'est déjà fait</button></div></section>`); }
+      if (voir && !c) { home.insertAdjacentHTML("afterend", `<section class="home-block" id="cl-home"><h2 class="home-h">Connecte ton Claude</h2><p class="muted" style="margin:4px 0 10px;font-size:.875rem">Jobolino écrit tes lettres, adapte ton CV et prépare tes entretiens avec ton propre compte Claude (gratuit ou payant). Une page claude.ai s'ouvre : connecte-toi avec ton compte, puis reviens ici.</p><div class="row"><button type="button" class="primary" data-cl-connect>Connecter mon Claude</button><button type="button" class="ghost" data-cl-deja>C'est déjà fait</button></div></section>`); }
       else if (!voir && c) c.remove(); }
     const off = document.getElementById("v-plateformes"); if (!off) return;
     let s = document.getElementById("fi-offres");
@@ -521,7 +521,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     const montrer = !!f && !owner() && (p.postes || []).length;
     s.hidden = !montrer; if (!montrer) return;
     $("#fi-offres-s").textContent = PE() && PE().objectif() !== "emploi" ? (PE().objectif() === "stage" ? "Stages, 14 derniers jours" : "Alternances, 14 derniers jours") : "7 derniers jours";
-    $("#fi-offres-b").innerHTML = `<p class="muted" style="margin:0;font-size:.86rem">Les recherches toutes prêtes pour chacun de tes postes visés, autour de ${esc(f.ville || p.mobilite || "chez toi")}. Quand une offre te plaît, ajoute-la dans « Candidatures ».</p>${recherche()}`;
+    $("#fi-offres-b").innerHTML = `<p class="muted" style="margin:0;font-size:.875rem">Les recherches toutes prêtes pour chacun de tes postes visés, autour de ${esc(f.ville || p.mobilite || "chez toi")}. Quand une offre te plaît, ajoute-la dans « Candidatures ».</p>${recherche()}`;
   }
   document.addEventListener("click", (e) => {
     if (e.target.closest("[data-fi-open]")) return ouvrir(fiche() ? 1 : 0);

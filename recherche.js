@@ -12,27 +12,27 @@
    Chargé après les autres modules ; utilise state, esc, toast, saveProfil, saveCand, openSheet, closeSheet, render, todayISO, addDays, fmt, $ d'index.html. */
 (function () {
   const css = `
-  .rj-ban{display:flex;gap:12px;align-items:center;border-radius:16px;padding:12px 14px;margin:0 0 12px;background:linear-gradient(135deg,var(--hero),color-mix(in srgb,var(--hero) 55%,var(--accent)));color:var(--hero-fg)}
+  .rj-ban{display:flex;gap:12px;align-items:center;border-radius:18px;padding:12px 14px;margin:0 0 12px;background:linear-gradient(135deg,var(--hero),color-mix(in srgb,var(--hero) 55%,var(--accent)));color:var(--hero-fg)}
   .rj-ban .rj-ic{font-size:1.6rem;line-height:1;flex:none}
-  .rj-ban .rj-tx{flex:1;min-width:0}.rj-ban b{display:block;font-size:1rem}.rj-ban span{font-size:.86rem;color:var(--hero-muted)}
+  .rj-ban .rj-tx{flex:1;min-width:0}.rj-ban b{display:block;font-size:1rem}.rj-ban span{font-size:.875rem;color:var(--hero-muted)}
   .rj-ban button{flex:none;background:var(--hero-fg);color:var(--hero);border:0;font-weight:700}
   .rj-ban.soft{background:var(--accent-soft);color:var(--fg)}.rj-ban.soft span{color:var(--muted)}.rj-ban.soft button{background:var(--accent);color:var(--accent-ink)}
-  .rj-step{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;background:var(--surface)}
+  .rj-step{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0;background:var(--surface)}
   .rj-step h3{margin:0 0 6px;font-size:1rem;display:flex;gap:8px;align-items:center}
-  .rj-step h3 i{font-style:normal;background:var(--accent);color:var(--accent-ink);border-radius:999px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
+  .rj-step h3 i{font-style:normal;background:var(--accent);color:var(--accent-ink);border-radius:999px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:.8125rem;flex:none}
   .rj-opts{display:grid;gap:8px}
   .rj-opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;background:var(--surface)}
   .rj-opt input{margin-top:4px;width:auto;min-height:0;flex:none;accent-color:var(--accent)}
-  .rj-opt b{display:block;font-size:.95rem}.rj-opt span{font-size:.84rem;color:var(--muted)}
+  .rj-opt b{display:block;font-size:1rem}.rj-opt span{font-size:.8125rem;color:var(--muted)}
   .rj-opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
   .rj-more{margin-top:8px}
-  .rj-note{font-size:.82rem;color:var(--muted);margin:6px 0 0}
+  .rj-note{font-size:.8125rem;color:var(--muted);margin:6px 0 0}
   .rj-panel .rj-etat{display:flex;gap:10px;align-items:center}.rj-panel .rj-etat .rj-ic{font-size:1.4rem}
-  .rj-stop{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:14px;padding:10px 14px;margin:12px 0 4px;background:var(--surface)}
-  .rj-stop span{font-size:.88rem;color:var(--muted)}.rj-stop b{color:var(--fg)}
+  .rj-stop{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:12px;padding:10px 14px;margin:12px 0 4px;background:var(--surface)}
+  .rj-stop span{font-size:.875rem;color:var(--muted)}.rj-stop b{color:var(--fg)}
   .rj-ban:has(.rj-btns){flex-wrap:wrap}.rj-ban .rj-btns{display:flex;gap:8px;flex:1 1 100%;padding-left:calc(1.6rem + 12px)}
   .rj-ban .rj-alt{background:transparent!important;color:var(--hero-fg)!important;border:1px solid var(--hero-muted)!important}
-  .rj-recap{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.rj-recap li{display:flex;gap:8px;font-size:.9rem}.rj-recap li i{font-style:normal;flex:none}`;
+  .rj-recap{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.rj-recap li{display:flex;gap:8px;font-size:.875rem}.rj-recap li i{font-style:normal;flex:none}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   const MODES = {
@@ -140,7 +140,7 @@
           ["garder", "Le garder", "Utile si tu gardes une veille douce ou un œil sur ton évolution."]]
           .map(([k, t, s]) => `<label class="rj-opt"><input type="radio" name="rj-abo" value="${k}"${(b.abo || aboDefaut(b.mode)) === k ? " checked" : ""}><div><b>${t}</b><span>${s}</span></div></label>`).join("")}</div>
         <p class="rj-note">Aujourd'hui, Jobolino ne demande aucun paiement : ton choix est gardé et s'appliquera tout seul si des abonnements payants ouvrent.</p>`;
-    return `<section class="rj-step" id="rj-abo"${b.mode === "active" ? " hidden" : ""}><h3><i>${num}</i>Ton abonnement <span class="muted" style="font-weight:400;font-size:.85rem">${esc(nomFormule(f === "gratuit" && a.avant ? a.avant : f))}</span></h3>${corps}</section>`;
+    return `<section class="rj-step" id="rj-abo"${b.mode === "active" ? " hidden" : ""}><h3><i>${num}</i>Ton abonnement <span class="muted" style="font-weight:400;font-size:.875rem">${esc(nomFormule(f === "gratuit" && a.avant ? a.avant : f))}</span></h3>${corps}</section>`;
   }
   const lignes = (id) => (document.getElementById(id)?.value || "").split("\n").map((x) => x.trim()).filter(Boolean);
 
@@ -250,7 +250,7 @@
     if (!el) { el = document.createElement("details"); el.className = "fold rj-panel"; el.id = "rj-panel"; const p = document.getElementById("profile-card")?.closest("details"); (p || v.firstElementChild).insertAdjacentElement("beforebegin", el); }
     const ouvert = el.open, m = mode();
     el.innerHTML = `<summary><span class="fold-t">Ma recherche</span><span class="fold-s">${esc(MODES[m].t)}</span></summary><div class="fold-b">
-      <div class="rj-etat"><span class="rj-ic">${MODES[m].ic}</span><div><b>${esc(MODES[m].t)}</b><p class="muted" style="margin:2px 0 0;font-size:.86rem">${esc(resume())}${posteTxt() && m !== "active" ? ` Nouveau poste : ${esc(posteTxt())}.` : ""}</p></div></div>
+      <div class="rj-etat"><span class="rj-ic">${MODES[m].ic}</span><div><b>${esc(MODES[m].t)}</b><p class="muted" style="margin:2px 0 0;font-size:.875rem">${esc(resume())}${posteTxt() && m !== "active" ? ` Nouveau poste : ${esc(posteTxt())}.` : ""}</p></div></div>
       <div class="row" style="margin-top:10px">${m === "active" ? `<button type="button" class="primary small" data-rj="ouvrir">J'ai trouvé un job</button>` : `<button type="button" class="small" data-rj="ouvrir">Changer</button><button type="button" class="primary small" data-rj="reprendre">Reprendre à fond</button>`}</div></div>`;
     el.open = ouvert;
   }

@@ -14,10 +14,10 @@
 (function () {
   const css = `.pc-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
   .pc-it{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
-  .pc-it b{display:block}.pc-it .muted{font-size:.84rem}.pc-it>div{flex:1;min-width:0}
-  .pc-tag{font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);flex:none;margin-top:2px}
+  .pc-it b{display:block}.pc-it .muted{font-size:.8125rem}.pc-it>div{flex:1;min-width:0}
+  .pc-tag{font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);flex:none;margin-top:2px}
   .pc-f .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:520px){.pc-f .grid2{grid-template-columns:1fr}}
-  .pc-f label.chk{display:flex;gap:8px;align-items:center;font-size:.88rem}.pc-f label.chk input{width:auto;margin:0}`;
+  .pc-f label.chk{display:flex;gap:8px;align-items:center;font-size:.875rem}.pc-f label.chk input{width:auto;margin:0}`;
   document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
 
   const MOIS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];
@@ -199,7 +199,7 @@ ${d.contenu}`);
     const all = (state.profil?.kit || {}).experiences || [];
     const L = all.map((x, i) => [x, i]).filter(([x]) => x && (x.contrat === "Stage" || x.contrat === "Alternance"));
     el.innerHTML = `<h2 style="margin:0">Stages et alternances</h2>
-      <p class="muted" style="margin:2px 0 0;font-size:.86rem">Remplis tes périodes de stage et d'alternance : elles s'ajoutent toutes seules à tes CV pas encore envoyés, et tes prochaines lettres en parlent.</p>
+      <p class="muted" style="margin:2px 0 0;font-size:.875rem">Remplis tes périodes de stage et d'alternance : elles s'ajoutent toutes seules à tes CV pas encore envoyés, et tes prochaines lettres en parlent.</p>
       ${L.length ? `<div class="pc-list">${L.map(([x, i]) => `<div class="pc-it"><span class="pc-tag">${esc(x.contrat)}</span><div><b>${esc(x.poste || "")}</b><span class="muted">${esc([[x.societe, x.ville].filter(Boolean).join(", "), datesTxt(x, false)].filter(Boolean).join(" · "))}</span></div><button type="button" class="small ghost" data-pc-edit="${i}">Modifier</button></div>`).join("")}</div>` : ""}
       <div class="row" style="margin-top:10px"><button type="button" class="small${L.length ? "" : " primary"}" data-pc-add>Ajouter un stage ou une alternance</button></div>`;
   }

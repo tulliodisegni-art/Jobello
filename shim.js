@@ -105,9 +105,9 @@
       if (!document.getElementById("jb-ia-st")) {
         const st = document.createElement("style"); st.id = "jb-ia-st";
         st.textContent = `#jb-ia{position:fixed;inset:0;z-index:10001;background:rgba(14,31,43,.45);display:flex;align-items:flex-end;justify-content:center}
-#jb-ia .b{background:var(--surface,#fff);color:var(--fg,#0e1f2b);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(14,31,43,.18);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
-@media(min-width:640px){#jb-ia{align-items:center}#jb-ia .b{border-radius:20px}}
-#jb-ia h3{margin:0 0 8px;font-size:1.15rem}#jb-ia p{margin:6px 0;color:var(--muted,#56697a);font-size:.93rem}#jb-ia ul{margin:8px 0;padding-left:20px;font-size:.93rem}
+#jb-ia .b{background:var(--surface,#fff);color:var(--fg,#0e1f2b);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:22px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(14,31,43,.18);font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+@media(min-width:640px){#jb-ia{align-items:center}#jb-ia .b{border-radius:18px}}
+#jb-ia h3{margin:0 0 8px;font-size:1.125rem}#jb-ia p{margin:6px 0;color:var(--muted,#56697a);font-size:.875rem}#jb-ia ul{margin:8px 0;padding-left:20px;font-size:.875rem}
 #jb-ia a{color:var(--accent,#0e7a5a)}#jb-ia .r{display:flex;gap:10px;margin-top:14px}#jb-ia button{flex:1;font:inherit;font-weight:600;min-height:48px;border-radius:12px;cursor:pointer;border:1px solid var(--line,#d5e5df);background:var(--surface,#fff);color:var(--fg,#0e1f2b)}
 #jb-ia button.ok{background:var(--accent,#0e7a5a);border-color:var(--accent,#0e7a5a);color:var(--accent-ink,#fff)}`;
         document.head.appendChild(st);

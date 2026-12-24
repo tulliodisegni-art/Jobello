@@ -23,16 +23,16 @@
   /* ---------- Style ---------- */
   const st = document.createElement("style");
   st.textContent = `
-  .jj-card{border-radius:16px;border:1px solid var(--line);background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
-  .jj-card h2{margin:0;font-family:var(--display);font-size:1.15rem}.jj-card>p{margin:0;color:var(--muted);font-size:.88rem}
+  .jj-card{border-radius:18px;border:1px solid var(--line);background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
+  .jj-card h2{margin:0;font-family:var(--display);font-size:1.125rem}.jj-card>p{margin:0;color:var(--muted);font-size:.875rem}
   .jj-regles{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;counter-reset:jj}
-  .jj-regles>li{counter-increment:jj;border-radius:10px;background:var(--accent-soft)}
+  .jj-regles>li{counter-increment:jj;border-radius:12px;background:var(--accent-soft)}
   .jj-regles>li>details>summary{list-style:none;cursor:pointer;padding:8px 10px 8px 38px;position:relative;font-weight:700;line-height:1.4}
   .jj-regles>li>details>summary::-webkit-details-marker{display:none}
-  .jj-regles>li>details>summary::before{content:counter(jj);position:absolute;left:10px;top:8px;width:20px;height:20px;border-radius:99px;background:var(--accent);color:#fff;font-size:.76rem;display:grid;place-items:center}
-  .jj-regles>li p{margin:0;padding:0 10px 9px 38px;font-size:.88rem;line-height:1.5;color:var(--muted)}
-  .jj-src{font-size:.76rem;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:600}.jj-src:hover{color:var(--accent)}
-  .jj-foot{font-size:.76rem;color:var(--muted);margin:0}.jj-foot a{color:var(--accent)}
+  .jj-regles>li>details>summary::before{content:counter(jj);position:absolute;left:10px;top:8px;width:20px;height:20px;border-radius:999px;background:var(--accent);color:#fff;font-size:.75rem;display:grid;place-items:center}
+  .jj-regles>li p{margin:0;padding:0 10px 9px 38px;font-size:.875rem;line-height:1.5;color:var(--muted)}
+  .jj-src{font-size:.75rem;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:600}.jj-src:hover{color:var(--accent)}
+  .jj-foot{font-size:.75rem;color:var(--muted);margin:0}.jj-foot a{color:var(--accent)}
   .en-c.cr{border-color:#d64545;background:rgba(214,69,69,.1)}.en-c.cr b{color:#b3261e}
   .jj-steps{display:flex;flex-direction:column;gap:5px}
   .jj-th{display:flex;flex-direction:column;gap:6px}
@@ -43,21 +43,21 @@
   .jj-th>details[open]>summary{color:var(--accent)}
   .jj-items{list-style:none;margin:0;padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
   .jj-items li{display:flex;flex-direction:column;gap:2px;line-height:1.45}
-  .jj-items li b{font-weight:700}.jj-items li span{font-size:.88rem;color:var(--muted)}
+  .jj-items li b{font-weight:700}.jj-items li span{font-size:.875rem;color:var(--muted)}
   .jj-items.rouge li b{color:#b3261e}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .en-c.cr b,:root:not([data-theme=light]) .jj-items.rouge li b{color:#ff8a80}}[data-theme=dark] .en-c.cr b,[data-theme=dark] .jj-items.rouge li b{color:#ff8a80}
   .jj-items li .l{display:flex;gap:8px;align-items:flex-start}.jj-items li .l b{flex:1}
-  .jj-star{background:transparent;border:0;padding:0 2px;font-size:1.15rem;line-height:1;min-height:0;cursor:pointer;color:var(--muted)}
+  .jj-star{background:transparent;border:0;padding:0 2px;font-size:1.125rem;line-height:1;min-height:0;cursor:pointer;color:var(--muted)}
   .jj-star[aria-pressed="true"]{color:#d9a400}
-  .jj-quiz .sit{font-size:1.05rem;font-weight:700;line-height:1.4;margin:0}
+  .jj-quiz .sit{font-size:1rem;font-weight:700;line-height:1.4;margin:0}
   .jj-quiz .en-choices{grid-template-columns:1fr}
   .jj-quiz .en-choices button{text-align:left;justify-content:flex-start;white-space:normal;line-height:1.4;min-height:44px}
   .jj-fiche{border-radius:12px;background:var(--accent-soft);padding:2px 0}
   .jj-fiche>summary{list-style:none;cursor:pointer;padding:9px 12px;font-weight:700;color:var(--accent)}.jj-fiche>summary::-webkit-details-marker{display:none}
-  .jj-fiche ol{margin:0;padding:0 12px 6px 32px;display:flex;flex-direction:column;gap:4px;font-size:.9rem;line-height:1.45}
+  .jj-fiche ol{margin:0;padding:0 12px 6px 32px;display:flex;flex-direction:column;gap:4px;font-size:.875rem;line-height:1.45}
   .jj-fiche .row{padding:4px 12px 10px}
-  .jj-fiche .lbl2{display:block;padding:6px 12px 2px;font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-  .jj-fiche ul{margin:0;padding:0 12px 6px 32px;font-size:.9rem;line-height:1.45}`;
+  .jj-fiche .lbl2{display:block;padding:6px 12px 2px;font-size:.75rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .jj-fiche ul{margin:0;padding:0 12px 6px 32px;font-size:.875rem;line-height:1.45}`;
   document.head.appendChild(st);
 
   /* ---------- Rendu ---------- */
@@ -79,7 +79,7 @@
         <div class="jj-steps">${x.etapes.map(([k, t]) => `<p class="en-c ${COL[k]}"><b>${LAB[k]}</b>${h(t)}</p>`).join("")}</div>
         ${x.plus ? `<p class="en-tip">${h(x.plus)}</p>` : ""}
         ${x.ex ? `<details class="en-more"><summary>Exemple à adapter</summary><p>${h(x.ex)}</p></details>` : ""}
-        ${ui.edit === x.id ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:700">Ma version<textarea id="jj-ed" rows="5" placeholder="Écris ta réponse avec tes faits, puis dis-la à voix haute.">${h(mine)}</textarea></label><div class="en-row"><button type="button" class="small primary" data-jj-save="${x.id}">Enregistrer</button><button type="button" class="small ghost" data-jj-cancel>Annuler</button></div>`
+        ${ui.edit === x.id ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:700">Ma version<textarea id="jj-ed" rows="5" placeholder="Écris ta réponse avec tes faits, puis dis-la à voix haute.">${h(mine)}</textarea></label><div class="en-row"><button type="button" class="small primary" data-jj-save="${x.id}">Enregistrer</button><button type="button" class="small ghost" data-jj-cancel>Annuler</button></div>`
           : mine ? `<div class="en-sec"><b>Ma version</b><p>${h(mine)}</p></div>` : ""}
         <div class="en-row"><button type="button" class="small${ok ? "" : " primary"}" data-jj-ok="${x.id}">${ok ? "À revoir" : "Je la maîtrise"}</button>${ui.edit === x.id ? "" : `<button type="button" class="small ghost" data-jj-edit="${x.id}">${mine ? "Modifier ma version" : "Écrire ma version"}</button>`}<span class="sp"></span>${vid(x.v)}</div>
       </div></details>`;

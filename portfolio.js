@@ -12,16 +12,16 @@
   .pf .pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
   .pf .pf-it{position:relative;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface-2);aspect-ratio:3/4;width:100%;min-height:0;padding:0;margin:0;display:flex;flex-direction:column;cursor:pointer;text-align:left;font:inherit;color:inherit}
   .pf .pf-it img{width:100%;height:100%;object-fit:cover;display:block}
-  .pf .pf-it .pf-pdf{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;font-size:.76rem;text-align:center;overflow-wrap:anywhere}
+  .pf .pf-it .pf-pdf{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;font-size:.75rem;text-align:center;overflow-wrap:anywhere}
   .pf .pf-it .pf-pdf svg{width:30px;height:30px;color:var(--accent)}
-  .pf .pf-it .pf-cov{position:absolute;left:6px;top:6px;background:var(--accent);color:#fff;font-size:.66rem;font-weight:700;padding:2px 7px;border-radius:999px}
+  .pf .pf-it .pf-cov{position:absolute;left:6px;top:6px;background:var(--accent);color:#fff;font-size:.75rem;font-weight:700;padding:2px 7px;border-radius:999px}
   .pf .pf-tools{display:flex;justify-content:center;gap:4px;margin-top:4px}
-  .pf .pf-tools button{font-size:.74rem;padding:2px 8px;min-height:0}
-  .pf .pf-add{border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line));background:var(--accent-soft);align-items:center;justify-content:center;font-size:.84rem;font-weight:600;color:var(--accent);text-align:center;padding:8px}
+  .pf .pf-tools button{font-size:.75rem;padding:2px 8px;min-height:0}
+  .pf .pf-add{border:1px dashed color-mix(in srgb,var(--accent) 55%,var(--line));background:var(--accent-soft);align-items:center;justify-content:center;font-size:.8125rem;font-weight:600;color:var(--accent);text-align:center;padding:8px}
   .pf .pf-lien{display:flex;gap:6px;margin-top:10px}.pf .pf-lien input{flex:1;min-width:0}.pf .pf-lien button{flex:none}
-  .pf .pf-opt{display:flex;gap:8px;align-items:flex-start;font-size:.86rem;margin-top:10px;cursor:pointer}.pf .pf-opt input{margin-top:3px;width:auto;flex:none;min-height:0}
-  .pf .pf-note{font-size:.84rem;color:var(--muted);margin:6px 0 0}
-  .pf-ov .pf-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:999px;width:40px;height:40px;font-size:1.4rem;line-height:1;padding:0}
+  .pf .pf-opt{display:flex;gap:8px;align-items:flex-start;font-size:.875rem;margin-top:10px;cursor:pointer}.pf .pf-opt input{margin-top:3px;width:auto;flex:none;min-height:0}
+  .pf .pf-note{font-size:.8125rem;color:var(--muted);margin:6px 0 0}
+  .pf-ov .pf-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:999px;width:40px;height:40px;font-size:1.375rem;line-height:1;padding:0}
   .pf-ov .pf-nav.g{left:8px}.pf-ov .pf-nav.d{right:8px}
   .pf-ov .pj-body{position:relative}
   .pf-ov .pj-body img{cursor:zoom-in}`;
@@ -163,7 +163,7 @@
     const resume = [n && `${n} fichier${n > 1 ? "s" : ""}`, p.lien && "1 lien"].filter(Boolean).join(" · ");
     const actions = rempli() ? `<div class="row" style="gap:6px;margin-top:12px"><button type="button" class="small primary" data-pf-env>Envoyer mon portfolio</button><button type="button" class="small" data-pf-copy>Copier le lien</button>${n ? `<button type="button" class="small" data-pf-voir="0">Le feuilleter</button>` : ""}${p.lien ? `<a class="btn small" href="${esc(url(p.lien))}" target="_blank" rel="noopener">Ouvrir le site</a>` : ""}</div>
       <label class="pf-opt"><input type="checkbox" data-pf-msg${p.dansMessages ? " checked" : ""}><span>Mettre le lien de mon portfolio dans mes messages de candidature</span></label>` : "";
-    return `<h2 style="margin:0">Mon portfolio</h2><p class="muted" style="margin:2px 0 0;font-size:.86rem">${resume ? esc(resume) + ". Il est aussi proposé quand tu postules." : "Tes créations, tes projets, ton book : ajoute des PDF ou des photos, ou le lien de ton site. Tu pourras l'envoyer aux recruteurs d'un geste."}</p>
+    return `<h2 style="margin:0">Mon portfolio</h2><p class="muted" style="margin:2px 0 0;font-size:.875rem">${resume ? esc(resume) + ". Il est aussi proposé quand tu postules." : "Tes créations, tes projets, ton book : ajoute des PDF ou des photos, ou le lien de ton site. Tu pourras l'envoyer aux recruteurs d'un geste."}</p>
       ${msgOcc ? `<p class="pf-note" role="status">${esc(msgOcc)}</p>` : ""}${contenu(false)}${actions}`;
   }
   function dessiner(enCours) {
@@ -221,7 +221,7 @@
   window.jobelloPortfolio = { ouvrir: () => { location.hash = "#portfolio"; }, envoyer, lienPrincipal, rempli };
 
   // « Postuler » : une ligne « Ton portfolio » à côté du LinkedIn et de la photo
-  window.jobelloPortfolioLi = (c) => !rempli() ? "" : `<li><b>Ton portfolio</b> <span class="muted" style="font-size:.82rem">si le site ou le recruteur le demande</span><div class="row"><button type="button" class="small primary" data-pf-copy>Copier le lien</button><button type="button" class="small" data-pf-voir="0"${pf().fichiers.length ? "" : " hidden"}>Voir</button>${pf().fichiers[0] ? `<a class="btn small" href="/_blob/${esc(pf().fichiers[0].id)}">⬇ Télécharger</a>` : ""}</div></li>`;
+  window.jobelloPortfolioLi = (c) => !rempli() ? "" : `<li><b>Ton portfolio</b> <span class="muted" style="font-size:.8125rem">si le site ou le recruteur le demande</span><div class="row"><button type="button" class="small primary" data-pf-copy>Copier le lien</button><button type="button" class="small" data-pf-voir="0"${pf().fichiers.length ? "" : " hidden"}>Voir</button>${pf().fichiers[0] ? `<a class="btn small" href="/_blob/${esc(pf().fichiers[0].id)}">⬇ Télécharger</a>` : ""}</div></li>`;
   // « Ma candidature » : envoyer le portfolio au recruteur de cette candidature
   if (typeof dossierDocsHTML === "function") {
     const _d = dossierDocsHTML;

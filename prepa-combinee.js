@@ -30,26 +30,26 @@
   st.textContent = `
   #pc-root{display:flex;flex-direction:column;gap:12px}
   .pc-hero{border-radius:18px;background:var(--hero);color:var(--hero-fg);padding:16px;display:flex;flex-direction:column;gap:10px}
-  .pc-hero h2{margin:0;font-family:var(--display);font-size:1.2rem}.pc-hero p{margin:0;color:var(--hero-muted);font-size:.9rem}
+  .pc-hero h2{margin:0;font-family:var(--display);font-size:1.125rem}.pc-hero p{margin:0;color:var(--hero-muted);font-size:.875rem}
   .pc-hero .go{background:var(--sun);color:#10231a;border-color:var(--sun);font-weight:800;align-self:flex-start}
   .pc-hero select{background:rgba(255,255,255,.12);color:var(--hero-fg);border-color:rgba(255,255,255,.25)}.pc-hero select option{color:#111}
   .pc-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
-  .pc-steps div{border-radius:12px;padding:9px 11px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:.86rem;line-height:1.35}
-  .pc-steps b{display:block;color:var(--sun);font-size:.92rem}
-  .pc-alerte{border-radius:10px;padding:8px 11px;background:rgba(233,185,73,.16);color:var(--hero-fg);font-size:.88rem;font-weight:600}
-  .pc-prog{display:flex;gap:12px;flex-wrap:wrap;font-size:.84rem;color:var(--hero-muted)}.pc-prog b{color:var(--hero-fg)}
+  .pc-steps div{border-radius:12px;padding:9px 11px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:.875rem;line-height:1.35}
+  .pc-steps b{display:block;color:var(--sun);font-size:.875rem}
+  .pc-alerte{border-radius:12px;padding:8px 11px;background:rgba(233,185,73,.16);color:var(--hero-fg);font-size:.875rem;font-weight:600}
+  .pc-prog{display:flex;gap:12px;flex-wrap:wrap;font-size:.8125rem;color:var(--hero-muted)}.pc-prog b{color:var(--hero-fg)}
   .pc-nums{display:flex;gap:6px;flex-wrap:wrap}
-  .pc-nums button{min-width:38px;min-height:0;padding:5px 8px;font-size:.82rem;border-radius:9px}
+  .pc-nums button{min-width:38px;min-height:0;padding:5px 8px;font-size:.8125rem;border-radius:8px}
   .pc-nums button.ok{border-color:#17a06b;background:rgba(23,160,107,.14)}.pc-nums button.revoir{border-color:#e8782f;background:rgba(232,120,47,.14)}
   .pc-nums button[aria-current="true"]{outline:2px solid var(--accent);outline-offset:1px}
   .pc-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-  .pc-in label{display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:600}
+  .pc-in label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:600}
   .pc-in label i{font-style:normal;font-weight:800}
   .pc-poste{padding:6px 10px;border-radius:8px;background:var(--accent-soft);display:flex;flex-direction:column;gap:3px}
-  .pc-poste b{font-size:.95rem}.pc-poste small{color:var(--muted);font-size:.8rem}.pc-poste p{margin:0;font-size:.9rem;line-height:1.45}
+  .pc-poste b{font-size:1rem}.pc-poste small{color:var(--muted);font-size:.8125rem}.pc-poste p{margin:0;font-size:.875rem;line-height:1.45}
   .pc-poste .lien{color:var(--t-offer);font-weight:700}
   span.cb{color:#2a62b0;font-weight:800}[data-theme="dark"] span.cb{color:#86aef0}
-  .pc-fil{margin:0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-weight:700}`;
+  .pc-fil{margin:0;padding:8px 12px;border-radius:12px;background:var(--warn-bg);color:var(--warn-fg);font-weight:700}`;
   document.head.appendChild(st);
 
   /* ---------- Dessins ---------- */
@@ -218,7 +218,7 @@
       ${sol ? `<div class="en-leg"><span><i style="background:#3b7dd8"></i>on lit / on contrôle</span><span><i style="background:#e8782f"></i>zone, tolérance, −</span><span><i style="background:#17a06b"></i>juste, à dire, +</span><span><i style="background:#d9a400"></i>piège</span></div>
         ${x.s.map(([c, l, t]) => `<p class="en-c ${c === "cr" ? "" : c}"${c === "cr" ? ' style="border-color:#d9433a;background:rgba(217,67,58,.1)"' : ""}><b${c === "cr" ? ' style="color:#d9433a"' : ""}>${h(l)}</b>${col(t)}</p>`).join("")}
         ${x.e ? `<p class="en-e">${h(x.e)}</p>` : ""}
-        ${inS ? "" : `<div class="en-row"><span style="font-size:.88rem;font-weight:600">Tu savais ?</span><button type="button" class="small primary" data-pc-s="ok">Je savais</button><button type="button" class="small" data-pc-s="revoir">À revoir</button></div>`}`
+        ${inS ? "" : `<div class="en-row"><span style="font-size:.875rem;font-weight:600">Tu savais ?</span><button type="button" class="small primary" data-pc-s="ok">Je savais</button><button type="button" class="small" data-pc-s="revoir">À revoir</button></div>`}`
         : `<div class="en-row"><button type="button" class="small${x.in ? "" : " primary"}" data-pc-sol>Voir la solution</button><span class="en-tip">Réponds d'abord à voix haute, comme devant le recruteur.</span></div>`}
     </div>`;
   }
@@ -257,7 +257,7 @@
         <div class="pc-steps">${der.map((d, i) => `<div><b>${i + 1}. ${h(d.t)}</b>${h(d.dire || "")}${d.min ? ` <span style="opacity:.7">(${h(d.min)})</span>` : ""}</div>`).join("")}</div>
         <p class="pc-alerte">⚠ La RH l'a dit : c'est sur la lecture de plan, la cotation ISO et les chaînes de cotes que les candidats échouent le plus.</p>
         <div class="pc-prog">${AT.map((a) => { const [k, n] = compte(a.id); return `<span>${a.ic} ${h(a.court)} <b>${k} / ${n}</b></span>`; }).join("")}</div>
-        <div class="en-row"><button type="button" class="go" data-pc-simu>Entretien blanc combiné (≈ 40 min)</button>${last ? `<span style="font-size:.84rem;color:var(--hero-muted)">Dernier : ${last.score} %, le ${new Date(last.le).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>` : ""}</div>
+        <div class="en-row"><button type="button" class="go" data-pc-simu>Entretien blanc combiné (≈ 40 min)</button>${last ? `<span style="font-size:.8125rem;color:var(--hero-muted)">Dernier : ${last.score} %, le ${new Date(last.le).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>` : ""}</div>
       </div>
       ${[["parc", "A. Ta présentation et tes postes", parcoursHTML(c)], ...AT.map((a, i) => [a.id, `${"BCD"[i]}. ${a.nom}`, atelierHTML(a)])].map(([k, t, b]) => `<details class="fold" data-pc-fold="${k}"${ui.open === k ? " open" : ""}><summary><span class="fold-t">${h(t)}</span><span class="fold-s">${k === "parc" ? "motivation et parcours" : (() => { const [a, n] = compte(k); return `${a} / ${n} sus · niveaux 1 → 3`; })()}</span></summary><div class="fold-b" style="display:flex;flex-direction:column;gap:10px">${b}</div></details>`).join("")}
       <p class="en-link" style="margin:2px 0 0">Plus bas : l'entraînement technique complet (tous les domaines).</p>`;
@@ -309,7 +309,7 @@
       body = `<div class="en-card"><p class="en-q">Pose 2 ou 3 questions, sans les lire.</p>${S.rev ? (qs.length ? `<ul style="margin:0;padding-left:18px">${qs.map((q) => `<li>${h(q)}</li>`).join("")}</ul>` : "<p>Une question sur l'équipe, une sur les outillages, une sur la suite.</p>") : `<button type="button" class="small" data-pc-rev>Voir tes questions</button>`}</div>`;
     }
     const pret = S.rev || (stp.k === "ex" && ui.res[stp.id]);
-    const notes = pret ? `<div class="en-row"><span style="font-size:.88rem;font-weight:600">Comment ça s'est passé ?</span><button type="button" class="small primary" data-pc-sr="ok">Réussi</button><button type="button" class="small" data-pc-sr="moyen">Moyen</button><button type="button" class="small" data-pc-sr="ko">Raté</button></div>` : "";
+    const notes = pret ? `<div class="en-row"><span style="font-size:.875rem;font-weight:600">Comment ça s'est passé ?</span><button type="button" class="small primary" data-pc-sr="ok">Réussi</button><button type="button" class="small" data-pc-sr="moyen">Moyen</button><button type="button" class="small" data-pc-sr="ko">Raté</button></div>` : "";
     const min = Math.floor((Date.now() - S.t0) / 60000);
     ov.innerHTML = `<div class="in"><div class="top"><h2>Entretien blanc combiné${S.entreprise ? " · " + h(S.entreprise) : ""}</h2><span class="en-meta">${S.i + 1} / ${n} · ${min} min</span><button type="button" class="small ghost" data-pc-quit>Arrêter</button></div>
       <div class="en-bar"><i style="width:${(S.i / n) * 100}%"></i></div><div class="en-meta" style="font-weight:700">${h(titre)}</div>${body}${notes}</div>`;

@@ -18,8 +18,8 @@
     @media (max-width: 819px) {
       nav.tabs a[data-tab="contacts"], nav.tabs a[data-tab="agenda"], nav.tabs a[data-tab="documents"], nav.tabs a[data-tab="entrainement"] { display: none !important; }
       nav.tabs a[data-tab="moi"] { display: flex; }
-      .nav4-seg { display: flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: var(--surface, #fff); border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-      .nav4-seg a { flex: 1; text-align: center; padding: 9px 6px; border-radius: 10px; font-weight: 600; font-size: .9rem; color: var(--muted); text-decoration: none; }
+      .nav4-seg { display: flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: var(--surface, #fff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+      .nav4-seg a { flex: 1; text-align: center; padding: 9px 6px; border-radius: 12px; font-weight: 600; font-size: .875rem; color: var(--muted); text-decoration: none; }
       .nav4-seg a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
     }`;
   document.head.appendChild(css);

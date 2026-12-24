@@ -9,41 +9,41 @@
    (demandes/ciblage), comme « Préparer mon dossier ». Ce fichier se charge après plus.js et utilise ses outils (state, esc, toast…). */
 (function () {
   const css = `
-  .cib .cib-sub{margin:2px 0 0;font-size:.86rem}
+  .cib .cib-sub{margin:2px 0 0;font-size:.875rem}
   .cib details.sec{margin-top:10px}
   .cib .cb-chips,.cb-ats .cb-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .cib .cb-chips button,.cib .cb-chips i,.cb-ats .cb-chips i{font:inherit;font-style:normal;font-size:.82rem;padding:4px 10px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+  .cib .cb-chips button,.cib .cb-chips i,.cb-ats .cb-chips i{font:inherit;font-style:normal;font-size:.8125rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
   .cib .cb-chips .cb-core{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--accent-soft)}
   .cib .cb-chips i.cb-y,.cb-ats .cb-chips i.cb-y{border-color:color-mix(in srgb,var(--s-offer) 50%,var(--line));color:var(--t-offer)}
   .cib .cb-chips i.cb-n,.cb-ats .cb-chips i.cb-n{border-color:color-mix(in srgb,var(--s-follow) 55%,var(--line));color:var(--t-follow)}
-  .cib .cb-chips button.cb-sk,.cb-ats .cb-chips button.cb-sk{font:inherit;font-size:.82rem;padding:4px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--s-follow) 55%,var(--line));background:var(--surface);color:var(--t-follow);cursor:pointer;min-height:32px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s,background .2s}
+  .cib .cb-chips button.cb-sk,.cb-ats .cb-chips button.cb-sk{font:inherit;font-size:.8125rem;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--s-follow) 55%,var(--line));background:var(--surface);color:var(--t-follow);cursor:pointer;min-height:32px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:transform .15s,background .2s}
   .cb-chips button.cb-sk:active{transform:scale(.94)}
   .cb-chips button.cb-sk.cb-on{border-color:color-mix(in srgb,var(--s-offer) 55%,var(--line));color:var(--t-offer);background:color-mix(in srgb,var(--s-offer) 12%,var(--surface))}
   .cb-chips button.cb-sk.cb-pop{animation:cbPop .35s ease}
   @keyframes cbPop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
   .cib .cb-xyz{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
   .cib .cb-xyz:first-of-type{border-top:0}
-  .cib .cb-xyz .cb-av{font-size:.82rem;color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
-  .cib .cb-xyz .cb-ap{font-size:.92rem}
+  .cib .cb-xyz .cb-av{font-size:.8125rem;color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 50%,transparent)}
+  .cib .cb-xyz .cb-ap{font-size:.875rem}
   .cib .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .cib .row button{flex:none;width:auto;white-space:nowrap}
   .cib .cb-xyz .row{flex-wrap:nowrap}.cib .cb-xyz input{flex:1;min-width:0;width:auto}
   .cib .cb-al{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--line)}
   .cib .cb-al:first-of-type{border-top:0}
-  .cib .cb-al b{font-size:.94rem}.cib .cb-al .cb-st{font-size:.78rem;font-weight:700}
+  .cib .cb-al b{font-size:1rem}.cib .cb-al .cb-st{font-size:.75rem;font-weight:700}
   .cib .cb-al.cb-good b::before{content:"✓ ";color:var(--t-offer)}
   .cib .cb-al.cb-todo b::before{content:"! ";color:var(--t-follow)}
-  .cib .cb-meter{height:8px;border-radius:9px;background:var(--surface-2);overflow:hidden;margin-top:6px}
+  .cib .cb-meter{height:8px;border-radius:8px;background:var(--surface-2);overflow:hidden;margin-top:6px}
   .cib .cb-meter i{display:block;height:100%;background:var(--accent)}
   .cb-ats{display:flex;flex-direction:column;gap:4px;margin-top:6px}
   .cb-ats .lbl{font-weight:600}
-  .cb-tab{width:100%;border-collapse:collapse;font-size:.9rem}
-  .cb-tab th{text-align:left;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 6px 8px}
+  .cb-tab{width:100%;border-collapse:collapse;font-size:.875rem}
+  .cb-tab th{text-align:left;font-size:.75rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 6px 8px}
   .cb-tab td{padding:9px 6px;border-top:1px solid var(--line);vertical-align:middle}
   .cb-tab td.cb-sc{font-weight:700;white-space:nowrap}
   .cb-tab td.cb-cv{text-align:right;white-space:nowrap}
-  .cb-tab a.cb-t{font-weight:600;color:var(--fg);text-decoration:none}.cb-tab small{display:block;color:var(--muted);font-size:.78rem}
-  .cb-tab .cb-ok{display:inline-block;font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink);border:0;cursor:pointer}
+  .cb-tab a.cb-t{font-weight:600;color:var(--fg);text-decoration:none}.cb-tab small{display:block;color:var(--muted);font-size:.75rem}
+  .cb-tab .cb-ok{display:inline-block;font-size:.75rem;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--accent);color:var(--accent-ink);border:0;cursor:pointer}
   .cb-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
   `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -84,25 +84,25 @@
     const todo = (cib.alertes || []).filter((a) => a.statut === "a_corriger"), xyz = cib.xyz || [], xyzOk = xyz.filter((x) => (x.reponse || "").trim()).length;
     p.innerHTML = head + `
       <details class="sec"><summary>Les ${intit.length} postes pour lesquels tu es le plus qualifié <small>la veille les cherche 5 fois par jour</small></summary><div class="body">
-        <p class="muted" style="margin:0;font-size:.85rem">Touche un intitulé pour chercher les offres. Les plus foncés sont ton cœur de métier.</p>
+        <p class="muted" style="margin:0;font-size:.875rem">Touche un intitulé pour chercher les offres. Les plus foncés sont ton cœur de métier.</p>
         <div class="cb-chips">${intit.map((x) => `<button type="button" class="${x.niveau === "coeur" ? "cb-core" : ""}" data-cib-q="${esc(x.titre)}">${esc(x.titre)}</button>`).join("")}</div>
         <textarea id="cib-intit" hidden>${esc(intit.map((x) => x.titre).join("\n"))}</textarea>
         <div class="row" style="margin-top:8px">${copyBtn("cib-intit", "Copier la liste (alertes LinkedIn, APEC…)")}</div></div></details>
       <details class="sec"><summary>Mots-clés des logiciels de tri <small>${pres.length} sur ${mk.length} dans tes CV</small></summary><div class="body">
         <div class="cb-meter" aria-hidden="true"><i style="width:${pct}%"></i></div>
-        <p class="muted" style="margin:6px 0 0;font-size:.85rem">Les logiciels de tri (ATS) cherchent ces mots exacts dans le CV. En vert, ceux que tes CV contiennent déjà.</p>
+        <p class="muted" style="margin:6px 0 0;font-size:.875rem">Les logiciels de tri (ATS) cherchent ces mots exacts dans le CV. En vert, ceux que tes CV contiennent déjà.</p>
         <div class="cb-chips">${pres.map((k) => `<i class="cb-y">${esc(k.mot)}</i>`).join("")}</div>
-        ${abs.length ? `<span class="lbl" style="display:block;margin-top:10px;font-weight:600">Absents de tes CV</span><p class="muted" style="margin:0;font-size:.85rem">Touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil (ce sera regardé en entretien). Touche-la encore pour la retirer.</p><div class="cb-chips">${abs.map((k) => skChip(k.mot)).join("")}</div>` : ""}
+        ${abs.length ? `<span class="lbl" style="display:block;margin-top:10px;font-weight:600">Absents de tes CV</span><p class="muted" style="margin:0;font-size:.875rem">Touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil (ce sera regardé en entretien). Touche-la encore pour la retirer.</p><div class="cb-chips">${abs.map((k) => skChip(k.mot)).join("")}</div>` : ""}
       </div></details>
       <details class="sec"><summary>Des phrases plus percutantes <small>formule XYZ · ${xyzOk} sur ${xyz.length} complétées</small></summary><div class="body">
-        <p class="muted" style="margin:0;font-size:.85rem">Un recruteur retient un résultat, pas une tâche : « J'ai obtenu X, mesuré par Y, grâce à Z ». Je n'invente aucun chiffre : réponds à la question en une ligne, et tes prochains CV adaptés utiliseront la phrase avec tes vrais chiffres.</p>
+        <p class="muted" style="margin:0;font-size:.875rem">Un recruteur retient un résultat, pas une tâche : « J'ai obtenu X, mesuré par Y, grâce à Z ». Je n'invente aucun chiffre : réponds à la question en une ligne, et tes prochains CV adaptés utiliseront la phrase avec tes vrais chiffres.</p>
         ${xyz.map((x) => `<div class="cb-xyz"><span class="cb-av">${esc(x.avant)}</span><span class="cb-ap">${esc(x.apres)}</span>
-          <label class="muted" style="font-size:.82rem" for="cib-r-${esc(x.id)}">${esc(x.question)}</label>
+          <label class="muted" style="font-size:.8125rem" for="cib-r-${esc(x.id)}">${esc(x.question)}</label>
           <div class="row"><input id="cib-r-${esc(x.id)}" value="${esc(x.reponse || "")}" placeholder="Ta réponse en une ligne"><button type="button" class="small" data-cib-r="${esc(x.id)}">OK</button></div></div>`).join("")}
       </div></details>
       <details class="sec"${todo.length ? " open" : ""}><summary>Signaux d'alerte <small>${todo.length ? todo.length + " à corriger" : "rien d'inquiétant"}</small></summary><div class="body">
         ${(cib.alertes || []).map((a) => `<div class="cb-al ${a.statut === "ok" ? "cb-good" : a.statut === "a_corriger" ? "cb-todo" : ""}"><b>${esc(a.signal)}</b>
-          <span style="font-size:.88rem">${esc(a.pourquoi)}</span><span class="muted" style="font-size:.85rem">${esc(a.correction)}</span>
+          <span style="font-size:.875rem">${esc(a.pourquoi)}</span><span class="muted" style="font-size:.875rem">${esc(a.correction)}</span>
           ${a.statut === "a_corriger" ? `<div class="row"><button type="button" class="small primary" data-cib-a="${esc(a.id)}" data-v="valide">Corrige-le dans mes CV</button><button type="button" class="small ghost" data-cib-a="${esc(a.id)}" data-v="ignore">Laisser comme ça</button></div>`
             : a.statut === "valide" ? `<span class="cb-st v-fonce">Corrigé dans tes prochains CV adaptés</span>` : a.statut === "ignore" ? `<span class="cb-st muted">Laissé tel quel</span>` : ""}</div>`).join("")}
       </div></details>`;
@@ -155,11 +155,11 @@
     const txt = nt(doc.contenu), ok = kws.filter((k) => has(txt, { mot: k })), no = kws.filter((k) => !has(txt, { mot: k }));
     const pct = Math.round(ok.length * 100 / kws.length), cls = pct >= 80 ? "v-fonce" : pct >= 50 ? "v-tente" : "v-bof";
     const f = formatCV(doc.contenu), fcls = f.pct >= 95 ? "v-fonce" : f.pct >= 75 ? "v-tente" : "v-bof";
-    return `<div class="cb-ats"><span class="lbl">Format lisible par les robots de tri : <b class="cb-st ${fcls}">${f.pct} %</b> <span class="muted" style="font-size:.84rem">(objectif 95 %)</span></span>
-      ${f.ko.length ? `<span class="muted" style="font-size:.84rem">À revoir : ${f.ko.map(esc).join(" ; ")}.</span>` : `<span class="muted" style="font-size:.84rem">Rubriques, coordonnées, dates et mise en forme passent les logiciels de tri.</span>`}
+    return `<div class="cb-ats"><span class="lbl">Format lisible par les robots de tri : <b class="cb-st ${fcls}">${f.pct} %</b> <span class="muted" style="font-size:.8125rem">(objectif 95 %)</span></span>
+      ${f.ko.length ? `<span class="muted" style="font-size:.8125rem">À revoir : ${f.ko.map(esc).join(" ; ")}.</span>` : `<span class="muted" style="font-size:.8125rem">Rubriques, coordonnées, dates et mise en forme passent les logiciels de tri.</span>`}
       <span class="lbl" style="margin-top:6px">Correspondance avec le poste : <b class="cb-st ${cls}">${pct} %</b></span>
-      <span class="muted" style="font-size:.84rem">${ok.length} mot${ok.length > 1 ? "s" : ""}-clé${ok.length > 1 ? "s" : ""} de l'offre sur ${kws.length} dans ${doc.adapte ? "ton CV adapté" : "ton CV"}. Ce chiffre reste honnête : on n'ajoute jamais ce que tu n'as pas fait, et 50 à 70 % suffit souvent pour postuler.</span>
-      ${no.length ? `<span class="muted" style="font-size:.84rem">Pas dans le CV : touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil. Touche-la encore pour la retirer.</span><div class="cb-chips">${no.map((k) => skChip(k)).join("")}</div>` : ""}</div>`;
+      <span class="muted" style="font-size:.8125rem">${ok.length} mot${ok.length > 1 ? "s" : ""}-clé${ok.length > 1 ? "s" : ""} de l'offre sur ${kws.length} dans ${doc.adapte ? "ton CV adapté" : "ton CV"}. Ce chiffre reste honnête : on n'ajoute jamais ce que tu n'as pas fait, et 50 à 70 % suffit souvent pour postuler.</span>
+      ${no.length ? `<span class="muted" style="font-size:.8125rem">Pas dans le CV : touche une compétence que tu as vraiment pratiquée pour l'ajouter à ton profil. Touche-la encore pour la retirer.</span><div class="cb-chips">${no.map((k) => skChip(k)).join("")}</div>` : ""}</div>`;
   }
 
   /* Format du CV pour les logiciels de tri (ATS), indépendant du poste */
