@@ -89,7 +89,7 @@ Réponds uniquement en JSON : {"Nom exact donné": "domaine.fr", ...}`, { modelT
     const k = norm(nom), t = o.taille || 32;
     const ini = (String(nom || "?").trim().match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
     const d = k ? devine(nom, o.lien) : "";
-    const img = d ? `<img src="https://icon.horse/icon/${esc(d)}/128?fallback=404&trim=1" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth&lt;24)this.remove();else this.parentNode.classList.add('jl-ok')" onerror="this.remove()">` : "";
+    const img = d ? `<img src="https://icon.horse/icon/${esc(d)}/128?fallback=404&trim=1" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth&lt;24)this.remove();else if(this.parentNode)this.parentNode.classList.add('jl-ok')" onerror="this.remove()">` : "";
     return `<span class="jl${o.cls ? " " + o.cls : ""}" style="--jl:${t}px;--jlh:${teinte(k || "?")}" aria-hidden="true"><i>${esc(ini)}</i>${img}</span>`;
   };
   window.jbLogoDomaine = (nom) => dom[norm(nom)] || "";
