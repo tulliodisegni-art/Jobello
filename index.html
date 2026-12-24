@@ -3148,6 +3148,7 @@ function openProfil() {
       <div class="field"><label for="p-dispo">Disponibilité</label><input id="p-dispo" value="${esc(p.disponibilite || dispo())}" placeholder="ex. Disponible sous 1 mois (préavis)"></div>
       <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="ex. 45 k€ brut / an"></div>
       <div class="field"><label for="p-mob">Mobilité</label><input id="p-mob" value="${esc(p.mobilite)}" placeholder="ex. Mobile en France"></div>
+      <div class="field"><label>Questions des formulaires</label><button type="button" class="small" data-rp="ouvrir">Mes réponses toutes prêtes${p.reponses ? " ✓" : ""}</button></div>
     </div>
     ${rayonField("p")}
     <div class="field"><label for="p-presta">Offres de sociétés de prestation (ESN, conseil, bureaux d'études en mission chez un client)</label><select id="p-presta"><option value="oui"${sansPresta() ? "" : " selected"}>Oui, en deuxième choix après l'embauche en direct</option><option value="non"${sansPresta() ? " selected" : ""}>Non, ne m'en propose plus</option></select></div>
@@ -5223,7 +5224,7 @@ function dcAskHTML(c) {
   const voir = d && d.lien ? ` <a href="${esc(safeUrl(d.lien))}" target="_blank" rel="noopener">Ouvrir le dossier</a>` : "";
   if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui ${deSoc(ent)} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « En direct »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
   if (st === "cv_a_deposer") return `<div class="tip warn-tip">📋 <b>À toi de jouer : dépose ton CV dans l'onglet du dossier</b>${proprio() ? " (CV_Tullio_Disegni_general.pdf, sur ton Bureau)" : ""}, je fais le reste au passage suivant.${voir}</div>`;
-  if (st === "bloque") return `<div class="tip warn-tip">📋 <b>Ton dossier ${ent} t'attend</b> : ${esc(d.raison || "je n'ai pas pu le finir")}.${d.pageAFinir ? ` <a href="${esc(safeUrl(d.pageAFinir))}" target="_blank" rel="noopener">Ouvrir la page à finir</a>` : voir}<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="dc-ask">C'est fait, reprends</button></div></div>`;
+  if (st === "bloque") return `<div class="tip warn-tip">📋 <b>Ton dossier ${ent} t'attend</b> : ${esc(d.raison || "je n'ai pas pu le finir")}.${d.pageAFinir ? ` <a href="${esc(safeUrl(window.jobelloPageAFinir ? window.jobelloPageAFinir(d.pageAFinir, d.lien) : d.pageAFinir))}" target="_blank" rel="noopener">Ouvrir la page à finir</a>` : voir}<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="dc-ask">C'est fait, reprends</button></div></div>`;
   const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail ${deSoc(c.entreprise || "cette société")} qui demande un dossier de compétences`)}${dcServeur() ? "" : ". Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie"}.</p>` : "";
   const colle = st === "introuvable" || dcServeur() ? `<div class="field" style="margin:4px 0"><label for="dc-colle">${st === "introuvable" ? "Colle ici le lien du dossier (ou le mail entier)" : "Le lien du dossier, si tu l'as (facultatif)"}</label><textarea id="dc-colle" class="short" rows="2" placeholder="https://…"></textarea></div>` : "";
   const fait = st === "fait" ? `<p class="muted" style="margin:0 0 6px;font-size:.88rem">✓ Dossier de compétences rempli${d.reponseEnvoyeeLe ? " et réponse envoyée le " + esc(fmt(String(d.reponseEnvoyeeLe).slice(0, 10))) : ""}.${voir}</p>` : "";
@@ -6615,6 +6616,7 @@ render();
 <script src="postuler.js"></script>
 <script src="direct.js"></script>
 <script src="coachplus.js"></script>
+<script src="reponses.js"></script>
 <script src="langue.js"></script>
 <script src="langues.js"></script>
 <script src="cours.js"></script>
