@@ -118,7 +118,7 @@
     return saveProfil({ reponses: propre, reponsesFormulaires: miroir }, msg);
   };
 
-  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|antécédent|aménagement/i;
+  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
   window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
 
   // chez Tullio, sans Coach+ : la relance passe par sa tâche Claude (« Exécuter maintenant »)
