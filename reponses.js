@@ -1,0 +1,147 @@
+/* Réponses toutes prêtes aux questions des formulaires de candidature (24/12/2026, demande de Tullio).
+   Les sites posent souvent les mêmes questions (condamnations pénales, autorisation de travail, permis, attentes
+   salariales, clause de non-concurrence…). Sans réponse, l'agent s'arrêtait et la personne devait finir elle-même.
+   Ici, la personne répond UNE fois ; ses réponses partent dans la consigne de chaque candidature (chromePrompt),
+   donc l'agent du serveur comme les tâches Claude remplissent ces questions à sa place.
+   Règles :
+   - l'agent ne devine jamais : il n'utilise que ces réponses ; « Me demander » = il s'arrête et pose la question ;
+   - données personnelles (casier judiciaire) : rangées seulement dans profil/main.reponses (base de la personne,
+     protégée par compte), effacées avec le compte, jamais envoyées ailleurs que dans les formulaires qu'elle a choisis ;
+   - quand l'agent bloque sur une question, la fiche propose d'y répondre sur place, puis l'agent repart.
+   Rangement : profil/main.reponses = { <clé>: <réponse>, autres: [{ q, r }], le }.
+   « Ouvrir la page à finir » : certaines pages ne s'ouvrent pas hors de l'onglet de l'agent (Indeed Smart Apply,
+   pages de questions d'un formulaire en cours) et donnent une page blanche : on ouvre alors l'offre sur le site. */
+(function () {
+  const DEMANDER = "Me demander à chaque fois";
+  const Q = [
+    { k: "condamnations", t: "Condamnations pénales inscrites à ton casier judiciaire ?", o: ["Non, aucune", "Oui", DEMANDER] },
+    { k: "autorisation", t: "Autorisé(e) à travailler en France sans visa ?", o: ["Oui (nationalité de l'UE ou titre de séjour)", "Non"] },
+    { k: "visa", t: "Besoin d'un parrainage de visa ?", o: ["Non", "Oui"] },
+    { k: "permis", t: "Permis B ?", o: ["Oui, avec une voiture", "Oui, sans voiture", "Non"] },
+    { k: "nonConcurrence", t: "Une clause de non-concurrence en cours ?", o: ["Non", "Oui", DEMANDER] },
+    { k: "public", t: "Toi ou un proche, employé de l'État ou d'un organisme public ?", o: ["Non, ni moi ni un proche", "Oui", DEMANDER] },
+    { k: "procheSociete", t: "Un proche travaille dans la société où tu postules ?", o: ["Non", DEMANDER] },
+    { k: "deplacements", t: "Déplacements professionnels ?", o: ["Oui, occasionnels", "Oui, fréquents", "Non"] },
+    { k: "diversite", t: "Questions facultatives (handicap, origine, genre…)", o: ["Je préfère ne pas répondre", DEMANDER] },
+    { k: "salaireOffre", t: "Attentes salariales, si l'offre affiche un salaire plus haut que le tien", o: ["Donner le salaire affiché par l'offre", "Garder mon chiffre", DEMANDER] }
+  ];
+  const css = `.rp-ov{position:fixed;inset:0;z-index:72;background:var(--bg);overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+  .rp-ov h2{margin:4px 0 6px;font-size:1.2rem}.rp-q{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--surface)}
+  .rp-q b{display:block;margin-bottom:6px;font-size:.95rem}.rp-q .row{gap:6px;flex-wrap:wrap}
+  .rp-q button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .rp-q input,.rp-q textarea{width:100%}.rp-box{margin-top:10px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--accent);background:var(--surface)}
+  .rp-box textarea{width:100%;margin:6px 0}`;
+  document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
+
+  const R = () => (state.profil && state.profil.reponses) || {};
+  const E = (s) => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s));
+  const cand = (id) => (state.cands || []).find((c) => c.id === id);
+  const salaire = () => (state.profil && state.profil.salaire) || "";
+
+  /* ---------- Pour la consigne des agents ---------- */
+  function texteConsigne() {
+    const r = R(), L = [];
+    Q.filter((q) => q.k !== "salaireOffre").forEach((q) => { const v = r[q.k]; if (v && v !== DEMANDER) L.push(`- ${q.t} → ${v}`); else if (v === DEMANDER) L.push(`- ${q.t} → ne réponds pas : arrête-toi et demande-moi.`); });
+    if (salaire()) L.push(`- Attentes / prétentions salariales (champ chiffré) → ${salaire()}${r.salaireOffre === "Donner le salaire affiché par l'offre" ? " ; si l'offre affiche un salaire plus haut, donne celui de l'offre" : r.salaireOffre === DEMANDER ? " ; si l'offre affiche un salaire plus haut, arrête-toi et demande-moi" : ""}`);
+    (r.autres || []).filter((x) => x && x.q && x.r).forEach((x) => L.push(`- ${x.q} → ${x.r}`));
+    if (!L.length) return "";
+    return `\nMes réponses aux questions des formulaires (je les ai données moi-même : utilise-les telles quelles, adapte seulement la forme au champ, Oui/Non, liste ou texte ; pour une question proche, prends la réponse qui a le même sens, sinon arrête-toi et cite-moi la question exacte, n'invente rien) :\n${L.join("\n")}`;
+  }
+  window.jobelloReponsesConsigne = texteConsigne;
+  if (typeof chromePrompt === "function") {
+    const _cp = chromePrompt;
+    chromePrompt = function () { const t = _cp.apply(this, arguments), add = texteConsigne(); if (!add) return t; const i = t.lastIndexOf("\nNe paie rien"); return i > 0 ? t.slice(0, i) + "\n" + add + t.slice(i) : t + "\n" + add; };
+  }
+
+  /* ---------- Page à finir : jamais une page blanche ---------- */
+  // pages qui n'existent que dans l'onglet de l'agent (formulaire en cours) : on ouvre l'offre à la place
+  const pageEphemere = (u) => /(^|\.)smartapply\.indeed\.com$|(^|\.)apply\.indeed\.com$/i.test(u.hostname) || /\/(apply|postuler)\/(questions|review|autofill|form)/i.test(u.pathname) || /indeedapply|questions-module|review-module/i.test(u.pathname);
+  window.jobelloPageAFinir = function (page, lien) {
+    const ok = (s) => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u : null; } catch { return null; } };
+    const p = ok(page), l = ok(lien);
+    if (p && !pageEphemere(p)) return p.href;
+    return l ? l.href : p ? p.href : "";
+  };
+
+  /* ---------- Écran « Mes réponses aux formulaires » ---------- */
+  let ov = null, brouillon = null;
+  const fermer = () => { if (!ov) return; ov.remove(); ov = null; try { unlockScroll(); } catch {} };
+  function dessiner() {
+    const b = brouillon;
+    ov.innerHTML = `<div style="max-width:620px;margin:0 auto">
+      <div class="row" style="justify-content:space-between;align-items:center"><h2>Réponses aux formulaires</h2><button type="button" class="ghost small" data-rp="fermer" aria-label="Fermer">Fermer</button></div>
+      <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte et partent seulement dans les candidatures que tu choisis.</p>
+      ${Q.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.map((o) => `<button type="button" class="small" data-rp="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="${b[q.k] === o}">${E(o)}</button>`).join("")}</div></div>`).join("")}
+      <div class="rp-q"><b>Autres questions déjà répondues</b>${(b.autres || []).map((x, i) => `<div style="margin:6px 0"><input data-rp-q="${i}" value="${E(x.q)}" placeholder="Question"><textarea data-rp-r="${i}" rows="2" placeholder="Ta réponse">${E(x.r)}</textarea><button type="button" class="small ghost danger" data-rp="suppr" data-i="${i}">Retirer</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:.85rem">Aucune pour l'instant. Quand ton agent bloque sur une question, ta réponse s'ajoute ici.</p>`}
+        <div class="row" style="margin-top:6px"><button type="button" class="small" data-rp="ajout">Ajouter une question</button></div></div>
+      <div class="row" style="margin-top:12px"><button type="button" class="primary" data-rp="ok">Enregistrer</button></div></div>`;
+  }
+  function lireAutres() {
+    if (!ov) return;
+    ov.querySelectorAll("[data-rp-q]").forEach((el) => { const i = +el.dataset.rpQ; brouillon.autres[i].q = el.value.trim(); });
+    ov.querySelectorAll("[data-rp-r]").forEach((el) => { const i = +el.dataset.rpR; brouillon.autres[i].r = el.value.trim(); });
+  }
+  function ouvrir() {
+    brouillon = JSON.parse(JSON.stringify(R())); brouillon.autres = brouillon.autres || [];
+    fermer(); ov = document.createElement("div"); ov.className = "rp-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
+    document.body.appendChild(ov); try { lockScroll(); } catch {} dessiner();
+  }
+  window.jobelloReponsesOuvrir = ouvrir;
+  const enregistrer = (rep, msg) => saveProfil({ reponses: { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r), le: new Date().toISOString() } }, msg);
+
+  /* ---------- Fiche bloquée sur une question : répondre sur place, l'agent repart ---------- */
+  const _oc = openCand;
+  openCand = function (id) {
+    const res = _oc.apply(this, arguments);
+    try {
+      const c = cand(id), e = c && c.envoi;
+      if (!e || e.statut !== "bloquee" || !["main", "question"].includes(e.action)) return res;
+      if (!/question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause/i.test(e.raison || "")) return res;
+      const box = document.querySelector("#overlay .sheet .relance-box") || document.querySelector("#overlay .sheet .sheet-head");
+      if (!box || document.getElementById("rp-fiche")) return res;
+      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention" }[q.k], "i").test(e.raison || ""));
+      box.insertAdjacentHTML(box.classList.contains("relance-box") ? "beforeend" : "afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}"><b>Réponds ici, une seule fois</b>
+        <p class="muted" style="margin:2px 0 6px;font-size:.85rem">Ton agent garde ta réponse pour toutes tes candidatures, puis il reprend celle-ci tout seul.</p>
+        ${manquent.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.filter((o) => o !== DEMANDER).map((o) => `<button type="button" class="small" data-rpf="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="false">${E(o)}</button>`).join("")}</div></div>`).join("")}
+        <label class="muted" style="font-size:.85rem" for="rp-lq">${manquent.length ? "Une autre question ? Recopie-la avec ta réponse" : "Recopie la question et ta réponse"}</label>
+        <input id="rp-lq" placeholder="La question (ex. Pourquoi ce poste ?)"><textarea id="rp-lr" rows="2" placeholder="Ta réponse"></textarea>
+        <div class="row"><button type="button" class="small primary" data-rpf="ok">Enregistrer et relancer l'agent</button><button type="button" class="small ghost" data-rpf="tout">Toutes mes réponses</button></div></div>`);
+    } catch (err) {}
+    return res;
+  };
+
+  async function validerFiche(boite) {
+    const rep = JSON.parse(JSON.stringify(R())); rep.autres = rep.autres || [];
+    boite.querySelectorAll('[data-rpf="choix"][aria-pressed="true"]').forEach((b) => { rep[b.dataset.k] = b.dataset.v; });
+    const lq = (boite.querySelector("#rp-lq")?.value || "").trim(), lr = (boite.querySelector("#rp-lr")?.value || "").trim();
+    if (lq && lr) rep.autres.push({ q: lq, r: lr });
+    else if (lq || lr) { toast("Écris la question et ta réponse"); return; }
+    if (!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') && !lq) { toast("Choisis ou écris au moins une réponse"); return; }
+    if (!(await enregistrer(rep, "Réponses gardées pour toutes tes candidatures"))) return;
+    const c = cand(boite.dataset.id); if (!c || !c.envoi) return;
+    let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
+    c.envoi = { ...c.envoi, statut: "valide", consigne, reprise: c.envoi.page || c.envoi.reprise || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
+    if (await saveCand(c)) { toast("C'est noté : ton agent reprend cette candidature avec tes réponses"); closeSheet(); render(); }
+  }
+
+  document.addEventListener("click", async (ev) => {
+    const t = ev.target && ev.target.closest && ev.target.closest("[data-rp],[data-rpf]"); if (!t) return;
+    ev.preventDefault();
+    if (t.dataset.rpf) {
+      const boite = t.closest("#rp-fiche"); if (!boite) return;
+      if (t.dataset.rpf === "choix") { boite.querySelectorAll(`[data-rpf="choix"][data-k="${t.dataset.k}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return; }
+      if (t.dataset.rpf === "tout") { closeSheet(); ouvrir(); return; }
+      if (t.dataset.rpf === "ok") { t.disabled = true; await validerFiche(boite); t.disabled = false; }
+      return;
+    }
+    const a = t.dataset.rp;
+    if (a === "ouvrir") { ouvrir(); return; }
+    if (!ov) return;
+    if (a === "fermer") return fermer();
+    lireAutres();
+    if (a === "choix") { brouillon[t.dataset.k] = brouillon[t.dataset.k] === t.dataset.v ? undefined : t.dataset.v; if (brouillon[t.dataset.k] === undefined) delete brouillon[t.dataset.k]; dessiner(); }
+    if (a === "ajout") { brouillon.autres.push({ q: "", r: "" }); dessiner(); }
+    if (a === "suppr") { brouillon.autres.splice(+t.dataset.i, 1); dessiner(); }
+    if (a === "ok") { if (await enregistrer(brouillon, "Réponses enregistrées : ton agent les utilisera")) fermer(); }
+  });
+})();
