@@ -7,10 +7,14 @@
    - gère le bouton retour d'Android, la barre d'état, les notifications de l'iPhone et la mesure d'audience. */
 (function () {
   const Cap = window.Capacitor;
-  const native = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+  const vraieAppli = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+  // Fenêtre « Partager › Jobolino » de l'iPhone (ios/App/Partage, 24/12/2026) : la même page, sans Capacitor, dans l'extension.
+  // L'extension pose window.JB_FENETRE avant tout script. Elle garde la base de l'appli des stores, rien d'autre de ce fichier.
+  const fen = !vraieAppli && !!window.JB_FENETRE && typeof window.JB_FENETRE === "object";
+  const native = vraieAppli || fen;
   window.JB_NATIVE = native;
   if (!native) return;
-  const platform = Cap.getPlatform(); // "ios" ou "android"
+  const platform = fen ? "ios" : Cap.getPlatform(); // "ios" ou "android"
   const SITE = "https://tulliodisegni-art.github.io/Jobello/";
   /* ---------- comptes propres à l'appli des stores (18/12/2026) ----------
      L'appli a sa base à elle (« Jobolino ») : un compte créé ici ne sert qu'à Jobolino, pas à Mijonote ni aux autres.
@@ -20,8 +24,25 @@
     ia: "https://vvxkkqcmjrwytagbxdfg.supabase.co", iaKey: "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",
     lien: SITE, appli: true
   };
-  const plugin = (n) => (Cap.Plugins && Cap.Plugins[n]) || (Cap.registerPlugin ? Cap.registerPlugin(n) : null);
+  const plugin = (n) => (fen ? null : (Cap.Plugins && Cap.Plugins[n]) || (Cap.registerPlugin ? Cap.registerPlugin(n) : null));
   document.documentElement.classList.add("native", "native-" + platform);
+
+  /* ---------- fenêtre « Partager › Jobolino » (extension iPhone) ----------
+     La page parle à l'extension (ShareViewController.swift, messageHandler « fenetre ») :
+     - « session » : la session de la fenêtre chaque fois qu'elle change (renouvelée, ou effacée), gardée dans le trousseau ;
+     - « fin » : la réponse à « Postuler à cette offre ? » est donnée (postuler.js), la fenêtre dit le résultat et se ferme. */
+  if (fen) {
+    document.documentElement.classList.add("fenetre");
+    const poste = (m) => { try { window.webkit.messageHandlers.fenetre.postMessage(m); } catch (e) {} };
+    window.jbFenetreFin = (message) => poste({ type: "fin", message: message || "" });
+    // « Fermer » pendant « Préparer mon dossier » (fait dans la page) : l'extension demande d'abord confirmation.
+    window.jbFenetreOccupe = () => { try { return typeof prepBusy !== "undefined" && !!prepBusy; } catch (e) { return false; } };
+    let derniere = null;
+    const rendre = () => { let v = ""; try { v = localStorage.getItem("jobello.auth") || ""; } catch (e) {} if (v !== derniere) { derniere = v; poste({ type: "session", valeur: v }); } };
+    const brancher = () => { const s = window.jobelloSupa && window.jobelloSupa(); if (!s || !s.sb) return false; s.sb.auth.onAuthStateChange(() => setTimeout(rendre, 50)); rendre(); return true; };
+    (function essai(n) { if (!brancher() && n < 40) setTimeout(() => essai(n + 1), 500); })(0);
+    return;
+  }
 
   /* ---------- fichiers : feuille de partage du téléphone ---------- */
   const Share = plugin("Share"), FS = plugin("Filesystem");
@@ -191,8 +212,28 @@
       try { sessionStorage.removeItem(CLE); await Pont.partageFait({ id: g.id }); pris = false; } catch (e) {}
     };
     window.jbPartagesVider = async () => {
+      try { await Pont.partageSession({ valeur: "" }); } catch (e) {} // la fenêtre Partager ne garde pas un compte déconnecté
       for (const p of await enAttente()) { try { await Pont.partageFait({ id: p.id }); } catch (e) {} }
     };
+    // La fenêtre « Partager › Jobolino » affiche la vraie page de l'appli : il lui faut sa PROPRE session du compte (une 2e,
+    // fabriquée par la fonction « fenetre » de la base). Partager celle de l'appli la déconnecterait dès que l'extension
+    // la renouvelle (rotation des jetons de Supabase). Demandée une fois par compte et par téléphone.
+    const sessionFenetre = async () => {
+      const s = window.jobelloSupa && window.jobelloSupa(); if (!s || !s.sb || !s.user || !window.supabase) return;
+      const C = window.JOBELLO_STORE_CONFIG;
+      let cur = ""; try { cur = ((await Pont.partageSession({ lire: true })) || {}).valeur || ""; } catch (e) { return; }
+      try { const o = cur ? JSON.parse(cur) : null; if (o && o.refresh_token && o.user && o.user.id === s.user.id) return; } catch (e) {}
+      const { data: g } = await s.sb.auth.getSession(); const jwt = g && g.session && g.session.access_token; if (!jwt) return;
+      const r = await fetch(C.url + "/functions/v1/fenetre", { method: "POST", headers: { "content-type": "application/json", apikey: C.key, authorization: "Bearer " + jwt }, body: JSON.stringify({ action: "session" }) });
+      const o = await r.json().catch(() => ({})); if (!o || !o.token_hash) return;
+      const c = window.supabase.createClient(C.url, C.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "jobello.fenetre" } });
+      const { data, error } = await c.auth.verifyOtp({ token_hash: o.token_hash, type: "magiclink" });
+      if (error || !data || !data.session || !data.session.user || data.session.user.id !== s.user.id) return;
+      await Pont.partageSession({ valeur: JSON.stringify(data.session) });
+    };
+    const quandConnecte = () => { if (window.jobelloReady) window.jobelloReady.then(() => setTimeout(() => sessionFenetre().catch(() => {}), 4000)); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", quandConnecte); else quandConnecte();
+    if (App) App.addListener("appStateChange", (e) => { if (e && e.isActive) sessionFenetre().catch(() => {}); });
     const lireGardes = async () => {
       if (pris) return;
       const p = (await enAttente()).find((x) => x && x.id && x.texte);
