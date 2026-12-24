@@ -85,9 +85,10 @@ function autorise(h, origine, avecCookies) {
   return acao === "*" || acao === origine;
 }
 const sauts = new WeakMap(); // page → nombre de renvois de suite
-export async function garderReseau(route) {
+// interne : la vérification d'adresse. Seul l'essai test/essai-garde-cors.mjs en passe une autre (ses deux ports locaux).
+export const creerGarde = (interne) => async function garde(route) {
   const req = route.request(), url = req.url();
-  if (await hoteInterne(url)) return route.abort("blockedbyclient");
+  if (await interne(url)) return route.abort("blockedbyclient");
   if (!/^https?:/i.test(url)) return route.continue();
   // médias et flux (vidéo, EventSource) : ne se lisent pas d'un bloc, leurs redirections ne pourraient pas être vérifiées ;
   // l'agent n'en a pas besoin pour remplir un formulaire
@@ -102,12 +103,13 @@ export async function garderReseau(route) {
   for (let n = 0; ; n++) {
     try {
       const entetes = { ...req.headers() };
-      entetes.cookie = entetes.cookie || ""; // vide : la garde n'ajoute pas les cookies gardés par le contexte
+      // "" compte comme un en-tête présent : Playwright n'ajoute alors pas les cookies du contexte (prouvé par essai-garde-cors)
+      entetes.cookie = entetes.cookie || "";
       if (n) {
         delete entetes.host; // saut suivant : en-têtes du nouveau domaine
         if (!corps) { delete entetes["content-length"]; delete entetes["content-type"]; }
         if (origineDe(ici) !== origineDe(url)) { entetes.cookie = ""; delete entetes.authorization; }
-        else if (entetes.cookie) delete entetes.cookie; // même origine : cookies à jour (posés par la redirection)
+        else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
         if (script && origineDe(ici) !== origine) entetes.origin = origine;
       }
       rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { headers: entetes, maxRedirects: 0 });
@@ -115,7 +117,7 @@ export async function garderReseau(route) {
     const code = rep.status(), loc = code >= 300 && code < 400 ? rep.headers()["location"] : "";
     if (!loc) break;
     let cible; try { cible = new URL(loc, ici).href; } catch { return route.abort("blockedbyclient"); }
-    if (!/^https?:/i.test(cible) || (await hoteInterne(cible))) return route.abort("blockedbyclient");
+    if (!/^https?:/i.test(cible) || (await interne(cible))) return route.abort("blockedbyclient");
     if (n >= SAUTS_MAX) return route.abort("failed");
     const garde = code === 307 || code === 308;
     if (navigation && !(garde && methode !== "GET")) {
@@ -139,7 +141,8 @@ export async function garderReseau(route) {
   if (req.headers().origin && origine !== origineDe(url) && !h["access-control-allow-origin"])
     return route.fulfill({ response: rep, headers: { ...h, "access-control-allow-origin": AUCUNE_ORIGINE } });
   return route.fulfill({ response: rep });
-}
+};
+export const garderReseau = creerGarde(hoteInterne);
 // Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge
 // que des liens signés du stockage Supabase, dans le dossier de CETTE personne (fichiers/<owner>/…) : jamais le CV d'un autre
 // compte, ni une adresse interne de l'hébergeur.

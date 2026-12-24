@@ -192,7 +192,7 @@
       if (s) { user = s.user; sessionOk = true; essai = 0; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
       if (res && !sessionGardee()) { // le serveur a refusé la session (déconnecté) : on redemande le mot de passe
         // rien de l'ancien compte ne doit rester pour le suivant : on nettoie et on recharge sur l'écran de connexion
-        window.__jbStep = "connexion"; await oublierCompte(); return;
+        window.__jbStep = "connexion"; deconnecteMalgreSoi(); return;
       }
       window.__jbErr = (res && res.error && res.error.message) || "session (délai dépassé)";
       horsLigne(true);
@@ -269,7 +269,7 @@
     if (!user) {
       // la session d'avant a disparu sans déconnexion (refusée pendant que l'appli tournait) : on nettoie avant de demander la connexion
       let reste = false; try { reste = !!localStorage.getItem(MARQUE); } catch (e) {}
-      if (reste) { await oublierCompte(); return; }
+      if (reste) { window.__jbStep = "connexion"; deconnecteMalgreSoi(); return; }
       window.__jbStep = "connexion"; user = await login(); sessionOk = true;
     }
     ouvrir();
@@ -488,9 +488,9 @@
     $(d, "#jb-nok").onclick = ok; inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };
   }
   if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY" && !codeRecovery) setTimeout(nouveauMotDePasse, 300); });
-  // Session retirée pendant que l'appli est ouverte (révoquée ailleurs) : on nettoie et on revient à l'écran de connexion.
+  // Session retirée pendant que l'appli est ouverte (révoquée ailleurs) : on le dit, puis on nettoie et on revient à la connexion.
   // (setTimeout : supabase-js attend la fin de cet écouteur, on n'y rappelle pas la base)
-  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && ouvert && !voulu) setTimeout(oublierCompte, 0); });
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT" && ouvert && !voulu) setTimeout(deconnecteMalgreSoi, 0); });
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
 
   /* ---------- Réglages ---------- */
@@ -640,6 +640,16 @@
   // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
   let oubli = null; // une seule fois, même si le démarrage et l'évènement SIGNED_OUT le demandent ensemble
   function oublierCompte() { voulu = true; return oubli || (oubli = (async () => { await couperNotifs(); await nettoyerAppareil(); location.reload(); })()); }
+  // Déconnexion non voulue : rien ne disparaît sans prévenir (la personne est peut-être en train d'écrire)
+  function deconnecteMalgreSoi() {
+    if (voulu || document.querySelector(".jb-ov.jb-deco")) return;
+    // une fenêtre modale de l'appli resterait au-dessus du message ; le clavier ne doit pas valider le bouton tout seul
+    try { document.querySelectorAll("dialog[open]").forEach((x) => x.close()); document.activeElement && document.activeElement.blur(); } catch (e) {}
+    const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
+      <button id="jb-relog">Me reconnecter</button>`);
+    d.classList.add("jb-deco");
+    $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; oublierCompte(); };
+  }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
     try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
