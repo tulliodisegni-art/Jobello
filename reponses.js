@@ -95,12 +95,15 @@
   }
   window.jobelloReponsesOuvrir = ouvrir;
   // réponses données avant la recopie pour les tâches Claude : on recopie une fois, sans rien changer d'autre
-  let recopie = false;
-  setInterval(() => {
-    if (recopie || !state.db || !state.profil || !state.profil.reponses) return;
+  let enCopie = false, essais = 0;
+  const minuteur = setInterval(async () => {
+    if (state.profilVu && !(state.profil && state.profil.reponses)) return clearInterval(minuteur); // rien à recopier (les nouvelles réponses sont recopiées à l'enregistrement)
+    if (enCopie || !state.db || !state.profil) return;
+    if (++essais > 4) return clearInterval(minuteur);
     const m = state.profil.reponsesFormulaires || {}, r = R();
-    if (Q.some((q) => r[q.k] && r[q.k] !== DEMANDER && m[q.t] !== r[q.k]) || (r.autres || []).some((x) => x.q && x.r && m[x.q] !== x.r)) { recopie = true; enregistrer(r, "Tes réponses aux formulaires sont prêtes pour ton agent"); }
-    else recopie = true;
+    if (!(Q.some((q) => r[q.k] && r[q.k] !== DEMANDER && m[q.t] !== r[q.k]) || (r.autres || []).some((x) => x.q && x.r && m[x.q] !== x.r))) return clearInterval(minuteur);
+    enCopie = true;
+    try { if (await enregistrer(r, "Tes réponses aux formulaires sont prêtes pour ton agent")) clearInterval(minuteur); } finally { enCopie = false; } // en cas d'échec, on réessaie (4 fois au plus)
   }, 5000);
   // aussi recopié dans profil/main.reponsesFormulaires (question → réponse), que les tâches Claude lisent déjà
   const enregistrer = (rep, msg) => {
@@ -141,6 +144,11 @@
     return res;
   };
 
+  const aQuoiEnregistrer = (boite) => {
+    if (!boite) return false;
+    const lq = (boite.querySelector("#rp-lq")?.value || "").trim(), lr = (boite.querySelector("#rp-lr")?.value || "").trim();
+    return !(lq || lr) ? !!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') : !!(lq && lr);
+  };
   async function validerFiche(boite) {
     const rep = JSON.parse(JSON.stringify(R())); rep.autres = rep.autres || [];
     boite.querySelectorAll('[data-rpf="choix"][aria-pressed="true"]').forEach((b) => { rep[b.dataset.k] = b.dataset.v; });
@@ -156,7 +164,7 @@
     const pg = (u) => { try { return pageEphemere(new URL(u)) ? "" : u; } catch { return ""; } };
     const { etape, raison, action, ...reste } = c.envoi; // l'ancien blocage ne s'affiche plus
     c.envoi = { ...reste, statut: "valide", consigne, reprise: pg(c.envoi.page || c.envoi.reprise || ""), relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
-    if (!(await saveCand(c))) return;
+    if (!(await saveCand(c))) { if (boite.dataset.lance === "1") toast("La candidature n'a pas pu repartir : sur la page Claude, n'exécute pas tout de suite, réessaie ici d'abord"); return; }
     const cp = A.coachplus && A.coachplus(c.envoi), lance = boite.dataset.lance === "1";
     toast(cp ? "Réponses gardées : ton agent Coach+ la reprend tout de suite, depuis le serveur"
       : lance ? "Réponses gardées. Sur la page Claude qui s'ouvre, touche « Exécuter maintenant » : ton ordinateur doit être allumé, Chrome ouvert"
@@ -166,7 +174,10 @@
 
   document.addEventListener("click", async (ev) => {
     const t = ev.target && ev.target.closest && ev.target.closest("[data-rp],[data-rpf]"); if (!t) return;
-    if (!(t.tagName === "A" && t.dataset.rpf === "ok")) ev.preventDefault(); // le lien ⚡ ouvre la tâche Claude pendant l'enregistrement
+    // le lien ⚡ ouvre la tâche Claude pendant l'enregistrement (ouverture dans le geste, sinon l'iPhone la bloque),
+    // mais seulement s'il y a bien une réponse à enregistrer ; si l'enregistrement échoue, le message le dit
+    const lienOk = t.tagName === "A" && t.dataset.rpf === "ok" && !t.dataset.enCours && aQuoiEnregistrer(t.closest("#rp-fiche"));
+    if (!lienOk) ev.preventDefault();
     if (t.dataset.rpf) {
       const boite = t.closest("#rp-fiche"); if (!boite) return;
       if (t.dataset.rpf === "choix") { boite.querySelectorAll(`[data-rpf="choix"][data-k="${t.dataset.k}"]`).forEach((b) => b.setAttribute("aria-pressed", String(b === t))); return; }
