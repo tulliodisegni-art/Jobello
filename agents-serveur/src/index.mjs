@@ -93,6 +93,21 @@ async function notifier(owner, candId, c, raison) {
   if (error) console.error("notification :", error.message);
 }
 
+// La personne a touché « Annuler l'envoi » (envoi.statut = pause), l'a reprise, ou a supprimé la candidature : l'agent s'arrête.
+// Lecture limitée à une toutes les 3 secondes, sauf juste avant un clic. En cas d'erreur de lecture, on continue (on ne bloque pas un envoi pour rien).
+const lecturesAnnul = new Map();
+async function annuleeParLaPersonne(owner, path, frais = false, debut = "") {
+  const k = owner + "/" + path, m = lecturesAnnul.get(k);
+  if (!frais && m && Date.now() - m.le < 3000) return m.oui; // avant un clic (peut-être « Envoyer ») : toujours relu
+  const { data, error } = await sb.from("docs").select("statut:data->envoi->>statut, debut:data->envoi->>debut").eq("owner", owner).eq("path", path).maybeSingle();
+  if (error) return false;
+  // pause, candidature supprimée, ou fiche qui n'est plus « en cours » pour CE travail (reprise puis reprise par un autre agent) :
+  // ce travail s'arrête, pour qu'une candidature ne soit jamais envoyée deux fois
+  const oui = !data || data.statut !== "en_cours" || (!!debut && !!data.debut && data.debut !== debut);
+  lecturesAnnul.set(k, { le: Date.now(), oui });
+  return oui;
+}
+
 async function traiterUne() {
   const { data: job, error } = await cp.rpc("prendre");
   if (error) { console.error("prendre :", error.message); return false; }
@@ -122,7 +137,7 @@ async function traiterUne() {
       if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
       return r;
     };
-    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main }, nav, dir.ligne);
+    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
@@ -138,6 +153,14 @@ async function traiterUne() {
     const { error: e3 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: { resultat: "demo", action: "", raison: "demo", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e3) console.error(`[${envoi_id}] finir (démo) :`, e3.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
+  }
+  // Annulée par la personne (pendant le travail, ou juste avant le résultat) : on laisse sa pause telle quelle
+  if (!ok && (res.resultat === "annulee" || await annuleeParLaPersonne(owner, path, true, c.envoi.debut))) {
+    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: {}, p_histo: [{ date: d, texte: "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
+    if (e4) console.error(`[${envoi_id}] finir (annulée) :`, e4.message);
+    await dir.fin(); dernierTravail = Date.now();
+    console.log(`[${envoi_id}] annulée par la personne`);
+    return true;
   }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
   const patch = ok

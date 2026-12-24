@@ -21,6 +21,7 @@
   const gardes = () => { try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch { return []; } };
   const garder = (urls) => { try { localStorage.setItem(LS, JSON.stringify([...new Set([...gardes(), ...urls])].slice(-200))); } catch {} };
 
+  window.jobelloCoachPlusGarde = (url) => !!url && gardes().includes(url); // « Annuler l'envoi » avant que l'agent la prenne (postuler.js)
   // 24/12/2026 (Tullio) : le propriétaire peut confier SES candidatures à l'agent Coach+ du serveur, pour vivre exactement
   // ce que vivront les clients (plus de page Claude « Exécuter maintenant »). Interrupteur dans sa carte « vue propriétaire »
   // (profil/main.coachplusMoi) ; la base doit aussi avoir sa ligne dans coachplus.abonnes (écrite côté serveur).

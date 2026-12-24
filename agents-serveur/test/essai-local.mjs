@@ -80,6 +80,14 @@ await nav.browser.close();
 console.log("Connexion :", r.resultat, r.action);
 assert.equal(r.resultat, "bloquee"); assert.equal(r.action, "connexion");
 
+// 2 bis. « Annuler l'envoi » pendant le travail : l'agent s'arrête avant de cliquer, rien n'est envoyé
+nav = await ouvrirNavigateur();
+{ const avant = recu.length; let lu = 0;
+  r = await envoyerCandidature({ consigne: "Prénom : Marie", lien: base + "/offre", entreprise: "Acme", poste: "Chef de projet", fichiers: { cv: { nom: "CV Marie.pdf", buffer: pdf } }, annule: async () => ++lu > 2 }, nav, direct, fauxClaude());
+  await nav.browser.close();
+  console.log("Annulée :", r.resultat, r.raison, r.etapes, "étapes");
+  assert.equal(r.resultat, "annulee"); assert.equal(recu.length, avant, "rien n'est parti"); }
+
 // 3. LinkedIn : arrêt immédiat, sans ouvrir le site ni appeler Claude (même avec « Prends la main »)
 nav = await ouvrirNavigateur();
 r = await envoyerCandidature({ consigne: "x", lien: "https://www.linkedin.com/jobs/view/1", fichiers: {}, main: async () => ({ ok: true }) }, nav, direct, { beta: { messages: { create: () => { throw new Error("ne doit pas appeler Claude"); } } } });
