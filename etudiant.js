@@ -9,16 +9,16 @@
 (function () {
   const css = `
   .pe-list{display:grid;gap:10px;margin-top:10px}
-  .pe-it{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface-2)}
+  .pe-it{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2)}
   .pe-it .pe-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-  .pe-it .pe-row label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:2px}
+  .pe-it .pe-row label{font-size:.8125rem;color:var(--muted);display:block;margin-bottom:2px}
   .pe-it .pe-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
-  .pe-it .pe-top b{font-size:.92rem}
-  .pe-it .pe-txt{font-size:.84rem;color:var(--muted);margin:8px 0 0}
-  .pe-opt{display:flex;gap:8px;align-items:flex-start;font-size:.86rem;margin-top:8px;cursor:pointer}.pe-opt input{margin-top:3px;width:auto;flex:none;min-height:0}
+  .pe-it .pe-top b{font-size:.875rem}
+  .pe-it .pe-txt{font-size:.8125rem;color:var(--muted);margin:8px 0 0}
+  .pe-opt{display:flex;gap:8px;align-items:flex-start;font-size:.875rem;margin-top:8px;cursor:pointer}.pe-opt input{margin-top:3px;width:auto;flex:none;min-height:0}
   .pe-obj{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .pe-obj button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 6px;border-radius:14px;line-height:1.25;text-align:center}
-  .pe-obj button b{display:block;font-size:.95rem}.pe-obj button span{font-size:.76rem;color:var(--muted)}
+  .pe-obj button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 6px;border-radius:12px;line-height:1.25;text-align:center}
+  .pe-obj button b{display:block;font-size:1rem}.pe-obj button span{font-size:.75rem;color:var(--muted)}
   .pe-obj button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -178,7 +178,7 @@
     if (!brouillon) brouillon = JSON.parse(JSON.stringify(state.profil?.periodes || []));
     const ph = phrase();
     el.innerHTML = `<h2 style="margin:0">${objectif() === "stage" ? "Le stage que je cherche" : objectif() === "alternance" ? "L'alternance que je cherche" : "Le stage ou l'alternance que je cherche"}</h2>
-      <p class="muted" style="margin:2px 0 0;font-size:.86rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand peux-tu commencer, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls. (Tes stages et alternances déjà faits vont dans « Mes stages et alternances ».)"}</p>
+      <p class="muted" style="margin:2px 0 0;font-size:.875rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand peux-tu commencer, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls. (Tes stages et alternances déjà faits vont dans « Mes stages et alternances ».)"}</p>
       ${html(brouillon, () => panneau(true), objectif(), "panneau")}
       <div class="row" style="margin-top:10px"><button type="button" class="small primary" data-pe-save>Enregistrer et mettre à jour mes CV et lettres</button></div>`;
   }

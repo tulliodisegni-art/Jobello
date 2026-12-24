@@ -79,13 +79,13 @@
   const st = document.createElement("style");
   st.textContent = `.co-ov{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}.co-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3;pointer-events:none}
   .co-ov .in{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-  .co-ov .top{display:flex;align-items:center;gap:10px}.co-ov .top h2{margin:0;font-family:var(--display);font-size:1.2rem;flex:1}
+  .co-ov .top{display:flex;align-items:center;gap:10px}.co-ov .top h2{margin:0;font-family:var(--display);font-size:1.125rem;flex:1}
   .co-ov .intro{margin:0;font-size:1rem;font-weight:600;line-height:1.45}
   .co-ov .en-card h3{margin:0;font-size:1rem}
-  .co-ov .tabs{display:flex;gap:6px;flex-wrap:wrap}.co-ov .tabs button{font-size:.8rem;padding:4px 10px;min-height:0;border-radius:99px}
+  .co-ov .tabs{display:flex;gap:6px;flex-wrap:wrap}.co-ov .tabs button{font-size:.8125rem;padding:4px 10px;min-height:0;border-radius:999px}
   .co-ov .tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
   .co-ov .en-c.cr{border-color:#d9433a;background:rgba(217,67,58,.1)}.co-ov .en-c.cr b{color:#d9433a}
-  .co-btn{font-size:.82rem}`;
+  .co-btn{font-size:.8125rem}`;
   document.head.appendChild(st);
 
   function ouvrir(id) {

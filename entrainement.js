@@ -34,86 +34,86 @@
   /* ---------- Style ---------- */
   const css = `
   #v-entrainement{gap:14px}
-  .en-head h1{margin:0;font-family:var(--display);font-size:1.5rem}.en-head p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+  .en-head h1{margin:0;font-family:var(--display);font-size:1.375rem}.en-head p{margin:4px 0 0;color:var(--muted);font-size:.875rem}
   .en-hero{border-radius:18px;background:var(--hero);color:var(--hero-fg);padding:16px;display:flex;flex-direction:column;gap:10px}
-  .en-hero h2{margin:0;font-family:var(--display);font-size:1.15rem}.en-hero p{margin:0;color:var(--hero-muted);font-size:.9rem}
+  .en-hero h2{margin:0;font-family:var(--display);font-size:1.125rem}.en-hero p{margin:0;color:var(--hero-muted);font-size:.875rem}
   .en-hero select{background:rgba(255,255,255,.12);color:var(--hero-fg);border-color:rgba(255,255,255,.25)}
   .en-hero select option{color:#111}
   .en-hero .en-chips button{background:rgba(255,255,255,.1);color:var(--hero-fg);border-color:rgba(255,255,255,.25)}
   .en-hero .en-chips button[aria-pressed="true"]{background:var(--sun);color:#10231a;border-color:var(--sun)}
   .en-hero .go{background:var(--sun);color:#10231a;border-color:var(--sun);font-weight:800;align-self:flex-start}
   .en-chips{display:flex;gap:6px;flex-wrap:wrap}
-  .en-chips button{font-size:.84rem;padding:5px 11px;border-radius:99px;min-height:0}
+  .en-chips button{font-size:.8125rem;padding:5px 11px;border-radius:999px;min-height:0}
   .en-chips button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
   .en-chips button .mono{margin-left:3px}
-  .en-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
-  .en-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+  .en-card{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
+  .en-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8125rem;color:var(--muted)}
   .en-niv{display:inline-flex;gap:2px;align-items:center;font-weight:700;color:var(--accent)}
-  .en-niv i{width:8px;height:8px;border-radius:2px;background:var(--line)}.en-niv i.on{background:var(--accent)}
-  .en-q{font-size:1.08rem;font-weight:700;line-height:1.35;margin:0}
+  .en-niv i{width:8px;height:8px;border-radius:4px;background:var(--line)}.en-niv i.on{background:var(--accent)}
+  .en-q{font-size:1.125rem;font-weight:700;line-height:1.35;margin:0}
   .en-r{margin:0;line-height:1.55}
-  .en-k{display:flex;flex-wrap:wrap;gap:6px}.en-k span{font-size:.78rem;padding:2px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent);font-weight:600}
-  .en-p{margin:0;font-size:.88rem;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg)}
+  .en-k{display:flex;flex-wrap:wrap;gap:6px}.en-k span{font-size:.75rem;padding:2px 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .en-p{margin:0;font-size:.875rem;padding:8px 10px;border-radius:12px;background:var(--warn-bg);color:var(--warn-fg)}
   .en-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .en-row .sp{flex:1}
-  .en-tip{font-size:.85rem;color:var(--muted);margin:0}
+  .en-tip{font-size:.875rem;color:var(--muted);margin:0}
   .en-ok{color:var(--t-offer);font-weight:700}.en-ko{color:var(--t-refused);font-weight:700}
-  .en-paper{background:#fff;color:#1b1f24;border-radius:10px;border:1px solid var(--line);overflow:hidden;touch-action:manipulation}
+  .en-paper{background:#fff;color:#1b1f24;border-radius:12px;border:1px solid var(--line);overflow:hidden;touch-action:manipulation}
   .en-paper svg{display:block;width:100%;height:auto;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .en-paper.click svg{cursor:crosshair}
-  .en-found{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+  .en-found{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.875rem}
   .en-found li b{display:block}
-  .en-sec{display:flex;flex-direction:column;gap:4px}.en-sec b{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.en-sec p{margin:0;line-height:1.5}
+  .en-sec{display:flex;flex-direction:column;gap:4px}.en-sec b{font-size:.8125rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.en-sec p{margin:0;line-height:1.5}
   .en-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-  .en-in label{display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:600}
+  .en-in label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:600}
   .en-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
-  .en-3d{position:relative}.en-3d canvas{display:block;width:100%;height:300px;touch-action:none;cursor:grab;background:linear-gradient(#f6f9fb,#e4ecf1);border-radius:10px}
+  .en-3d{position:relative}.en-3d canvas{display:block;width:100%;height:300px;touch-action:none;cursor:grab;background:linear-gradient(#f6f9fb,#e4ecf1);border-radius:12px}
   .en-3d .hint{position:absolute;left:10px;bottom:8px;font-size:.75rem;color:#56697a;pointer-events:none}
   .en-star textarea{min-height:64px}
-  .en-star label{display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:700}
+  .en-star label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:700}
   .en-star label small{font-weight:400;color:var(--muted)}
   .en-oral{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
   .en-oral div{border-radius:12px;padding:10px;background:var(--accent-soft)}.en-oral b{display:block;color:var(--accent)}
-  .en-timer{font-family:var(--mono);font-size:1.4rem;font-weight:700}
+  .en-timer{font-family:var(--mono);font-size:1.375rem;font-weight:700}
   .en-sym{display:grid;place-items:center;padding:14px;background:#fff;border-radius:12px;border:1px solid var(--line)}
   .en-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
   .en-choices button:disabled{opacity:1}
   .en-choices button.bon{background:var(--s-offer);color:#fff;border-color:var(--s-offer)}.en-choices button.faux{background:var(--s-refused);color:#fff;border-color:var(--s-refused)}
-  .en-bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.en-bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
+  .en-bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}.en-bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
   .en-ov{position:fixed;inset:0;z-index:45;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}.en-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3;pointer-events:none}
   .en-ov .in{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
-  .en-ov .top{display:flex;align-items:center;gap:10px}.en-ov .top h2{margin:0;font-family:var(--display);font-size:1.15rem;flex:1;min-width:0}
-  .en-score{font-family:var(--display);font-size:2.6rem;font-weight:800;color:var(--accent);margin:0}
-  .en-link{font-size:.86rem;color:var(--muted)}.en-link a{color:var(--accent);font-weight:600}
+  .en-ov .top{display:flex;align-items:center;gap:10px}.en-ov .top h2{margin:0;font-family:var(--display);font-size:1.125rem;flex:1;min-width:0}
+  .en-score{font-family:var(--display);font-size:2.25rem;font-weight:800;color:var(--accent);margin:0}
+  .en-link{font-size:.875rem;color:var(--muted)}.en-link a{color:var(--accent);font-weight:600}
   .en-dom-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .en-dom{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:10px 12px;border-radius:12px;min-height:0}
   .en-dom[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
-  .en-dom small{font-weight:500;color:var(--muted);font-size:.76rem}
+  .en-dom small{font-weight:500;color:var(--muted);font-size:.75rem}
   .en-dom .en-bar{width:100%}
   .en-e{margin:0;padding:8px 12px;border-radius:8px;background:var(--accent-soft);font-weight:700;line-height:1.45}
-  .en-more>summary{cursor:pointer;font-size:.84rem;color:var(--muted);font-weight:600;list-style:none}.en-more>summary::-webkit-details-marker{display:none}
-  .en-more>summary::before{content:"▸ ";}.en-more[open]>summary::before{content:"▾ ";}.en-more p{margin:6px 0 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
-  .en-c{margin:0;padding:6px 10px;border-radius:8px;background:var(--surface-2, rgba(0,0,0,.03));line-height:1.45;font-size:.93rem}
+  .en-more>summary{cursor:pointer;font-size:.8125rem;color:var(--muted);font-weight:600;list-style:none}.en-more>summary::-webkit-details-marker{display:none}
+  .en-more>summary::before{content:"▸ ";}.en-more[open]>summary::before{content:"▾ ";}.en-more p{margin:6px 0 0;font-size:.875rem;line-height:1.5;color:var(--muted)}
+  .en-c{margin:0;padding:6px 10px;border-radius:8px;background:var(--surface-2, rgba(0,0,0,.03));line-height:1.45;font-size:.875rem}
   .en-c b{margin-right:6px}
   .en-c.cg,.en-c.co{color:var(--fg);font-weight:400}
-  .en-data{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.92rem}.en-data span{white-space:nowrap}.en-data small{color:var(--muted);font-weight:400;margin-left:2px}
+  .en-data{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.875rem}.en-data span{white-space:nowrap}.en-data small{color:var(--muted);font-weight:400;margin-left:2px}
   .en-data span.cg,.en-data span.co{font-weight:600}
   .en-glisse{display:none}
   @media (max-width:700px){.en-paper.pl{overflow-x:auto;-webkit-overflow-scrolling:touch}.en-paper.pl svg{min-width:580px}.en-glisse{display:inline}}
-  .en-pick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.88rem}.en-pick b{font-weight:700}
-  .en-pick button{background:transparent;color:var(--hero-fg);border-color:rgba(255,255,255,.35);padding:3px 10px;font-size:.8rem;min-height:0}
+  .en-pick{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.875rem}.en-pick b{font-weight:700}
+  .en-pick button{background:transparent;color:var(--hero-fg);border-color:rgba(255,255,255,.35);padding:3px 10px;font-size:.8125rem;min-height:0}
   .en-paper.pl{max-width:820px}.en-paper.gd{max-width:520px}.en-paper.ch{max-width:700px}
   .en-c.cb{border-color:#3b7dd8;background:rgba(59,125,216,.1)}.en-c.cb b{color:#2a62b0}
   .en-c.co{border-color:#e8782f;background:rgba(232,120,47,.12)}.en-c.co b{color:var(--t-follow)}
   .en-c.cg{border-color:#17a06b;background:rgba(23,160,107,.12)}.en-c.cg b{color:#0e7a5a}
   .en-c.cy{border-color:#d9a400;background:var(--warn-bg);color:var(--warn-fg)}
-  .en-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}.en-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .en-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted)}.en-leg i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:4px;vertical-align:-1px}
   .cg{color:#0e7a5a;font-weight:800}.co{color:#c2591a;font-weight:800}.cr{color:#d9433a;font-weight:800}
   [data-theme="dark"] :is(span,b).cg,[data-theme="dark"] .en-c.cg b{color:#3fcf9b}[data-theme="dark"] :is(span,b).co,[data-theme="dark"] .en-c.co b{color:#ffa25c}[data-theme="dark"] .en-c.cb b{color:#86aef0}
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(span,b).cg,:root:not([data-theme="light"]) .en-c.cg b{color:#3fcf9b}:root:not([data-theme="light"]) :is(span,b).co,:root:not([data-theme="light"]) .en-c.co b{color:#ffa25c}:root:not([data-theme="light"]) .en-c.cb b{color:#86aef0}}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(span,b).cr,:root:not([data-theme=light]) .en-c.cr b{color:#ff8a80}}[data-theme=dark] :is(span,b).cr,[data-theme=dark] .en-c.cr b{color:#ff8a80}
   .en-errs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
-  .en-errs li{display:flex;gap:10px;align-items:flex-start;font-size:.92rem;line-height:1.4}
+  .en-errs li{display:flex;gap:10px;align-items:flex-start;font-size:.875rem;line-height:1.4}
   .en-errs .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:.8rem}
   .en-errs .n.ok{background:#0e7a5a}.en-errs .n.ko{background:#d9433a}
   .en-errs .x{display:flex;flex-direction:column;gap:2px}.en-errs .x span{color:var(--muted)}
@@ -567,11 +567,11 @@
     const last = P.simus[P.simus.length - 1];
     e$("#en-hero").innerHTML = `<h2>Entretien blanc</h2>
       <p>Comme un vrai entretien technique : niveau 1 → 3 par domaine, puis un plan, une cote, une chaîne de cotes et une expérience. Environ 25 min.</p>
-      ${cs.length ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:.84rem;font-weight:600">Pour quel entretien ?<select id="en-cand"><option value="">Aucun en particulier</option>${cs.map((c) => `<option value="${h(c.id)}"${c.id === ui.simuCand ? " selected" : ""}>${h(c.entreprise || "?")} · ${h(c.poste || "")}${c.dateEntretien ? " · " + h(c.dateEntretien.split("-").reverse().slice(0, 2).join("/")) : ""}</option>`).join("")}</select></label>` : ""}
+      ${cs.length ? `<label style="display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:600">Pour quel entretien ?<select id="en-cand"><option value="">Aucun en particulier</option>${cs.map((c) => `<option value="${h(c.id)}"${c.id === ui.simuCand ? " selected" : ""}>${h(c.entreprise || "?")} · ${h(c.poste || "")}${c.dateEntretien ? " · " + h(c.dateEntretien.split("-").reverse().slice(0, 2).join("/")) : ""}</option>`).join("")}</select></label>` : ""}
       ${socHTML()}
       <div class="en-pick"><span>Domaines${ui.simuCand && ui.domsAuto ? " (d'après l'annonce)" : ""} : <b>${ui.simuDoms.map(domNom).join(", ") || "aucun"}</b></span><button type="button" data-en-domsopen>${ui.domsOpen ? "OK" : "Changer"}</button></div>
       ${ui.domsOpen ? `<div class="en-chips">${DOM.map((d) => `<button type="button" class="small" data-en-sdom="${d.id}" aria-pressed="${ui.simuDoms.includes(d.id)}">${d.ic} ${h(d.nom)}</button>`).join("")}</div>` : ""}
-      <div class="en-row"><button type="button" class="go" data-en-go>Commencer l'entretien blanc</button>${last ? `<span style="font-size:.84rem;color:var(--hero-muted)">Dernier : ${last.score} %${last.entreprise ? " (" + h(last.entreprise) + ")" : ""}, le ${new Date(last.le).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>` : ""}</div>`;
+      <div class="en-row"><button type="button" class="go" data-en-go>Commencer l'entretien blanc</button>${last ? `<span style="font-size:.8125rem;color:var(--hero-muted)">Dernier : ${last.score} %${last.entreprise ? " (" + h(last.entreprise) + ")" : ""}, le ${new Date(last.le).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>` : ""}</div>`;
   }
 
   /* 1. Questions */
@@ -663,7 +663,7 @@
     return `<div class="en-meta">${niv(ct.n)}<span>${h(ct.nom)}</span><span class="sp" style="flex:1"></span>${window.jbCoursBtn ? jbCoursBtn(ex.type === "ajust" ? "ajust" : "chaines") : ""}</div>
       <p class="en-q">${h(ct.q)}</p>
       ${ex.type === "ajust" ? `<p class="en-r">Ø${ex.Dn} H7/${ex.arb}. Alésage H7 : ${sg(ex.EI)} / ${sg(ex.ES)} µm. Arbre ${ex.arb} : ${sg(ex.ei)} / ${sg(ex.es)} µm.</p>` : ""}
-      ${ui.v3d && can3D && !inSimu ? `<div class="en-3d"><canvas id="en-cv"></canvas><span class="hint">Fais glisser pour tourner</span></div><div class="en-row"><button type="button" class="small" data-en-cam="face">Vue de face</button><button type="button" class="small" data-en-cam="iso">Vue 3D</button><label style="display:flex;gap:6px;align-items:center;font-size:.85rem"><input type="checkbox" data-en-chaine ${ui.chaine ? "checked" : ""} style="width:auto"> Montrer la chaîne</label></div>`
+      ${ui.v3d && can3D && !inSimu ? `<div class="en-3d"><canvas id="en-cv"></canvas><span class="hint">Fais glisser pour tourner</span></div><div class="en-row"><button type="button" class="small" data-en-cam="face">Vue de face</button><button type="button" class="small" data-en-cam="iso">Vue 3D</button><label style="display:flex;gap:6px;align-items:center;font-size:.875rem"><input type="checkbox" data-en-chaine ${ui.chaine ? "checked" : ""} style="width:auto"> Montrer la chaîne</label></div>`
         : `<div class="en-paper ch">${chSVG(ex, csol)}</div>`}
       ${chData(ex, csol)}
       ${can3D && !inSimu ? `<div class="en-row"><button type="button" class="small" data-en-trois>${ui.v3d ? "Revenir au schéma" : "🧊 Voir en 3D"}</button></div>` : ""}
@@ -736,7 +736,7 @@
     else if (st.k === "ch") { titre = "Chaîne de cotes"; body = `<div class="en-card">${chBlock(st.ex, S.cres, S.csol, true)}</div>`; }
     else { const s = STAR.find((x) => x.id === st.id), v = P.star[s.id] || {}; titre = "Ton expérience"; body = `<div class="en-card"><p class="en-q">${h(s.q)}</p><p class="en-tip">Réponds à voix haute en 2 minutes avec la méthode STAR (Situation, Tâche, Action, Résultat).</p>${S.rev ? (v.a ? `<div class="en-oral">${STAR_F.slice(0, 4).map(([k, t]) => `<div><b>${t}</b>${h(v[k] || "")}</div>`).join("")}</div>` : `<p class="en-p">Tu n'as pas encore écrit ce récit. Après l'entretien blanc, prépare-le dans « Raconter mes expériences ». Piste : ${h(s.piste)}</p>`) : `<div class="en-row"><button type="button" class="primary" data-en-rev>J'ai répondu, voir mes notes</button></div>`}</div>`; }
     const done = st.k === "plan" ? S.rev || S.found.length === PLANS.find((x) => x.id === st.id).err.length : st.k === "ch" ? S.csol || (S.cres && S.cres.ok) : S.rev;
-    const notes = st.k === "q" || st.k === "gdt" ? "" : done ? `<div class="en-row"><span style="font-size:.88rem;font-weight:600">Comment ça s'est passé ?</span><button type="button" class="small primary" data-en-sr="ok">Réussi</button><button type="button" class="small" data-en-sr="moyen">Moyen</button><button type="button" class="small" data-en-sr="ko">Raté</button></div>` : st.k === "plan" ? `<div class="en-row"><button type="button" class="small" data-en-psol>J'ai fini, voir les solutions</button></div>` : "";
+    const notes = st.k === "q" || st.k === "gdt" ? "" : done ? `<div class="en-row"><span style="font-size:.875rem;font-weight:600">Comment ça s'est passé ?</span><button type="button" class="small primary" data-en-sr="ok">Réussi</button><button type="button" class="small" data-en-sr="moyen">Moyen</button><button type="button" class="small" data-en-sr="ko">Raté</button></div>` : st.k === "plan" ? `<div class="en-row"><button type="button" class="small" data-en-psol>J'ai fini, voir les solutions</button></div>` : "";
     const min = Math.floor((Date.now() - S.t0) / 60000);
     ov.innerHTML = `<div class="in"><div class="top"><h2>Entretien blanc${S.entreprise ? " · " + h(S.entreprise) : ""}</h2><span class="en-meta">${S.i + 1} / ${n} · ${min} min</span><button type="button" class="small ghost" data-en-quit>Arrêter</button></div>
       <div class="en-bar"><i style="width:${(S.i / n) * 100}%"></i></div><div class="en-meta" style="font-weight:700">${h(titre)}</div>${body}${notes}</div>`;

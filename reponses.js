@@ -29,8 +29,8 @@
     { k: "salaireOffre", t: "Attentes salariales, si l'offre affiche un salaire plus haut que le tien", o: ["Donner le salaire affiché par l'offre", "Garder mon chiffre", DEMANDER] }
   ];
   const css = `.rp-ov{position:fixed;inset:0;z-index:72;background:var(--bg);overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
-  .rp-ov h2{margin:4px 0 6px;font-size:1.2rem}.rp-q{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0;background:var(--surface)}
-  .rp-q b{display:block;margin-bottom:6px;font-size:.95rem}.rp-q .row{gap:6px;flex-wrap:wrap}
+  .rp-ov h2{margin:4px 0 6px;font-size:1.125rem}.rp-q{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--surface)}
+  .rp-q b{display:block;margin-bottom:6px;font-size:1rem}.rp-q .row{gap:6px;flex-wrap:wrap}
   .rp-q button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .rp-q input,.rp-q textarea{width:100%}.rp-box{margin-top:10px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--accent);background:var(--surface)}
   .rp-box textarea{width:100%;margin:6px 0}`;
@@ -82,7 +82,7 @@
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Réponses aux formulaires</h2><button type="button" class="ghost small" data-rp="fermer" aria-label="Fermer">Fermer</button></div>
       <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte. Ton agent (l'IA) les lit à chaque candidature que tu lui confies, et ne les écrit que dans les formulaires qui posent la question.</p>
       ${Q.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.map((o) => `<button type="button" class="small" data-rp="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="${b[q.k] === o}">${E(o)}</button>`).join("")}</div></div>`).join("")}
-      <div class="rp-q"><b>Autres questions déjà répondues</b>${(b.autres || []).map((x, i) => `<div style="margin:6px 0"><input data-rp-q="${i}" value="${E(x.q)}" placeholder="Question"><textarea data-rp-r="${i}" rows="2" placeholder="Ta réponse">${E(x.r)}</textarea><button type="button" class="small ghost danger" data-rp="suppr" data-i="${i}">Retirer</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:.85rem">Aucune pour l'instant. Quand ton agent bloque sur une question, ta réponse s'ajoute ici.</p>`}
+      <div class="rp-q"><b>Autres questions déjà répondues</b>${(b.autres || []).map((x, i) => `<div style="margin:6px 0"><input data-rp-q="${i}" value="${E(x.q)}" placeholder="Question"><textarea data-rp-r="${i}" rows="2" placeholder="Ta réponse">${E(x.r)}</textarea><button type="button" class="small ghost danger" data-rp="suppr" data-i="${i}">Retirer</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:.875rem">Aucune pour l'instant. Quand ton agent bloque sur une question, ta réponse s'ajoute ici.</p>`}
         <div class="row" style="margin-top:6px"><button type="button" class="small" data-rp="ajout">Ajouter une question</button></div></div>
       <div class="row" style="margin-top:12px"><button type="button" class="primary" data-rp="ok">Enregistrer</button></div></div>`;
   }
@@ -138,9 +138,9 @@
       const para = box.classList.contains("relance-box") && box.querySelector("p");
       if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
       (para || box).insertAdjacentHTML("afterend", `<div class="rp-box" id="rp-fiche" data-id="${E(c.id)}" data-lance="${lanceTache(c) ? 1 : 0}"><b>Réponds ici, une seule fois</b>
-        <p class="muted" style="margin:2px 0 6px;font-size:.85rem">La prochaine fois, c'est rempli tout seul. Tu retrouves et changes tes réponses dans Profil, « Mes réponses toutes prêtes ».</p>${manquent.length ? "" : `<p style="margin:0 0 6px;font-size:.88rem"><b>Ce que le site demande :</b> ${E((e.raison || "").replace(/[.\s]+$/, ""))}</p>`}
+        <p class="muted" style="margin:2px 0 6px;font-size:.875rem">La prochaine fois, c'est rempli tout seul. Tu retrouves et changes tes réponses dans Profil, « Mes réponses toutes prêtes ».</p>${manquent.length ? "" : `<p style="margin:0 0 6px;font-size:.875rem"><b>Ce que le site demande :</b> ${E((e.raison || "").replace(/[.\s]+$/, ""))}</p>`}
         ${manquent.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.filter((o) => o !== DEMANDER).map((o) => `<button type="button" class="small" data-rpf="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="false">${E(o)}</button>`).join("")}</div></div>`).join("")}
-        <label class="muted" style="font-size:.85rem" for="rp-lq">${manquent.length ? "Une autre question ? Recopie-la avec ta réponse" : "Recopie la question et ta réponse"}</label>
+        <label class="muted" style="font-size:.875rem" for="rp-lq">${manquent.length ? "Une autre question ? Recopie-la avec ta réponse" : "Recopie la question et ta réponse"}</label>
         <input id="rp-lq" value="${manquent.length ? "" : E(((e.raison || "").match(/«\s*([^»]+?)\s*»/) || [])[1] || "")}" placeholder="La question (ex. Pourquoi ce poste ?)"><textarea id="rp-lr" rows="2" placeholder="Ta réponse"></textarea>
         <div class="row">${lanceTache(c) ? `<a class="btn small primary" data-rpf="ok" href="${E(window.jobelloAgents.tacheURL())}" target="_blank" rel="noopener">Enregistrer et relancer l'agent ⚡</a>` : `<button type="button" class="small primary" data-rpf="ok">Enregistrer et relancer l'agent</button>`}<button type="button" class="small ghost" data-rpf="tout">Toutes mes réponses</button></div></div>`);
     } catch (err) {}

@@ -3,23 +3,23 @@
 (function () {
   const ls = window.jobelloStore, C = window.JOBELLO_CONFIG || {};
   const css = `
-  .jb-ov{position:fixed;inset:0;z-index:9999;background:#e6f2ee;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
-  .jb-card{background:#fff;border-radius:20px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(14,58,50,.12);display:flex;flex-direction:column;gap:12px}
-  .jb-card img{width:72px;height:72px;border-radius:16px;align-self:center}
-  .jb-card h1{margin:0;text-align:center;font-size:1.5rem;font-weight:600}
-  .jb-card p{margin:0;color:#56697a;font-size:.92rem;text-align:center}
-  .jb-card label{font-size:.82rem;font-weight:600;color:#56697a}
+  .jb-ov{position:fixed;inset:0;z-index:9999;background:#e6f2ee;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
+  .jb-card{background:#fff;border-radius:18px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(14,58,50,.12);display:flex;flex-direction:column;gap:12px}
+  .jb-card img{width:72px;height:72px;border-radius:18px;align-self:center}
+  .jb-card h1{margin:0;text-align:center;font-size:1.375rem;font-weight:600}
+  .jb-card p{margin:0;color:#56697a;font-size:.875rem;text-align:center}
+  .jb-card label{font-size:.8125rem;font-weight:600;color:#56697a}
   .jb-card input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid #d5e5df;background:#f7fbfa;color:#0e1f2b;width:100%;box-sizing:border-box}
   .jb-card button{font:inherit;font-weight:600;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:#0E7A5A;color:#fff;cursor:pointer}
   .jb-card button.ghost{background:transparent;color:#0E7A5A;border:1px solid #bfe3d4}
   .jb-pw{position:relative;display:block}.jb-pw input{padding-right:92px}
-  .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.82rem}
-  .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
+  .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.8125rem}
+  .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost,:root:not([data-theme=light]) .jb-card button.jb-link,:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}[data-theme=dark] .jb-card button.ghost,[data-theme=dark] .jb-card button.jb-link,[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost{border-color:#2d5866}}[data-theme=dark] .jb-card button.ghost{border-color:#29414a}
   .jb-card button.jb-soc{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#0e1f2b;border:1px solid #d5e5df}
-  .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.82rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
+  .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.8125rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-or{color:#9db4b1}:root:not([data-theme=light]) .jb-or::before,:root:not([data-theme=light]) .jb-or::after{background:#2d5866}}:root[data-theme=dark] .jb-or{color:#9db4b1}:root[data-theme=dark] .jb-or::before,:root[data-theme=dark] .jb-or::after{background:#2d5866}
-  .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}.jb-card .err.info{color:#56697a}.jb-card button.ghost.jb-danger{color:#c0392b;border-color:#f0c4bd}
+  .jb-card .err{color:#c0392b;font-size:.875rem;text-align:center;min-height:1.2em}.jb-card .err.info{color:#56697a}.jb-card button.ghost.jb-danger{color:#c0392b;border-color:#f0c4bd}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err{color:#ff7b70}:root:not([data-theme=light]) .jb-card .err.info{color:#9db4b1}:root:not([data-theme=light]) .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}}:root[data-theme=dark] .jb-card .err{color:#ff7b70}:root[data-theme=dark] .jb-card .err.info{color:#9db4b1}:root[data-theme=dark] .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}
   .jb-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:inherit;z-index:3;pointer-events:none}
   .jb-card button:disabled{opacity:.6;cursor:default}
@@ -120,8 +120,8 @@
     if (!on) { if (bandeau) { bandeau.remove(); bandeau = null; if (sessionOk) { clearTimeout(relance); relance = null; } } return; }
     if (!bandeau) {
       bandeau = document.createElement("div");
-      bandeau.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9997;background:#1d4552;color:#e6f1ef;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font:14px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)";
-      bandeau.innerHTML = `<span style="flex:1" id="jb-hl-t"></span><button style="font:inherit;font-weight:600;border:0;border-radius:10px;background:#0E7A5A;color:#fff;padding:8px 12px">Réessayer</button>`;
+      bandeau.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9997;background:#1d4552;color:#e6f1ef;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font:.875rem/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)";
+      bandeau.innerHTML = `<span style="flex:1" id="jb-hl-t"></span><button style="font:inherit;font-weight:600;border:0;border-radius:12px;background:#0E7A5A;color:#fff;padding:8px 12px">Réessayer</button>`;
       bandeau.querySelector("button").onclick = () => { bandeau.querySelector("#jb-hl-t").textContent = "Connexion…"; verifier(true); };
       (document.body || document.documentElement).appendChild(bandeau);
     }
@@ -327,8 +327,8 @@
       let mode = (() => { try { return localStorage.getItem(DEJA) || localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
       function main(msg) {
         const up = mode === "up";
-        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
-        <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:.86rem;line-height:1.35">
+        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
+        <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.875rem;line-height:1.35">
           <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
           <div style="margin-top:6px">👉 Tu la gardes d'un swipe<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
@@ -337,7 +337,7 @@
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
-        ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
+        ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8125rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
         const say = sayer();
         if (msg) say(msg);
         const go = (up) => occupe($(d, up ? "#jb-up" : "#jb-in"), () => envoyer(up));
@@ -509,21 +509,21 @@
   window.jobelloSettings = function (focus) {
     if (document.querySelector(".jb-ov")) return;
     const k = ls.get("aiKey", "");
-    const d = ov(`<h1 style="font-size:1.3rem">Réglages</h1>
+    const d = ov(`<h1 style="font-size:1.375rem">Réglages</h1>
       <h2>Apparence</h2><div class="row jb-theme">${[["auto","Auto"],["light","Clair"],["dark","Sombre"]].map(([v,l])=>`<button class="${ls.get("theme","auto")===v?"":"ghost"}" data-theme-set="${v}">${l}</button>`).join("")}</div>
       ${window.jobelloIsOwner() ? `<h2>Partager Jobolino</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
       <h2>Langue</h2><div id="jb-lang-slot"></div>
       <h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
       ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Claude est branché sur le serveur de Jobolino : les boutons Claude marchent sans clé. Une clé Anthropic ici ne sert plus qu'en secours, tu peux l'effacer.</p>
       <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est déjà branché pour toi : il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul. Tu n'as rien à connecter.</p>
-      <details style="text-align:left"><summary style="cursor:pointer;font-size:.85rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}
-      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.88rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas).</label>
+      <details style="text-align:left"><summary style="cursor:pointer;font-size:.875rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}
+      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas).</label>
       <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tout ce que Jobolino garde sur toi, fiches et fichiers, en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
-      <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();

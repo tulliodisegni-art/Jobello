@@ -25,13 +25,13 @@
   const css = document.createElement("style");
   css.textContent = `
   #jb-win{position:fixed;inset:0;z-index:10002;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(14,31,43,.5);overflow:hidden}
-  #jb-win .w{position:relative;background:var(--surface,#fff);color:var(--fg,#0e1f2b);border-radius:24px;padding:26px 22px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25);animation:jbwin .45s cubic-bezier(.2,1.4,.4,1)}
+  #jb-win .w{position:relative;background:var(--surface,#fff);color:var(--fg,#0e1f2b);border-radius:18px;padding:26px 22px 20px;max-width:360px;width:100%;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.25);animation:jbwin .45s cubic-bezier(.2,1.4,.4,1)}
   #jb-win svg{width:120px;height:120px;display:block;margin:0 auto 10px}
-  #jb-win h2{margin:0 0 8px;font-family:var(--display,inherit);font-size:1.6rem;line-height:1.15}
+  #jb-win h2{margin:0 0 8px;font-family:var(--display,inherit);font-size:1.75rem;line-height:1.15}
   #jb-win p{margin:0 0 18px;color:var(--muted,#56697a);line-height:1.45}
   #jb-win .r{display:flex;gap:10px}#jb-win button{flex:1;font:inherit;font-weight:600;min-height:48px;border-radius:12px;cursor:pointer;border:1px solid var(--line,#d5e5df);background:transparent;color:inherit}
   #jb-win button.ok{background:var(--accent,#0e7a5a);border-color:var(--accent,#0e7a5a);color:var(--accent-ink,#fff)}
-  #jb-win i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:jbcf 2.4s ease-in forwards;pointer-events:none}
+  #jb-win i{position:absolute;top:-12px;width:8px;height:12px;border-radius:4px;animation:jbcf 2.4s ease-in forwards;pointer-events:none}
   @keyframes jbwin{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
   @keyframes jbcf{to{transform:translateY(105vh) rotate(540deg)}}
   @media (prefers-reduced-motion:reduce){#jb-win .w{animation:none}#jb-win i{display:none}}`;

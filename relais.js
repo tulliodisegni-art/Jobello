@@ -18,17 +18,17 @@
     if (document.getElementById("jr-style")) return;
     const s = document.createElement("style"); s.id = "jr-style";
     s.textContent = `#jr{position:fixed;inset:0;z-index:10000;background:rgba(5,20,25,.55);display:flex;align-items:flex-end;justify-content:center}
-#jr .jr-box{background:var(--surface,#fff);color:var(--fg,#0e1f2b);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2);max-height:92vh;overflow:auto}
-@media(min-width:640px){#jr{align-items:center}#jr .jr-box{border-radius:20px}}
-#jr h3{margin:0 0 4px;font-size:1.12rem}#jr p{margin:6px 0}#jr .jr-m{color:var(--muted,#56697a);font-size:.9rem}
+#jr .jr-box{background:var(--surface,#fff);color:var(--fg,#0e1f2b);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2);max-height:92vh;overflow:auto}
+@media(min-width:640px){#jr{align-items:center}#jr .jr-box{border-radius:18px}}
+#jr h3{margin:0 0 4px;font-size:1.125rem}#jr p{margin:6px 0}#jr .jr-m{color:var(--muted,#56697a);font-size:.875rem}
 #jr ol{margin:10px 0;padding-left:20px}#jr li{margin:6px 0}
 #jr button{font:inherit;font-weight:600;width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line,#d5e5df);background:var(--surface,#fff);color:var(--fg,#0e1f2b);margin-top:10px;cursor:pointer}
 #jr button.jr-p{background:var(--accent,#0e7a5a);color:var(--accent-ink,#fff);border-color:var(--accent,#0e7a5a)}
 #jr button.jr-l{border:0;background:none;color:var(--muted,#56697a);min-height:40px}
-#jr textarea{width:100%;min-height:90px;margin-top:10px;border:1px dashed var(--accent,#0e7a5a);border-radius:12px;padding:10px;font:13px/1.4 ui-monospace,Menlo,monospace;background:var(--accent-soft,#dff3ea);color:inherit}
-#jr .jr-w{display:flex;gap:10px;align-items:center;background:var(--accent-soft,#dff3ea);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.92rem}
+#jr textarea{width:100%;min-height:90px;margin-top:10px;border:1px dashed var(--accent,#0e7a5a);border-radius:12px;padding:10px;font:.8125rem/1.4 ui-monospace,Menlo,monospace;background:var(--accent-soft,#dff3ea);color:inherit}
+#jr .jr-w{display:flex;gap:10px;align-items:center;background:var(--accent-soft,#dff3ea);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:.875rem}
 #jr .jr-s{width:18px;height:18px;border-radius:50%;border:3px solid transparent;border-top-color:var(--accent,#0e7a5a);animation:jrs 1s linear infinite;flex:none}
-@keyframes jrs{to{transform:rotate(360deg)}}#jr .jr-e{color:#b3261e;font-size:.9rem}`;
+@keyframes jrs{to{transform:rotate(360deg)}}#jr .jr-e{color:#b3261e;font-size:.875rem}`;
     document.head.appendChild(s);
   }
 
@@ -51,7 +51,7 @@
 <button data-a="copier">1. Copier la demande</button>
 <textarea data-z="dem" readonly hidden style="font-size:.75rem;height:70px"></textarea>
 <button class="jr-p" data-a="ouvrir">2. Ouvrir Claude</button>
-${IOS ? `<p class="jr-m" style="background:var(--accent-soft,#e6f4ee);border-radius:10px;padding:8px 10px">Sur iPhone, la 1<sup>re</sup> fois : si la page Claude dit « Claude n'est pas disponible », touche <b>•••</b> en haut à droite puis <b>« Ouvrir dans Safari »</b>, connecte-toi avec ton compte Claude (même adresse que dans l'appli Claude), puis colle. Ensuite, c'est réglé. <a href="x-safari-${PAGE}" style="color:inherit">Ouvrir directement dans Safari</a></p>` : ""}
+${IOS ? `<p class="jr-m" style="background:var(--accent-soft,#e6f4ee);border-radius:12px;padding:8px 10px">Sur iPhone, la 1<sup>re</sup> fois : si la page Claude dit « Claude n'est pas disponible », touche <b>•••</b> en haut à droite puis <b>« Ouvrir dans Safari »</b>, connecte-toi avec ton compte Claude (même adresse que dans l'appli Claude), puis colle. Ensuite, c'est réglé. <a href="x-safari-${PAGE}" style="color:inherit">Ouvrir directement dans Safari</a></p>` : ""}
 <div class="jr-w" data-z="attente" hidden><div class="jr-s"></div><div>Claude s'en occupe dans l'autre onglet…</div></div>
 <p class="jr-e" data-z="err" hidden></p>
 <button data-a="coller">Coller la réponse de Claude</button>

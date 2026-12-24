@@ -9,11 +9,11 @@
    Ce fichier se charge après postuler.js. */
 (function () {
   const css = `
-  .lg-box{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:10px 12px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+  .lg-box{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface)}
   .lg-box .row{gap:6px}
-  .lg-box button{padding:4px 12px;border-radius:99px;font-size:.84rem;min-height:0}
+  .lg-box button{padding:4px 12px;border-radius:999px;font-size:.8125rem;min-height:0}
   .lg-box button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
-  .lg-box p{margin:0;font-size:.84rem;color:var(--muted)}`;
+  .lg-box p{margin:0;font-size:.8125rem;color:var(--muted)}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
   const KEYS = ["cvAdapte", "lettre", "messageCandidature", "inviteRecruteur"];

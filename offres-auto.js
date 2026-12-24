@@ -62,14 +62,14 @@
   function html() {
     if (owner()) {
       return `<summary><span class="fold-t">Recherche auto pour tes utilisateurs</span><span class="fold-s">active</span></summary><div class="fold-b">
-        <p class="muted" style="margin:0;font-size:.86rem">C'est branché, sans clé et sans frais : 5 fois par jour (7 h, 10 h, 13 h, 16 h et 19 h), Jobolino cherche sur LinkedIn, France Travail, HelloWork, Jobijoba et Talent.com les offres des 7 derniers jours pour chaque personne qui a rempli sa fiche. Tu n'as rien à faire. Ta propre veille ne change pas.</p></div>`;
+        <p class="muted" style="margin:0;font-size:.875rem">C'est branché, sans clé et sans frais : 5 fois par jour (7 h, 10 h, 13 h, 16 h et 19 h), Jobolino cherche sur LinkedIn, France Travail, HelloWork, Jobijoba et Talent.com les offres des 7 derniers jours pour chaque personne qui a rempli sa fiche. Tu n'as rien à faire. Ta propre veille ne change pas.</p></div>`;
     }
     const p = state.profil || {}, f = p.fiche, a = state.alertes || {}, auto = a.auto;
     const sous = auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "5 fois par jour";
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
-      <p class="muted" style="margin:0;font-size:.86rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Swipe et ça part », avec une notification si tu les as activées. Claude prépare ensuite CV et lettre en un geste.` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
-      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.84rem"></span></div>
-      <p class="muted" style="margin:6px 0 0;font-size:.76rem">Offres trouvées sur LinkedIn, France Travail, HelloWork, Jobijoba (qui regroupe de nombreux sites d'emploi et sites carrières) et Talent.com.</p></div>`;
+      <p class="muted" style="margin:0;font-size:.875rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Swipe et ça part », avec une notification si tu les as activées. Claude prépare ensuite CV et lettre en un geste.` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
+      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.8125rem"></span></div>
+      <p class="muted" style="margin:6px 0 0;font-size:.75rem">Offres trouvées sur LinkedIn, France Travail, HelloWork, Jobijoba (qui regroupe de nombreux sites d'emploi et sites carrières) et Talent.com.</p></div>`;
   }
   function draw() {
     const off = document.getElementById("v-plateformes"); if (!off || typeof state === "undefined" || !state.db) return;
