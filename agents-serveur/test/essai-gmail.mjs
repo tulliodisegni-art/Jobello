@@ -11,7 +11,7 @@ const G = await import("../src/gmail.mjs");
 const { dechiffrer } = await import("../src/sessions.mjs");
 
 // ---------- fausse base ----------
-const tables = { docs: [], push_queue: [], gmail: [], envois: [] };
+const tables = { docs: [], push_queue: [], gmail: [], envois: [], abonnes: [] };
 const cles = { docs: ["owner", "path"], push_queue: ["user_id", "app", "key"], gmail: ["owner"] };
 function q(nom) {
   const t = tables[nom]; let filtres = [], action = "select", val = null, opts = {};

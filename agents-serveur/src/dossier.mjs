@@ -14,6 +14,7 @@ import { cout } from "./agent.mjs";
 import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today, okMail, relais } from "./reponses.mjs";
 import { adresseInterne, siteInterdit } from "./navigateur.mjs";
+import { gardeSesTaches } from "./proprio.mjs";
 
 const RAPIDE = process.env.IA_RAPIDE || "claude-haiku-5-5";
 const FORT = process.env.IA_FORT || "claude-sonnet-5-5";
@@ -90,6 +91,7 @@ Nom : ${profil.nom || ""} · Téléphone : ${profil.telephone || ""}` }] });
  * outils : { lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) → { res, journal }, fichierCv(c, candId, profil, docs) → {nom, buffer}|null, pousser(key, title, body, url) }
  */
 export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic()) {
+  if ((await gardeSesTaches(cp, owner)) !== false) return [];
   const { data: L } = await sb.from("docs").select("path, col, data").eq("owner", owner).or("path.eq.profil/main,col.eq.documents,col.eq.candidatures");
   const maintenant = Date.now();
   const cands = (L || []).filter((x) => x.col === "candidatures").map((x) => ({ ...x.data, id: x.path.split("/")[1] }))
