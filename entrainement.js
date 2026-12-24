@@ -45,7 +45,7 @@
   .en-chips{display:flex;gap:6px;flex-wrap:wrap}
   .en-chips button{font-size:.84rem;padding:5px 11px;border-radius:99px;min-height:0}
   .en-chips button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-  .en-chips button .mono{opacity:.7;margin-left:3px}
+  .en-chips button .mono{margin-left:3px}
   .en-card{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:10px}
   .en-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
   .en-niv{display:inline-flex;gap:2px;align-items:center;font-weight:700;color:var(--accent)}
@@ -57,7 +57,7 @@
   .en-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .en-row .sp{flex:1}
   .en-tip{font-size:.85rem;color:var(--muted);margin:0}
-  .en-ok{color:var(--s-offer);font-weight:700}.en-ko{color:var(--s-refused);font-weight:700}
+  .en-ok{color:var(--t-offer);font-weight:700}.en-ko{color:var(--t-refused);font-weight:700}
   .en-paper{background:#fff;color:#1b1f24;border-radius:10px;border:1px solid var(--line);overflow:hidden;touch-action:manipulation}
   .en-paper svg{display:block;width:100%;height:auto;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .en-paper.click svg{cursor:crosshair}
@@ -80,7 +80,7 @@
   .en-choices button:disabled{opacity:1}
   .en-choices button.bon{background:var(--s-offer);color:#fff;border-color:var(--s-offer)}.en-choices button.faux{background:var(--s-refused);color:#fff;border-color:var(--s-refused)}
   .en-bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}.en-bar i{display:block;height:100%;background:var(--accent);transition:width .3s}
-  .en-ov{position:fixed;inset:0;z-index:45;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}
+  .en-ov{position:fixed;inset:0;z-index:45;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}.en-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3;pointer-events:none}
   .en-ov .in{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
   .en-ov .top{display:flex;align-items:center;gap:10px}.en-ov .top h2{margin:0;font-family:var(--display);font-size:1.15rem;flex:1;min-width:0}
   .en-score{font-family:var(--display);font-size:2.6rem;font-weight:800;color:var(--accent);margin:0}

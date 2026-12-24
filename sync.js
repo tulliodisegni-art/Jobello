@@ -15,11 +15,14 @@
   .jb-pw{position:relative;display:block}.jb-pw input{padding-right:92px}
   .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.82rem}
   .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
-  .jb-card .err.ok{color:#0E7A5A}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost,:root:not([data-theme=light]) .jb-card button.jb-link,:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}[data-theme=dark] .jb-card button.ghost,[data-theme=dark] .jb-card button.jb-link,[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost{border-color:#2d5866}}[data-theme=dark] .jb-card button.ghost{border-color:#29414a}
   .jb-card button.jb-soc{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#0e1f2b;border:1px solid #d5e5df}
   .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.82rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
-  .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}
+  .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}.jb-card .err.info{color:#56697a}.jb-card button.ghost.jb-danger{color:#c0392b;border-color:#f0c4bd}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err{color:#ff7b70}:root:not([data-theme=light]) .jb-card .err.info{color:#9db4b1}:root:not([data-theme=light]) .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}}:root[data-theme=dark] .jb-card .err{color:#ff7b70}:root[data-theme=dark] .jb-card .err.info{color:#9db4b1}:root[data-theme=dark] .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}
+  .jb-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:inherit;z-index:3;pointer-events:none}
+  .jb-card button:disabled{opacity:.6;cursor:default}
+  .jb-card .err.ok{color:#0E7A5A}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}:root[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0f2a33}:root:not([data-theme=light]) .jb-card{background:#163842;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0f2a33}:root[data-theme=dark] .jb-card{background:#163842;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
@@ -270,7 +273,18 @@
   let codeRecovery = false; // « mot de passe oublié » par code : l'écran du code demande lui-même le nouveau mot de passe
   const isMail = (m) => /.+@.+\..+/.test(m);
   const tooSoon = (m) => /security purposes|only request this after|rate limit|too many/i.test(m || "");
-  const offline = (m) => /network|fetch/i.test(m || "");
+  const offline = (m) => /network|fetch|abort/i.test(m || "");
+  const dejaEnvoye = (m) => /security purposes|only request this after/i.test(m || ""); // Supabase : un code vient de partir à cette adresse
+  const mailInvalide = (m) => /validate email|invalid (e-?mail|format)|email[^.]*is invalid|email_address_invalid/i.test(m || "");
+  // Erreurs courantes de Supabase (en anglais) dites en français
+  const enFrancais = (m) => /Invalid login/i.test(m) ? "E-mail ou mot de passe incorrect. Pas sûr de ton mot de passe ? Touche « Me connecter sans mot de passe » : tu recevras un code par e-mail."
+    : /not confirmed/i.test(m) ? "Confirme d'abord ton adresse avec le code reçu par mail"
+    : tooSoon(m) ? "Trop de demandes d'un coup. Attends une minute avant de redemander un code."
+    : offline(m) ? "Pas de connexion. Réessaie avec du réseau."
+    : mailInvalide(m) ? "Cette adresse e-mail n'est pas valide. Vérifie-la."
+    : /already (been )?registered|already exists/i.test(m) ? "Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."
+    : /password should|weak password/i.test(m) ? "Ce mot de passe est trop faible : choisis-en un plus long, avec des lettres et des chiffres."
+    : "Ça n'a pas marché. Réessaie dans un moment.";
   const escH = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function login() {
     return new Promise((res) => {
@@ -280,6 +294,16 @@
       const lien = () => (window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname);
       const meta = () => ({ app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() });
       const sayer = () => { const err = $(d, "#jb-err"); return (t, ok) => { err.textContent = t; err.className = "err" + (ok ? " ok" : ""); }; };
+      /* Un seul appel à la fois : bouton grisé « Un instant… » pendant l'attente, rendu à la fin */
+      let pris = false;
+      const occupe = async (btn, fn) => {
+        if (pris) return; pris = true;
+        const texte = btn && btn.textContent;
+        if (btn) { btn.disabled = true; btn.textContent = "Un instant…"; }
+        try { await fn(); }
+        catch (e) { const s = $(d, "#jb-err"); if (s) { s.className = "err"; s.textContent = enFrancais(String((e && e.message) || "")); } }
+        finally { pris = false; if (btn) { btn.disabled = false; btn.textContent = texte; } }
+      };
       const finish = (u) => { try { localStorage.setItem("td.deja", "1"); } catch (e) {} d.remove(); res(u); };
       let lastMail = "";
       /* Premier écran (reel « onboarding premium ») : un nouveau venu voit « Créer mon compte » en gros bouton et
@@ -300,7 +324,8 @@
         ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>`;
         const say = sayer();
         if (msg) say(msg);
-        const go = async (up) => {
+        const go = (up) => occupe($(d, up ? "#jb-up" : "#jb-in"), () => envoyer(up));
+        const envoyer = async (up) => {
           const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; lastMail = email; say("");
           if (!email || password.length < 6) { say("E-mail et mot de passe (6 caractères minimum)"); return; }
           const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: lien(), data: meta() } }) : await sb.auth.signInWithPassword({ email, password });
@@ -309,7 +334,8 @@
               const s = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: lien() } });
               if (!s.error || tooSoon(s.error.message)) return codeStep("inscription", email);
             }
-            say(/Invalid login/i.test(r.error.message) ? "E-mail ou mot de passe incorrect. Pas sûr de ton mot de passe ? Touche « Me connecter sans mot de passe » : tu recevras un code par e-mail." : /confirm/i.test(r.error.message) ? "Confirme d'abord ton adresse avec le code reçu par mail" : offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : r.error.message); return;
+            if (up && dejaEnvoye(r.error.message)) return codeStep("inscription", email); // le code vient déjà de partir
+            say(enFrancais(r.error.message)); return;
           }
           // adresse déjà inscrite : Supabase ne le dit pas et n'envoie rien
           if (up && r.data.user && Array.isArray(r.data.user.identities) && !r.data.user.identities.length) { mode = "in"; main("Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."); return; }
@@ -372,16 +398,17 @@
           } catch (e) {}
         })();
         // Envoie un code (connexion sans mot de passe, ou mot de passe oublié) puis passe à l'écran du code
-        const sendCode = async (kind) => {
+        const sendCode = (kind, btn) => occupe(btn, () => demanderCode(kind));
+        const demanderCode = async (kind) => {
           const email = $(d, "#jb-mail").value.trim(); lastMail = email;
           if (!isMail(email)) { say("Entre d'abord ton adresse e-mail."); $(d, "#jb-mail").focus(); return; }
           say("Envoi du code…", true);
           const r = kind === "oubli" ? await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" }) : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: lien(), data: meta() } });
-          if (r.error && !tooSoon(r.error.message)) { say(offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : "Envoi impossible, réessaie dans un moment."); return; }
+          if (r.error && !dejaEnvoye(r.error.message)) { say(offline(r.error.message) || tooSoon(r.error.message) || mailInvalide(r.error.message) ? enFrancais(r.error.message) : "Envoi impossible, réessaie dans un moment."); return; }
           codeStep(kind, email);
         };
         if (up) $(d, "#jb-up").onclick = () => go(true);
-        else { $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-otp").onclick = () => sendCode("connexion"); $(d, "#jb-fg").onclick = () => sendCode("oubli"); }
+        else { $(d, "#jb-in").onclick = () => go(false); $(d, "#jb-otp").onclick = () => sendCode("connexion", $(d, "#jb-otp")); $(d, "#jb-fg").onclick = () => sendCode("oubli", $(d, "#jb-fg")); }
         $(d, "#jb-sw").onclick = () => { lastMail = $(d, "#jb-mail").value.trim(); mode = up ? "in" : "up"; main(); };
         $(d, "#jb-pass").onkeydown = (e) => { if (e.key === "Enter") go(up); };
         $(d, "#jb-eye").onclick = () => { const p = $(d, "#jb-pass"), b = $(d, "#jb-eye"), show = p.type === "password"; p.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); p.focus(); };
@@ -396,15 +423,19 @@
         <div class="err" id="jb-err" role="alert"></div>
         <button id="jb-ok">Valider</button><button type="button" class="jb-link" id="jb-again">Renvoyer le code</button><button type="button" class="jb-link" id="jb-back">Retour</button>`;
         const say = sayer(), code = $(d, "#jb-code"), np = $(d, "#jb-np"); setTimeout(() => code.focus(), 100);
-        const ok = async () => {
+        let refuse = ""; // code déjà refusé : on ne le renvoie pas
+        const ok = () => occupe($(d, "#jb-ok"), valider);
+        const valider = async () => {
           const token = code.value.replace(/\D/g, "");
           if (token.length < 6) { say("Entre le code à 6 chiffres reçu par e-mail."); return; }
           if (oubli && np.value.length < 8) { say("Nouveau mot de passe : 8 caractères minimum."); return; }
+          const incorrect = "Code incorrect ou expiré. Vérifie-le, ou demande un nouveau code.";
+          if (token === refuse) { say(incorrect); return; }
           say("Un instant…", true);
           if (oubli) codeRecovery = true;
           let r = await sb.auth.verifyOtp({ email, token, type: oubli ? "recovery" : "email" });
           if (r.error && kind === "inscription") r = await sb.auth.verifyOtp({ email, token, type: "signup" });
-          if (r.error) { codeRecovery = false; say(offline(r.error.message) ? "Pas de connexion. Réessaie avec du réseau." : "Code incorrect ou expiré. Vérifie-le, ou demande un nouveau code."); return; }
+          if (r.error) { codeRecovery = false; const m = r.error.message; if (offline(m) || tooSoon(m)) { say(enFrancais(m)); return; } refuse = token; say(incorrect); return; }
           try { window.mesure && mesure(kind === "inscription" ? "compte_confirme" : "connexion"); } catch (e) {} 
           if (oubli) {
             const u = await sb.auth.updateUser({ password: np.value }); codeRecovery = false;
@@ -419,13 +450,13 @@
           np.onkeydown = (e) => { if (e.key === "Enter") ok(); };
           $(d, "#jb-eye").onclick = () => { const b = $(d, "#jb-eye"), show = np.type === "password"; np.type = show ? "text" : "password"; b.textContent = show ? "Masquer" : "Afficher"; b.setAttribute("aria-pressed", String(show)); np.focus(); };
         }
-        $(d, "#jb-again").onclick = async () => {
-          say("Envoi d'un nouveau code…", true);
+        $(d, "#jb-again").onclick = () => occupe($(d, "#jb-again"), async () => {
+          refuse = ""; say("Envoi d'un nouveau code…", true);
           const r = kind === "oubli" ? await sb.auth.resetPasswordForEmail(email, { redirectTo: C.lien || "https://tulliodisegni-art.github.io/Jobello/" })
             : kind === "inscription" ? await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: lien() } })
             : await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: lien(), data: meta() } });
           say(!r.error ? "Nouveau code envoyé." : tooSoon(r.error.message) ? "Attends une minute avant de redemander un code." : "Envoi impossible, réessaie dans un moment.", !r.error);
-        };
+        });
         $(d, "#jb-back").onclick = () => main();
       }
       main();
@@ -470,7 +501,7 @@
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.85rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-del" style="color:#c0392b;border-color:#f0c4bd">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
@@ -490,9 +521,9 @@
     if (user) $(d, "#jb-out").onclick = () => deconnecter();
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm(confSuppr())) return;
-      const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Suppression en cours…";
+      const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Suppression en cours…";
       try { await deleteAccount(); }
-      catch (x) { err.style.color = "#c0392b"; err.textContent = "La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."; }
+      catch (x) { err.className = "err"; err.textContent = "La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."; }
     };
     if ($(d, "#jb-cl")) $(d, "#jb-cl").onclick = () => { d.remove(); window.jobelloConnecterClaude && window.jobelloConnecterClaude(); };
     $(d, "#jb-notif").onclick = () => { d.remove(); window.jobelloNotifs && window.jobelloNotifs(); };
@@ -501,21 +532,21 @@
     else if ($(d, "#jb-own")) $(d, "#jb-own").onclick = async () => { const c = prompt("Code propriétaire"); if (!c) return; if (await window.jobelloOwnerCode(c)) { d.remove(); window.jobelloSettings(); } else alert("Code incorrect"); };
     $(d, "#jb-imp").onclick = () => $(d, "#jb-file").click();
     $(d, "#jb-file").onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return; const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Import en cours…";
+      const f = e.target.files[0]; if (!f) return; const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Import en cours…";
       try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} éléments importés.`; window.jobelloRefresh(); }
-      catch (x) { err.style.color = "#c0392b"; err.textContent = "Import impossible : " + (x.message || x); }
+      catch (x) { err.className = "err"; err.textContent = "Import impossible : " + (x.message || x); }
     };
     $(d, "#jb-exp").onclick = async () => {
-      const err = $(d, "#jb-err"); err.style.color = "#56697a"; err.textContent = "Export en cours…";
+      const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Export en cours…";
       try {
         const data = await exportData((m) => (err.textContent = m));
         const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })); a.download = "jobello-mes-donnees-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
         const n = Object.keys(data.docs || {}).length, m = data.fichiersManquants;
         if (m) {
-          err.style.color = "#c0392b";
+          err.className = "err";
           err.textContent = `Attention, export incomplet : ${m.liste ? "la liste de tes fichiers n'a pas pu être lue, tes fichiers (CV, lettres, documents) ne sont pas tous joints" : m.nombre > 1 ? m.nombre + " fichiers n'ont pas pu être joints" : "1 fichier n'a pas pu être joint"}. Le fichier téléchargé contient tes ${n} éléments. Réessaie avec du réseau avant de supprimer quoi que ce soit.`;
         } else err.textContent = `C'est prêt : ${n} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
-      } catch (x) { err.style.color = "#c0392b"; err.textContent = "Export impossible : " + (x.message || x); }
+      } catch (x) { err.className = "err"; err.textContent = "Export impossible : " + (x.message || x); }
     };
   };
   /* ---------- Suppression du compte (RGPD) ----------

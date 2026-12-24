@@ -77,7 +77,7 @@
 
   const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const st = document.createElement("style");
-  st.textContent = `.co-ov{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}
+  st.textContent = `.co-ov{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;overscroll-behavior:contain;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(20px + env(safe-area-inset-bottom,0px))}.co-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3;pointer-events:none}
   .co-ov .in{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
   .co-ov .top{display:flex;align-items:center;gap:10px}.co-ov .top h2{margin:0;font-family:var(--display);font-size:1.2rem;flex:1}
   .co-ov .intro{margin:0;font-size:1rem;font-weight:600;line-height:1.45}
