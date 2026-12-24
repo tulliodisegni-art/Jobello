@@ -193,18 +193,61 @@
       return;
     }
     liste.forEach((o) => enPrep.add(o.url));
-    try {
-      for (let k = 0; k < liste.length; k++) {
-        const o = liste[k], btn = document.createElement("button");
-        if (typeof prepDossier !== "function") break;
-        if (liste.length > 1) toast(`Dossier ${k + 1} sur ${liste.length} : ${o.entreprise || o.titre || "offre"}`);
-        if (state.cands.some((c) => c.lien === o.url)) { enPrep.delete(o.url); continue; } // déjà un dossier
-        try { await prepDossier(o.url, btn); } catch {}
-        enPrep.delete(o.url);
-        if (!btn.disabled) break; // annulé ou en erreur : on s'arrête là, les autres offres restent à trier
-      }
-    } finally { liste.forEach((o) => enPrep.delete(o.url)); }
+    try { await noterGardees(liste); } catch {}
+    await reprendreGardees();
   }
+  /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
+     la requête à Claude est coupée : avant, le dossier restait « Préparation interrompue » et les offres suivantes
+     n'étaient jamais préparées. Maintenant, les offres gardées sont notées dans la base (demandes/gardees, partagé entre
+     le site et l'appli) et la préparation reprend toute seule au retour dans l'appli, sur n'importe quel appareil.
+     Jamais deux dossiers pour une offre : un appareil « prend » l'offre (4 min) avant de la préparer, prepDossier
+     revérifie juste avant d'enregistrer, et coachplus.js ne confie qu'un seul dossier par offre. */
+  const GK = "demandes/gardees", PRISE = 4 * 60e3;
+  let gardDoc = null, reprend = false;
+  const appareil = (() => { try { let k = localStorage.getItem("jb.appareil"); if (!k) { k = Math.random().toString(36).slice(2, 10); localStorage.setItem("jb.appareil", k); } return k; } catch { return "?"; } })();
+  const fraiches = (l) => (Array.isArray(l) ? l : []).filter((g) => g && g.url && Date.now() - new Date(g.le || 0).getTime() < 7 * 864e5);
+  const aFaire = (g) => !g.cand && !g.abandon;
+  // offre gardée dans la base (lu par coachplus.js : le dossier prêt part chez l'agent, même préparé sur un autre appareil)
+  window.jobelloGardeeBase = (url) => !!url && fraiches(gardDoc && gardDoc.liste).some((g) => g.url === url && !g.abandon);
+  const ecrireGardees = (f) => queue(async () => {
+    const cur = (await reread(GK)) || {}, L = fraiches(cur.liste); f(L);
+    gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
+    L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
+  });
+  const noterGardees = (liste) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) if (o && o.url && !L.some((g) => g.url === o.url && aFaire(g))) { const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0 }); } });
+  const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
+  async function reprendreGardees() {
+    if (reprend || !ready() || document.hidden || typeof prepDossier !== "function") return;
+    if ((typeof sansCle === "function" && sansCle()) || !(state.sample && state.sample.json)) return; // sans clé : la file demandes/dossiers s'en charge
+    reprend = true;
+    try {
+      for (let tour = 0; tour < 20; tour++) {
+        if (document.hidden || prepBusy) break;
+        const cur = await reread(GK); gardDoc = cur;
+        const L = fraiches(cur && cur.liste), now = Date.now();
+        L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); else enPrep.delete(g.url); });
+        const g = L.find((x) => aFaire(x) && !enPause(x.url) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
+        if (!g) break;
+        const deja = state.cands.find((c) => c.lien === g.url);
+        if (deja) { await majGardee(g.url, (x) => { x.cand = deja.id; delete x.prend; }); continue; }
+        await majGardee(g.url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; });
+        if (!offerByUrl(g.url) && g.offre) { try { lastOffers.push({ ...g.offre }); } catch {} }
+        const reste = L.filter(aFaire).length;
+        if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"))) || "erreur"; } catch {}
+        const c = state.cands.find((x) => x.lien === g.url);
+        if (c) { await majGardee(g.url, (x) => { x.cand = c.id; delete x.prend; }); continue; }
+        if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
+        if (r === "annule") { // « Arrêter » : celle-ci et les suivantes reviennent dans le tri, comme avant
+          await ecrireGardees((L2) => L2.forEach((x) => { if (aFaire(x)) { x.abandon = "arret"; delete x.prend; enPrep.delete(x.url); } }));
+          break;
+        }
+        await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
+        break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
+      }
+    } catch {} finally { reprend = false; }
+  }
+  window.jobelloReprendreGardees = reprendreGardees;
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
     try { unlockScroll(); } catch {}
@@ -585,7 +628,8 @@
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); try { drawPanel(); clearTimeout(render.agT); render.agT = setTimeout(preparer, 1500); } catch (e) {} return r; };
   clearInterval(window.__agTick); window.__agTick = setInterval(() => { try { if (!document.hidden) { drawPanel(); majLien().then(() => reveil()); } } catch {} }, 60000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) majLien().then(() => reveil()); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { majLien().then(() => reveil()); setTimeout(reprendreGardees, 2000); } });
+  setInterval(() => { if (!document.hidden) reprendreGardees(); }, 90e3);
   let hooked = false;
   (function hook() {
     if (!(state && state.db)) return setTimeout(hook, 800);
@@ -593,6 +637,7 @@
     state.db.doc("demandes/envois").onSnapshot((snap) => { cfg = { valider: false, ...(snap.exists ? snap.data() : {}) }; try { drawPanel(); } catch {} }, () => {});
     if (new URLSearchParams(location.search).has("swipe")) setTimeout(() => { if (ready()) openDeck(); }, 1200);
     setTimeout(() => majLien().then(() => reveil()), 2500);
+    (function repr(n) { if (state.loaded && state.sample) return reprendreGardees(); if (n < 60) setTimeout(() => repr(n + 1), 2000); })(0);
   })();
 })();
 
