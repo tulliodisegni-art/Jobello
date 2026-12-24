@@ -54,8 +54,8 @@
   { const q = new URLSearchParams(location.search).get("proprio"); if (q) window.jobelloOwnerCode(q).finally(() => { try { history.replaceState(null, "", location.pathname); } catch (e) {} }); }
   /* Verrou simple, dans la page : le verrou du navigateur (navigator.locks) peut rester bloqué sur iPhone quand l'appli
      est mise en veille pendant un renouvellement de session ; la session ne se lisait alors jamais et l'appli chargeait sans fin. */
-  /* Chaque appel à la base abandonne au bout de 15 s (25 s pour une écriture dans la base, sans limite pour les fichiers et les fonctions, 8 s pour la session : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
-  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  /* Chaque appel à la base abandonne au bout de 15 s (25 s pour une écriture dans la base, sans limite pour les fichiers et les fonctions, 8 s pour la session, 20 s pour son renouvellement : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
+  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
   const verrous = {};
   /* Le tour suivant n'attend jamais plus de 10 s : un renouvellement resté coincé (appli mise en veille pendant un appel réseau)
      ne peut plus bloquer toutes les connexions suivantes jusqu'à ce qu'on ferme l'appli. */
@@ -133,6 +133,8 @@
   const remote = {
     list(col) { return viaCopie("l:" + col, async () => { const { data, error } = await sb.from("docs").select("path,data").eq("col", col); if (error) throw error; return data.map((r) => ({ id: r.path.slice(col.length + 1), data: r.data })); }); },
     get(path) { return viaCopie("d:" + path, async () => { const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; }); },
+    /* Relecture juste avant d'enregistrer : le serveur ou une erreur, jamais la copie */
+    async frais(path) { await ecritureSure(path); const { data, error } = await sb.from("docs").select("data").eq("path", path).maybeSingle(); if (error) throw error; return data ? data.data : undefined; },
     async put(path, v) { await ecritureSure(path); const col = path.split("/").slice(0, -1).join("/"); const { error } = await sb.from("docs").upsert({ owner: user.id, path, col, data: v, updated_at: new Date().toISOString() }); if (error) throw error; copie.set("d:" + path, v); majListe(col, path.slice(col.length + 1), v); },
     async del(path) { await ecritureSure(path); const { error } = await sb.from("docs").delete().eq("path", path); if (error) throw error; const col = path.split("/").slice(0, -1).join("/"); copie.set("d:" + path, undefined); majListe(col, path.slice(col.length + 1), undefined); },
     async putBlob(id, blob) { const { error } = await sb.storage.from("fichiers").upload(user.id + "/" + id, blob, { upsert: true, contentType: blob.type || "application/octet-stream" }); if (error) throw error; },
@@ -160,7 +162,10 @@
     if (ouvert) return; ouvert = true;
     try { localStorage.setItem(MARQUE, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
     window.__jbStep = "lecture du carnet"; window.jobelloSetBackend(remote); applyOwner();
-    sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); }).subscribe();
+    let abonne = false;
+    sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); })
+      // canal retombé puis revenu : ce qui a changé pendant la coupure n'a pas été annoncé, on relit tout
+      .subscribe((s) => { if (s !== "SUBSCRIBED") return; if (abonne) window.jobelloRefresh(); abonne = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else window.jobelloRefresh(); });
     addEventListener("online", () => verifier(true));
     ready();
@@ -172,7 +177,7 @@
     if (enCours) return enCours;
     enCours = (async () => {
       let res = null;
-      try { res = await delai(sb.auth.getSession(), 15000); } catch (e) { res = null; }
+      try { res = await delai(sb.auth.getSession(), 22000); } catch (e) { res = null; }
       const s = res && res.data && res.data.session;
       if (s) { user = s.user; sessionOk = true; essai = 0; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
       if (res && !sessionGardee()) { // le serveur a refusé la session (déconnecté) : on redemande le mot de passe

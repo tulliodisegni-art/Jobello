@@ -366,7 +366,7 @@
   }
   function guide(auto) {
     if (owner() || !etat || !etat.actif) return;
-    if (auto) { const k = "cp-guide-mails", j = new Date().toISOString().slice(0, 10); try { if (mailsFaits() || localStorage.getItem(k) === j) return; localStorage.setItem(k, j); } catch {} }
+    if (auto) { const k = "cp-guide-mails", j = todayISO(); try { if (mailsFaits() || localStorage.getItem(k) === j) return; localStorage.setItem(k, j); } catch {} }
     if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
     document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
     guideOuvert = feuille(`<div id="cp-guide">${guideHtml()}</div>`);

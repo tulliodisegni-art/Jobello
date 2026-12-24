@@ -74,7 +74,21 @@
     [/qualite|quality/, "qualité"], [/r ?& ?d|recherche|developpement|r d/, "R&D"], [/projet|project/, "projets"], [/maintenance/, "maintenance"], [/production|fabrication/, "production"], [/achat/, "achats"]];
   const metierDe = (poste) => { const t = normTxt(poste); const m = METIERS.find(([re]) => re.test(t)); return m ? m[1] : posteCourt(poste).replace(/^(ing[ée]nieur|ingenieur|responsable|charg[ée] d'?)\S*\s*/i, "").split(/\s+/).slice(0, 2).join(" "); };
   const societe = (x) => String(x.groupe && x.groupe.length < (x.entreprise || "").length ? x.groupe : x.entreprise || x.groupe || "").trim();
-  const sameSoc = (a, b) => { const x = socKey(a), y = socKey(b); return !!x && !!y && (x === y || x.split(" ")[0] === y.split(" ")[0]); };
+  /* Même société : même nom, ou l'un commence par l'autre (« Thales » et « Thales France »), jamais juste le premier mot
+     (Crédit Agricole et Crédit Mutuel, Air France et Air Liquide sont différentes) */
+  const cles = new Map();
+  const cleSoc = (s) => { let k = cles.get(s); if (k === undefined) cles.set(s, k = normTxt(s).replace(/\b(sas|sa|sarl|group|groupe)\b/g, "").replace(/\s+/g, " ").trim()); return k; };
+  const sameSoc = (a, b) => { const x = cleSoc(a), y = cleSoc(b); return !!x && !!y && (x === y || x.startsWith(y + " ") || y.startsWith(x + " ")); };
+  /* Table société -> candidatures et contacts, faite une fois par dessin (et non à chaque carte) */
+  let table = null;
+  function parSociete() {
+    if (table) return table;
+    const ranger = (liste) => { const m = new Map(); liste.forEach((x) => { const k = cleSoc(x.entreprise); if (!k) return; const w = k.split(" ")[0]; if (!m.has(w)) m.set(w, []); m.get(w).push(x); }); return m; };
+    table = { cands: ranger(state.cands), contacts: ranger(state.contacts.filter((p) => !archivedC(p))), delai: null };
+    queueMicrotask(() => { table = null; }); // valable le temps du dessin en cours
+    return table;
+  }
+  const chez = (m, ent) => (m.get(cleSoc(ent).split(" ")[0]) || []).filter((x) => sameSoc(x.entreprise, ent));
 
   /* ========== 1. Mes chances ========== */
   // Tes propres résultats : sur les candidatures envoyées il y a plus de 3 semaines (le temps qu'une réponse arrive)
@@ -118,7 +132,7 @@
     const age = sent ? null : offerAge({ date: o.date || o.datePublication || dateAnnonce(o) });
     let F, Ft, Fl = sent ? "Le délai de réponse" : "Le moment";
     if (sent) {
-      const D = Math.max(0, daysBetween(o.dateEnvoi, today())), dl = delaiReponse();
+      const D = Math.max(0, daysBetween(o.dateEnvoi, today())), dl = parSociete().delai || (parSociete().delai = delaiReponse());
       const hab = dl.perso ? `chez toi, 3 réponses sur 4 arrivent en moins de ${dl.j} jours` : `la plupart des réponses arrivent en moins de ${dl.j} jours`;
       const relance = o.statut === "relancee" ? " Tu as déjà relancé, c'est bien." : "";
       if (D <= dl.j) { F = 3; Ft = `${D === 0 ? "Envoyée aujourd'hui" : D === 1 ? "Envoyée hier" : `Envoyée il y a ${D} jours`} : ${hab}.${relance}`; }
@@ -135,11 +149,12 @@
     const RANG = { repondu: 4, rdv: 4, connecte: 3, message: 3, relance: 3, invitation: 2, a_contacter: 1 };
     const rang = (p) => RANG[p.etape || "a_contacter"] || 1;
     const via = isCand && typeof viaContact === "function" ? viaContact(o) : null;
-    const contact = [via, ...state.contacts.filter((p) => !archivedC(p) && sameSoc(p.entreprise, ent))].filter(Boolean).sort((a, b) => rang(b) - rang(a))[0] || null;
+    const contact = [via, ...chez(parSociete().contacts, ent)].filter(Boolean).sort((a, b) => rang(b) - rang(a))[0] || null;
     const lien = contact ? rang(contact) : 0; // 4 t'a répondu, 3 en lien, 2 invitation envoyée, 1 à inviter, 0 personne
     const nom = contact ? contact.nom || "ton contact" : "", pre = contact ? firstName(contact.nom) || "ton contact" : "";
-    const refus = state.cands.filter((c) => c !== o && c.id !== o.id && c.statut === "refus" && !c.refusAuto && sameSoc(c.entreprise, ent) && (c.dateReponse || c.dateEnvoi || "") >= addDays(today(), -90));
-    const enCours = state.cands.filter((c) => c.id !== o.id && !archivedCand(c) && c.statut !== "a_envoyer" && sameSoc(c.entreprise, ent));
+    const meme = chez(parSociete().cands, ent);
+    const refus = meme.filter((c) => c !== o && c.id !== o.id && c.statut === "refus" && !c.refusAuto && (c.dateReponse || c.dateEnvoi || "") >= addDays(today(), -90));
+    const enCours = meme.filter((c) => c.id !== o.id && !archivedCand(c) && c.statut !== "a_envoyer");
     let R, Rt;
     if (lien === 4) { R = 4; Rt = `${nom} t'a déjà répondu : un mot de sa part fait souvent passer ton dossier en haut de la pile.`; }
     else if (lien === 3) { R = 3; Rt = `Tu es en lien avec ${nom} chez eux, sans réponse pour l'instant : dès qu'un échange démarre, un mot de sa part peut tout changer.`; }
@@ -378,5 +393,5 @@
   window.jobelloBilan = bilan;
   const _rh = renderHome;
   renderHome = function () { const r = _rh.apply(this, arguments); try { chancesAccueil(); } catch (e) {} try { renderBilan(); } catch (e) {} return r; };
-  if (ready()) { try { chancesAccueil(); renderBilan(); if (typeof renderCands === "function") renderCands(); } catch (e) {} }
+  if (ready()) { try { renderBientot(); } catch (e) {} } // seul l'onglet visible est redessiné
 })();

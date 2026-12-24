@@ -46,6 +46,8 @@
   const docRef = (path) => ({
     id: path.split("/").pop(), path,
     async get() { return snapDoc(this.id, await backend.get(path)); },
+    // relu au serveur, jamais la copie du téléphone (lève une erreur si la lecture n'est pas sûre)
+    async frais() { return snapDoc(this.id, await (backend.frais || backend.get)(path)); },
     async set(v, o) { const cur = o && o.merge ? (await backend.get(path)) || {} : {}; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
     async update(v) { const cur = (await backend.get(path)) || {}; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
     async delete() { await backend.del(path); touched(path); },
