@@ -183,9 +183,64 @@
     return enCours;
   }
 
+  /* « Continuer avec Google » dans l'appli : la page de Google s'ouvre dans le navigateur du téléphone (iPhone : fenêtre de
+     connexion d'Apple, ASWebAuthenticationSession, module ConnexionWeb dans AppleConnexion.swift ; Android : onglet Chrome,
+     @capacitor/browser). Google renvoie ensuite vers jobolino://connexion?code=…, que l'appli lit pour ouvrir la session.
+     Cette adresse doit être dans Supabase › Authentication › URL Configuration › Redirect URLs (base de l'appli). */
+  const RETOUR = "jobolino://connexion";
+  // Client à part, en PKCE, rien que pour « Continuer avec Google » dans l'appli : le « code » renvoyé ne sert qu'avec le
+  // secret (code_verifier) gardé sur ce téléphone au moment où l'appli a lancé la connexion. Un lien piégé qui porterait
+  // directement des jetons (…://connexion#access_token=…) ou le code de quelqu'un d'autre est donc refusé.
+  const PK_KEY = "jobello.auth" + ".google";
+  let pk = null;
+  const pkce = () => pk || (pk = window.supabase.createClient(C.url, C.key, { auth: { flowType: "pkce", storageKey: PK_KEY, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } }));
+  async function poserSession(u) {
+    let x; try { x = new URL(u); } catch (e) { throw new Error("ERREUR"); }
+    const p = new URLSearchParams((x.hash || "").replace(/^#/, "") + "&" + (x.search || "").replace(/^\?/, ""));
+    if (p.get("error")) throw new Error(p.get("error_description") || p.get("error"));
+    if (!p.get("code")) throw new Error("ERREUR");
+    try {
+      const r = await pkce().auth.exchangeCodeForSession(p.get("code"));
+      if (r.error) return r;
+      return await sb.auth.setSession({ access_token: r.data.session.access_token, refresh_token: r.data.session.refresh_token });
+    } finally {
+      // la session passe au client habituel ; la copie du client PKCE (et son secret, déjà utilisé) est effacée
+      try { Object.keys(localStorage).forEach((k) => { if (k.indexOf(PK_KEY) === 0) localStorage.removeItem(k); }); } catch (e) {}
+    }
+  }
+  async function googleNatif() {
+    const P = window.Capacitor.Plugins;
+    const o = await pkce().auth.signInWithOAuth({ provider: "google", options: { redirectTo: RETOUR, skipBrowserRedirect: true } });
+    if (o.error) throw o.error;
+    if (window.Capacitor.getPlatform() === "ios") {
+      const r = await P.ConnexionWeb.ouvrir({ url: o.data.url, schema: "jobolino" });
+      return poserSession(r.url);
+    }
+    // Android : l'onglet Chrome se ferme tout seul quand Google renvoie vers l'appli ; s'il est fermé à la main, c'est annulé.
+    const url = await new Promise((ok, ko) => {
+      const fini = []; let rendu = false;
+      const stop = (f, v) => { if (rendu) return; rendu = true; fini.forEach((h) => { try { h.remove(); } catch (e) {} }); f(v); };
+      Promise.resolve(P.App.addListener("appUrlOpen", (e) => { if (e && e.url && e.url.indexOf(RETOUR) === 0) stop(ok, e.url); })).then((h) => fini.push(h));
+      Promise.resolve(P.Browser.addListener("browserFinished", () => setTimeout(() => stop(ko, new Error("ANNULE")), 1500))).then((h) => fini.push(h));
+      P.Browser.open({ url: o.data.url }).catch((e) => stop(ko, e));
+    });
+    return poserSession(url);
+  }
+  // Android a pu fermer l'appli pendant la connexion : elle se rouvre alors directement sur l'adresse de retour.
+  async function retourAuLancement() {
+    try {
+      if (!window.JB_NATIVE || !window.Capacitor.Plugins.App) return;
+      const r = await window.Capacitor.Plugins.App.getLaunchUrl();
+      if (!r || !r.url || r.url.indexOf(RETOUR) !== 0) return;
+      if (sessionStorage.getItem("connexion.lue") === r.url) return;
+      sessionStorage.setItem("connexion.lue", r.url);
+      await poserSession(r.url);
+    } catch (e) {}
+  }
   async function start() {
     if (!sb) { ready(); return; } // pas de base en ligne configurée : tout reste sur ce téléphone
     window.__jbStep = "session";
+    await retourAuLancement();
     const g = sessionGardee();
     if (g) { user = g.user; ouvrir(); verifier(); return; } // ouverture immédiate avec la copie, la session se confirme derrière
     let data;
@@ -249,32 +304,43 @@
           if (!r.data.session) return codeStep("inscription", email);
           finish(r.data.user);
         };
-        /* « Continuer avec Google » : le bouton n'apparaît que si Google est activé dans Supabase (Authentication › Providers).
-           Pas dans l'appli iPhone / Android : Google refuse les connexions dans une appli emballée. */
-        if (!window.JB_NATIVE) (async () => {
-          try {
-            const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
-            if (!(j && j.external && j.external.google) || !$(d, "#jb-soc")) return;
-            const box = $(d, "#jb-soc");
-            box.innerHTML = '<button type="button" class="jb-soc" id="jb-google"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continuer avec Google</button><div class="jb-or">ou avec ton e-mail</div>';
-            $(d, "#jb-google").onclick = async () => {
-              say("Un instant…", true);
-              const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-              if (r.error) say("Connexion avec Google impossible pour l'instant.");
-            };
-          } catch (e) {}
-        })();
-        /* « Continuer avec Apple » dans l'appli iPhone : module natif (ios/App/App/AppleConnexion.swift), sans mot de passe.
-           Le bouton n'apparaît que si Apple est activé dans Supabase. Le nonce brut va à Supabase, sa version hachée chez Apple.
-           Même e-mail vérifié qu'un compte existant (« Partager mon adresse e-mail ») : Supabase rattache Apple à ce compte. */
+        /* « Continuer avec Google » et « Continuer avec Apple » : un bouton n'apparaît que si le fournisseur est activé dans
+           Supabase (Authentication › Providers). Site : Google. Appli iPhone : Apple puis Google. Appli Android : Google.
+           Dans l'appli, Google refuse qu'on se connecte dans la page de l'appli : sa page s'ouvre dans le navigateur du
+           téléphone puis revient dans l'appli (googleNatif, plus bas).
+           Apple : module natif (ios/App/App/AppleConnexion.swift), sans mot de passe. Le nonce brut va à Supabase, sa version
+           hachée chez Apple. Même e-mail vérifié qu'un compte existant (« Partager mon adresse e-mail ») : Supabase rattache
+           Apple à ce compte. */
         const AppleCo = (() => { try { return window.JB_NATIVE && window.Capacitor.getPlatform() === "ios" && window.Capacitor.Plugins.AppleConnexion; } catch (e) { return null; } })();
-        if (AppleCo) (async () => {
+        const GSVG = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>', ASVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.2 3-2.4 1-1.4 1.3-2.7 1.4-2.8-.1 0-2.6-1-2.4-4.2zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>';
+        (async () => {
           try {
             const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
-            if (!(j && j.external && j.external.apple) || !$(d, "#jb-soc")) return;
+            const ps = (AppleCo ? ["apple", "google"] : ["google"]).filter((p) => j && j.external && j.external[p]);
+            if (!ps.length || !$(d, "#jb-soc")) return;
             const box = $(d, "#jb-soc");
-            box.innerHTML = '<button type="button" class="jb-soc" id="jb-apple"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.5 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.2 3-2.4 1-1.4 1.3-2.7 1.4-2.8-.1 0-2.6-1-2.4-4.2zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>Continuer avec Apple</button><div class="jb-or">ou avec ton e-mail</div>';
-            $(d, "#jb-apple").onclick = async () => {
+            box.innerHTML = ps.map((p) => p === "apple" ? '<button type="button" class="jb-soc" id="jb-apple">' + ASVG + 'Continuer avec Apple</button>' : '<button type="button" class="jb-soc" id="jb-google">' + GSVG + 'Continuer avec Google</button>').join("") + '<div class="jb-or">ou avec ton e-mail</div>';
+            const gb = $(d, "#jb-google");
+            if (gb) gb.onclick = async () => {
+              say("Un instant…", true);
+              if (!window.JB_NATIVE) {
+                const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+                if (r.error) say("Connexion avec Google impossible pour l'instant.");
+                return;
+              }
+              try {
+                const r = await googleNatif();
+                if (r.error) throw r.error;
+                if (!(r.data.user.user_metadata || {}).cgu) { try { await sb.auth.updateUser({ data: meta() }); } catch (e) {} }
+                try { window.mesure && mesure("connexion"); } catch (e) {}
+                finish(r.data.user);
+              } catch (e) {
+                const m = String((e && (e.code || e.message)) || "");
+                say(/ANNULE/.test(m) ? "" : offline(m) ? "Pas de connexion. Réessaie avec du réseau." : "Connexion avec Google impossible pour l'instant.");
+              }
+            };
+            const ab = $(d, "#jb-apple");
+            if (ab) ab.onclick = async () => {
               say("Un instant…", true);
               try {
                 const brut = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
