@@ -80,7 +80,7 @@
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov h2{margin:0;font-size:1.05rem}.cp-ov .cp-raison{font-size:.86rem;color:var(--muted,#5a6172);margin:2px 0 8px}
-  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0e191e;border-radius:14px;position:relative}
+  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:14px;position:relative}
   .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
   .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.72rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:99px}
   .cp-touche{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;animation:cpt .5s ease-out forwards}
