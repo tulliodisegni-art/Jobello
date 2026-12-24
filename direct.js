@@ -390,7 +390,7 @@
       if (a.i >= ch.length - 1 && a.c >= v.length) return;
       if (a.c < v.length) a.c += Math.max(1, Math.ceil(v.length / 14)); else { a.i++; a.c = 0; }
       const el = document.querySelector(`#dv-ov [data-br="${CSS.escape(x.id)}"] .pg`);
-      if (el) { const ag = agentsOf(x, idx); const tmp = document.createElement("div"); tmp.innerHTML = browserHTML(x, ag, "run"); const n = tmp.querySelector(".pg"); if (n) el.innerHTML = n.innerHTML; } else redraw = true;
+      if (el) { const ag = agentsOf(x, idx); const tmp = document.createElement("div"); tmp.innerHTML = browserHTML(x, ag, "run"); const n = tmp.querySelector(".pg"); if (n) el.innerHTML = n.innerHTML; } else if (!tel()) redraw = true; // téléphone : fenêtre du site absente (liste, autres onglets) → on fait seulement avancer l'animation
     });
     if (redraw) draw();
   }
@@ -475,9 +475,11 @@
   }
   function drawTel(ov, L, lancer) {
     ov.classList.add("tl-ov");
-    const y = ov.querySelector(".tl-scroll")?.scrollTop || 0;
+    const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
     if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
     const x = vue === "detail" || L.length === 1 ? L.find((i) => i.id === sel) || (L.length === 1 ? L[0] : null) : null;
+    const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
+    ov.dataset.tlCle = cle;
     ov.innerHTML = x ? telDetail(x, L, lancer) : telListe(L, lancer);
     const sc = ov.querySelector(".tl-scroll"); if (sc) sc.scrollTop = y;
     ov.querySelectorAll(".dv-paper[data-k],.dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; } });
