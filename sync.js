@@ -59,7 +59,11 @@
   /* Verrou simple, dans la page : le verrou du navigateur (navigator.locks) peut rester bloqué sur iPhone quand l'appli
      est mise en veille pendant un renouvellement de session ; la session ne se lisait alors jamais et l'appli chargeait sans fin. */
   /* Chaque appel à la base abandonne au bout de 15 s (25 s pour une écriture dans la base, sans limite pour les fichiers et les fonctions, 8 s pour la session, 20 s pour son renouvellement : une connexion restée « morte » après une longue veille est vite abandonnée et refaite) (au lieu d'attendre sans fin quand le réseau du téléphone ne répond pas) */
-  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).finally(() => clearTimeout(t)); };
+  const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).then((r) => {
+    // panne passagère au renouvellement (500, 429, 520…) : vue comme une panne de réseau, la session est gardée et retentée
+    if (/\/auth\/v1\/token\?grant_type=refresh_token/.test(String(u)) && (r.status === 429 || r.status >= 500)) throw new TypeError("Failed to fetch");
+    return r;
+  }).finally(() => clearTimeout(t)); };
   const verrous = {};
   /* Le tour suivant n'attend jamais plus de 10 s : un renouvellement resté coincé (appli mise en veille pendant un appel réseau)
      ne peut plus bloquer toutes les connexions suivantes jusqu'à ce qu'on ferme l'appli. */
@@ -652,7 +656,8 @@
     const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
       <button id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-deco");
-    $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; oublierCompte(); };
+    // reconnexion déjà faite dans un autre onglet : on recharge seulement, sans effacer la nouvelle session
+    $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; if (sessionGardee()) return location.reload(); oublierCompte(); };
   }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
