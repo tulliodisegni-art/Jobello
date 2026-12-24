@@ -561,7 +561,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
      et les réponses préparées sont dans Coach+ (coachplus.js, guide « Brancher mes mails ») : sans Coach+, on le dit. */
   function mailsVisite() {
     if (coachPlus()) return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Branche tes mails une fois (Gmail, iCloud, Outlook…) : toutes les heures, de 8 h à 20 h, Jobolino lit les réponses des recruteurs, met tes candidatures à jour et te prépare chaque réponse. Avec un Gmail, il relance aussi ceux qui ne répondent pas après 7 jours. Une réponse ne part qu'après ton accord, sauf si tu coches « Répondre tout seul aux recruteurs ».</p>${window.jobelloGuideMails ? `<div class="row"><button type="button" data-vi="mails">📩 Brancher mes mails</button></div>` : ""}`;
-    return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Avec Coach+, Jobolino lit aussi tes mails toutes les heures : il met tes candidatures à jour, relance les recruteurs qui ne répondent pas et te prépare chaque réponse.</p>`;
+    return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Avec Coach+, Jobolino lit aussi tes mails toutes les heures : il met tes candidatures à jour, relance les recruteurs qui ne répondent pas (avec un Gmail) et te prépare chaque réponse.</p>`;
   }
   function slides3(cl) {
     const S = slides(cl), sans = (t) => String(t).replace(/^\d+\.\s*/, "");
