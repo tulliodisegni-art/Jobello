@@ -129,10 +129,10 @@
   .ts-feuille .ts-poste{color:var(--muted);font-size:.88rem;margin:0 0 12px}
   .ts-quoi{background:var(--warn-bg);color:var(--fg);border-radius:16px;padding:12px 14px;font-size:.95rem;line-height:1.45;margin:0 0 12px}
   .ts-quoi small{display:block;color:var(--warn-fg);margin-top:6px;font-size:.82rem}
-  .ts-feuille .ts-go{display:block;width:100%;text-align:center;text-decoration:none;min-height:54px;padding:14px;border:0;border-radius:16px;background:#f2a65a;color:#2a1700;font:800 1.05rem/1.2 inherit;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
-  .ts-feuille .ts-2{display:block;width:100%;text-align:center;text-decoration:none;min-height:48px;padding:12px;border-radius:14px;background:transparent;border:1px solid var(--line);color:var(--fg);font:600 .98rem/1.2 inherit;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
+  .ts-feuille .ts-go{display:block;width:100%;text-align:center;text-decoration:none;min-height:54px;padding:14px;border:0;border-radius:16px;background:#f2a65a;color:#2a1700;font-family:inherit;font-weight:800;font-size:1.05rem;line-height:1.2;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
+  .ts-feuille .ts-2{display:block;width:100%;text-align:center;text-decoration:none;min-height:48px;padding:12px;border-radius:14px;background:transparent;border:1px solid var(--line);color:var(--fg);font-family:inherit;font-weight:600;font-size:.98rem;line-height:1.2;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
   .ts-feuille .ts-aide{font-size:.82rem;color:var(--muted);line-height:1.4;margin:2px 2px 10px}
-  .ts-feuille .ts-non{display:block;margin:4px auto 0;background:none;border:0;color:var(--muted);font:600 .92rem inherit;padding:10px 16px;cursor:pointer}
+  .ts-feuille .ts-non{display:block;margin:4px auto 0;background:none;border:0;color:var(--muted);font-family:inherit;font-weight:600;font-size:.92rem;padding:10px 16px;cursor:pointer}
   @keyframes tsf{from{opacity:0}to{opacity:1}}@keyframes tsm{from{transform:translateY(100%)}to{transform:none}}
   .bu-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:0 0 6px}.bu-stops .tl-stop{margin:0}
   .tl-sec{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px 8px}
