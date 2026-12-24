@@ -136,7 +136,7 @@
     ouverte = m.id; bandeau();
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<h2>À toi de jouer${d.entreprise ? " · " + E(d.entreprise) : ""}</h2>
-      <p class="cp-raison">${E(m.raison || "")} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
+      <p class="cp-raison">${E(String(m.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
       <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent"><span class="cp-charge" id="cp-etat">…</span></div>
       <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
       <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
@@ -194,7 +194,8 @@
     });
     rafraichir();
   }
-  window.jobelloPrendsLaMain = ouvrirMain;
+  // appelé aussi par la fenêtre « À toi » de « Mes agents » (direct.js), qui passe la main qu'elle a lue
+  window.jobelloPrendsLaMain = (cid, info) => { if (info && info.main && info.main.id && !(mains[cid] && mains[cid].main && mains[cid].main.id)) mains[cid] = info; return ouvrirMain(cid); };
 
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cpm]"); if (b) { e.preventDefault(); ouvrirMain(b.dataset.cpm); } }, true);
   (function suivre() {
