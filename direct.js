@@ -119,6 +119,22 @@
   .tl-stop .t{font:700 1.05rem/1.25 var(--display);color:var(--warn-fg);margin-bottom:4px}
   .tl-stop p{margin:0 0 10px;font-size:.92rem;line-height:1.4}
   .tl-stop .btn,.tl-stop button{width:100%;background:#f2a65a;border-color:#f2a65a;color:#2a1700;font-weight:700;padding:11px 14px;border-radius:12px}
+  .tl-stop[data-dv]{cursor:pointer}.tl-stop .tap{display:block;font-size:.8rem;color:var(--warn-fg);opacity:.8;margin:-4px 0 10px}
+  /* Fenêtre « À toi » (24/12, Tullio) : on touche l'arrêt, une fenêtre monte du bas (comme « Partager » sur Instagram) */
+  .ts-fond{position:fixed;inset:0;z-index:50;background:rgba(10,20,30,.42);display:flex;align-items:flex-end;justify-content:center;animation:tsf .2s ease-out}
+  .ts-feuille{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:var(--surface);color:var(--fg);border-radius:24px 24px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.22);animation:tsm .26s cubic-bezier(.2,.9,.3,1.1)}
+  .ts-poignee{width:42px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 12px}
+  .ts-tag{display:inline-block;background:#f2a65a;color:#2a1700;font-weight:800;font-size:.72rem;letter-spacing:.06em;padding:3px 9px;border-radius:99px}
+  .ts-feuille h3{margin:8px 0 2px;font:700 1.3rem/1.2 var(--display)}
+  .ts-feuille .ts-poste{color:var(--muted);font-size:.88rem;margin:0 0 12px}
+  .ts-quoi{background:var(--warn-bg);color:var(--fg);border-radius:16px;padding:12px 14px;font-size:.95rem;line-height:1.45;margin:0 0 12px}
+  .ts-quoi small{display:block;color:var(--warn-fg);margin-top:6px;font-size:.82rem}
+  .ts-feuille .ts-go{display:block;width:100%;text-align:center;text-decoration:none;min-height:54px;padding:14px;border:0;border-radius:16px;background:#f2a65a;color:#2a1700;font:800 1.05rem/1.2 inherit;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
+  .ts-feuille .ts-2{display:block;width:100%;text-align:center;text-decoration:none;min-height:48px;padding:12px;border-radius:14px;background:transparent;border:1px solid var(--line);color:var(--fg);font:600 .98rem/1.2 inherit;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
+  .ts-feuille .ts-aide{font-size:.82rem;color:var(--muted);line-height:1.4;margin:2px 2px 10px}
+  .ts-feuille .ts-non{display:block;margin:4px auto 0;background:none;border:0;color:var(--muted);font:600 .92rem inherit;padding:10px 16px;cursor:pointer}
+  @keyframes tsf{from{opacity:0}to{opacity:1}}@keyframes tsm{from{transform:translateY(100%)}to{transform:none}}
+  .bu-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:0 0 6px}.bu-stops .tl-stop{margin:0}
   .tl-sec{font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px 8px}
   .tl-row{display:flex;gap:12px;align-items:center;width:100%;margin:0 0 10px;padding:12px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);font:inherit;color:var(--fg);text-align:left;cursor:pointer}
   .tl-row.ko{border-color:color-mix(in srgb,#f2a65a 55%,var(--line))}
@@ -402,24 +418,75 @@
   let onglet = "form", ongletChoisi = false;
   // sans choix de Tullio, on montre ce qui bouge : la lettre ou le CV qui s'écrit, sinon le site
   const ongletAuto = (x) => { if (etatOf(x) !== "run" || brState(x).n) return "form"; const l = laneTexte(x, "lettre"), c = laneTexte(x, "cv"); return l.texte && !l.fini ? "lettre" : c.texte && !c.fini ? "cv" : "form"; };
-  const besoin = (x) => etatOf(x) === "ko" || (etatOf(x) === "run" && !!x.e.attente);
+  // « Prends la main » (Coach+) : la page est gardée ouverte sur le serveur, la personne peut faire l'étape depuis son téléphone
+  const mainOf = (x) => { const m = x && x.d && x.d.main; return m && m.id && m.serveur && new Date(m.jusqua) > new Date() ? m : null; };
+  const besoin = (x) => etatOf(x) === "ko" || !!mainOf(x) || (etatOf(x) === "run" && !!x.e.attente);
   const nbEtapes = (x) => (x.dc ? ETAPES_DC : ETAPES).length;
   // étape en cours (1 à N) d'après le journal de l'agent ; N si envoyée ; 0 si pas commencée
   const avance = (x) => { const et = etatOf(x), N = nbEtapes(x); if (et === "ok") return N; return Math.min(N, brState(x).n || 0); };
   const dernier = (x) => { const t0 = x.e.statut === "en_cours" && x.e.debut ? new Date(x.e.debut).getTime() - 5e3 : 0; const J = (x.d.journal || []).filter((j) => !t0 || new Date(j.le).getTime() >= t0); return J[J.length - 1]; };
   const court = (t) => String(t || "").replace(/[.\s]+$/, "");
   function raisonOf(x) {
+    const m = mainOf(x); if (m) return court(m.raison || "Il faut une action de ta part sur le site") + ".";
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
   }
+  const QUOI = { connexion: "te connecter", compte: "créer ton compte", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
   function stopHTML(x, nom) {
-    const q = /question/i.test(x.e.raison || "");
-    return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${x.file ? "" : `<button type="button" data-dv="fiche" data-id="${E(x.id)}">${q ? "Répondre aux questions" : "Ouvrir la fiche"}</button>`}</div>`;
+    if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
+    const m = mainOf(x);
+    // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
+    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : "Voir quoi faire"}</button></div>`;
   }
+  // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)
+  const siteOf = (x) => { const u = x.e.page || x.c.lienPostuler || x.e.lienOffre || x.c.lien || ""; return /^https?:\/\//i.test(u) ? u : ""; };
+  function feuilleHTML(x) {
+    const m = mainOf(x), q = /question/i.test(x.e.raison || ""), site = siteOf(x), nomSite = (() => { try { return new URL(site).hostname.replace(/^www\./, ""); } catch { return "le site"; } })();
+    let quoi, boutons;
+    if (m) {
+      quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
+      boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
+        + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
+    } else if (x.e.attente) {
+      quoi = `${E(raisonOf(x))}<small>C'est ton ordinateur qui postule : la connexion doit se faire dans son Chrome.</small>`;
+      boutons = (site ? `<a class="ts-go" href="${E(site)}" target="_blank" rel="noopener">Ouvrir ${E(nomSite)}</a>` : "") + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
+    } else {
+      quoi = `${E(raisonOf(x))}<small>${q ? "Les réponses se donnent dans la fiche de la candidature." : "Tu peux finir toi-même sur le site, puis noter dans la fiche que c'est envoyé."}</small>`;
+      boutons = (q ? `<button type="button" class="ts-go" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions</button>` : site ? `<a class="ts-go" href="${E(site)}" target="_blank" rel="noopener">Finir moi-même sur ${E(nomSite)}</a>` : "")
+        + (q ? "" : `<button type="button" class="${site ? "ts-2" : "ts-go"}" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`);
+    }
+    return `<div class="ts-poignee"></div><span class="ts-tag">À TOI</span>
+      <h3>${E(x.c.entreprise || "Offre")}</h3><p class="ts-poste">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}</p>
+      <div class="ts-quoi">${quoi}</div>${boutons}<button type="button" class="ts-non" data-dv="feuille-x">Plus tard</button>`;
+  }
+  let feuilleId = null;
+  function ouvrirFeuille(id) {
+    const x = items().find((i) => i.id === id); if (!x) return;
+    fermerFeuille(); feuilleId = id;
+    const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
+    const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
+    f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
+    // glisser vers le bas pour fermer, comme une feuille iPhone
+    let y0 = null; const fe = f.firstElementChild;
+    fe.addEventListener("touchstart", (e) => { if (fe.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
+    fe.addEventListener("touchmove", (e) => { if (y0 === null) return; const dy = e.touches[0].clientY - y0; if (dy > 0) fe.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    fe.addEventListener("touchend", (e) => { if (y0 === null) return; const dy = (e.changedTouches[0] || {}).clientY - y0; y0 = null; if (dy > 90) fermerFeuille(); else fe.style.transform = ""; });
+    document.body.appendChild(f);
+    setTimeout(() => f.querySelector(".ts-go,.ts-2")?.focus({ preventScroll: true }), 280);
+  }
+  // l'écran se met à jour (page rendue, temps écoulé, agent reparti) : la fenêtre suit, ou se ferme si plus rien n'attend
+  function majFeuille(L) {
+    const f = document.getElementById("ts-fond"); if (!f || !feuilleId) return;
+    const x = L.find((i) => i.id === feuilleId);
+    if (!x || !besoin(x)) return fermerFeuille();
+    const h = feuilleHTML(x), fe = f.firstElementChild;
+    if (fe && fe.dataset.h !== h) { fe.innerHTML = h; fe.dataset.h = h; }
+  }
+  function fermerFeuille() { feuilleId = null; document.getElementById("ts-fond")?.remove(); }
   function statutLigne(x) {
     const et = etatOf(x), b = brState(x), A = window.jobelloAgents || {};
-    if (besoin(x)) { if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + (court(r.replace(/^[^:]{0,40}:\s*/, "").split(/[.;(,]/)[0]).slice(0, 60) || "il a besoin de toi"); }
+    if (besoin(x)) { const m = mainOf(x); if (m) return "À toi : " + (QUOI[m.action] || "une étape à faire") + " (page ouverte)"; if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + (court(r.replace(/^[^:]{0,40}:\s*/, "").split(/[.;(,]/)[0]).slice(0, 60) || "il a besoin de toi"); }
     if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
     if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + (x.e.fin ? " à " + hm(x.e.fin) : "") + (x.e.via ? " via " + x.e.via : "");
     if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
@@ -496,6 +563,7 @@
     const ov = document.getElementById("dv-ov"); if (!ov) return;
     const L = items(), x = L.find((i) => i.id === sel) || L[0];
     if (x) sel = x.id;
+    try { majFeuille(L); } catch {}
     const enCours = L.some((i) => etatOf(i) === "run");
     const toutFini = !enCours && L.length && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
     const finA = toutFini ? L.map((i) => i.e.fin).filter(Boolean).sort().pop() : "";
@@ -508,7 +576,8 @@
     const head = `<div class="dv-top"><h2><span class="dv-live${enCours ? "" : " off"}"><i></i>${enCours ? "EN DIRECT" : toutFini ? "TERMINÉ" : "PAUSE"}</span>Mes agents</h2><span class="dv-sub">${E(sub)}</span><button type="button" class="ghost" data-dv="close">Fermer</button></div>`;
     if (x && vue === "bureau") {
       const yW = ov.querySelector(".bu-wall")?.scrollTop || 0, yO = ov.scrollTop; // garder la position quand l'écran se met à jour
-      ov.innerHTML = head + bureauHTML(L) + `<div class="dv-foot">${lancer}</div>`;
+      const stops = L.filter(besoin).filter((i) => !i.file).map((i) => stopHTML(i, true)).join("");
+      ov.innerHTML = head + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L) + `<div class="dv-foot">${lancer}</div>`;
       const w = ov.querySelector(".bu-wall"); if (w) w.scrollTop = yW; ov.scrollTop = yO;
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
@@ -530,7 +599,7 @@
   }
   function closeDirect() {
     const ov = document.getElementById("dv-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
-    open = false; try { unlockScroll(); } catch {}
+    open = false; fermerFeuille(); try { unlockScroll(); } catch {}
     try { if (new URLSearchParams(location.search).has("direct")) history.replaceState(null, "", location.pathname + location.hash); } catch {}
   }
   window.jobelloDirect = openDirect;
@@ -558,10 +627,17 @@
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
-    if (a === "fiche") { closeDirect(); try { openCand(s.dataset.id); } catch {} return; }
+    if (a === "atoi") return ouvrirFeuille(s.dataset.id);
+    if (a === "feuille-x") return fermerFeuille();
+    if (a === "main") { const id = s.dataset.id; fermerFeuille(); const x = items().find((i) => i.id === id), m = x && mainOf(x); if (window.jobelloPrendsLaMain && m) window.jobelloPrendsLaMain(id, { main: m, entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); else { try { toast(m ? "Mets l'appli à jour pour faire l'étape toi-même." : "La page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); } catch {} } return; }
+    if (a === "fiche") { fermerFeuille(); closeDirect(); try { openCand(s.dataset.id); } catch {} return; }
     if (a === "swipe") { closeDirect(); document.querySelector('[data-sw="open"]')?.click(); }
   }, true);
-  document.addEventListener("keydown", (e) => { if (open && e.key === "Escape") closeDirect(); });
+  document.addEventListener("keydown", (e) => {
+    if (feuilleId && e.key === "Escape") return fermerFeuille();
+    if (open && e.key === "Escape") closeDirect();
+    if (open && (e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("tl-stop")) { e.preventDefault(); ouvrirFeuille(e.target.dataset.id); }
+  });
 
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); try { clearTimeout(render.dvT); render.dvT = setTimeout(() => { drawBouton(); draw(); }, 60); } catch {} return r; };
