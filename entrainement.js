@@ -104,7 +104,7 @@
   .en-pick button{background:transparent;color:var(--hero-fg);border-color:rgba(255,255,255,.35);padding:3px 10px;font-size:.8rem;min-height:0}
   .en-paper.pl{max-width:820px}.en-paper.gd{max-width:520px}.en-paper.ch{max-width:700px}
   .en-c.cb{border-color:#3b7dd8;background:rgba(59,125,216,.1)}.en-c.cb b{color:#2a62b0}
-  .en-c.co{border-color:#e8782f;background:rgba(232,120,47,.12)}.en-c.co b{color:#c2591a}
+  .en-c.co{border-color:#e8782f;background:rgba(232,120,47,.12)}.en-c.co b{color:var(--t-follow)}
   .en-c.cg{border-color:#17a06b;background:rgba(23,160,107,.12)}.en-c.cg b{color:#0e7a5a}
   .en-c.cy{border-color:#d9a400;background:var(--warn-bg);color:var(--warn-fg)}
   .en-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}.en-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}

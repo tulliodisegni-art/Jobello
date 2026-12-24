@@ -1,6 +1,6 @@
 # Note pour la relecture d'Apple, à utiliser avec les achats (BROUILLON)
 
-Mise à jour du 24/12/2026 : `relecture.notes` de `fiche.json` parle maintenant de Coach+ et des achats. Ce brouillon est gardé
+Mise à jour : la vente est fermée, `relecture.notes` ne parle que de l'essai offert (textes avec achats : `textes-avec-achats.md`). Ce brouillon est gardé
 pour mémoire.
 
 Pas encore envoyée. La note en service (`relecture.notes` de `fiche.json`) dit « No in-app purchases » : c'est vrai tant que la
