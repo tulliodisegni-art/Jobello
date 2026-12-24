@@ -480,7 +480,7 @@ export async function courrierTous(sb, cp, client = new Anthropic()) {
   for (const g of (boites || []).filter((b) => b.jeton)) {   // jeton vide = boîte sans Gmail (transfert seul)
     const { data: actif } = await cp.rpc("abonne_actif", { p_owner: g.owner });
     if (!actif) continue;
-    if (await gardeSesTaches(cp, g.owner)) continue;   // Tullio : ses tâches Claude lisent et envoient déjà ses mails
+    if ((await gardeSesTaches(cp, g.owner)) !== false) continue;   // Tullio : ses tâches Claude lisent et envoient déjà ses mails
     if ((await estDemo(sb, g.owner)) !== false) continue;   // compte de démonstration (ou on ne sait pas : au prochain passage) : aucun mail ne part
     try {
       const gm = boite(await acces(cp, g), g.lecture !== false);

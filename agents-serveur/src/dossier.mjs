@@ -91,7 +91,7 @@ Nom : ${profil.nom || ""} · Téléphone : ${profil.telephone || ""}` }] });
  * outils : { lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) → { res, journal }, fichierCv(c, candId, profil, docs) → {nom, buffer}|null, pousser(key, title, body, url) }
  */
 export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic()) {
-  if (await gardeSesTaches(cp, owner)) return [];
+  if ((await gardeSesTaches(cp, owner)) !== false) return [];
   const { data: L } = await sb.from("docs").select("path, col, data").eq("owner", owner).or("path.eq.profil/main,col.eq.documents,col.eq.candidatures");
   const maintenant = Date.now();
   const cands = (L || []).filter((x) => x.col === "candidatures").map((x) => ({ ...x.data, id: x.path.split("/")[1] }))

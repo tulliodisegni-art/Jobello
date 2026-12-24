@@ -115,6 +115,6 @@ console.log("✓ Dossier de compétences : tous les essais sont passés");
   assert.equal(await gardeSesTaches(cp, OWNER), false);
   Object.assign(tables.abonnes[0], { source: "apple", jusqu_au: null }); assert.equal(await gardeSesTaches(cp, OWNER), false);
   // base muette : on ne fait rien plutôt que travailler deux fois
-  assert.equal(await gardeSesTaches({ from: () => { throw new Error("base muette (essai)"); } }, OWNER), true);
+  assert.equal(await gardeSesTaches({ from: () => { throw new Error("base muette (essai)"); } }, OWNER), null);
   console.log("✓ Compte de Tullio : préparations, dossiers et mails laissés à ses tâches Claude");
 }

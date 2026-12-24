@@ -51,7 +51,7 @@ N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas 
 
 /** Traite la file demandes/ia d'une personne. */
 export async function iaPour(sb, cp, owner, client = new Anthropic()) {
-  if (await gardeSesTaches(cp, owner)) return { faites: 0 };
+  if ((await gardeSesTaches(cp, owner)) !== false) return { faites: 0 };
   const { data: L } = await sb.from("docs").select("path, col, data").eq("owner", owner).or("path.eq.profil/main,path.eq.demandes/ia,col.eq.documents");
   const doc = (L || []).find((d) => d.path === "demandes/ia")?.data;
   const attente = (doc?.liste || []).filter((d) => d.statut === "en_attente" && ["prepa", "questions", "societe"].includes(d.type)).slice(0, MAX_PAR_PASSAGE);
