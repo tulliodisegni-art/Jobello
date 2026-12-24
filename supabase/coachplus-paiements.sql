@@ -139,6 +139,13 @@ $$;
 
 -- ---------- prendre : avec les garde-fous ; 45 minutes avant de reprendre une candidature « en cours »
 -- (la personne peut avoir pris la main jusqu'à 15 minutes pour se connecter) ----------
+-- Le compte de Tullio (abonné « manuel » sans date de fin, voir agents-serveur/src/proprio.mjs) garde aussi ses tâches Claude :
+-- le serveur n'y prend que les candidatures marquées envoi.agent = 'coachplus'. Sans ça, une offre swipée sur le site
+-- (sans marque) serait prise par les deux agents et partirait deux fois. Rien ne change pour les autres comptes.
+create or replace function coachplus.pour_serveur(p_owner uuid, p_envoi jsonb) returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(p_envoi->>'agent', '') = 'coachplus'
+      or not exists (select 1 from coachplus.abonnes a where a.owner = p_owner and a.source = 'manuel' and a.jusqu_au is null);
+$$;
 create or replace function coachplus.prendre() returns jsonb language plpgsql security definer set search_path = public, coachplus as $$
 declare d public.docs; eid bigint;
 begin
@@ -155,6 +162,7 @@ begin
     and jsonb_array_length(coalesce(x.data->'envoi'->'fichiers', '[]'::jsonb)) > 0
     and coalesce(x.data->'envoi'->>'consigne', '') <> ''
     and coachplus.peut_envoyer(x.owner)
+    and coachplus.pour_serveur(x.owner, x.data->'envoi')
   order by x.data->'envoi'->>'valideLe' nulls last, x.updated_at
   limit 1 for update skip locked;
   if not found then return null; end if;
@@ -190,7 +198,8 @@ end $$;
 create or replace function coachplus.en_attente() returns int language sql stable security definer set search_path = public, coachplus as $$
   select count(*)::int from public.docs x
   where x.col = 'candidatures' and x.data->>'statut' = 'a_envoyer' and x.data->'envoi'->>'statut' = 'valide'
-    and jsonb_array_length(coalesce(x.data->'envoi'->'fichiers', '[]'::jsonb)) > 0 and coachplus.peut_envoyer(x.owner);
+    and jsonb_array_length(coalesce(x.data->'envoi'->'fichiers', '[]'::jsonb)) > 0 and coachplus.peut_envoyer(x.owner)
+    and coachplus.pour_serveur(x.owner, x.data->'envoi');
 $$;
 
 -- ---------- un achat du store (appelé par la fonction coachplus-paiements, jamais par l'appli) ----------
