@@ -298,10 +298,11 @@ ${text.slice(0, 12000)}`, { cache: false });
      (ils restent dans Plateformes et dans Moi) ; « Ton Claude » n'apparaît que s'il n'est pas encore branché ;
      les compétences lues du CV sont sur l'écran « Ce que tu cherches », repliées. Aucune question supprimée. */
   let PAGES = [[0], [1, 2], [4, 3], [8]];
+  let plusOuvert = null; // « Tes compétences » reste ouvert ou fermé comme la personne l'a laissé
   const TITRE = (pg) => pg.length === 1 ? ETAPES[pg[0]] : pg[0] === 1 ? "Toi et ton métier" : "Ce que tu cherches";
   function corps() {
     const pg = PAGES[step] || [8];
-    if (pg[0] === 4 && pg[1] === 3) return corpsEtape(4) + `<details class="fi-plus"${F.competences.length || F.logiciels.length || F.langues.length ? "" : " open"}><summary class="fi-note" style="cursor:pointer;font-weight:600">Tes compétences${cvFile || cvText ? " (lues de ton CV)" : ""} : à vérifier</summary>${corpsEtape(3)}</details>`;
+    if (pg[0] === 4 && pg[1] === 3) return corpsEtape(4) + `<details class="fi-plus"${(plusOuvert ?? !(F.competences.length || F.logiciels.length || F.langues.length)) ? " open" : ""}><summary class="fi-note" style="cursor:pointer;font-weight:600">Tes compétences${cvFile || cvText ? " (lues de ton CV)" : ""} : à vérifier</summary>${corpsEtape(3)}</details>`;
     return pg.map(corpsEtape).join("");
   }
   function draw() {
@@ -316,12 +317,13 @@ ${text.slice(0, 12000)}`, { cache: false });
   }
   function ouvrir(etape) {
     if (ovEl) return;
-    F = depart(); found = ""; busy = false;
+    F = depart(); found = ""; busy = false; plusOuvert = null;
     PAGES = [[0], [1, 2], [4, 3], ...(claudeOk() ? [] : [[I_CLAUDE]]), [8]];
     const e0 = etape || 0, i0 = PAGES.findIndex((pg) => pg.includes(e0));
     if (i0 >= 0) step = i0; else { PAGES = [[e0], [8]]; step = 0; } // « Tes comptes » ou « Portfolio » ouverts seuls
     ovEl = document.createElement("div"); ovEl.className = "overlay fi-ov"; document.body.appendChild(ovEl);
     lockScroll(); draw();
+    ovEl.addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("fi-plus")) plusOuvert = e.target.open; }, true);
     ovEl.addEventListener("click", clic); ovEl.addEventListener("input", saisie); ovEl.addEventListener("change", saisie);
     ovEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset?.fiNew) { e.preventDefault(); ajout(e.target.dataset.fiNew); } });
   }
