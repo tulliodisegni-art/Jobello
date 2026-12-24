@@ -16,7 +16,7 @@
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
   const S0 = () => (typeof state !== "undefined" ? state : window.state) || {};
-  const today = () => new Date().toISOString().slice(0, 10);
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const num = (s) => parseFloat(String(s).replace(/[\s±Ø]/g, "").replace("−", "-").replace(",", "."));
   const nfr = (x) => String(x).replace(".", ",");
 

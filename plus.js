@@ -104,7 +104,7 @@
   }
   function openAntiseche(id) {
     const c = candOf(id); if (!c) return;
-    editing = structuredClone(c); editing.historique = editing.historique || [];
+    editing = structuredClone(c); editing.historique = editing.historique || []; if (typeof noterBase === "function") noterBase(editing);
     openSheet(antisecheHTML(c), "antiseche");
   }
   window.jobelloAntiseche = openAntiseche;

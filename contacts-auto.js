@@ -62,10 +62,13 @@
     : /head|responsable|manager|chef|directeur|director|lead|ceo|cto|président/i.test(role) ? "Manager / responsable d'équipe"
     : src === "entretien" ? "Manager / responsable d'équipe" : "";
 
+  // date du jour à l'heure du téléphone (comme todayISO dans l'appli), pas en UTC
+  const jour = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
   /* Calcule ce qu'il faut créer ou compléter. Pur : ne touche à rien. */
   function plan(cands, contacts, opts) {
     opts = opts || {};
-    const today = opts.today || new Date().toISOString().slice(0, 10);
+    const today = opts.today || jour();
     const me = String(opts.myEmail || "").toLowerCase(), meLocal = me.split("@")[0];
     const exclus = new Set((opts.myPhones || []).map(digits).filter(Boolean));
     const vus = new Set(opts.dejaAjoutes || []);
@@ -83,7 +86,7 @@
       cur.role = cur.role || (x.role || "").trim(); cur.email = cur.email || email; cur.telephone = cur.telephone || tel; cur.civ = cur.civ || x.civ || "";
       if (quand && (!cur.quand || quand > cur.quand)) { cur.quand = quand; cur.quoi = quoi || cur.quoi; }
       if (src === "entretien" || (src === "mail" && cur.src === "fiche")) cur.src = src;
-      if (src === "entretien" && quand && quand >= (opts.today || "")) cur.avenir = true;
+      if (src === "entretien" && quand && quand >= today) cur.avenir = true;
       trouves.set(k, cur);
     };
     for (const c of cands) {

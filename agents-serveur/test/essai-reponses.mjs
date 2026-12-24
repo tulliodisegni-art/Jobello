@@ -117,5 +117,6 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   assert.equal(R.adresseRecruteur({ mails: [{ auto: true, reel: true, email: "rh@acme.fr", emailLu: "piege@evil.fr" }], contact: "piege@evil.fr" }), "rh@acme.fr", "l'expéditeur réel est gardé");
   assert.equal(R.adresseRecruteur({ mails: [{ auto: true, email: "", emailLu: "piege@evil.fr" }], contact: "piege@evil.fr" }), "", "relais : adresse lue jamais utilisée");
   assert.equal(R.adresseRecruteur({ contact: "Paul · paul@acme.fr" }), "paul@acme.fr", "contact saisi par la personne : gardé");
+  assert.equal(R.adresseRecruteur({ mails: [{ email: "piege@evil.fr", de: "X" }], contact: "X · piege@evil.fr" }), "", "mail collé dans l'appli : jamais d'envoi seul");
   console.log("✓ Relances : seulement vers l'expéditeur réel ou une adresse saisie, jamais une adresse lue dans le texte");
 }

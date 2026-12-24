@@ -91,32 +91,38 @@
       const uid = data.user.id, jeton = data.session && data.session.access_token;
       say("Suppression des fichiers…", true);
       // mêmes étapes que « Supprimer mon compte » dans les applis : d'abord les fichiers, puis le compte et ses données
+      let effaces = 0; // pour ne jamais dire « rien n'a été supprimé » quand une partie l'est déjà
+      const rate = () => new Error(effaces ? "Une partie de vos fichiers est déjà effacée, mais pas tous. Le compte n'a pas été supprimé : réessayez dans un instant." : "Vos fichiers n'ont pas pu être effacés. Rien n'a été supprimé : réessayez dans un instant.");
       const wipeDir = async (bucket, prefix) => {
         const st = sb.storage.from(bucket);
         for (let g = 0; g < 50; g++) {
           const { data: l, error: le } = await st.list(prefix, { limit: 1000 });
           // 2e passe du 23/12/2026 : un fichier qui ne s'efface pas arrête tout (jamais « tout est supprimé » si un CV reste en ligne)
-          if (le) throw new Error("Vos fichiers n'ont pas pu être effacés. Rien d'autre n'a été supprimé : réessayez dans un instant.");
+          if (le) throw rate();
           if (!l || !l.length) return;
           const files = l.filter((f) => f.id).map((f) => prefix + "/" + f.name);
           for (const d of l.filter((f) => !f.id)) await wipeDir(bucket, prefix + "/" + d.name);
           if (!files.length) return;
           const { error: re } = await st.remove(files);
-          if (re) throw new Error("Vos fichiers n'ont pas pu être effacés. Le compte n'a pas été supprimé : réessayez dans un instant.");
+          if (re) throw rate();
+          effaces += files.length;
         }
         throw new Error("Trop de fichiers à effacer d'un coup : réessayez.");
       };
       for (const s of B.seau) await wipeDir(s, uid);
-      if (B.mj) { const { data: fams, error: fe } = await sb.from("mj_membres").select("famille").eq("membre", uid); if (fe) throw new Error("Vos fichiers n'ont pas pu être effacés. Le compte n'a pas été supprimé : réessayez dans un instant."); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); }
+      if (B.mj) { const { data: fams, error: fe } = await sb.from("mj_membres").select("famille").eq("membre", uid); if (fe) throw rate(); for (const f of fams || []) await wipeDir("mj-famille", f.famille + "/" + uid); }
       // Coach+ (appli des stores) : l'accès à Gmail est coupé chez Google avant que le compte disparaisse
       let gmailCoupe = true;
-      if (B.coach && jeton) { try { const r = await fetch(B.coach + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + jeton } }); gmailCoupe = r.ok && (await r.json().catch(() => ({}))).revoque !== false; } catch (x) { gmailCoupe = false; } }
+      let relie = false, su = false; // l'alerte Gmail seulement si un Gmail était vraiment relié
+      if (B.coach && jeton) { try { const { data: g, error: ge } = await sb.rpc("coachplus_gmail"); if (!ge) { su = true; relie = !!(g && g.email); } } catch (x) {} }
+      if (B.coach && jeton && (relie || !su)) { try { const r = await fetch(B.coach + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + jeton } }); gmailCoupe = r.ok && (await r.json().catch(() => ({}))).revoque !== false; } catch (x) { gmailCoupe = false; } }
+      if (su && !relie) gmailCoupe = true;
       say("Suppression du compte…", true);
       const { error: de } = await sb.rpc("delete_my_account");
       if (de) throw new Error("Vos fichiers sont effacés, mais le compte n'a pas pu être supprimé. Réessayez, ou écrivez-nous à contact@officinadisegni.fr.");
       await sb.auth.signOut({ scope: "local" }).catch(() => {});
       $("del").reset(); $("code-l").style.display = "none";
-      say("Votre compte et ses données ont été supprimés." + (gmailCoupe ? "" : " Nous n'avons pas pu confirmer que l'accès à votre Gmail est coupé : retirez « Jobolino » sur myaccount.google.com/permissions."), true);
+      say("Votre compte et ses données ont été supprimés." + (gmailCoupe || !relie ? "" : " Nous n'avons pas pu confirmer que l'accès à votre Gmail est coupé : retirez « Jobolino » sur myaccount.google.com/permissions."), true);
     } catch (x) { say(x.message || "Erreur, réessayez."); $("go").disabled = false; }
   });
 })();
