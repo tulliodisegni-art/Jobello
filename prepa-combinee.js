@@ -47,7 +47,7 @@
   .pc-in label i{font-style:normal;font-weight:800}
   .pc-poste{padding:6px 10px;border-radius:8px;background:var(--accent-soft);display:flex;flex-direction:column;gap:3px}
   .pc-poste b{font-size:.95rem}.pc-poste small{color:var(--muted);font-size:.8rem}.pc-poste p{margin:0;font-size:.9rem;line-height:1.45}
-  .pc-poste .lien{color:var(--s-offer);font-weight:700}
+  .pc-poste .lien{color:var(--t-offer);font-weight:700}
   span.cb{color:#2a62b0;font-weight:800}[data-theme="dark"] span.cb{color:#86aef0}
   .pc-fil{margin:0;padding:8px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn-fg);font-weight:700}`;
   document.head.appendChild(st);

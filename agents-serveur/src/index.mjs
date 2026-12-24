@@ -22,7 +22,7 @@ import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous } from "./chercheur.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
-import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, cles as clesGoogle } from "./gmail.mjs";
+import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
 const cp = sb.schema("coachplus");
@@ -244,6 +244,7 @@ http.createServer(async (req, res) => {
   if ((req.url || "").startsWith("/gmail/")) {
     const chemin = (req.url || "").split("?")[0];
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    dernierTravail = Date.now(); // la personne est en train de relier son Gmail : pas d'arrêt au milieu
     try {
       if (chemin === "/gmail/retour" && req.method === "GET") {
         const emailCompte = async (o) => { const { data } = await sb.auth.admin.getUserById(o); return data?.user?.email || ""; };
@@ -323,4 +324,4 @@ http.createServer(async (req, res) => {
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
