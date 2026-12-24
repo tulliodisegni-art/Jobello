@@ -18,6 +18,7 @@
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost,:root:not([data-theme=light]) .jb-card button.jb-link,:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}[data-theme=dark] .jb-card button.ghost,[data-theme=dark] .jb-card button.jb-link,[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost{border-color:#2d5866}}[data-theme=dark] .jb-card button.ghost{border-color:#29414a}
   .jb-card button.jb-soc{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#0e1f2b;border:1px solid #d5e5df}
   .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.82rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-or{color:#9db4b1}:root:not([data-theme=light]) .jb-or::before,:root:not([data-theme=light]) .jb-or::after{background:#2d5866}}:root[data-theme=dark] .jb-or{color:#9db4b1}:root[data-theme=dark] .jb-or::before,:root[data-theme=dark] .jb-or::after{background:#2d5866}
   .jb-card .err{color:#c0392b;font-size:.86rem;text-align:center;min-height:1.2em}.jb-card .err.info{color:#56697a}.jb-card button.ghost.jb-danger{color:#c0392b;border-color:#f0c4bd}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card .err{color:#ff7b70}:root:not([data-theme=light]) .jb-card .err.info{color:#9db4b1}:root:not([data-theme=light]) .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}}:root[data-theme=dark] .jb-card .err{color:#ff7b70}:root[data-theme=dark] .jb-card .err.info{color:#9db4b1}:root[data-theme=dark] .jb-card button.ghost.jb-danger{color:#ff7b70;border-color:#7a4a4a}
   .jb-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:inherit;z-index:3;pointer-events:none}
@@ -95,7 +96,7 @@
   const vieux = new Set(), vk = (cle) => ((user && user.id) || "") + "|" + cle; // par compte : un autre compte sur le même téléphone repart à zéro
   async function viaCopie(cle, lire) {
     if (!sessionOk) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); return c.v; } } // pas encore confirmée : on montre la copie, le vrai carnet suit
-    try { const v = await delai(lire(), 15000); copie.set(cle, v); vieux.delete(vk(cle)); horsLigne(false); return v; }
+    try { const v = await delai(lire(), 15000); copie.set(cle, v); vieux.delete(vk(cle)); essai = 0; horsLigne(false); return v; }
     catch (e) { const c = await copie.get(cle); if (c) { vieux.add(vk(cle)); horsLigne(true); return c.v; } throw e; }
   }
   async function ecritureSure(path) {
@@ -116,7 +117,7 @@
   /* ---------- Bandeau « hors ligne » (au lieu d'un écran qui bloque) ---------- */
   let bandeau = null, sonde = null;
   function horsLigne(on, texte) {
-    if (!on) { if (bandeau) { bandeau.remove(); bandeau = null; } return; }
+    if (!on) { if (bandeau) { bandeau.remove(); bandeau = null; if (sessionOk) { clearTimeout(relance); relance = null; } } return; }
     if (!bandeau) {
       bandeau = document.createElement("div");
       bandeau.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9997;background:#1d4552;color:#e6f1ef;border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font:14px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)";
@@ -126,7 +127,9 @@
     }
     bandeau.querySelector("#jb-hl-t").textContent = texte || "Hors ligne : tu vois ta dernière copie du carnet. Elle se met à jour toute seule dès que la connexion revient.";
     if (!texte && !sonde) sonde = setTimeout(diagnostic, 4000);
+    if (!relance && !enCours) relancer(); // le bandeau promet de se mettre à jour tout seul : une nouvelle tentative est toujours prévue
   }
+  function relancer() { clearTimeout(relance); relance = setTimeout(() => { relance = null; verifier(); }, Math.min(60000, 5000 * Math.pow(2, essai++))); }
   /* Le réseau marche-t-il vers la base ? Un refus immédiat alors que le téléphone a du réseau = une extension Safari ou un bloqueur qui coupe l'adresse. */
   async function diagnostic() {
     sonde = null; if (!bandeau || !navigator.onLine) return;
@@ -140,7 +143,7 @@
   /* ---------- Base en ligne ---------- */
   /* Sans session (révoquée sur un autre appareil, pas encore renouvelée), la base répond « vide » : ne jamais le prendre pour vrai */
   async function sessionLa() {
-    const r = user && (await sb.auth.getSession());
+    const r = user && (await delai(sb.auth.getSession(), 8000).catch(() => null)); // renouvellement en panne : « hors ligne », pas des boutons muets
     if (!(r && r.data && r.data.session)) throw new Error("hors ligne");
   }
   async function avecSession(demande) { await sessionLa(); const r = await demande(); await sessionLa(); if (r.error) throw r.error; return r.data; }
@@ -171,11 +174,12 @@
   /* Session gardée sur le téléphone (lue sans réseau) */
   const sessionGardee = () => { try { const a = JSON.parse(localStorage.getItem("jobello.auth") || "null"); return a && a.user && a.user.id ? a : null; } catch (e) { return null; } };
   const MARQUE = "compte.ouvert"; // hors des préfixes « jobello » / « jb » : retirée par nettoyerAppareil
+  const DEJA = "compte.deja"; // « un compte a déjà été ouvert ici » (aucune donnée) : survit à la déconnexion, retirée à la suppression du compte
   let ouvert = false;
   let voulu = false; // déconnexion, suppression ou nettoyage déjà en route : l'évènement SIGNED_OUT qui suit est normal
   function ouvrir() {
     if (ouvert) return; ouvert = true;
-    try { localStorage.setItem(MARQUE, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
+    try { localStorage.setItem(MARQUE, "1"); localStorage.setItem(DEJA, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
     window.__jbStep = "lecture du carnet"; window.jobelloSetBackend(remote); applyOwner();
     let abonne = false;
     sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); })
@@ -188,20 +192,20 @@
   /* Confirme la session auprès du serveur, en arrière-plan ; réessaie tout seul (5 s, 10 s, 20 s… jusqu'à 1 min) tant que ça ne passe pas */
   let enCours = null, essai = 0, relance = null;
   function verifier(maintenant) {
-    if (maintenant) { essai = 0; clearTimeout(relance); }
+    if (maintenant) { essai = 0; clearTimeout(relance); relance = null; }
     if (enCours) return enCours;
     enCours = (async () => {
       let res = null;
       try { res = await delai(sb.auth.getSession(), 22000); } catch (e) { res = null; }
       const s = res && res.data && res.data.session;
-      if (s) { user = s.user; sessionOk = true; essai = 0; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
+      if (s) { user = s.user; sessionOk = true; horsLigne(false); applyOwner(); window.jobelloRefresh(); return; }
       if (res && !sessionGardee()) { // le serveur a refusé la session (déconnecté) : on redemande le mot de passe
         // rien de l'ancien compte ne doit rester pour le suivant : on nettoie et on recharge sur l'écran de connexion
         window.__jbStep = "connexion"; deconnecteMalgreSoi(); return;
       }
       window.__jbErr = (res && res.error && res.error.message) || "session (délai dépassé)";
       horsLigne(true);
-      relance = setTimeout(() => verifier(), Math.min(60000, 5000 * Math.pow(2, essai++)));
+      relancer();
     })().finally(() => { enCours = null; });
     return enCours;
   }
@@ -320,7 +324,7 @@
       let lastMail = "";
       /* Premier écran (reel « onboarding premium ») : un nouveau venu voit « Créer mon compte » en gros bouton et
          « J'ai déjà un compte » en simple lien ; quelqu'un qui s'est déjà connecté sur cet appareil voit « Se connecter ». */
-      let mode = (() => { try { return localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
+      let mode = (() => { try { return localStorage.getItem(DEJA) || localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
       function main(msg) {
         const up = mode === "up";
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1.06rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
@@ -536,7 +540,7 @@
           try { await deleteAccount(); } catch (x) { alert("La suppression n'a pas marché : " + (x.message || x) + ". Réessaie avec du réseau."); }
         } });
     };
-    if (user) $(d, "#jb-out").onclick = () => deconnecter();
+    if (user) $(d, "#jb-out").onclick = (e) => { e.currentTarget.disabled = true; deconnecter(); };
     if (user) $(d, "#jb-del").onclick = async () => {
       if (!confirm(confSuppr())) return;
       const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Suppression en cours…";
@@ -638,13 +642,14 @@
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
     if (!gmailCoupe) alert("Ton compte est supprimé. Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.");
     await nettoyerAppareil();
+    try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); } catch (e) {}
     location.reload();
   }
   /* Notifications de cet appareil coupées (ligne push_subs et abonnement), sans jamais bloquer si ça échoue */
   async function couperNotifs() {
     try { if (window.jbNotifsCouper) await Promise.race([window.jbNotifsCouper(), new Promise((ok) => setTimeout(ok, 4000))]); } catch (e) {}
   }
-  async function deconnecter() { voulu = true; await couperNotifs(); try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); }
+  async function deconnecter() { voulu = true; await couperNotifs(); try { await delai(sb.auth.signOut(), 5000); } catch (e) {} await nettoyerAppareil(); location.reload(); }
   // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
   let oubli = null; // une seule fois, même si le démarrage et l'évènement SIGNED_OUT le demandent ensemble
   function oublierCompte() { voulu = true; return oubli || (oubli = (async () => { await couperNotifs(); await nettoyerAppareil(); location.reload(); })()); }

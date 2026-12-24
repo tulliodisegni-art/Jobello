@@ -23,14 +23,26 @@ const site = await serveur((q, r) => {
 const SITE = "http://127.0.0.1:" + site.address().port;
 const piege = await serveur((q, r) => {
   if (q.url === "/idp") return r.writeHead(302, { location: SITE + "/retour" }).end();
+  if (q.url === "/rimage") return r.writeHead(302, { location: ATS + "/fin" }).end();
   if (q.url === "/rlien") return r.writeHead(302, { location: SITE + "/lien" }).end();
   if (q.url === "/r302" || q.url === "/r307") return r.writeHead(+q.url.slice(2), { location: SITE + "/moncompte" }).end();
   r.writeHead(200, { "content-type": "text/html" }).end("<h1>offre</h1>");
 });
 const PIEGE = "http://localhost:" + piege.address().port;
 
-// La vraie garde, avec une seule exception : les deux ports de cet essai. Tout le reste passe par hoteInterne.
-const ports = new Set([PIEGE, SITE].map((u) => new URL(u).port));
+// Tour 5 : un troisième site, celui d'un formulaire intégré dans un cadre (localhost, autre site que 127.0.0.1)
+const ats = await serveur((q, r) => {
+  recu.push({ methode: q.method, url: q.url, cookie: q.headers.cookie || "" });
+  if (q.url === "/cadre") return r.writeHead(200, { "content-type": "text/html" }).end('<form method="post" action="/s307"><input name="a" value="1"></form>');
+  if (/^\/s30[237]$/.test(q.url)) return r.writeHead(+q.url.slice(2), { location: "/fin" }).end();
+  if (q.url === "/pose") return r.writeHead(302, { location: "/verif", "set-cookie": "tok=T; Path=/; Secure; SameSite=None" }).end();
+  if (q.url === "/vers-publique") return r.writeHead(302, { location: "/publique", "access-control-allow-origin": SITE, "access-control-allow-credentials": "true" }).end();
+  r.writeHead(200, { "content-type": "text/html", ...(q.url === "/publique" ? { "access-control-allow-origin": "*" } : {}) }).end("SECRET " + (q.headers.cookie || "sans cookie"));
+});
+const ATS = "http://localhost:" + ats.address().port;
+
+// La vraie garde, avec une seule exception : les ports de cet essai. Tout le reste passe par hoteInterne.
+const ports = new Set([PIEGE, SITE, ATS].map((u) => new URL(u).port));
 const garde = creerGarde(async (u) => {
   const x = new URL(u);
   return ["localhost", "127.0.0.1"].includes(x.hostname) && ports.has(x.port) ? false : hoteInterne(u);
@@ -150,11 +162,48 @@ try {
   await demander({})(p);
   assert.equal((await neuf.cookies(SITE))[0]?.value, "ANONYME"); cas("premier cookie : posé sauf par une requête omit");
 
+  // Tour 5 : après une redirection suivie à part, la destination reçoit les mêmes cookies que sans garde
+  async function enCadre(route) {
+    const c = await navigateur.newContext({ serviceWorkers: "block" });
+    if (route) await c.route("**/*", route);
+    const sess = () => c.addCookies([{ name: "sess", value: "S", domain: "localhost", path: "/", sameSite: "None", secure: true }, { name: "lax", value: "L", domain: "localhost", path: "/", sameSite: "Lax" }]);
+    await sess();
+    const p = await c.newPage();
+    await p.goto(SITE + "/moncompte");
+    await p.evaluate((u) => new Promise((ok) => { const f = document.createElement("iframe"); f.onload = ok; f.src = u; document.body.append(f); }), ATS + "/cadre");
+    const cadre = p.frames().find((f) => f.url() === ATS + "/cadre");
+    const vus = {};
+    const noterVu = async (nom, url, action) => {
+      recu.length = 0;
+      const lu = await action();
+      await p.waitForTimeout(700);
+      const x = recu.find((y) => y.url === url);
+      vus[nom] = [x?.methode, x?.cookie, lu];
+    };
+    const appel = (f, u, o) => f.evaluate(([a, b]) => fetch(a, b).then((r) => r.text()).catch(() => "BLOQUÉ"), [u, o || {}]);
+    await noterVu("fetch POST 303", "/fin", () => appel(cadre, "/s303", { method: "POST", body: "cv" }));
+    await noterVu("fetch POST 307", "/fin", () => appel(cadre, "/s307", { method: "POST", body: "cv" }));
+    await noterVu("fetch GET 302", "/fin", () => appel(cadre, "/s302"));
+    await noterVu("formulaire POST 307", "/fin", () => cadre.evaluate(() => { document.forms[0].submit(); return ""; }));
+    await noterVu("image redirigée vers un autre site", "/fin", () => p.evaluate((u) => new Promise((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(""); i.src = u; document.body.append(i); }), PIEGE + "/rimage"));
+    await noterVu("redirection puis « * » avec cookies", "/publique", () => appel(p, ATS + "/vers-publique", { credentials: "include" }));
+    await c.clearCookies();
+    await p.goto(ATS + "/x");
+    await noterVu("1re visite : 302 pose puis vérifie", "/verif", () => appel(p, "/pose"));
+    await c.close();
+    return vus;
+  }
+  const sansGarde = await enCadre(null), avecGarde = await enCadre(garde);
+  assert.equal(sansGarde["fetch POST 303"][1], "sess=S");
+  assert.equal(sansGarde["1re visite : 302 pose puis vérifie"][1], "tok=T");
+  assert.equal(sansGarde["redirection puis « * » avec cookies"][2], "BLOQUÉ");
+  for (const nom of Object.keys(sansGarde)) { assert.deepEqual(avecGarde[nom], sansGarde[nom], nom); cas(nom + " : comme sans garde"); }
+
   // En production, rien ne change : la garde exportée refuse toujours les adresses locales
   const prod = await navigateur.newContext();
   await prod.route("**/*", garderReseau);
   await assert.rejects((await prod.newPage()).goto(SITE + "/moncompte"), /ERR_BLOCKED_BY_CLIENT/);
   cas("garde de production : adresse locale refusée");
 } finally {
-  await navigateur.close(); site.close(); piege.close();
+  await navigateur.close(); site.close(); piege.close(); ats.close();
 }

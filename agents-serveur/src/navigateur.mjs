@@ -112,6 +112,47 @@ function aDroitAuPot(req, ici) {
     return true;
   } catch { return false; }
 }
+// Cookies d'un saut suivi à part (tour 5) : ceux que le navigateur aurait joints, plus ceux posés par les sauts d'avant.
+// « Même site » : même protocole, même nom ou sous-domaine (prudent : au doute, les cookies Lax et Strict ne partent pas).
+const memeSite = (a, b) => { const x = new URL(a), y = new URL(b); return x.protocol === y.protocol && (x.hostname === y.hostname || x.hostname.endsWith("." + y.hostname) || y.hostname.endsWith("." + x.hostname)); };
+function contexteDeSite(req, ici) {
+  try {
+    let f = req.frame(); if (req.isNavigationRequest()) f = f.parentFrame();
+    for (; f; f = f.parentFrame()) if (!memeSite(f.url(), ici)) return false;
+    return true;
+  } catch { return false; }
+}
+// Set-Cookie d'un saut : gardé pour la suite de la même chaîne, vers la même origine seulement
+function noter(recus, ici, brut) {
+  const o = origineDe(ici), m = recus.get(o) || new Map();
+  for (const ligne of String(brut || "").split("\n")) {
+    const [paire, ...reste] = ligne.split(";"), i = paire.indexOf("=");
+    if (i < 1) continue;
+    const a = new Map(reste.map((x) => { const [k, ...v] = x.split("="); return [k.trim().toLowerCase(), v.join("=").trim()]; }));
+    const perime = (a.has("max-age") && +a.get("max-age") <= 0) || (!a.has("max-age") && Date.parse(a.get("expires")) < Date.now());
+    m.set(paire.slice(0, i).trim(), { paire: perime ? "" : paire.trim(), chemin: a.get("path") || "/", partout: /^none$/i.test(a.get("samesite") || "") });
+  }
+  recus.set(o, m);
+}
+async function cookiesDuSaut(req, origine, ici, recus) {
+  const joints = String(req.headers().cookie || "").split(/;\s*/).filter(Boolean);
+  const depart = origineDe(ici) === origineDe(req.url()), local = contexteDeSite(req, ici);
+  const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
+  // Même origine que la demande : seulement si le navigateur en avait joint (sinon peut-être « credentials: omit »).
+  // Autre origine : un fetch ou XHR qui joignait déjà ses cookies à un autre site (include), ou un chargement sans CORS
+  // (image, script…) dont la page ne lit pas la réponse.
+  const permis = depart ? joints.length > 0 : script ? joints.length > 0 && origine !== origineDe(req.url()) : !req.headers().origin;
+  const envoi = new Map();
+  if (permis) for (const c of await req.frame().page().context().cookies(ici)) {
+    const paire = c.name + "=" + c.value;
+    if ((depart && joints.includes(paire)) || (!c.partitionKey && (c.sameSite === "None" ? c.secure : local))) envoi.set(c.name, paire);
+  }
+  for (const [nom, c] of recus.get(origineDe(ici)) || []) {
+    if (!(local || c.partout) || !new URL(ici).pathname.startsWith(c.chemin)) continue;
+    if (c.paire) envoi.set(nom, c.paire); else envoi.delete(nom);
+  }
+  return [...envoi.values()].join("; ");
+}
 // interne : la vérification d'adresse. Seul l'essai test/essai-garde-cors.mjs en passe une autre (ses deux ports locaux).
 export const creerGarde = (interne, optionsIsole) => async function garde(route) {
   const req = route.request(), url = req.url();
@@ -126,6 +167,8 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
   let ici = url, methode = req.method(), corps, rep, ailleurs = false;
   const poses = []; // Set-Cookie reçus à part, de l'adresse demandée elle-même : au navigateur de juger
   let aPart = false; // dernière réponse reçue par le contexte à part
+  let avecCookies = false; // le dernier saut est parti avec des cookies
+  const recus = new Map(); // Set-Cookie des sauts de cette chaîne, par origine
   try {
     if (script && origine !== origineDe(url) && !(await prealableAccepte(route, req.headers(), origine, optionsIsole))) return route.abort("accessdenied");
   } catch { return route.abort("failed"); }
@@ -137,19 +180,24 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
       if (n) {
         delete entetes.host; // saut suivant : en-têtes du nouveau domaine
         if (!corps) { delete entetes["content-length"]; delete entetes["content-type"]; }
-        if (origineDe(ici) !== origineDe(url)) { entetes.cookie = ""; delete entetes.authorization; }
-        else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
+        if (origineDe(ici) !== origineDe(url)) delete entetes.authorization;
         if (script && origineDe(ici) !== origine) entetes.origin = origine;
       }
       // Hors navigation, une requête partie sans cookie peut être « credentials: omit », même depuis le site lui-même : route.fetch
       // rangerait quand même son Set-Cookie (session anonyme à la place de la vraie). À part, le navigateur décide.
       aPart = (!navigation && !req.headers().cookie) || !aDroitAuPot(req, ici);
+      if (n) {
+        if (aPart) entetes.cookie = await cookiesDuSaut(req, origine, ici, recus);
+        else if (origineDe(ici) !== origineDe(url)) entetes.cookie = "";
+        else if (entetes.cookie && origine === origineDe(url)) delete entetes.cookie; // page du même site : cookies à jour (posés par la redirection)
+      }
+      avecCookies = !!entetes.cookie;
       if (aPart) {
-        entetes.cookie = entetes.cookie || "";
         const donnees = n ? corps : req.postDataBuffer();
         rep = await (await isole(req, optionsIsole)).fetch(ici, { method: methode, headers: entetes, ...(donnees ? { data: donnees } : {}), maxRedirects: 0 });
       } else rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { headers: entetes, maxRedirects: 0 });
     } catch { return route.abort("failed"); }
+    if (aPart) noter(recus, ici, rep.headers()["set-cookie"]);
     // (un Set-Cookie d'une autre adresse, rendu ici, serait posé sur l'adresse demandée : il est jeté)
     if (aPart && origineDe(ici) === origineDe(url) && rep.headers()["set-cookie"]) poses.push(rep.headers()["set-cookie"]);
     const code = rep.status(), loc = code >= 300 && code < 400 ? rep.headers()["location"] : "";
@@ -177,7 +225,8 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
   if (poses.length) h["set-cookie"] = poses.join("\n");
   if (navigation) { sauts.delete(req.frame().page()); return route.fulfill({ response: rep, headers: h }); }
   // redirection suivie vers une autre origine : le navigateur croit lire l'adresse de départ, la garde applique donc CORS
-  if (script && ailleurs && !autorise(h, origine, false)) return route.abort("accessdenied");
+  // (avec cookies, le serveur doit autoriser cette origine nommément, comme le navigateur l'exigerait)
+  if (script && ailleurs && !autorise(h, origine, avecCookies && origineDe(ici) !== origine)) return route.abort("accessdenied");
   if (req.headers().origin && origine !== origineDe(url) && !h["access-control-allow-origin"])
     return route.fulfill({ response: rep, headers: { ...h, "access-control-allow-origin": AUCUNE_ORIGINE } });
   return route.fulfill({ response: rep, headers: h });
