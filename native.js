@@ -98,6 +98,8 @@
   /* ---------- retour (bouton d'Android, glissement depuis le bord sur iPhone) : ferme d'abord ce qui est ouvert ---------- */
   const App = plugin("App");
   const retour = (siRien) => { // siRien : appelé si rien n'était ouvert
+    const signal = document.querySelector("#signal-dlg[open]");
+    if (signal) { signal.close(); return; }
     const sheet = document.querySelector("#overlay:not([hidden])");
     if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
@@ -171,21 +173,34 @@
   }
 
   /* iPhone : l'extension « Partage » n'ouvre plus l'appli (Apple ne le permet pas) : elle range le lien dans le trousseau
-     partagé (WidgetPont.swift › partages). À chaque ouverture ou retour dans l'appli, on prend le plus ancien, on l'efface
-     et on recharge la page avec ?texte=…, comme avant. Un seul à la fois : un rechargement pendant la lecture d'un
-     partage le perdrait, donc le suivant attend la prochaine ouverture. */
+     partagé (WidgetPont.swift › partages). À chaque ouverture ou retour dans l'appli, on prend le plus ancien et on recharge
+     la page avec ?texte=…, comme avant. Il n'est effacé qu'après la réponse à « Postuler à cette offre ? » (postuler.js) :
+     pas connecté ou appli fermée avant, il est reproposé. Un seul à la fois, et jamais de rechargement tant qu'un partage
+     est en attente dans la page. Déconnexion : tous les partages en attente sont effacés (sync.js). */
   const Pont = plugin("Widget");
   if (Pont && platform === "ios") {
-    let pris = false;
+    const CLE = "partage.garde";
+    let pris = new URLSearchParams(location.search).has("texte");
+    const garde = (texte) => {
+      try { const g = JSON.parse(sessionStorage.getItem(CLE) || "null"); return g && g.texte === String(texte).trim() ? g : null; } catch (e) { return null; }
+    };
+    const enAttente = async () => { try { return ((await Pont.partages()) || {}).liste || []; } catch (e) { return []; } };
+    window.jbPartageGarde = (texte) => !!garde(texte);
+    window.jbPartageFait = async (texte) => {
+      const g = garde(texte); if (!g) return;
+      try { sessionStorage.removeItem(CLE); await Pont.partageFait({ id: g.id }); pris = false; } catch (e) {}
+    };
+    window.jbPartagesVider = async () => {
+      for (const p of await enAttente()) { try { await Pont.partageFait({ id: p.id }); } catch (e) {} }
+    };
     const lireGardes = async () => {
-      if (pris || new URLSearchParams(location.search).has("texte")) return;
-      let liste = [];
-      try { liste = ((await Pont.partages()) || {}).liste || []; } catch (e) { return; }
-      const p = liste.find((x) => x && x.id && x.texte);
+      if (pris) return;
+      const p = (await enAttente()).find((x) => x && x.id && x.texte);
       if (!p || pris) return;
       pris = true;
-      try { await Pont.partageFait({ id: p.id }); } catch (e) {}
-      location.replace(location.pathname + "?texte=" + encodeURIComponent(String(p.texte).slice(0, 6000)));
+      const texte = String(p.texte).slice(0, 6000);
+      try { sessionStorage.setItem(CLE, JSON.stringify({ id: p.id, texte: texte.trim() })); } catch (e) {}
+      location.replace(location.pathname + "?texte=" + encodeURIComponent(texte));
     };
     lireGardes();
     if (App) App.addListener("appStateChange", (e) => { if (e && e.isActive) lireGardes(); });

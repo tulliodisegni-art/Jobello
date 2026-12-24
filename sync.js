@@ -597,10 +597,12 @@
   async function deconnecter() { await couperNotifs(); try { await sb.auth.signOut(); } catch (e) {} await nettoyerAppareil(); location.reload(); }
   // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
   async function oublierCompte() { await couperNotifs(); await nettoyerAppareil(); location.reload(); }
-  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget)
+  // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
     try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
     try { localStorage.removeItem(MARQUE); } catch (e) {}
+    // partages iPhone pas encore traités : le compte suivant ne doit pas les recevoir
+    try { if (window.jbPartagesVider) await Promise.race([window.jbPartagesVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}

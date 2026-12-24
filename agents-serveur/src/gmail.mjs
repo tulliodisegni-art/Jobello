@@ -88,6 +88,11 @@ export async function retourConnexion(cp, url, adresse, emailCompte) {
   } catch (e) { console.error("gmail retour :", e.message); return aller("erreur"); }
 }
 const EN_ATTENTE = new Map();
+/** Demandes « Relier ce Gmail ? » pas encore expirées : le serveur ne s'éteint pas tant qu'il y en a. */
+export function demandesEnAttente() {
+  for (const [k, v] of EN_ATTENTE) if (v.fin < Date.now()) EN_ATTENTE.delete(k);
+  return EN_ATTENTE.size;
+}
 async function enregistrerGmail(cp, { owner, email, jeton, lecture }) {
   const { data: avant } = await cp.from("gmail").select("transfert").eq("owner", owner).maybeSingle();
   const { error } = await cp.from("gmail").upsert({ owner, email, jeton, depuis: new Date().toISOString(), lecture, adresse: adresseTransfert(owner), transfert: avant?.transfert || {},
@@ -234,7 +239,9 @@ ${mail.texte.slice(0, 12000)}`;
 }
 
 // Même effet que « Mettre à jour la fiche » dans l'appli (mailChanges + applyMail)
-export function appliquer(c, r, mail) {
+export function appliquer(c, r, mail, moi = []) {
+  // un mail transféré à la main vient de la personne elle-même : son adresse n'est jamais celle du recruteur
+  const aMoi = (a) => moi.includes(String(a || "").trim().toLowerCase());
   const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
   const set = (k, v) => { if (v && c[k] !== v) c[k] = v; };
   if (c.refusAuto && c.statut === "refus") {
@@ -255,19 +262,19 @@ export function appliquer(c, r, mail) {
   if (!c.refOffre) set("refOffre", r.refOffre);
   if (!c.ville) set("ville", r.ville);
   // 2e passe du 23/12/2026 : seule l'adresse d'expédition réelle est gardée comme adresse du recruteur (relances envoyées seules).
-  const reel0 = String(mail.adresse || "").trim(), reel0Ok = okMail(reel0) && !relais(reel0);
+  const reel0 = String(mail.adresse || "").trim(), reel0Ok = okMail(reel0) && !relais(reel0) && !aMoi(reel0);
   if (!c.contact && r.expediteur) c.contact = r.expediteur + (reel0Ok ? " · " + reel0 : "");
   if (["refus", "entretien", "offre"].includes(r.type) && !c.dateReponse) c.dateReponse = r.dateMail || today();
   if (["envoyee", "relancee"].includes(c.statut) && !c.prochaineRelance && !c.relancePar) c.prochaineRelance = plusJours(c.dateEnvoi || r.dateMail || today(), 7);
   const NOMS = { accuse: "Accusé de réception", refus: "Refus", entretien: "Invitation à un entretien", relance: "Relance ou nouvelles", demande: "Demande d'informations", offre: "Proposition d'embauche", autre: "Autre" };
   histo(`Mail reçu (${NOMS[r.type]})${r.resume ? " : " + r.resume : ""}`);
-  c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: reel0Ok ? reel0 : "", reel: reel0Ok || undefined, emailLu: okMail(r.emailExpediteur) && r.emailExpediteur !== reel0 ? r.emailExpediteur : undefined, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
+  c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: r.type, de: r.expediteur || mail.nom, email: reel0Ok ? reel0 : "", reel: reel0Ok || undefined, emailLu: okMail(r.emailExpediteur) && r.emailExpediteur !== reel0 && !aMoi(r.emailExpediteur) ? r.emailExpediteur : undefined, resume: r.resume || "", texte: mail.texte.slice(0, 4000),
     hash: "g" + mail.id, mailId: mail.id, ...(mail.thread ? { gmailId: mail.id, gmailThread: mail.thread } : {}), messageId: mail.messageId || "", transfere: !mail.thread || undefined, boite: mail.boite || "", auto: true }].slice(-12);
   // Sécurité (jugement du 23/12/2026) : l'adresse lue par l'IA dans le TEXTE du mail peut être piégée (« répondez à x@… »).
   // On répond à l'expéditeur réel ; l'adresse lue dans le texte ne sert que si l'expéditeur est un relais (noreply, plateforme),
   // et alors la réponse n'est jamais envoyée toute seule (aSure = false) : la personne la relit et la valide.
-  const reel = String(mail.adresse || "").trim(), reelOk = okMail(reel) && !relais(reel);
-  const a = reelOk ? reel : okMail(r.emailExpediteur) ? r.emailExpediteur : reel;
+  const reel = String(mail.adresse || "").trim(), reelOk = okMail(reel) && !relais(reel) && !aMoi(reel);
+  const a = reelOk ? reel : okMail(r.emailExpediteur) && !aMoi(r.emailExpediteur) ? r.emailExpediteur : aMoi(reel) ? "" : reel;
   if (r.reponse && String(r.reponse).trim() && !(c.reponseMail && c.reponseMail.valide && !c.reponseMail.envoye)) {
     c.reponseMail = { type: r.type, a: relais(a) ? "" : a, aSure: reelOk && a === reel, objet: r.objetMail || mail.objet, salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: r.dateMail || today(),
       dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui", gmailId: mail.id, gmailThread: mail.thread, messageId: mail.messageId };
@@ -328,6 +335,7 @@ export async function traiterMails(sb, cp, g, client, mails) {
     const cands = await lireCands(sb, g.owner);
     const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
     const profil = prof?.data || {};
+    const moi = await mesAdresses(sb, g, profil);
     const societes = [...new Set(cands.map((c) => c.entreprise).filter(Boolean))].slice(0, 200).join(", ");
     const r1 = await client.messages.create({ model: TRIEUR, max_tokens: 1500, tools: [TRI], tool_choice: { type: "auto" },
       messages: [{ role: "user", content: `Voici les nouveaux mails d'une personne qui cherche un emploi. Ses candidatures en cours : ${societes || "(aucune encore)"}.\nAppelle l'outil trier avec les identifiants des mails liés à ses candidatures.\n\n` +
@@ -350,7 +358,7 @@ export async function traiterMails(sb, cp, g, client, mails) {
           c = { id: nouvelId(), poste: r.poste || "", entreprise: r.entreprise, groupe: "", ville: r.ville || "", source: r.plateforme || "", canal: r.canal || "", lien: r.lienOffre || "", contact: "",
             statut: { refus: "refus", entretien: "entretien", offre: "offre" }[r.type] || "envoyee", decision: "continuer", dateEnvoi: r.type === "accuse" ? (r.dateMail || "") : "", historique: [{ date: today(), texte: "Dossier créé depuis un mail (lu dans ton Gmail)" }], createdAt: new Date().toISOString() };
         } else c = structuredClone(c);
-        appliquer(c, r, mail);
+        appliquer(c, r, mail, moi);
         const seul = !!g.jeton && c.reponseMail && c.reponseMail.gmailId === mail.id && validerSeul(c, profil, toutes);   // sans Gmail branché, rien ne peut partir seul
         if (seul) auto++;
         await ecrireCand(sb, g.owner, c);
@@ -452,10 +460,16 @@ export async function envoyerValides(sb, cp, g, gm) {
   return faits;
 }
 
+// Les adresses de la personne elle-même : e-mail du compte, Gmail relié, adresse de son CV
+async function mesAdresses(sb, g, profil) {
+  let compte = "";
+  try { compte = (await sb.auth.admin.getUserById(g.owner))?.data?.user?.email || ""; } catch {}
+  return [compte, g.email, profil?.email].map((a) => String(a || "").trim().toLowerCase()).filter(Boolean);
+}
 async function relancesDe(sb, g, gm) {
   const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
   const relire = async (id) => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "candidatures/" + id).maybeSingle(); return x ? { ...x.data, id } : null; };
-  return relancer({ sb, owner: g.owner, gm, mime, profil: prof?.data || {}, lireCands: () => lireCands(sb, g.owner), relire, ecrire: (c) => ecrireCand(sb, g.owner, c), pousser, max: MAX_ENVOIS });
+  return relancer({ sb, owner: g.owner, gm, mime, profil: prof?.data || {}, moi: await mesAdresses(sb, g, prof?.data), lireCands: () => lireCands(sb, g.owner), relire, ecrire: (c) => ecrireCand(sb, g.owner, c), pousser, max: MAX_ENVOIS });
 }
 
 // ---------- Toutes les boîtes connectées ----------

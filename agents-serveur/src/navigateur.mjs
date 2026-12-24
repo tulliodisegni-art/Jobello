@@ -46,21 +46,46 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
   if (!panne) cacheDns.set(h, { v, t: Date.now() }); // une panne DNS passagère n'est pas gardée en mémoire
   return v;
 }
-// Les redirections ne repassent pas par context.route : pour les pages, images et appels de la page, on va chercher la réponse
-// nous-mêmes sans suivre la redirection, on vérifie la destination, puis on rend la réponse au navigateur (qui redemande la suite, revérifiée).
-// 2e passe du 23/12/2026 : TOUS les types (scripts, feuilles de style, polices, médias…) ; avant, seuls quelques-uns l'étaient.
+// Une redirection rendue au navigateur est suivie SANS repasser par context.route : toute la chaîne doit être vue ici.
+// Chaque requête est faite par la garde sans suivre la redirection, et chaque destination est vérifiée.
+// - Page ou cadre : le navigateur reçoit un renvoi (nouvelle requête, donc revérifiée ici) : l'adresse affichée reste la vraie.
+// - Le reste (et les renvois 307/308 d'un formulaire, qui gardent les données) : la garde suit la chaîne et rend la réponse finale.
+// 2e passe du 23/12/2026 : TOUS les types (scripts, feuilles de style, polices…) ; avant, seuls quelques-uns l'étaient.
+const SAUTS_MAX = 10;
+const sauts = new WeakMap(); // page → nombre de renvois de suite
 export async function garderReseau(route) {
   const req = route.request(), url = req.url();
   if (await hoteInterne(url)) return route.abort("blockedbyclient");
-  // médias et flux (vidéo, EventSource) : pas lus d'un bloc en mémoire ; l'adresse est vérifiée ci-dessus, et la page ne peut pas lire leur contenu d'un autre site
-  if (!/^https?:/i.test(url) || req.resourceType() === "media" || req.resourceType() === "eventsource") return route.continue();
-  let rep;
-  try { rep = await route.fetch({ maxRedirects: 0 }); } catch { return route.abort("failed"); }
-  const loc = rep.status() >= 300 && rep.status() < 400 ? rep.headers()["location"] : "";
-  if (loc) {
-    let cible; try { cible = new URL(loc, url).href; } catch { return route.abort("blockedbyclient"); }
-    if (await hoteInterne(cible)) return route.abort("blockedbyclient");
+  if (!/^https?:/i.test(url)) return route.continue();
+  // médias et flux (vidéo, EventSource) : ne se lisent pas d'un bloc, leurs redirections ne pourraient pas être vérifiées ;
+  // l'agent n'en a pas besoin pour remplir un formulaire
+  if (req.resourceType() === "media" || req.resourceType() === "eventsource") return route.abort("blockedbyclient");
+  const navigation = req.isNavigationRequest();
+  let ici = url, methode = req.method(), corps, rep;
+  for (let n = 0; ; n++) {
+    try {
+      const entetes = { ...req.headers() };
+      if (n && new URL(ici).origin !== new URL(url).origin) { delete entetes.cookie; delete entetes.authorization; }
+      rep = await route.fetch(n ? { url: ici, method: methode, headers: entetes, ...(corps ? { postData: corps } : {}), maxRedirects: 0 } : { maxRedirects: 0 });
+    } catch { return route.abort("failed"); }
+    const code = rep.status(), loc = code >= 300 && code < 400 ? rep.headers()["location"] : "";
+    if (!loc) break;
+    let cible; try { cible = new URL(loc, ici).href; } catch { return route.abort("blockedbyclient"); }
+    if (!/^https?:/i.test(cible) || (await hoteInterne(cible))) return route.abort("blockedbyclient");
+    if (n >= SAUTS_MAX) return route.abort("failed");
+    const garde = code === 307 || code === 308;
+    if (navigation && !(garde && methode !== "GET")) {
+      const page = req.frame().page(), k = (sauts.get(page) || 0) + 1;
+      if (k > SAUTS_MAX) { sauts.delete(page); return route.abort("failed"); }
+      sauts.set(page, k);
+      const js = JSON.stringify(cible).replace(/</g, "\\u003c");
+      return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "cache-control": "no-store" }, body: `<!doctype html><script>location.replace(${js})</script>` });
+    }
+    if (!garde && methode !== "GET" && methode !== "HEAD") { methode = "GET"; corps = undefined; }
+    else if (methode !== "GET" && methode !== "HEAD") corps = req.postDataBuffer() || undefined;
+    ici = cible;
   }
+  if (navigation) sauts.delete(req.frame().page());
   return route.fulfill({ response: rep });
 }
 // Garde (contrôle de sécurité du 21/12/2026) : l'adresse d'un fichier vient des données de la personne. Le serveur ne télécharge

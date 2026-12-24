@@ -2614,7 +2614,10 @@ function openSheet(html, kind) {
   sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? "");
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false; lockScroll();
   // Règle Google sur les contenus créés par IA (23/12/2026) : un petit lien discret pour signaler un texte de l'IA
-  if (SIGNALABLES.has(kind)) ov.querySelector(".sheet").insertAdjacentHTML("beforeend", lienSignaler(kind));
+  if (SIGNALABLES.has(kind)) {
+    ov.querySelector(".sheet").insertAdjacentHTML("beforeend", lienSignaler(kind));
+    ov.querySelector("[data-signaler]").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); signalerTexte(kind); });
+  }
   if (!meme) { ov.__vals = undefined; setTimeout(() => { if (sheetKind === kind) ov.__vals = valeursSheet(); }, 0); } // fiche neuve : point de départ des changements
   if (garde) {
     const sh = ov.querySelector(".sheet");
@@ -2639,9 +2642,44 @@ function fermerSheet() {
 window.fermerSheet = fermerSheet;
 var SIGNALABLES = new Set(["dossier", "doc", "docview", "mail", "limaj"]);
 function lienSignaler(kind) {
+  return `<p class="signaler"><a href="#signaler" data-signaler="${esc(kind)}">Signaler ce texte</a></p>`;
+}
+/* Règle Google (contenus créés par IA) : le signalement se fait dans l'appli. Petite fenêtre posée par-dessus la fiche (qui reste
+   telle quelle), enregistrée dans les données de la personne : signalements/<id> (date, écran, raison, précision, extrait). */
+function signalerTexte(kind) {
   const ecran = { dossier: "fiche candidature", doc: "CV ou lettre", docview: "CV ou lettre", mail: "lecture d'un mail", limaj: "message LinkedIn" }[kind] || kind;
-  const corps = `Bonjour,\n\nJe signale un texte écrit par l'IA dans Jobolino (écran : ${ecran}).\n\nLe texte en question (copie-le ici) :\n\n\nCe qui ne va pas :\n`;
-  return `<p class="signaler"><a href="mailto:contact@officinadisegni.fr?subject=${encodeURIComponent("Signaler un texte de l'IA (Jobolino)")}&body=${encodeURIComponent(corps)}">Signaler ce texte</a></p>`;
+  const sh = $("#overlay .sheet");
+  // l'extrait : le passage sélectionné, sinon le plus long texte de la fiche (lettre, message…), sinon la fiche affichée
+  const long = sh ? [...sh.querySelectorAll("textarea, #ai-letter-text, #ai-doc-text")].map((el) => ("value" in el ? el.value : el.textContent).trim()).sort((a, b) => b.length - a.length)[0] : "";
+  const extrait = (String(getSelection() || "").trim() || long || (sh ? sh.innerText : "")).slice(0, 600);
+  $("#signal-dlg")?.remove();
+  const d = document.createElement("dialog"); d.id = "signal-dlg"; d.setAttribute("aria-labelledby", "signal-t");
+  d.innerHTML = `<form style="display:grid;gap:10px"><h2 id="signal-t" style="font-size:1.2rem;margin:0">Signaler ce texte</h2>
+    ${[["faux", "C'est faux"], ["choquant", "C'est choquant"], ["autre", "Autre raison"]].map(([v, l], i) => `<label style="display:flex;gap:8px;align-items:center"><input type="radio" style="width:auto;margin:0;flex:none" name="raison" value="${v}"${i ? "" : " checked"}> ${l}</label>`).join("")}
+    <label style="display:grid;gap:4px">Précise si tu veux (facultatif)<textarea name="precision" rows="3" maxlength="1000"></textarea></label>
+    <p class="muted" role="status" style="margin:0"></p>
+    <div class="row"><button type="submit" class="primary">Envoyer</button><button type="button" class="ghost" data-annuler>Annuler</button></div></form>`;
+  d.style.cssText = "width:min(420px,calc(100% - 32px));box-sizing:border-box;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--bg);color:var(--fg)";
+  document.body.appendChild(d);
+  const f = d.querySelector("form"), msg = d.querySelector("[role=status]"), ok = f.querySelector("[type=submit]");
+  d.addEventListener("close", () => d.remove());
+  d.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); d.close(); } }); // Échap ferme cette fenêtre, pas la fiche
+  d.querySelector("[data-annuler]").addEventListener("click", () => d.close());
+  const horsLigne = "Pas de connexion : ton signalement n'est pas parti. Réessaie quand le réseau revient.";
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (navigator.onLine === false || !state.db) { msg.textContent = horsLigne; return; }
+    ok.disabled = true; msg.textContent = "J'enregistre…";
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    try {
+      await Promise.race([
+        state.db.doc("signalements/" + id).set({ date: new Date().toISOString(), ecran, raison: f.elements.raison.value, precision: f.elements.precision.value.trim(), extrait }),
+        new Promise((_, ko) => setTimeout(() => ko(new Error("délai")), 15000)),
+      ]);
+      d.close(); toast("Merci, c'est noté");
+    } catch { ok.disabled = false; msg.textContent = horsLigne; }
+  });
+  d.showModal();
 }
 function cheminEl(el, racine) { const p = []; while (el && el !== racine) { const par = el.parentElement; if (!par) break; p.unshift(`:scope > :nth-child(${[...par.children].indexOf(el) + 1})`); el = par; } return p.join(" ").replace(/ :scope/g, ""); }
 let docBack = null;
@@ -6413,7 +6451,7 @@ $("#overlay").addEventListener("change", (e) => {
   if (e.target.id === "m-target" && mailRes) { mailRes.match = e.target.value; return drawMailResult(); }
   if (e.target.id === "d-file") $("#d-file-name").textContent = e.target.files[0] ? "Sera joint : " + e.target.files[0].name : ""; });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("#overlay").hidden) return fermerSheet();
+  if (e.key === "Escape" && !$("#overlay").hidden && !$("#signal-dlg")) return fermerSheet();
   if (e.ctrlKey || e.metaKey || e.altKey || !$("#overlay").hidden || e.target.closest("input, textarea, select")) return;
   if (e.key === "n" || e.key === "N") { e.preventDefault(); openDossier(null); }
   if (e.key === "/") { e.preventDefault(); location.hash = "candidatures"; $("#q").focus(); }
