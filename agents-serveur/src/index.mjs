@@ -137,7 +137,7 @@ async function traiterUne() {
       if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
       return r;
     };
-    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
+    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);

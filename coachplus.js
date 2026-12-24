@@ -60,7 +60,7 @@
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
         const ok = !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
-        c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lien || "" };
+        c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);
       }

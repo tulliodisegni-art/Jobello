@@ -82,7 +82,7 @@ function dateRel(s: string): string | null {
   return null;
 }
 const CONTRAT = /^(CDI|CDD|Intérim|Interim|Stage|Alternance|Freelance|Indépendant|Saisonnier)\b/i;
-type Brute = { url: string; titre: string; entreprise: string; ville: string; type: string; salaire: string; date: string | null; description: string; source: string };
+type Brute = { url: string; titre: string; entreprise: string; ville: string; type: string; salaire: string; date: string | null; description: string; source: string; lienPostuler?: string };
 
 async function chercherHelloWork(quoi: string, ville: string): Promise<Brute[]> {
   const p = new URLSearchParams({ k: quoi, st: "date", d: "w" }); if (ville) p.set("l", ville);
@@ -114,7 +114,58 @@ async function commune(ville: string) {
   if (/^75/.test(c)) c = "75056"; // Paris : la commune entière
   codeCommune.set(v, c); return c;
 }
+/* France Travail par son API officielle « Offres d'emploi v2 » (24/12/2026) : contrairement à la page de résultats,
+   elle donne le lien du bouton « Postuler » quand il mène au site de l'employeur ou d'un partenaire (contact.urlPostulation,
+   origineOffre). Coach+ l'ouvre alors directement : la page France Travail refuse parfois les serveurs (« Erreur contrôle accès »).
+   Gratuite, mais il faut une application déclarée sur francetravail.io (secrets FT_CLIENT_ID et FT_CLIENT_SECRET de la fonction).
+   Sans ces secrets, ou si l'API ne répond pas, on garde la lecture de la page de résultats publique (sans lien direct). */
+const FT_ID = Deno.env.get("FT_CLIENT_ID") || "", FT_SECRET = Deno.env.get("FT_CLIENT_SECRET") || "";
+let jetonFT: { v: string; fin: number } | null = null;
+async function jetonFranceTravail(): Promise<string> {
+  if (!FT_ID || !FT_SECRET) return "";
+  if (jetonFT && jetonFT.fin > Date.now() + 60000) return jetonFT.v;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch("https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=%2Fpartenaire", {
+      method: "POST", signal: ctrl.signal, headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "client_credentials", client_id: FT_ID, client_secret: FT_SECRET, scope: "api_offresdemploiv2 o2dsoffre" }) });
+    if (!r.ok) { console.log("ft jeton", r.status); return ""; }
+    const j = await r.json(); if (!j.access_token) return "";
+    jetonFT = { v: String(j.access_token), fin: Date.now() + (+j.expires_in || 1400) * 1000 }; return jetonFT.v;
+  } catch (e) { console.log("ft jeton", String(e).slice(0, 80)); return ""; } finally { clearTimeout(t); }
+}
+// Lien « Postuler » direct : une adresse https qui ne soit pas France Travail (sinon rien, l'offre garde son lien France Travail)
+function lienDirect(o: Record<string, any>): string {
+  const c = o.contact || {}, og = o.origineOffre || {};
+  const brut = [c.urlPostulation, ...((og.partenaires || []) as Record<string, string>[]).map((p) => p && p.url), og.urlOrigine,
+    ...[c.coordonnees1, c.coordonnees2, c.coordonnees3, c.commentaire, c.courriel].map((x) => (String(x || "").match(/https?:\/\/[^\s"'<>]+/) || [""])[0])];
+  for (const x of brut) {
+    let u: URL; try { u = new URL(String(x || "").trim()); } catch { continue; }
+    if (u.protocol !== "https:" && u.protocol !== "http:") continue;
+    if (/(^|\.)(francetravail|pole-emploi)\.(fr|io)$/i.test(u.hostname)) continue;
+    return u.href;
+  }
+  return "";
+}
+async function chercherFranceTravailApi(quoi: string, ville: string, rayon: number): Promise<Brute[] | null> {
+  const jeton = await jetonFranceTravail(); if (!jeton) return null;
+  const p = new URLSearchParams({ motsCles: quoi, publieeDepuis: "7", sort: "1", range: "0-49" });
+  const c = await commune(ville); if (c) { p.set("commune", c); p.set("distance", String(Math.min(Math.max(rayon, 5), 200))); }
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch(`https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search?${p}`, { signal: ctrl.signal, headers: { Authorization: `Bearer ${jeton}`, Accept: "application/json" } });
+    if (r.status === 204) return [];
+    if (!r.ok) { console.log("ft api", r.status); return null; }
+    const j = await r.json();
+    return ((j.resultats || []) as Record<string, any>[]).filter((o) => o.id && o.intitule).map((o) => ({
+      url: `https://candidat.francetravail.fr/offres/recherche/detail/${o.id}`, titre: String(o.intitule), entreprise: String(o.entreprise?.nom || ""),
+      ville: String(o.lieuTravail?.libelle || ""), type: o.typeContrat === "MIS" ? "Intérim" : o.typeContrat === "SAI" ? "CDD" : String(o.typeContrat || ""), salaire: String(o.salaire?.libelle || ""),
+      date: String(o.dateActualisation || o.dateCreation || "").slice(0, 10) || null, description: String(o.description || "").slice(0, 4000),
+      source: "France Travail", lienPostuler: lienDirect(o) }));
+  } catch (e) { console.log("ft api", String(e).slice(0, 80)); return null; } finally { clearTimeout(t); }
+}
 async function chercherFranceTravail(quoi: string, ville: string, rayon: number): Promise<Brute[]> {
+  const api = await chercherFranceTravailApi(quoi, ville, rayon); if (api) return api;
   const p = new URLSearchParams({ motsCles: quoi, emission: "7", tri: "1" });
   const c = await commune(ville); if (c) { p.set("lieux", c); p.set("rayon", String([5, 10, 20, 30, 40, 50, 60].find((x) => x >= rayon) || 60)); }
   const pg = await lirePage(`https://candidat.francetravail.fr/offres/recherche?${p}`); if (!pg) return [];
@@ -355,7 +406,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       if (n.mode === "prestataire" && sansPresta) continue;
       if (n.mode === "prestataire" && fiche.typeEntreprise === "direct" && n.score < 50) continue;
       nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: ct, salaire: o.salaire, source: o.source, date: o.date || "",
-        description: o.description, recherche: q, auto: true, ...n });
+        description: o.description, recherche: q, auto: true, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...n });
     }
   }
   // sites carrières collés par la personne : même tri que le reste (au plus 15 sites, 3 à la fois)
