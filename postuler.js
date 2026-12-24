@@ -691,15 +691,18 @@
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.
     const reponse = await confirmerPartage(o, hote);
-    if (reponse !== true) { if (reponse === false) fait(); return; }
+    // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
+    if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } return; }
     try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
     fait();
     try {
       if (typeof offerByUrl === "function" && offerByUrl(url) && typeof prepDossier === "function" && !sansCle()) { await prepDossier(url, document.createElement("button")); return; }
       await demanderDossier(o);
-      toast(window.jobelloCoachPlus && window.jobelloCoachPlus()
+      const dit = window.jobelloCoachPlus && window.jobelloCoachPlus()
         ? "Offre reçue ✓ Son dossier se prépare, puis ton agent envoie la candidature tout seul."
-        : "Offre reçue ✓ Son dossier arrive dans Candidatures d'ici une heure environ.");
+        : "Offre reçue ✓ Son dossier arrive dans Candidatures d'ici une heure environ.";
+      toast(dit);
+      if (window.jbFenetreFin && !(typeof demandeOf === "function" && !demandeOf(o))) window.jbFenetreFin(dit);
     } catch { toast("L'offre n'a pas pu être ajoutée. Réessaie."); }
   })(0);
 })();
