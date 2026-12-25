@@ -60,9 +60,9 @@ window.JB_PLATEFORMES = [
   {"id":"adecco","nom":"Adecco","metiers":["interim"],"alerte_url":"https://www.adecco.com/fr-fr/offres-emploi","expediteurs":[],"alerte_mail":"inconnu"},
   {"id":"qapa","nom":"Qapa","metiers":["interim"],"alerte_url":"https://jobs.qapa.fr/offres-d-emploi/rechercher-une-offre-d-emploi","expediteurs":[],"alerte_mail":"inconnu"},
   {"id":"manpower","nom":"Manpower","metiers":["interim"],"alerte_url":"http://www.manpower.fr/candidats/trouver-un-emploi/tous-vos-services-candidat","expediteurs":[],"alerte_mail":"oui"},
-  {"id":"randstad","nom":"Randstad","metiers":["interim"],"alerte_url":"https://www.randstad.fr/emploi/s-btp/","expediteurs":[],"alerte_mail":"oui"},
+  {"id":"randstad","nom":"Randstad","metiers":["interim"],"alerte_url":"https://www.randstad.fr/emploi/","expediteurs":[],"alerte_mail":"oui"},
   {"id":"proman","nom":"Proman","metiers":["interim"],"alerte_url":"https://www.proman-emploi.fr/","expediteurs":[],"alerte_mail":"inconnu"},
-  {"id":"synergie","nom":"Synergie","metiers":["interim"],"alerte_url":"https://www.synergie.fr/trouver-un-emploi/secteurs/transports-logistique","expediteurs":[],"alerte_mail":"oui"},
+  {"id":"synergie","nom":"Synergie","metiers":["interim"],"alerte_url":"https://www.synergie.fr/","expediteurs":[],"alerte_mail":"oui"},
   {"id":"crit","nom":"Crit","metiers":["interim"],"alerte_url":"https://www.crit-job.com/","expediteurs":[],"alerte_mail":"inconnu"},
   {"id":"temporis","nom":"Temporis","metiers":["interim"],"alerte_url":"https://www.temporis-franchise.fr/emplois","expediteurs":[],"alerte_mail":"inconnu"},
   {"id":"staffme","nom":"StaffMe","metiers":["interim"],"alerte_url":"https://www.staffme.fr/","expediteurs":[],"alerte_mail":"inconnu"},
@@ -79,7 +79,7 @@ window.jbPlateformesPour = function choix(profil) {
   var p = profil || {}, f = p.fiche || {};
   var t = " " + [p.titre].concat(p.postes || [], f.secteurs || []).filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ") + " ";
   var REGLES = {
-    sante: / (sante|infirmi\w*|aide soignant\w*|soignant\w*|pharma\w*|medecin|medica\w*|laboratoire|auxiliaire de vie|kine\w*|clinique|hopital|sages? femmes?|maieuticien\w*|ides?|idels?|ibodes?|iades?|puericult\w*|brancardi\w*|ambulanci\w*) /,
+    sante: / (sante|infirmi\w*|aide soignant\w*|soignant\w*|pharma\w*|medecin|medica\w*|laboratoire|auxiliaire de vie|kine\w*|clinique|hopital|sages? femmes?|maieuticien\w*|ides?|idels?|ibodes?|iades?|puericult\w*|brancardi\w*|ambulanci\w*|ash|as de (nuit|jour)) /,
     social: / (social\w*|educateur\w*|educatrice\w*|animat\w*|creche|petite enfance|auxiliaire de vie|aide a domicile) /,
     commerce: / (vente|vendeu\w*|commercial\w*|caissi\w*|magasin|boutique|retail|commerce|clientele|distribution) /,
     hotellerie: / (hotel\w*|restauration|restaurant\w*|serveu\w*|cuisin\w*|barman|barmaid|receptionniste|patissi\w*|boulang\w*) /,

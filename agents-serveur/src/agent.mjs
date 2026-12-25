@@ -111,7 +111,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   // tour 11 : noté dans la fiche avant un clic qui peut envoyer, pour ne pas la remettre en file si le serveur s'arrête
   let note = false, rempli = false;
   const noter = async () => (note ||= !t.noterClic || await t.noterClic().catch(() => false));
-  const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer/i.test(`${e?.texte || ""} ${e?.label || ""}`); };
+  const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   const MAINS = { compte: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {

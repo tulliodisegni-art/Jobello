@@ -9,7 +9,7 @@ function choix(profil) {
   var p = profil || {}, f = p.fiche || {};
   var t = " " + [p.titre].concat(p.postes || [], f.secteurs || []).filter(Boolean).join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ") + " ";
   var REGLES = {
-    sante: / (sante|infirmi\w*|aide soignant\w*|soignant\w*|pharma\w*|medecin|medica\w*|laboratoire|auxiliaire de vie|kine\w*|clinique|hopital|sages? femmes?|maieuticien\w*|ides?|idels?|ibodes?|iades?|puericult\w*|brancardi\w*|ambulanci\w*) /,
+    sante: / (sante|infirmi\w*|aide soignant\w*|soignant\w*|pharma\w*|medecin|medica\w*|laboratoire|auxiliaire de vie|kine\w*|clinique|hopital|sages? femmes?|maieuticien\w*|ides?|idels?|ibodes?|iades?|puericult\w*|brancardi\w*|ambulanci\w*|ash|as de (nuit|jour)) /,
     social: / (social\w*|educateur\w*|educatrice\w*|animat\w*|creche|petite enfance|auxiliaire de vie|aide a domicile) /,
     commerce: / (vente|vendeu\w*|commercial\w*|caissi\w*|magasin|boutique|retail|commerce|clientele|distribution) /,
     hotellerie: / (hotel\w*|restauration|restaurant\w*|serveu\w*|cuisin\w*|barman|barmaid|receptionniste|patissi\w*|boulang\w*) /,

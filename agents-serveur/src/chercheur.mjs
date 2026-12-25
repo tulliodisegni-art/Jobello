@@ -10,7 +10,7 @@ import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
-import { cleOffre, liensDe, lienNet } from "./doublon.mjs";
+import { cleOffre, memeCle, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot } from "./navigateur.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
@@ -240,8 +240,9 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   if (!cv || cv.texte.length < 200) return { ignore: "pas de CV de base" };
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
   // déjà en fiche (autre alerte, envoyée à la main…) : par adresse, ou société + intitulé
-  const liens = new Set(cands.flatMap(liensDe)), postes = new Set(cands.map((c) => cleOffre(c.entreprise, c.poste)).filter(Boolean));
-  const enFiche = (o) => liensDe(o).some((l) => liens.has(l)) || postes.has(cleOffre(o.entreprise, o.titre));
+  const liens = new Set(cands.flatMap(liensDe)), postes = cands.map((c) => cleOffre(c.entreprise, c.poste, c.ville)).filter(Boolean);
+  const cleDe = (o) => cleOffre(o.entreprise, o.titre, o.ville);
+  const enFiche = (o) => liensDe(o).some((l) => liens.has(l)) || postes.some((k) => memeCle(k, cleDe(o)));
   const parSociete = {};
   for (const c of cands) { const k = normSoc(c.entreprise); if (k && jours(c.createdAt) != null && jours(c.createdAt) < 60) parSociete[k] = (parSociete[k] || 0) + 1; }
   const sansPresta = profil.prestataires === "non" || (profil.fiche && profil.fiche.typeEntreprise === "direct");
@@ -278,7 +279,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const gardees = []; let notees = 0;
   for (const o of offres) {
     if (gardees.length >= objectif) break;
-    if (gardees.some((g) => (cleOffre(o.entreprise, o.titre) && cleOffre(g.o.entreprise, g.o.titre) === cleOffre(o.entreprise, o.titre)) || liensDe(g.o).some((l) => liensDe(o).includes(l)))) continue;
+    if (gardees.some((g) => memeCle(cleDe(g.o), cleDe(o)) || liensDe(g.o).some((l) => liensDe(o).includes(l)))) continue;
     const k = normSoc(o.entreprise);
     if (k && (parSociete[k] || 0) >= MAX_PAR_SOCIETE) continue;
     let n = null;
@@ -352,7 +353,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     const { error } = await sb.from("docs").insert(ecrits);
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
-    liensDe(ecrits[2].data).forEach((l) => liens.add(l)); postes.add(cleOffre(o.entreprise, o.titre));
+    liensDe(ecrits[2].data).forEach((l) => liens.add(l)); postes.push(cleDe(o));
     if (raisonToi) aToi++;
     if (ch.sansEnvoi) { retenues++; continue; }
     laissees.push({ o, idCand });

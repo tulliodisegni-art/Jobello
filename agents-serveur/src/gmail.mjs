@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
-import { validerSeul, relancer, expediteurConnu, relais } from "./reponses.mjs";
+import { validerSeul, relancer, expediteurConnu, relais, pasParti } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
 import { estDemo } from "./demo.mjs";
 import { accesMails, reglagesMails, PLAFOND_MAILS_USD } from "./proprio.mjs";
@@ -156,7 +156,7 @@ function boite(acces, peutLire = true) {
   const appel = async (chemin, opt = {}) => {
     const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/" + chemin, { ...opt, headers: { authorization: "Bearer " + acces, ...(opt.headers || {}) } });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error("Gmail " + r.status + " " + (j.error?.message || ""));
+    if (!r.ok) throw Object.assign(new Error("Gmail " + r.status + " " + (j.error?.message || "")), { statut: r.status });
     return j;
   };
   return {
@@ -513,19 +513,25 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       histo(`Réponse automatique pas envoyée : ${bloque}. Elle attend que tu la valides`); await ecrireCand(sb, g.owner, c);
     }
     if (bloque === "" && R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
-      let parti = false;
+      let parti = false, tente = false;
       try {
         // relue juste avant : un autre passage (ou l'appli) a pu la changer
         c = await relire(); const F = c?.reponseMail;
         if (!F || F.enCours || F.envoye || F.valide !== true || F.draft !== R.draft || F.a !== R.a) continue;
         c.reponseMail = { ...F, enCours: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
-        await gm.envoyer(mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" }), R.gmailThread || undefined);
+        const brut = mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" });
+        tente = true; await gm.envoyer(brut, R.gmailThread || undefined);
         parti = true;
         c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
         histo(R.envoyeAuto ? `Réponse automatique envoyée à ${R.a} depuis ton Gmail` : `Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
         await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, R.envoyeAuto ? `Réponse automatique envoyée à ${R.a}. Tu peux la relire sur la fiche.` : `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
-      } catch (e) { console.error("gmail réponse :", e.message); c = await relire(); if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+      } catch (e) {
+        console.error("gmail réponse :", e.message); c = await relire();
+        // tour 12 : coupure, délai ou erreur de Gmail après l'appel : le mail a pu partir, on ne le renvoie jamais
+        if (c && tente && !parti && !pasParti(e)) await aVerifier("Réponse au recruteur", { reponseMail: { ...c.reponseMail, valide: false, enCours: null, erreur: A_VERIFIER } });
+        else if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); }
+      }
       c = await relire(); if (!c) continue;
     }
     // 2. Remerciement validé
@@ -536,20 +542,27 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         continue;
       }
       if (!okMail(M.a) || relais(M.a)) { c.mailAuto = { ...M, statut: "sans_adresse", valide: false }; await ecrireCand(sb, g.owner, c); continue; }
+      let tente = false;
       try {
         c.mailAuto = { ...M, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const en = /^(dear|hello|hi)\b/i.test(M.texteVoulu.trim());
-        await gm.envoyer(mime({ a: M.a, objet: en ? `Thank you for our conversation, ${c.poste || ""}`.trim() : `Merci pour notre échange, ${c.poste || ""}`.trim(), texte: M.texteVoulu }));
+        const brut = mime({ a: M.a, objet: en ? `Thank you for our conversation, ${c.poste || ""}`.trim() : `Merci pour notre échange, ${c.poste || ""}`.trim(), texte: M.texteVoulu });
+        tente = true; await gm.envoyer(brut);
         c = await relire(); c.mailAuto = { ...c.mailAuto, statut: "envoye", envoyeLe: new Date().toISOString(), texte: M.texteVoulu }; c.remerciement = today(); c.messageMerci = M.texteVoulu;
         histo(`Mail de remerciement envoyé à ${M.a} depuis ton Gmail (validé par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("merci:" + id);
         await pousser(sb, g.owner, "auto-merci:" + id + ":" + (M.appelLe || ""), `Ton remerciement à ${c.entreprise || "l'entreprise"} est parti`, `Envoyé à ${M.a}, comme tu l'as validé.`, "./?ouvrir=" + id);
-      } catch (e) { console.error("gmail merci :", e.message); c = await relire(); if (c) { c.mailAuto = { ...c.mailAuto, statut: "erreur", valide: false, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+      } catch (e) {
+        console.error("gmail merci :", e.message); c = await relire();
+        if (c && tente && !pasParti(e)) await aVerifier("Mail de remerciement", { mailAuto: { ...c.mailAuto, statut: "erreur", valide: false, raison: A_VERIFIER } });
+        else if (c) { c.mailAuto = { ...c.mailAuto, statut: "erreur", valide: false, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); }
+      }
       c = await relire(); if (!c) continue;
     }
     // 3. Réponse au recruteur pour un dossier de compétences, validée (bouton « Créer le dossier de compétences », dossier.mjs)
     const D = c.dossierCompetences;
     if (D && ["reponse_validee", "envoi_en_cours"].includes(D.statut) && D.valide === true && String(D.reponse || "").trim() && !D.reponseEnvoyeeLe) {
       if (!okMail(D.a) || relais(D.a)) { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison: "Il manque l'adresse de la personne : ajoute-la puis valide" }; await ecrireCand(sb, g.owner, c); continue; }
+      let tente = false;
       try {
         if (D.statut === "envoi_en_cours") {
           if (!recent(D.enCoursLe)) await aVerifier("Dossier de compétences", { dossierCompetences: { ...D, statut: "reponse_a_valider", valide: false, raison: A_VERIFIER } });
@@ -557,11 +570,16 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         }
         c.dossierCompetences = { ...D, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const en = /^(dear|hello|hi)\b/i.test(D.reponse.trim());
-        await gm.envoyer(mime({ a: D.a, objet: en ? "Re: Skills file completed" : "Re: Dossier de compétences complété", texte: D.reponse, enReponseA: D.messageId || "" }), D.gmailThread || undefined);
+        const brut = mime({ a: D.a, objet: en ? "Re: Skills file completed" : "Re: Dossier de compétences complété", texte: D.reponse, enReponseA: D.messageId || "" });
+        tente = true; await gm.envoyer(brut, D.gmailThread || undefined);
         c = await relire(); c.dossierCompetences = { ...c.dossierCompetences, statut: "fait", reponseEnvoyeeLe: new Date().toISOString(), reponseEnvoyee: D.reponse };
         histo(`Réponse envoyée à ${D.a} depuis ton Gmail : dossier de compétences complété (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("dossier:" + id);
         await pousser(sb, g.owner, "dossier-fait:" + id + ":" + (D.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, `Dossier de compétences complété : envoyé à ${D.a}, comme tu l'as validé.`, "./?ouvrir=" + id);
-      } catch (e) { console.error("gmail dossier :", e.message); c = await relire(); if (c) { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: "L'envoi a échoué : " + String(e.message).slice(0, 100) }; await ecrireCand(sb, g.owner, c); } }
+      } catch (e) {
+        console.error("gmail dossier :", e.message); c = await relire();
+        if (c && tente && !pasParti(e)) await aVerifier("Dossier de compétences", { dossierCompetences: { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: A_VERIFIER } });
+        else if (c) { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: "L'envoi a échoué : " + String(e.message).slice(0, 100) }; await ecrireCand(sb, g.owner, c); }
+      }
       c = await relire(); if (!c) continue;
     }
     // 4. Candidature par e-mail validée (CV et lettre en PDF joints)
@@ -582,13 +600,14 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       if (arret) { await retenir(); continue; }
       const fichiers = (c.envoi?.fichiers || []).filter((f) => f.url && ["cv", "lettre"].includes(f.type));
       if (fichiers.length < 2) { await pousser(sb, g.owner, "mail-cand-pdf:" + id + ":" + (C.valideLe || ""), "Ouvre Jobolino pour créer tes PDF", `Ta candidature à ${c.entreprise || "l'entreprise"} est validée : j'attends ton CV et ta lettre en PDF, ils se créent quand tu ouvres l'appli.`, "./?ouvrir=" + id); continue; }
-      let parti = false;
+      let parti = false, tente = false;
       try {
         c = await relire(); const F = c?.mailCandidature;
         if (!F || F.statut !== "valide" || F.valide !== true || F.envoyeLe || F.a !== C.a) continue;
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
-        await gm.envoyer(mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj }));
+        const brut = mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj });
+        tente = true; await gm.envoyer(brut);
         parti = true;
         c = await relire();
         c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };
@@ -597,7 +616,11 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         histo(`Candidature envoyée par e-mail à ${C.a} depuis ton Gmail (CV et lettre joints), validée par toi`); await ecrireCand(sb, g.owner, c); n++; faits.push("candidature:" + id);
         await cp.from("envois").insert({ owner: g.owner, cand_id: id, fin: new Date().toISOString(), resultat: "envoyee", action: "email", raison: "Envoyée depuis Gmail", cout_usd: 0 });
         await pousser(sb, g.owner, "mail-cand:" + id + ":" + (C.valideLe || ""), `Ta candidature à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée par e-mail à ${C.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
-      } catch (e) { console.error("gmail candidature :", e.message); c = await relire(); if (c) { c.mailCandidature = { ...c.mailCandidature, statut: parti ? "envoi_en_cours" : "erreur", valide: parti, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); } }
+      } catch (e) {
+        console.error("gmail candidature :", e.message); c = await relire();
+        if (c && tente && !parti && !pasParti(e)) await aVerifier("Candidature par e-mail", { mailCandidature: { ...c.mailCandidature, statut: "erreur", valide: false, raison: A_VERIFIER } });
+        else if (c) { c.mailCandidature = { ...c.mailCandidature, statut: parti ? "envoi_en_cours" : "erreur", valide: parti, raison: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); }
+      }
     }
   }
   return faits;

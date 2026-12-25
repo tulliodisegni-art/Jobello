@@ -19,6 +19,8 @@ export const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d
 export const okMail = (a) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(String(a || "").trim());
 // adresses relais (et plateformes) : on n'y écrit jamais, le message n'arriverait à personne
 export const relais = (a) => /no[-_.]?reply|ne[-_.]?pas[-_.]?repondre|do[-_.]?not[-_.]?reply|notification|mailer-daemon|@([^@]*\.)?(indeed|indeedemail|indeedmail|linkedin|hellowork|welcometothejungle|apec|glassdoor|meteojob|cadremploi|monster|jooble|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
+// Refus net de Gmail (4xx) : le mail n'est pas parti. Coupure, délai, 408, 5xx ou réponse perdue : il a pu partir.
+export const pasParti = (e) => e?.statut >= 400 && e.statut < 500 && e.statut !== 408;
 const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 /* L'expéditeur du mail est-il connu de la candidature ? Adresse notée par la personne sur la fiche, ou domaine exactement au nom de la société
@@ -207,15 +209,17 @@ export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire,
     if (faits.length >= max || duJour + faits.length >= MAX_PAR_JOUR) break;
     let c = await relire(c0.id); if (!c || !aRelancer([c], profil, moi).length) continue;
     const a = adresseRecruteur(c, [...moi, profil.email]), dernier = nbRelances(c) >= 1, en = langue(c) === "en";
+    let tente = false, texte = "";
     try {
       const ecrit = dernierEnvoi(await lireCands(), a);
       if (ecrit && plusJours(ecrit, 7) > today()) { c.prochaineRelance = plusJours(ecrit, 7); await ecrire(c); continue; }
       const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
       if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }
-      const texte = texteRelance(c, profil);
+      texte = texteRelance(c, profil);
       c.relanceAuto = { enCours: new Date().toISOString() }; await ecrire(c);
       const fil = [...(c.mails || [])].reverse().find((m) => m.gmailThread && (m.email || "").toLowerCase() === a.toLowerCase());
-      await gm.envoyer(mime({ a, objet: en ? `My application for the ${posteNet(c) || c.poste || ""} position`.replace(/\s+/g, " ") : `Ma candidature au poste ${dePoste(c.poste || "")}`.trim(), texte }), fil ? fil.gmailThread : undefined);
+      const brut = mime({ a, objet: en ? `My application for the ${posteNet(c) || c.poste || ""} position`.replace(/\s+/g, " ") : `Ma candidature au poste ${dePoste(c.poste || "")}`.trim(), texte });
+      tente = true; await gm.envoyer(brut, fil ? fil.gmailThread : undefined);
       c = await relire(c.id);
       if (c.statut !== "entretien") c.statut = "relancee";
       c.prochaineRelance = dernier ? "" : plusJours(today(), 7);
@@ -225,7 +229,17 @@ export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire,
       await pousser(sb, owner, "relance:" + c.id + ":" + today(), `J'ai relancé ${c.entreprise || "le recruteur"}`, `Relance envoyée à ${a} depuis ton Gmail.${dernier ? " C'était la dernière." : " Prochaine dans 7 jours s'il ne répond pas."}`, "./?ouvrir=" + c.id);
     } catch (e) {
       console.error("relance :", e.message);
-      c = await relire(c.id); if (c) { c.relanceAuto = { erreur: String(e.message).slice(0, 120), le: new Date().toISOString() }; c.prochaineRelance = plusJours(today(), 1); await ecrire(c); }
+      c = await relire(c.id);
+      // tour 12 : elle a pu partir : comptée comme faite (jamais refaite le lendemain), à vérifier par la personne
+      if (c && tente && !pasParti(e)) {
+        const dit = "À vérifier par toi : la relance a été interrompue, elle est peut-être déjà partie. Regarde tes mails envoyés.";
+        if (c.statut !== "entretien") c.statut = "relancee";
+        c.prochaineRelance = dernier ? "" : plusJours(today(), 7);
+        c.relanceAuto = { le: new Date().toISOString(), a, texte, aVerifier: true };
+        c.historique = [...(c.historique || []), { date: today(), texte: `Relance à ${a} : ${dit}` }];
+        await ecrire(c);
+        await pousser(sb, owner, "a-verifier:" + c.id + ":" + today(), `À vérifier : ${c.entreprise || "une relance"}`, dit, "./?ouvrir=" + c.id);
+      } else if (c) { c.relanceAuto = { erreur: String(e.message).slice(0, 120), le: new Date().toISOString() }; c.prochaineRelance = plusJours(today(), 1); await ecrire(c); }
     }
   }
   return faits;
