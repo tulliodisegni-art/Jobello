@@ -578,9 +578,32 @@
     else if ($(d, "#jb-own")) $(d, "#jb-own").onclick = async () => { const c = prompt("Code propriétaire"); if (!c) return; if (await window.jobelloOwnerCode(c)) { d.remove(); window.jobelloSettings(); } else alert("Code incorrect"); };
     $(d, "#jb-imp").onclick = () => $(d, "#jb-file").click();
     $(d, "#jb-file").onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return; const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Import en cours…";
-      try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} élément${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}.`; window.jobelloRefresh(); }
-      catch (x) { err.className = "err"; err.textContent = "Import impossible : " + (x.message || x); }
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return; const err = $(d, "#jb-err");
+      // 25/12/2026 : fichier vérifié, et rien d'écrasé sans le dire (une vieille sauvegarde remettait d'anciennes fiches par-dessus les récentes)
+      let j = null; try { j = JSON.parse(await f.text()); } catch (x) {}
+      if (!j || typeof j !== "object" || !j.docs || typeof j.docs !== "object") { err.className = "err"; err.textContent = "Ce fichier n'est pas une sauvegarde Jobolino (fichier « jobolino-mes-donnees-….json » créé par « Exporter »)."; return; }
+      err.className = "err info"; err.textContent = "Lecture de la sauvegarde…";
+      let deja = 0; try { const db = await window.claude.use("db"); for (const p of Object.keys(j.docs)) if (!AUTRES_APPLIS.test(p) && (await db.doc(p).get()).exists) deja++; } catch (x) {}
+      let mode = "tout";
+      if (deja) {
+        if (confirm(`${deja} élément${deja > 1 ? "s" : ""} de cette sauvegarde existe${deja > 1 ? "nt" : ""} déjà dans ton compte.\n\nOK : les remplacer par la version de la sauvegarde (les changements faits depuis seront perdus).\nAnnuler : choisir une autre façon.`)) mode = "tout";
+        else if (confirm("Ajouter seulement ce qui manque, sans toucher à ce qui existe déjà ?")) mode = "manquants";
+        else { err.textContent = "Import annulé : rien n'a changé."; return; }
+      }
+      const prog = { n: 0, total: 0 };
+      try {
+        const n = await importData(j, (m) => (err.textContent = m), { mode, prog });
+        const manque = j.fichiersManquants;
+        if (manque) { err.className = "err"; err.textContent = `Importé : ${n} élément${n > 1 ? "s" : ""}. Attention, cette sauvegarde était incomplète : ${manque.liste ? "tous tes fichiers n'y étaient pas" : manque.nombre > 1 ? manque.nombre + " fichiers n'y étaient pas" : "1 fichier n'y était pas"} (CV, lettres ou documents à remettre à la main).`; }
+        else err.textContent = `C'est fait : ${n} élément${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}.`;
+        window.jobelloRefresh();
+      }
+      catch (x) {
+        err.className = "err";
+        const reseau = !navigator.onLine || /failed to fetch|networkerror|load failed/i.test(String(x && x.message || x));
+        err.textContent = (reseau ? "Connexion coupée" : "Import interrompu (" + (x.message || x) + ")") + ` : ${prog.n} sur ${prog.total} importés. Relance le même fichier${reseau ? " quand le réseau revient" : ""} : ce qui est déjà importé sera simplement réécrit.`;
+        window.jobelloRefresh();
+      }
     };
     $(d, "#jb-exp").onclick = async () => {
       const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Export en cours…";
@@ -729,16 +752,21 @@
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
-  async function importData(j, say) {
-    const db = await window.claude.use("db"), docs = Object.entries(j.docs || {}), blobs = Object.entries(j.blobs || {});
-    let n = 0;
-    for (const [path, v] of docs) { await db.doc(path).set(v); if (++n % 10 === 0) say(`Import : ${n} / ${docs.length + blobs.length}`); }
-    for (const [id, b] of blobs) { const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; say(`Import : ${n} / ${docs.length + blobs.length}`); }
+  // mode "manquants" : ce qui existe déjà dans le compte n'est pas touché. Les données des autres applis ne sont jamais réécrites.
+  async function importData(j, say, { mode = "tout", prog = { n: 0, total: 0 } } = {}) {
+    const db = await window.claude.use("db"), docs = Object.entries(j.docs || {}).filter(([p]) => !AUTRES_APPLIS.test(p)), blobs = Object.entries(j.blobs || {}).filter(([id]) => !AUTRES_APPLIS.test(id));
+    let n = 0; prog.total = docs.length + blobs.length;
+    for (const [path, v] of docs) {
+      if (!(mode === "manquants" && (await db.doc(path).get()).exists)) { await db.doc(path).set(v); n++; }
+      if (++prog.n % 10 === 0) say(`Import : ${prog.n} / ${prog.total}`);
+    }
+    for (const [id, b] of blobs) { const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; prog.n++; say(`Import : ${prog.n} / ${prog.total}`); }
     return n;
   }
   /* Export complet (droit à la portabilité) : toutes les données Jobolino du compte, fichiers PDF et images compris.
      Les données des autres applis qui partagent le compte (Mijonote, Repz, Good Food…) ne sont pas incluses. */
-  const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf)\//;
+  // même liste que supabase/synchro-tullio.sql ; « mijonote » seul (colonne col) compte aussi
+  const AUTRES_APPLIS = /^(mijonote|goodfood|repz|qg|rc|rl|gf|mj|mach1|reparloc|cozyspots)(\/|$)/;
   const enB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = rej; r.readAsDataURL(blob); });
   async function listeFichiers(prefix, rel, rate) {
     const out = [];
@@ -746,7 +774,7 @@
       const { data, error } = await sb.storage.from("fichiers").list(prefix, { limit: 1000, offset: page * 1000 });
       if (error) rate.liste = true;
       if (error || !data || !data.length) break;
-      for (const f of data) { if (f.id) out.push(rel + f.name); else out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/", rate))); }
+      for (const f of data) { if (f.id) out.push(rel + f.name); else if (!(rel === "" && AUTRES_APPLIS.test(f.name + "/"))) out.push(...(await listeFichiers(prefix + "/" + f.name, rel + f.name + "/", rate))); }
       if (data.length < 1000) break;
     }
     return out;
