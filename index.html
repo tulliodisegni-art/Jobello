@@ -3273,17 +3273,37 @@ async function ecrireCand(c, o) {
     const data = { ...c }; delete data.id; data.updatedAt = new Date().toISOString();
     if (c.id) { const avant = state.cands.find((x) => x.id === c.id); await state.db.collection("candidatures").doc(c.id).set(data); bases.set(c, structuredClone({ ...data, id: c.id })); if (avant && avant.statut !== c.statut) window.mesure && mesure("statut_change", { statut: c.statut }); return c.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Dossier créé" }];
-    const ref = state.db.collection("candidatures").doc(); await ref.set(data); c.id = ref.id; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
+    // même identifiant d'un essai à l'autre : si la réponse s'est perdue après l'écriture, le nouvel essai ne crée pas une 2e fiche
+    const ref = c._idNeuf ? state.db.collection("candidatures").doc(c._idNeuf) : state.db.collection("candidatures").doc(); c._idNeuf = ref.id; delete data._idNeuf;
+    await ref.set(data); c.id = ref.id; delete c._idNeuf; window.mesure && mesure("candidature_ajoutee", { statut: c.statut }); return ref.id;
   } catch (e) { if (!o.silencieux) toast(refusEcriture(e)); return null; }
+}
+
+/* 25/12/2026 (audit externe) : un mail déjà parti, ou en train de partir, ne se revalide pas depuis une fiche restée ouverte
+   (l'autre appareil ou le serveur l'a envoyé entre-temps) : sinon il repartait une 2e fois. */
+// remerciement et candidature par mail : leur statut le dit ; réponse au recruteur : envoye / enCours
+const dejaParti = (m) => !!m && ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours));
+// enregistrement refusé (coupure) : la fiche ouverte reprend le champ et l'historique d'avant, sinon un autre bouton l'enregistrerait plus tard
+const garderAvant = (c, champ) => { const v = structuredClone(c[champ]), n = (c.historique || []).length; return () => { if (dejaParti(c[champ]) && !dejaParti(v)) return; /* relue : déjà partie */ if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
+async function saveSiPasParti(c, champ) {
+  let parti = false;
+  const r = await saveCand(c, { si: (cur) => !(parti = dejaParti(cur[champ])) });
+  if (!parti) return r;
+  try { const s = await relire(state.db.collection("candidatures").doc(c.id)); if (s.exists) { const cur = versFiche("candidatures", c.id, s.data()); Object.keys(c).forEach((k) => { if (!(k in cur) && k[0] !== "_") delete c[k]; }); Object.assign(c, cur); noterBase(c); } } catch (e) {}
+  toast("Ce mail est déjà parti : rien n'a été renvoyé"); drawCandSum(); return null;
 }
 
 /* 25/12/2026 4e passe : la suppression est faite tout de suite (rien ne dépend de l'appli restée ouverte) ; « Annuler »,
    pendant 20 s, réécrit la fiche telle qu'elle était, sous le même identifiant. Ses CV et lettres ne sont pas supprimés. */
 async function supprimerCand(id) {
+  // 25/12/2026 (audit externe) : son rendez-vous resterait dans le calendrier, alarme comprise ; demandé avant tout (le geste ouvre le calendrier)
+  const c0 = state.cands.find((x) => x.id === id);
+  if (c0 && window.jbCalActif && window.jbCalActif(c0) && confirm("Cet entretien est dans ton calendrier. Le retirer aussi du calendrier ?")) { try { window.jbCalRetirer(c0); } catch (e) {} }
   await enFile("candidatures/" + id, async () => {
     const ref = state.db.collection("candidatures").doc(id), s = await relire(ref);
     const data = s.exists ? structuredClone(s.data()) : null;
     await ref.delete();
+    state.cands = state.cands.filter((x) => x.id !== id); if (window.jbRappelsMaintenant) window.jbRappelsMaintenant();
     if (!data) return toast("Candidature supprimée");
     delete data.id;
     toastAnnuler("Candidature supprimée", () => enFile("candidatures/" + id, async () => {
@@ -4504,11 +4524,11 @@ async function replyValider(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
   const txt = ($("#rp-msg")?.value || R.draft || replyText(c)).trim(), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
-  btn.disabled = true;
+  btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
   const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
   c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? (R.mode === "autre" ? `Réponse validée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` : `Réponse validée : entretien du ${fmt(R.dateProp)} accepté${slots.length ? ", autres moments proposés : " + slots.join(", ") : ""}`) : "Réponse validée" });
-  if (await saveCand(c)) { toast("Validé : le mail part dans l'heure"); drawCandSum(); } else btn.disabled = false;
+  if (await saveSiPasParti(c, "reponseMail")) { toast("Validé : le mail part dans l'heure"); drawCandSum(); } else { remettre(); btn.disabled = false; }
 }
 async function replySent(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
@@ -6265,7 +6285,10 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "Lettre enregistrée. Je crée la candidature « À envoyer »…" });
     // un autre appareil (site / iPhone) a pu finir le même dossier entre-temps : jamais deux dossiers pour une offre
     if (state.cands.some((x) => x.lien === o.url)) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); if (cvAdapte) { try { await state.db.collection("documents").doc(cvAdapte).delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== cvAdapte); } throw { code: "doublon" }; }
-    const id = await saveCand(c); if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
+    let id = await saveCand(c);
+    // réponse perdue mais fiche bien écrite : on garde la lettre (la fiche pointe dessus) au lieu de l'effacer
+    if (!id && c._idNeuf) { try { const s = await relire(state.db.collection("candidatures").doc(c._idNeuf)); if (s.exists) { id = c.id = c._idNeuf; delete c._idNeuf; } } catch {} }
+    if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
     live && (live.det.save = { text: "Lettre enregistrée dans CV & lettres.\nCandidature créée avec le statut « À envoyer »." });
     // la fiche est tout de suite dans la liste en mémoire : la suite (file des offres gardées, Coach+) la retrouve sans attendre la relecture
     if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat({ ...c, id });
@@ -6611,7 +6634,7 @@ $("#overlay").addEventListener("click", async (e) => {
       return;
     }
     if (act === "ma-cancel" || act === "ma-retry" || act === "ma-ok") {
-      const c = editing; if (!c.mailAuto) return;
+      const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
       const okMail = (a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a) && !isRelay(a);
       if (act === "ma-cancel") { c.mailAuto = { ...c.mailAuto, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Mail de remerciement : pas envoyé (ton choix)" }); }
       else if (act === "ma-retry") { const a = ($("#ma-a")?.value || "").trim(); if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); c.mailAuto = { ...c.mailAuto, a, statut: "a_valider", valide: false, raison: "", demandeLe: new Date().toISOString() }; }
@@ -6621,11 +6644,11 @@ $("#overlay").addEventListener("click", async (e) => {
         c.mailAuto = { ...c.mailAuto, a, texteVoulu: txt, statut: "a_envoyer", valide: true, valideLe: new Date().toISOString(), raison: "" }; c.messageMerci = txt;
         c.historique.push({ date: todayISO(), texte: `Remerciement validé par toi : il part à ${a} depuis ton Gmail` });
       }
-      if (await saveCand(c)) { toast(act === "ma-cancel" ? "D'accord, il ne partira pas" : act === "ma-ok" ? "Validé : il part dans l'heure depuis ton Gmail" : "Relis-le, puis valide-le"); drawCandSum(); }
+      if (await (act === "ma-cancel" ? saveCand(c) : saveSiPasParti(c, "mailAuto"))) { toast(act === "ma-cancel" ? "D'accord, il ne partira pas" : act === "ma-ok" ? "Validé : il part dans l'heure depuis ton Gmail" : "Relis-le, puis valide-le"); drawCandSum(); } else remettre();
       return;
     }
     if (act === "mc-ok" || act === "mc-cancel") {
-      const c = editing, m = c.mailCandidature; if (!m) return;
+      const c = editing, m = c.mailCandidature; if (!m) return; const remettre = garderAvant(c, "mailCandidature");
       if (act === "mc-cancel") { c.mailCandidature = { ...m, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Candidature par e-mail : pas envoyée par Jobolino (ton choix)" }); }
       else {
         if (window.jobelloRefusArret && window.jobelloRefusArret()) return;
@@ -6634,7 +6657,7 @@ $("#overlay").addEventListener("click", async (e) => {
         c.mailCandidature = { ...m, a, objet, texte, statut: "valide", valide: true, valideLe: new Date().toISOString(), raison: "" };
         c.historique.push({ date: todayISO(), texte: `Candidature par e-mail validée par toi : elle part à ${a} depuis ton Gmail` });
       }
-      if (await saveCand(c)) { toast(act === "mc-cancel" ? "D'accord, elle ne partira pas" : "Validé : elle part dans l'heure, CV et lettre joints"); drawCandSum(); }
+      if (await (act === "mc-cancel" ? saveCand(c) : saveSiPasParti(c, "mailCandidature"))) { toast(act === "mc-cancel" ? "D'accord, elle ne partira pas" : "Validé : elle part dans l'heure, CV et lettre joints"); drawCandSum(); } else remettre();
       return;
     }
     if (act === "dc-ask" || act === "dc-stop") {

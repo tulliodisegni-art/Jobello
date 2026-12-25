@@ -22,6 +22,8 @@ export async function pageAppli(browser) {
 
 async function photoDe(sb, owner, profil) {
   const id = profil && profil.photoAssetId; if (!id) return null;
+  // jamais de « ../ » ni de sous-dossier : la clé du serveur lit tout le stockage, la photo doit rester dans le dossier de ce compte
+  if (!/^[\w-]{1,120}$/.test(String(id))) return null;
   try {
     const { data, error } = await sb.storage.from("fichiers").download(owner + "/" + id);
     if (error || !data) return null;
