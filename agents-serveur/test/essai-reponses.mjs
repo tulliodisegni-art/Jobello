@@ -40,7 +40,7 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   assert.ok(R.expediteurConnu("rh@recrutement.acme.fr", { entreprise: "Acme SAS" }), "domaine au nom de la société");
   assert.equal(R.expediteurConnu("rh@acme-evil.com", { entreprise: "Acme" }), false, "domaine qui commence seulement par le nom de la société");
   assert.equal(R.expediteurConnu("rh@acme.xyz", { entreprise: "Acme" }), false, "extension inhabituelle");
-  assert.deepEqual(R.aRelancer([{ id: "r", statut: "envoyee", prochaineRelance: "2000-01-01", recruteur: { email: "rh@acme.fr" } }], { accordIA: { ok: false } }), [], "accord IA retiré : aucune relance");
+  assert.deepEqual(R.aRelancer([{ id: "r", statut: "envoyee", prochaineRelance: new Date(Date.now() - 864e5).toISOString().slice(0, 10), recruteur: { email: "rh@acme.fr" } }], { accordIA: { ok: false } }), [], "accord IA retiré : aucune relance");
   assert.equal(R.expediteurConnu("x@pirate.fr", { entreprise: "Acme", contact: "x@pirate.fr", mails: [{ reel: true, email: "x@pirate.fr" }] }), false, "adresse notée par le serveur à la lecture d'un mail");
   assert.ok(!R.expediteurConnu("acme@gmail.com", { entreprise: "Acme" }), "boîte grand public");
   assert.ok(!R.expediteurConnu("rh@acme-evil.example.net", { entreprise: "Acme" }));

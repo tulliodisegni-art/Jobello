@@ -9,7 +9,8 @@ import crypto from "node:crypto";
 import { SMTPServer } from "smtp-server";
 import { simpleParser } from "mailparser";
 import Anthropic from "@anthropic-ai/sdk";
-import { gardeSesTaches } from "./proprio.mjs";
+import { accesMails } from "./proprio.mjs";
+import { estDemo } from "./demo.mjs";
 import { DOMAINE_RECEPTION, traiterMails, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
 
 const { sansHtml } = _pourEssais;
@@ -33,7 +34,7 @@ export function versMail(m, brut, boiteEmail) {
   const id = "f" + crypto.createHash("sha256").update(messageId || brut).digest("hex").slice(0, 16);
   const de = m.from?.text || "", a = m.from?.value?.[0] || {};
   return { id, thread: "", boite: boiteEmail || "", de, adresse: (a.address || "").trim(), nom: (a.name || "").trim(), objet: m.subject || "",
-    date: (m.date || new Date()).toUTCString(), messageId, texte: String(m.text || sansHtml(m.html || "") || "").trim() };
+    date: (m.date || new Date()).toUTCString(), messageId, html: m.html || "", texte: String(m.text || sansHtml(m.html || "") || "").trim() };
 }
 
 // Clic sur le lien de confirmation de Gmail (la page demande de cliquer « Confirmer » : on envoie son formulaire)
@@ -69,14 +70,15 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
     try {
       const { data: g } = await cp.from("gmail").select("*").eq("owner", owner).maybeSingle();
       if (!g) return;
-      const { data: actif } = await cp.rpc("abonne_actif", { p_owner: owner });
       const deja = new Set(g.traites || []);
       const mails = lot.mails.filter((m) => !deja.has(m.id));
       const t = { ...(g.transfert || {}), confirme: true, dernier: new Date().toISOString(), recus: ((g.transfert || {}).recus || 0) + mails.length };
       await cp.from("gmail").update({ transfert: t, traites: [...mails.map((m) => m.id), ...(g.traites || [])].slice(0, 400), maj: new Date().toISOString() }).eq("owner", owner);
-      if (!actif || !mails.length || (await gardeSesTaches(cp, owner)) === true) return;   // base muette : le mail reçu ne reviendra pas, on le range
-      const r = await traiterMails(sb, cp, g, client, mails);
-      if (r.auto && g.jeton && !g.erreur) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm); }
+      if (!mails.length) return;
+      const qui = await accesMails(cp, owner, { recu: true });   // abonné, ou mails ouverts à tous ; jamais Tullio sans proprio_par_appli
+      if (!qui) return;
+      const r = await traiterMails(sb, cp, g, client, mails, qui);
+      if (r.auto && g.jeton && !g.erreur && (await estDemo(sb, owner)) === false) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm, qui); }
       console.log("transfert", owner.slice(0, 8), ":", JSON.stringify(r));
     } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); }
     finally { occupe(false); }

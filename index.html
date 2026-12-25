@@ -5114,7 +5114,7 @@ N'invente pas de faits précis : si tu n'es pas sûr, laisse le champ vide. Pas 
    à ses passages (8h27, 12h27, 18h27) ou tout de suite si tu touches « Exécuter maintenant » sur sa page,
    et range le résultat dans la candidature (prepa, questionsEntretien). */
 const IA_SLOTS = [8 * 60 + 27, 12 * 60 + 27, 18 * 60 + 27];
-const iaTache = () => { const t = state.ia && state.ia.tache; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : window.jobelloParRelais && window.jobelloParRelais() ? "trig_invites" : window.jobelloCoachPlus && window.jobelloCoachPlus() ? "trig_coachplus" : ""; };
+const iaTache = () => { const t = state.ia && state.ia.tache; if (window.jobelloProprioParAppli && window.jobelloProprioParAppli()) return "trig_coachplus"; return /^trig_[A-Za-z0-9]+$/.test(t || "") ? t : window.jobelloParRelais && window.jobelloParRelais() ? "trig_invites" : window.jobelloCoachPlus && window.jobelloCoachPlus() ? "trig_coachplus" : ""; };
 /* Coach+ (22/12/2026) : chez les testeurs et abonnés, c'est le serveur des agents qui traite demandes/ia ; on le prévient tout de suite. */
 const iaServeur = () => { if (iaTache() === "trig_coachplus" && window.jobelloIaServeur) window.jobelloIaServeur(); };
 const iaURL = () => "https://claude.ai/code/routines/" + iaTache();
@@ -5430,7 +5430,7 @@ const repAuto = (R) => !!(R && !R.envoye && R.valide && R.a && !isRelay(R.a));
    Pour les autres, on ne propose pas « envoie pour moi » ni « depuis ton Gmail » : rien ne partirait. */
 const proprio = () => !!(window.jobelloIsOwner && window.jobelloIsOwner());
 const envoiAuto = () => proprio() || !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
-const gmailOk = () => proprio() || (envoiAuto() && !!(window.jobelloGmailOk && window.jobelloGmailOk()));
+const gmailOk = () => proprio() || !!(window.jobelloGmailOk && window.jobelloGmailOk()); // abonnés ou non (25/12/2026)
 /* 17/12/2026, RÈGLE FERME de Tullio : seules les RELANCES partent toutes seules. Remerciements, candidatures par e-mail et réponses
    aux prestataires (dossier de compétences) attendent son « Valider et envoyer » sur la fiche ; la tâche « Envois auto » n'envoie que ce qu'il a validé. */
 const merciAValider = (c) => !!(c && c.mailAuto && (c.mailAuto.statut === "a_valider" || (c.mailAuto.statut === "a_envoyer" && !c.mailAuto.valide)) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
@@ -5515,7 +5515,7 @@ function dcRepHTML(c) {
    c.dossierCompetences.statut : a_chercher (demandé par le bouton) → a_remplir → en_cours → a_repondre → reponse_a_valider → reponse_validee → fait
    (ou introuvable / bloque / cv_a_deposer). */
 const DC_EN_COURS = ["a_chercher", "a_remplir", "en_cours", "a_repondre"];
-const dcServeur = () => !proprio() && !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+const dcServeur = () => (!proprio() && !!(window.jobelloCoachPlus && window.jobelloCoachPlus())) || !!(window.jobelloProprioParAppli && window.jobelloProprioParAppli());
 function dcNextRun() {
   if (dcServeur()) return "dans quelques minutes";
   const d = new Date(), h = d.getHours(), m = d.getMinutes();
