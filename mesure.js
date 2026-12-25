@@ -1,7 +1,8 @@
 /* Mesure d'audience anonyme (PostHog, serveurs en Europe).
    Sert à voir où les gens décrochent dans l'appli (inscription, premiers pas...).
-   - 25/12/2026 4e passe : coupée tant que la personne n'a pas coché « Mesure anonyme » dans Réglages (consentement).
-     Coupée : rien n'est chargé ni envoyé. Seul ce choix est gardé sur l'appareil.
+   - 25/12/2026 4e passe : interrupteur « Mesure anonyme » dans Réglages (activée au départ, mesure d'audience exemptée de
+     consentement : anonyme, sans cookie, pour l'éditeur seul). Décochée : rien n'est chargé ni envoyé. Seul ce refus est
+     gardé sur l'appareil (clé « mesure.refus », qui reste après la déconnexion).
    - Pas d'enregistrement d'écran, pas de nom ni d'e-mail envoyés, pas de suivi entre sites.
    - Le propriétaire de l'appli n'est pas compté.
    - Si l'appli plante chez quelqu'un, l'erreur est envoyée (événement « plantage ») : Tullio reçoit une alerte sur QG.
@@ -12,12 +13,12 @@
   var APP = "jobolino";
   window.mesure = function () {};
   if (!POSTHOG_KEY) return;
-  var CHOIX = "jb.mesure", charge = false; // préfixe « jb » : oublié à la déconnexion et à la suppression du compte
-  function accord() { try { return localStorage.getItem(CHOIX) === "1"; } catch (e) { return false; } }
+  var CHOIX = "mesure.refus", charge = false; // sans préfixe jb : le refus reste après la déconnexion
+  function accord() { try { return localStorage.getItem(CHOIX) !== "1"; } catch (e) { return false; } }
   function refusNavigateur() { return navigator.doNotTrack === "1" || window.doNotTrack === "1" || !!navigator.globalPrivacyControl; }
   window.jobelloMesure = {
     ok: accord, refusNavigateur: refusNavigateur,
-    set: function (v) { try { if (v) localStorage.setItem(CHOIX, "1"); else localStorage.removeItem(CHOIX); } catch (e) {} if (v) demarrer(); }
+    set: function (v) { try { if (v) localStorage.removeItem(CHOIX); else localStorage.setItem(CHOIX, "1"); } catch (e) {} if (v) demarrer(); }
   };
   demarrer();
   function demarrer() {
