@@ -46,7 +46,10 @@ const RAYON: Record<string, number> = { "30 min": 15, "45 min": 25, "40 min à 1
 
 type Offre = Record<string, unknown> & { url: string; titre: string; entreprise: string };
 /* ---------- Sources gratuites, sans clé : HelloWork et France Travail (lecture des pages de résultats publiques) ---------- */
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+// 25/12/2026 (choix de Tullio « alertes mail + API officielles ») : on se présente honnêtement, et on ne lit plus les sites dont
+// les CGU ou le robots.txt interdisent les robots (HelloWork, LinkedIn, Jobijoba, Talent.com, page de recherche France Travail,
+// API SmartRecruiters). Leurs offres arrivent par les alertes mail transférées (agents-serveur/src/alertes.mjs).
+const UA = "JobolinoBot/1.0 (+https://officinadisegni.fr)";
 const decoder = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;|&apos;/g, "'")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)));
 const sansBalises = (s: string) => decoder(String(s || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
@@ -341,7 +344,8 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
     return out;
   }
   // SmartRecruiters : jobs.smartrecruiters.com/<Société> ou careers.smartrecruiters.com/<Société>
-  if (/smartrecruiters\.com$/.test(u.hostname)) {
+  if (/smartrecruiters\.com$/.test(u.hostname)) return []; // robots.txt de leur API : Disallow (25/12/2026)
+  if (false) {
     const co = u.pathname.split("/").filter(Boolean)[0]; if (!co) return [];
     for (const q of postes) { const r = await lireJson(`https://api.smartrecruiters.com/v1/companies/${co}/postings?q=${encodeURIComponent(q)}&limit=50`);
       for (const j of r?.content || []) garder(j.name || "", `https://jobs.smartrecruiters.com/${co}/${j.id}`, [j.location?.city, j.location?.country].filter(Boolean).join(", "), (j.releasedDate || "").slice(0, 10) || null); }
@@ -378,7 +382,7 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
   return out;
 }
 
-const SOURCES_TXT = "HelloWork, France Travail, LinkedIn, Jobijoba, Talent.com, sites carrières";
+const SOURCES_TXT = "France Travail (API officielle), sites carrières";
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const titre = norm(o.titre), desc = norm(o.titre + " " + o.description);
   // un mot compte s'il est dans le titre, ou s'il partage ses 5 premières lettres avec un mot du titre (avocat / avocate)
@@ -429,10 +433,10 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const cands = test ? [] : (await rest(`docs?owner=eq.${owner}&col=eq.candidatures&select=data->>lien`)) || [];
   cands.forEach((c: Record<string, string>) => c.lien && vus.add(c.lien));
   const limite = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
-  const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { HelloWork: 0, "France Travail": 0, LinkedIn: 0, Jobijoba: 0, "Talent.com": 0 };
+  const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { "France Travail": 0 };
   for (const q of postes) {
     // les 5 sites en même temps ; un site qui ne répond pas ne bloque pas les autres
-    const parts = await Promise.all([chercherHelloWork(motEtu(q), lieu), chercherFranceTravail(motEtu(q), lieu, rayon), chercherLinkedIn(motEtu(q), lieu, rayon), chercherJobijoba(motEtu(q), lieu), chercherTalent(motEtu(q), lieu)]
+    const parts = await Promise.all([chercherFranceTravailApi(motEtu(q), lieu, rayon).then((r) => r || [])]
       .map((p) => p.catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; })));
     const res = parts.flat();
     await attendre(800);
