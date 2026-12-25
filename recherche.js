@@ -151,6 +151,7 @@
       if (choix === "pause" && c.decision !== "pause") { c.finRecherche = { le, decision: c.decision || "continuer", statut: c.statut }; c.decision = "pause"; }
       else if (choix === "clore") { c.finRecherche = { le, decision: c.decision || "continuer", statut: c.statut }; c.decision = "stop"; c.statut = "abandon"; }
       else continue;
+      window.jobelloSuspendreEnvoi?.(c); // 25/12/2026 4e passe : sa candidature confiée ne part plus
       c.historique = [...(c.historique || []), { date: le, texte: choix === "pause" ? "Mise en pause : j'ai trouvé un job" : "Close : j'ai trouvé un job" }];
       await saveCand(c);
     }

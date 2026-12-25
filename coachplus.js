@@ -46,6 +46,17 @@
      agents-serveur/src/arret.mjs). "pause", "arret", "accord" ou "". */
   const arrete = (p) => { const m = p && p.recherche && p.recherche.mode; return m === "pause" || m === "arret" ? m : p && p.accordIA && p.accordIA.ok === false ? "accord" : ""; };
   window.jobelloAgentArrete = () => arrete(typeof state !== "undefined" && state ? state.profil : null);
+  /* 25/12/2026 4e passe : veille douce ou « œil » : « rien ne part tout seul » (recherche.js). "arret", "douce" ou "" (rien ne retient). */
+  const discrete = (p) => ["douce", "oeil"].includes(p && p.recherche && p.recherche.mode);
+  window.jobelloRetenu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !window.jobelloCoachPlus() ? "" : arrete(p) ? "arret" : discrete(p) ? "douce" : ""; };
+  // « En pause » ou « J'arrête » sur une candidature : son envoi pas encore parti passe en pause (comme « Annuler l'envoi »)
+  window.jobelloSuspendreEnvoi = (c) => {
+    const e = c && c.envoi; if (!e || !(e.statut === "valide" || (e.statut === "en_cours" && e.agent === "coachplus"))) return false;
+    const le = new Date().toISOString();
+    c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
+    c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi mis en pause : rien ne part" }];
+    return true;
+  };
   /* Les envois pas encore partis passent en pause (comme « Annuler l'envoi ») : la personne les reprend une par une si elle veut.
      Le propriétaire garde ceux de ses tâches Claude : seuls ceux de l'agent Coach+ sont concernés. */
   async function annulerEnAttente(motif) {
@@ -76,12 +87,14 @@
   });
 
   let enCours = false;
-  async function confier() {
+  async function confier(aLaMain) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
     let profil; try { const s = await state.db.doc("profil/main").get(); profil = s.exists ? s.data() : {}; } catch { return; }
     // demandes/gardees relu aussi : « dossier seulement » (sansEnvoi) et les abandons priment sur la liste de cet appareil
     let tri; try { const s = await state.db.doc("demandes/gardees").get(); tri = window.jobelloTriGardees(s.exists ? s.data().liste : []); } catch { return; }
+    // « Me demander un dernier OK » relu dans la base : coché sur un autre appareil, il compte aussi
+    let reglages; try { const s = await state.db.doc("demandes/envois").get(); reglages = s.exists ? s.data() : {}; } catch { return; }
     if (arrete(profil) || enCours) return;
     window.jobelloCoachPlusOublie(tri.non);
     const G = new Set([...gardes(), ...tri.oui]);
@@ -93,7 +106,7 @@
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && (!discrete(profil) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;
     try {
@@ -102,7 +115,7 @@
         if (!consigne) continue;
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
-        const ok = !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
+        const ok = !!(reglages.valider || (window.jobelloAgentsValider && window.jobelloAgentsValider()));
         c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
         if (!c.cv && !c.cvAdapte) c.cv = cvBase.id;
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
@@ -118,9 +131,10 @@
     if (window.jobelloRefusArret(c.envoi)) return false;
     // demandé à la main : l'offre n'est plus « dossier seulement »
     try { await window.jobelloEnvoyerAussi(c.lien); } catch (e) { toast(refusEcriture(e)); return false; }
+    if (c.sansEnvoi) { try { c.sansEnvoi = false; await saveCand(c); } catch (e) { toast(refusEcriture(e)); return false; } }   // marque posée par le serveur (veille)
     garder([c.lien]);
     for (let k = 0; k < 25 && enCours; k++) await new Promise((ok) => setTimeout(ok, 200));
-    await confier();
+    await confier(id);
     const x = state.cands.find((y) => y.id === id); return !!(x && x.envoi && x.envoi.statut);
   };
   /* Agent arrêté : on ne remet rien en « valide » (et on ne dit pas qu'il s'en occupe). Le propriétaire garde ses tâches Claude. */
@@ -131,7 +145,7 @@
   };
 
   const _render = render;
-  render = function () { const r = _render.apply(this, arguments); clearTimeout(render.cpT); render.cpT = setTimeout(confier, 1200); return r; };
+  render = function () { const r = _render.apply(this, arguments); clearTimeout(render.cpT); render.cpT = setTimeout(() => confier(), 1200); return r; };
 
   const go = (n) => { if (!supa() || !(state && state.loaded)) return n < 120 && setTimeout(() => go(n + 1), 1000); lireEtat(); };
   go(0);
@@ -370,7 +384,7 @@
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
   function boiteMail() {
-    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus).</span>${transfert()}${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
+    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche${window.jobelloRetenu && window.jobelloRetenu() ? (window.jobelloRetenu() === "arret" ? ". Ton agent est arrêté : je ne relance personne." : ". En veille douce ou « œil », je ne relance personne.") : " et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus)."}</span>${transfert()}${caseAuto()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
     if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
     return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : ""}</div>`;
