@@ -413,6 +413,7 @@
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
+    h = carteAlertes() + h;
     h += lienRenoncer();
     // sans abonnement (et le propriétaire avec proprio_par_appli) : les mails ont leur propre carte
     if (mailsVisibles() && (owner() || !(etat && etat.actif))) h += `<div class="cp-card"><h3>📩 Tes mails de recruteurs</h3>${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Brancher mes mails</button></div>`}${boiteMail()}${aideAlertes()}</div>`;
@@ -588,6 +589,49 @@
   function aideAlertes() {
     return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Crée tes alertes sur Indeed, LinkedIn, APEC… : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici. Fais ta recherche sur le site, puis active l'alerte par e-mail.</p><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">${ALERTES.map(([n, u]) => `<a class="btn small ghost" href="${E(u)}" target="_blank" rel="noopener">${E(n)}</a>`).join("")}</div></details>`;
   }
+  /* Mise en avant de l'aide ci-dessus (25/12/2026) : une étape après la visite d'accueil (une seule fois), puis une petite
+     carte sur l'accueil tant qu'aucune offre n'est arrivée par une alerte. */
+  const lu = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const noter = (k) => { try { localStorage.setItem(k, "1"); } catch {} };
+  function alerteRecue() {
+    if (lu("aideAlertes.recue")) return true;
+    // « pourquoi » est posé par le serveur sur les seules offres lues dans une alerte (alertes.mjs)
+    const oui = ((state.alertes && state.alertes.offres) || []).some((o) => String(o.pourquoi || "").startsWith("Reçue par ton alerte"));
+    if (oui) noter("aideAlertes.recue");
+    return oui;
+  }
+  // Indeed, LinkedIn, HelloWork pour tous ; APEC pour les cadres et ingénieurs ; Welcome to the Jungle en informatique et commerce
+  function sitesMetier() {
+    const p = state.profil || {}, f = p.fiche || {};
+    const metier = [p.titre].concat(p.postes || []).join(" ").toLowerCase(), secteurs = (f.secteurs || []).join(" ").toLowerCase();
+    const cadre = /ing[ée]nieur|\bcadre|directeur|directrice|responsable|manager|consultant|chef(fe)? de (projet|produit|service)/.test(metier) || /bac\+5|doctorat/i.test(f.etudes || "");
+    const wttj = /informatique|numérique|commerce/.test(secteurs) || /d[ée]velopp|informatique|data|devops|commercial|vente|vendeu|business/.test(metier);
+    const noms = ["Indeed", "LinkedIn", "HelloWork"].concat(cadre ? ["APEC"] : [], wttj ? ["Welcome to the Jungle"] : []);
+    return ALERTES.filter((a) => noms.includes(a[0]));
+  }
+  const liensAlertes = () => `<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">${sitesMetier().map(([n, u]) => `<a class="btn small ghost" href="${E(u)}" target="_blank" rel="noopener">${E(n)}</a>`).join("")}</div>`;
+  const TITRE_ALERTES = "Reçois les offres d'Indeed, LinkedIn, APEC…";
+  const TEXTE_ALERTES = "Crée tes alertes sur ces sites : quand tes mails sont transférés à Jobolino, leurs offres arrivent ici. Fais ta recherche sur le site, puis active l'alerte par e-mail.";
+  function carteAlertes() {
+    if (owner() || !mailsVisibles() || !(state.profil && state.profil.fiche) || alerteRecue()) return "";
+    return `<div class="cp-card" style="font-size:.875rem"><h3>🔔 ${TITRE_ALERTES}</h3><p style="margin:0 0 8px">${TEXTE_ALERTES}</p>${liensAlertes()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Régler le transfert de mes mails</button></div>`}</div>`;
+  }
+  // renvoie false si l'étape n'a pas lieu d'être ; sinon « suite » est appelée quand la personne l'a passée
+  window.jobelloEtapeAlertes = (suite) => {
+    if (owner() || !mailsVisibles() || lu("aideAlertes.vue") || alerteRecue()) return false;
+    noter("aideAlertes.vue");
+    const e = feuille(`<h2 style="font-size:1.375rem">${TITRE_ALERTES}</h2><p style="margin:0">${TEXTE_ALERTES}</p>${liensAlertes()}
+      <button type="button" class="primary" data-al="regler">Régler le transfert de mes mails</button>
+      <a href="#" data-cpx="fermer" style="text-align:center">Plus tard</a>`);
+    e.ov.querySelector("button[data-cpx=fermer]").remove(); // « Plus tard » suffit
+    e.ov.addEventListener("click", (ev) => {
+      if (ev.target.closest("a[data-cpx=fermer]")) { ev.preventDefault(); if (suite) suite(); return; }
+      if (!ev.target.closest("[data-al=regler]")) return;
+      e.fermer(); guide(false);
+      if (guideOuvert && suite) guideOuvert.ov.addEventListener("click", (x) => { if (x.target.closest("[data-cpx=fermer]")) suite(); });
+    });
+    return true;
+  };
   async function basculerAuto(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), reponsesAuto: !!on, reponsesAutoLe: new Date().toISOString() };
     if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cp }, on ? "Je répondrai tout seul aux recruteurs" : "Je te laisse valider chaque réponse"))) state.profil.coachplus = cp;
