@@ -201,7 +201,10 @@
     if (sent && F === 0) n = Math.min(n, 2); // un long silence pèse plus lourd que la note de l'offre
     // 25/12/2026 4e passe : qui cherche un temps partiel n'a pas de « Bonnes chances » sur une annonce clairement à temps plein
     // et dans l'autre sens : annonce clairement à temps partiel, pour qui n'a pas coché temps partiel
-    const veutPartiel = state.profil?.fiche?.tempsPartiel === true, h = horaire(o);
+    // une offre gardée n'a plus la description : on relit l'offre d'origine dans les alertes (comme dateAnnonce)
+    let h = horaire(o);
+    if (!h && o.statut) { const L = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])]; const og = L.find((x) => (o.lien && x.url === o.lien) || offerKey(x) === offerKey(o)); if (og) h = horaire(og); }
+    const veutPartiel = state.profil?.fiche?.tempsPartiel === true;
     const plein = veutPartiel && h === "plein", partiel = !veutPartiel && h === "partiel";
     if (plein || partiel) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
