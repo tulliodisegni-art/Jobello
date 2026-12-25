@@ -38,6 +38,8 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   // pause, arrêt, accord retiré
   for (const stop of [{ recherche: { mode: "pause", jusqua: J(-1) } }, { recherche: { mode: "arret" } }, { accordIA: { ok: false } }]) { c = base(); assert.equal(R.validerSeul(c, { ...p2, ...stop }, [c], connue()), false, JSON.stringify(stop)); }
   assert.ok(R.expediteurConnu("rh@recrutement.acme.fr", { entreprise: "Acme SAS" }), "domaine au nom de la société");
+  assert.equal(R.expediteurConnu("rh@acme-evil.com", { entreprise: "Acme" }), false, "domaine qui commence seulement par le nom de la société");
+  assert.equal(R.expediteurConnu("x@pirate.fr", { entreprise: "Acme", contact: "x@pirate.fr", mails: [{ reel: true, email: "x@pirate.fr" }] }), false, "adresse notée par le serveur à la lecture d'un mail");
   assert.ok(!R.expediteurConnu("acme@gmail.com", { entreprise: "Acme" }), "boîte grand public");
   assert.ok(!R.expediteurConnu("rh@acme-evil.example.net", { entreprise: "Acme" }));
   console.log("✓ Réponse automatique : case cochée, entretien, expéditeur connu, texte écrit par le code ; rien en pause, à l'arrêt ou sans accord");

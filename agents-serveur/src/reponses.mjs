@@ -18,13 +18,14 @@ export const okMail = (a) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(String
 export const relais = (a) => /no-?reply|ne-?pas-?repondre|noreply|donotreply|notification|mailer-daemon|@(.*\.)?(indeed|linkedin|hellowork|welcometothejungle|apec|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
 const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
-/* L'expéditeur du mail est-il connu de la candidature ? Adresse déjà notée sur la fiche, ou domaine au nom de la société
+/* L'expéditeur du mail est-il connu de la candidature ? Adresse notée par la personne sur la fiche, ou domaine exactement au nom de la société
    (jamais pour une boîte grand public : n'importe qui peut ouvrir un Gmail). */
 const GRAND_PUBLIC = /^(gmail|googlemail|yahoo|hotmail|outlook|live|msn|icloud|me|mac|orange|wanadoo|free|sfr|neuf|laposte|proton|protonmail|aol|gmx|mail|yandex|zoho)$/;
 export function expediteurConnu(a, c) {
   const adr = String(a || "").trim().toLowerCase();
   if (!c || !okMail(adr) || relais(adr)) return false;
-  const notees = [c.recruteur?.email, c.email, c.contact, c.mailCandidature?.a, ...(c.mails || []).filter((m) => m.reel).map((m) => m.email)]
+  // seulement les adresses écrites par la personne (pas c.contact ni c.mails, remplis aussi par le serveur à la lecture d'un mail)
+  const notees = [c.recruteur?.email, c.email, c.mailCandidature?.a]
     .join(" ").toLowerCase().match(/[^\s@<>,;:()"'·]+@[^\s@<>,;:()"'·]+\.[a-z]{2,}/g) || [];
   if (notees.includes(adr)) return true;
   const parts = adr.split("@")[1].split(".");
@@ -33,7 +34,7 @@ export function expediteurConnu(a, c) {
   if (!dom || GRAND_PUBLIC.test(dom)) return false;
   return [c.entreprise, c.groupe].some((n) => {
     const x = normTxt(n).replace(/\b(sas|sasu|sa|sarl|group|groupe|france)\b/g, "").replace(/ /g, "");
-    return x.length >= 2 && (dom === x || (x.length >= 4 && dom.startsWith(x)) || (dom.length >= 4 && x.startsWith(dom)));
+    return x.length >= 2 && dom === x;   // égalité stricte : « acme-evil.com » n'est pas « Acme »
   });
 }
 
