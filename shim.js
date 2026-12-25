@@ -174,8 +174,13 @@
     const images = opts.images && opts.images.length ? (await Promise.all(opts.images.slice(0, 6).map(enDataURL))).filter(Boolean) : [];
     const tier = opts.modelTier || "";
     const body = { prompt, ...(images.length ? { images } : {}), ...(tier === "complex" ? { qualite: true } : tier === "quick" ? { rapide: true } : {}) };
+    // 25/12/2026 : la session du compte part avec la demande. La fonction « ia » la vérifie auprès de la base du compte
+    // (Jobolino pour l'appli des stores) et compte la demande dans le plafond du jour de Jobolino, à part de Mijonote
+    // et des demandes sans compte : un inconnu ne peut plus bloquer Claude pour les comptes Jobolino.
+    let auth = {};
+    try { const s = window.jobelloSupa && window.jobelloSupa(); const t = s && (await s.sb.auth.getSession()).data?.session?.access_token; if (t) auth = { authorization: "Bearer " + t }; } catch (e) {}
     let res;
-    try { res = await origFetch((CFG.ia || CFG.url) + "/functions/v1/ia", { method: "POST", signal: opts.signal, headers: { "content-type": "application/json", apikey: CFG.iaKey || CFG.key }, body: JSON.stringify(body) }); }
+    try { res = await origFetch((CFG.ia || CFG.url) + "/functions/v1/ia", { method: "POST", signal: opts.signal, headers: { "content-type": "application/json", apikey: CFG.iaKey || CFG.key, ...auth }, body: JSON.stringify(body) }); }
     catch (e) { if (opts.signal && opts.signal.aborted) throw { code: "cancelled", message: "Annulé" }; throw { code: "error", message: "Pas de réseau : Claude n'a pas pu répondre." }; }
     const j = await res.json().catch(() => ({}));
     if (!res.ok || typeof j.text !== "string") throw { code: res.status === 429 ? "rate_limited" : "error", message: res.status === 429 ? "Tu as beaucoup demandé à Claude aujourd'hui : réessaie demain." : "Claude ne répond pas pour le moment. Réessaie dans un instant." };
