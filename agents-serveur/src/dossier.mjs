@@ -13,7 +13,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { cout } from "./agent.mjs";
 import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today, okMail, relais } from "./reponses.mjs";
-import { adresseInterne, siteInterdit } from "./navigateur.mjs";
+import { adresseInterne, siteSansRobot } from "./navigateur.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
 import { agentArrete, lireArret, candidatureFermee } from "./arret.mjs";
 
@@ -137,7 +137,7 @@ export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic
           await ecrire(c, { statut: "bloque", raison: "Le dossier est un fichier joint au mail (Word ou Excel) : remplis-le et renvoie-le toi-même" });
           bilan.push(c.id + ":piece_jointe"); continue;
         }
-        if (!t.trouve || !t.lien || adresseInterne(t.lien) || siteInterdit(t.lien)) {
+        if (!t.trouve || !t.lien || adresseInterne(t.lien) || siteSansRobot(t.lien)) {
           const raison = (c.mails || []).length
             ? `Je n'ai pas trouvé de lien de dossier de compétences dans les mails de ${ent(c)} rangés sur cette fiche`
             : `Aucun mail de ${ent(c)} n'est arrivé dans Jobolino`;

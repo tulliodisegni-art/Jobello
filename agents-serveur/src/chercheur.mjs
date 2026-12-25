@@ -10,6 +10,8 @@ import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
+import { siteSansRobot } from "./navigateur.mjs";
+import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
 export const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
 const REDACTEUR = process.env.CHERCHEUR_REDACTEUR || "claude-sonnet-5-5";
@@ -224,10 +226,10 @@ export async function noterOffre(client, cvBloc, o) {
  * Un passage du chercheur pour une personne.
  * @returns {{ notees, gardees, preparees, coutUsd }}
  */
-export async function chercherPour(sb, owner, { reste, joursRestants }, client = new Anthropic(), appli = null) {
+export async function chercherPour(sb, owner, { reste, joursRestants }, client = new Anthropic(), appli = null, outilsSite = {}) {
   const cp = sb.schema("coachplus");
   const { data: lignes } = await sb.from("docs").select("path, col, data").eq("owner", owner)
-    .or(CHOIX + ",col.eq.documents,col.eq.candidatures");
+    .or(CHOIX + ",col.eq.documents,col.eq.candidatures,col.eq.cibles");
   const L = lignes || [];
   const choix = choixDe(L), profil = choix.profil;
   const rech = profil.recherche || {};
@@ -265,7 +267,8 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   // Objectif du passage : réparti sur les jours qui restent et les passages du jour, jamais plus que ce qui reste
   const objectif = Math.max(0, Math.min(MAX_PAR_PASSAGE, reste, Math.ceil(reste / Math.max(1, joursRestants) / PASSAGES) + 1));
   const usage = {}; const ajoute = (m, u) => { const j = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); j.e += u.input_tokens || 0; j.s += u.output_tokens || 0; j.cl += u.cache_read_input_tokens || 0; j.ce += u.cache_creation_input_tokens || 0; };
-  const coutUsd = () => +Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
+  let recherches = 0, aToi = 0;
+  const coutUsd = () => +(Object.entries(usage).reduce((n, [m, j]) => n + cout(j, m), 0) + recherches * PRIX_RECHERCHE_USD).toFixed(4);
   const cvBloc = { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } };
 
   // 1. Noter (petit modèle), garder seulement 50 % et plus
@@ -308,6 +311,16 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     ch = await relireChoix(sb, owner);   // refus, pause ou réglage changés pendant que Claude écrivait
     if (!ch || ch.arrete) break;
     if (ch.refusee(o)) continue;
+    // Offre sur un site qui interdit les robots : la même chez l'employeur avant de la confier, sinon c'est la personne
+    let site = null;
+    const lienEnvoi = o.lienPostuler || o.url;
+    if (!ch.sansEnvoi && siteSansRobot(lienEnvoi)) {
+      site = await trouverSiteEmployeur({ url: lienEnvoi, titre: o.titre, entreprise: o.entreprise, ville: o.ville, description: o.description },
+        { client, cibles: L.filter((x) => x.col === "cibles").map((x) => x.data || {}), cache: cacheDocs(sb, owner), ...outilsSite });
+      ajoute(NOTEUR, { input_tokens: site.usage.e, output_tokens: site.usage.s, cache_read_input_tokens: site.usage.cl, cache_creation_input_tokens: site.usage.ce });
+      recherches += site.recherches;
+    }
+    const retrouvee = !!site?.trouve, raisonToi = site && !retrouvee ? pourToi(site.raison) : "";
     const maintenant = new Date().toISOString(), jour = maintenant.slice(0, 10);
     const idL = id(), idC = id(), idCand = id();
     const plateforme = /indeed|hellowork|francetravail|pole-emploi/i.test(o.url) ? "plateforme" : "site";
@@ -315,14 +328,16 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
       { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "documents/" + idC, col: "documents", data: { type: "cv", adapte: true, base: cv.id, nom: "CV " + (o.entreprise || ""), domaine: d.domaine, contenu: d.cv, langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "candidatures/" + idCand, col: "candidatures", data: {
-        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: o.lienPostuler || "", canal: plateforme,
+        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: retrouvee ? site.url : o.lienPostuler || "", ...(retrouvee ? { lienOrigine: o.url } : {}), canal: retrouvee ? "site" : plateforme,
         contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", notes: "",
         contrat: o.type || "", salaire: o.salaire || "", mode: o.mode || "direct", description: String(o.description || "").slice(0, 8000),
         resume: d.resume, motsCles: d.motsCles, analyse: { date: jour, score: d.score, verdict: d.verdict, source: "d'après l'offre", resume: d.analyseResume, ats: d.ats, competences: d.competences },
         cv: cv.id, cvAdapte: idC, lettre: idL, choixCV: idC, messageCandidature: d.messageCandidature, inviteRecruteur: String(d.inviteRecruteur || "").slice(0, 280), langueDocs: d.langue,
         dossierPret: jour, coachplus: { auto: true, le: maintenant, correspondance: n.score, raison: n.raison },
         ...(ch.sansEnvoi ? { sansEnvoi: true } : {}),
-        historique: [{ date: jour, texte: `Trouvée par ton agent Coach+ (ton CV correspond à ${n.score} %) : CV, lettre et message préparés${ch.sansEnvoi ? ". Rien n'est envoyé : ta recherche est en veille" : ""}` }],
+        // « à envoyer par toi » dès l'écriture : ni l'appli ni l'agent ne la confient
+        ...(raisonToi ? { envoi: { statut: "bloquee", action: "main", parToi: true, auto: true, agent: "coachplus", raison: raisonToi, page: o.url, lienOffre: o.url, fin: maintenant } } : {}),
+        historique: [...(retrouvee ? [{ date: jour, texte: "Offre retrouvée sur le site de " + o.entreprise }] : []), ...(raisonToi ? [{ date: jour, texte: "À envoyer par toi : " + raisonToi }] : []), { date: jour, texte: `Trouvée par ton agent Coach+ (ton CV correspond à ${n.score} %) : CV, lettre et message préparés${ch.sansEnvoi ? ". Rien n'est envoyé : ta recherche est en veille" : ""}` }],
         createdAt: maintenant, updatedAt: maintenant,
       } },
     ];
@@ -331,6 +346,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     const { error } = await sb.from("docs").insert(ecrits);
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
+    if (raisonToi) aToi++;
     if (ch.sansEnvoi) { retenues++; continue; }
     laissees.push({ o, idCand });
     // PDF et consigne faits ici : l'agent peut l'envoyer tout de suite, même si la personne n'ouvre pas l'appli.
@@ -340,6 +356,13 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
         const page = await appli();
         const docL = { id: idL, ...ecrits[0].data }, docC = { id: idC, ...ecrits[1].data }, cand = { id: idCand, ...ecrits[2].data };
         const docBase = { id: cv.id, type: "cv", nom: cv.nom || "CV", contenu: cv.texte };
+        if (raisonToi) { // seulement les PDF à joindre soi-même
+          const pj = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
+          const vue = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + idCand).maybeSingle();
+          const x = vue.data && vue.data.data;
+          if (x?.envoi?.parToi && pj.length) await sb.from("docs").update({ data: { ...x, envoi: { ...x.envoi, fichiers: pj, fichiersLe: new Date().toISOString() } }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
+          continue;
+        }
         const consigne = await consigneAppli(page, profil, cand, [docBase, docC, docL]);
         const fichiers = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
         if (consigne && fichiers.length === 2) {
@@ -355,7 +378,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
             retenues++; continue;
           }
           const ok = fin.valider;
-          const envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: ok ? "" : new Date().toISOString(), consigne, lienOffre: o.url, fichiers, fichiersLe: new Date().toISOString() };
+          const envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: ok ? "" : new Date().toISOString(), consigne, lienOffre: retrouvee ? site.url : o.url, fichiers, fichiersLe: new Date().toISOString() };
           const data = { ...actuelle, envoi, historique: [...(actuelle.historique || []), { date: jour, texte: ok ? "Prête : ton agent Coach+ attend ton OK pour l'envoyer" : "Confiée à ton agent Coach+" }], updatedAt: new Date().toISOString() };
           const { error: e3 } = await sb.from("docs").update({ data, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
           if (e3) console.error("envoi :", e3.message); else if (ok) aValider++; else pretes++;
@@ -372,15 +395,16 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
 
   // Coût du passage : compté dans le budget du pass (ligne « recherche » des envois, sans compter comme une candidature)
   const c = coutUsd();
-  if (c > 0) await cp.from("envois").insert({ owner, cand_id: "recherche", fin: new Date().toISOString(), resultat: "recherche", raison: `${notees} offres notées, ${preparees} dossiers`, modele: NOTEUR + "+" + REDACTEUR, jetons: usage, cout_usd: c });
+  if (c > 0) await cp.from("envois").insert({ owner, cand_id: "recherche", fin: new Date().toISOString(), resultat: "recherche", raison: `${notees} offres notées, ${preparees} dossiers${recherches ? `, ${recherches} recherches web` : ""}`, modele: NOTEUR + "+" + REDACTEUR, jetons: usage, cout_usd: c });
   if (preparees) {
     const fin = (await relireChoix(sb, owner)) || choix, debut = "Ton agent a trouvé des postes où ton CV correspond à 50 % ou plus";
     const suite = retenues || fin.sansEnvoi || fin.arrete ? ", et préparé les dossiers. Rien n'est envoyé : regarde-les quand tu veux."
       : aValider || fin.valider ? ", et préparé les dossiers. Rien ne part sans ton OK : ouvre Jobolino."
+      : aToi === preparees ? ", et préparé les dossiers. C'est toi qui les envoies (ces sites interdisent les robots) : ouvre Jobolino."
       : pretes === preparees ? ", préparé les dossiers et commence à les envoyer." : ", et préparé les dossiers. Ouvre Jobolino : il les envoie.";
     await sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key: "trouvees:" + Date.now(), kind: "agents", send_at: new Date().toISOString(),
       title: preparees > 1 ? `${preparees} offres faites pour toi` : "Une offre faite pour toi",
-      body: debut + suite, url: "./?direct=1" });
+      body: debut + suite + (aToi && aToi < preparees ? ` ${aToi} à envoyer par toi, dossier prêt.` : ""), url: "./?direct=1" });
   }
   return { notees, gardees: gardees.length, preparees, pretes, coutUsd: c };
 }
