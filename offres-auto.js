@@ -59,6 +59,17 @@
     draw();
   }
 
+  // accord distinct pour la note automatique sur le serveur (profil.accordIA.veille), en plus de l'accord général
+  async function accordVeille(box) {
+    const oui = box.checked; box.disabled = true;
+    const accord = !oui || !window.jobelloIA || (await window.jobelloIA.demander());
+    if (accord && typeof saveProfil === "function") {
+      const patch = { ...(state.profil?.accordIA || {}), veille: oui, ...(oui ? { ok: true, le: new Date().toISOString() } : {}) };
+      await saveProfil({ accordIA: patch }, oui ? "Claude notera les offres trouvées pour toi" : "Claude ne note plus les offres trouvées");
+    }
+    draw();
+  }
+
   function html() {
     if (owner()) {
       return `<summary><span class="fold-t">Recherche auto pour tes utilisateurs</span><span class="fold-s">active</span></summary><div class="fold-b">
@@ -69,7 +80,8 @@
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
       <p class="muted" style="margin:0;font-size:.875rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Fais glisser »${window.JB_NATIVE && /Android/i.test(navigator.userAgent) ? "" : ", avec une notification si tu les as activées"}. Claude prépare ensuite CV et lettre en un geste.` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
       <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.8125rem"></span></div>
-      <p class="muted" style="margin:6px 0 0;font-size:.75rem">Offres trouvées sur les sites carrières des employeurs, Jooble et France Travail. Pour Indeed, LinkedIn, APEC ou Welcome to the Jungle, crée tes alertes chez eux : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici.</p></div>`;
+      <p class="muted" style="margin:6px 0 0;font-size:.75rem">Offres trouvées sur les sites carrières des employeurs, Jooble et France Travail. Pour Indeed, LinkedIn, APEC ou Welcome to the Jungle, crée tes alertes chez eux : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici.</p>
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:.8125rem"><input type="checkbox" data-oa-veille ${p.accordIA?.ok === true && p.accordIA?.veille === true ? "checked" : ""}><span>Laisser Claude noter les offres trouvées pour moi (mon CV et ma fiche lui sont envoyés, rien n'est gardé)</span></label></div>`;
   }
   function draw() {
     const off = document.getElementById("v-plateformes"); if (!off || typeof state === "undefined" || !state.db) return;
@@ -85,6 +97,7 @@
     if (b.dataset.oa === "go") return chercher(document.getElementById("oa-st"));
     if (b.dataset.oa === "cle") return sauverCle(b);
   });
+  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("[data-oa-veille]")) accordVeille(e.target); });
   // se dessine quand les données sont là, puis à chaque passage sur l'onglet Offres
   const essai = setInterval(() => { if (typeof state !== "undefined" && state.loaded && state.db) { clearInterval(essai); draw(); lireEtat(); } }, 800);
   window.addEventListener("hashchange", () => { if (/plateformes/.test(location.hash)) draw(); });

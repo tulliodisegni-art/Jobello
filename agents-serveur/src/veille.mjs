@@ -2,7 +2,8 @@
 // d'après SA recherche (ses sociétés cibles, les employeurs du catalogue qui lui correspondent, Jooble, France Travail),
 // mêmes filtres que la fonction « offres », puis note de Claude Haiku (CV contre annonce, comme le chercheur) sur 40 offres
 // au plus par jour, et rangement dans alertes/jour. Appelée par la base 3 fois par jour (POST /veille).
-// Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ; sinon, note par mots-clés.
+// Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
+// automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
@@ -16,6 +17,7 @@ const SEUIL = 50, FRAICHEUR_JOURS = 14;
 const LOT = +process.env.VEILLE_LOT || 100;           // personnes au plus par passage
 const MINUTES = +process.env.VEILLE_MINUTES || 45;    // au-delà, la suite au passage suivant
 const ECART_H = 3;                                    // jamais deux passages rapprochés pour la même personne
+const budgetJour = () => { const v = String(process.env.VEILLE_BUDGET_USD ?? "").trim(); return v && Number.isFinite(+v) ? +v : 3; }; // dollars Claude par jour, tous comptes
 
 /* ---------- Texte ---------- */
 export const norm = (s) => " " + String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/<[^>]+>/g, " ").replace(/[^a-z0-9+#]+/g, " ").trim() + " ";
@@ -248,7 +250,7 @@ async function lireDocs(sb, owner) {
   return data || [];
 }
 
-export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES_JOUR, maintenant = new Date(), deja = false } = {}) {
+export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES_JOUR, maintenant = new Date(), deja = false, budget = { depense: 0, max: Infinity } } = {}) {
   const { lire, jooble, ft, client, distance = distanceKm } = outils;
   const cp = sb.schema("coachplus");
   const L = await lireDocs(sb, owner);
@@ -258,6 +260,11 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   if (deja && mode !== "active") return { ignore: "veille " + mode + " : déjà passée aujourd'hui" };
   const postes = postesDe(profil, mode);
   if (!profil.fiche?.faite || !postes.length) return { ignore: "fiche incomplète" };
+  const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
+  // budget du jour atteint : pas de Claude, note par mots-clés
+  const ia = !!client && profil.accordIA?.ok === true && profil.accordIA?.veille === true && !!cv && cv.texte.length >= 200 && budget.depense < budget.max;
+  // notes du jour épuisées : avec Claude on n'ajouterait rien (pas de repli sur les mots-clés), inutile de lire les sources
+  if (ia && notesRestantes <= 0) return { ignore: "notes du jour épuisées", notees: 0 };
   const alertes = L.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
   const cibles = L.filter((d) => d.col === "cibles").map((d) => d.data || {});
@@ -287,24 +294,24 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   // un groupe déjà plein ne coûte rien ; on en examine au plus le double de la règle
   candidates = limiterGroupes(candidates, occupes(cands, maintenant), MAX_PAR_GROUPE * 2);
 
-  const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
-  const ia = !!client && profil.accordIA?.ok === true && !!cv && cv.texte.length >= 200;
   const usage = { e: 0, s: 0, cl: 0, ce: 0 };
   const cvBloc = ia ? { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } } : null;
   const sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const nouvelles = []; let notees = 0, essais = 0;
   for (let o of candidates) {
-    if (ia && notees >= notesRestantes) break;
-    if (!ia && nouvelles.length >= 25) break;
+    const claude = ia && budget.depense < budget.max; // relu à chaque offre : le budget peut s'épuiser en route
+    if (claude && notees >= notesRestantes) break;
+    if (!claude && nouvelles.length >= 25) break;
     if (essais++ >= MAX_NOTES_JOUR * 2) break;
     if (o.detail) o = await completer(lire, o);
     const chez = villeOffre(o.ville);
     if (rayon && ville && chez) { const d = await distance(ville, chez); if (d != null && d > rayon) continue; }
-    if (!ia) { if (o.score >= 50) nouvelles.push(o); continue; }
+    if (!claude) { if (o.score >= 50) nouvelles.push(o); continue; }
     let r;
     try { r = await noterOffre(client, cvBloc, o); } catch (e) { echecs.push({ nom: "Claude", raison: String(e.message || e).slice(0, 80) }); break; }
     usage.e += r.usage.input_tokens || 0; usage.s += r.usage.output_tokens || 0; usage.cl += r.usage.cache_read_input_tokens || 0; usage.ce += r.usage.cache_creation_input_tokens || 0;
     notees++;
+    budget.depense += cout({ e: r.usage.input_tokens || 0, s: r.usage.output_tokens || 0, cl: r.usage.cache_read_input_tokens || 0, ce: r.usage.cache_creation_input_tokens || 0 }, NOTEUR);
     const n = r.n;
     await cp.from("veille_vues").upsert({ owner, cle: cle(o), score: n ? n.score : null });
     if (!n || !n.metier_compatible || n.score < SEUIL || (sansPresta && n.prestataire)) continue;
@@ -318,7 +325,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   // relu juste avant d'écrire : offres passées à gauche ou arrêt décidé pendant le passage
   const F = await lireDocs(sb, owner);
   const fin = choixDe(F);
-  if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees };
+  if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
   const doc = fusionner(frais, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
@@ -368,16 +375,22 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
     .filter((p) => p.data?.fiche?.faite && (p.data.postes || []).length && p.data.veille?.active !== false && modeDe(p.data, maintenant()))
     .filter((p) => maintenant().getTime() - (dernier.get(p.owner) || 0) >= ECART_H * 3600e3)
     .sort((a, b) => (dernier.get(a.owner) || 0) - (dernier.get(b.owner) || 0));
+  // ce qui a déjà été dépensé aujourd'hui chez Claude, tous comptes confondus, puis tenu à jour pendant le passage
+  const budget = { max: budgetJour(), depense: journal.reduce((t, l) => t + (l.jour === auj ? Number(l.cout_usd) || 0 : 0), 0) };
+  let signale = false;
+  const signaler = () => { if (!signale && budget.depense >= budget.max) { signale = true; console.log(`Veille : budget Claude du jour atteint (${budget.depense.toFixed(2)} / ${budget.max} USD), notes par mots-clés seulement`); } };
+  signaler();
   const out = [];
   for (const { owner } of personnes.slice(0, LOT)) {
     if (Date.now() - debut > MINUTES * 60e3) break;
     actif();
-    const avant = duJour.get(owner);
+    const avant = duJour.get(owner), depenseAvant = budget.depense;
     let r;
-    try { r = await veillePour(sb, owner, { lire, jooble, ft, client, distance }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant }); }
+    try { r = await veillePour(sb, owner, { lire, jooble, ft, client, distance }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant, budget }); }
     catch (e) { console.error("veille", owner.slice(0, 8), e.message); r = { erreur: String(e.message).slice(0, 200) }; }
-    const ligne = { owner, jour: auj, le: maintenant().toISOString(), notees: (avant?.notees || 0) + (r.notees || 0), cout_usd: +(Number(avant?.cout_usd || 0) + (r.coutUsd || 0)).toFixed(4),
-      data: { passages: [...(avant?.data?.passages || []), r].slice(-5) } };
+    const ligne = { owner, jour: auj, le: maintenant().toISOString(), notees: (avant?.notees || 0) + (r.notees || 0), cout_usd: +(Number(avant?.cout_usd || 0) + budget.depense - depenseAvant).toFixed(4), // compté même si le passage échoue en route
+      data: { passages: [...(avant?.data?.passages || []), r].slice(-5), ...(budget.depense >= budget.max ? { budgetAtteint: true } : {}) } };
+    signaler();
     const e1 = (await cp.from("veille_journal").upsert(ligne))?.error;
     const e2 = jooble.actif ? (await cp.from("veille_quota").upsert({ jour: auj, source: "jooble", n: jooble.utilise }))?.error : null;
     out.push({ owner: owner.slice(0, 8), trouvees: r.trouvees, notees: r.notees, coutUsd: r.coutUsd, lues: r.sources?.length, echecs: r.echecs?.length, ignore: r.ignore, erreur: r.erreur });

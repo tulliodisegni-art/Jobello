@@ -58,4 +58,5 @@ cd agents-serveur && npm install && npm test
 `src/veille.mjs` (sources dans `src/veille-sources.mjs`, employeurs dans `src/catalogue-employeurs.json`), appelée 3 fois par jour par la base.
 Avant la première fois : lancer `supabase/veille-serveur.sql`. Secrets facultatifs : `JOOBLE_KEY` (clé demandée sur fr.jooble.org/api/about),
 `FT_CLIENT_ID` et `FT_CLIENT_SECRET` (francetravail.io) ; sans eux, ces deux sources sont sautées.
-Réglages : `VEILLE_LOT` (100 personnes par passage), `VEILLE_MINUTES` (45).
+Réglages : `VEILLE_LOT` (100 personnes par passage), `VEILLE_MINUTES` (45), `VEILLE_BUDGET_USD` (3 dollars de notes Claude par jour, tous comptes ; ensuite note par mots-clés).
+Claude ne note que si la personne a coché la case dédiée dans « Mes offres automatiques » (`profil.accordIA.veille`).

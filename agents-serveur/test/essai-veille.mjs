@@ -140,7 +140,7 @@ function fausseBase(docs, journal = []) {
 }
 {
   const owner = "u1";
-  const profil = { postes: ["ingénieur mécanique"], accordIA: { ok: true }, fiche: { faite: 1, ville: "Paris", codePostal: "75001", contrats: ["CDI"] } };
+  const profil = { postes: ["ingénieur mécanique"], accordIA: { ok: true, veille: true }, fiche: { faite: 1, ville: "Paris", codePostal: "75001", contrats: ["CDI"] } };
   const docs = () => [
     { owner, path: "profil/main", col: "profil", data: structuredClone(profil) },
     { owner, path: "documents/cv", col: "documents", data: { type: "cv", nom: "CV", contenu: "Ingénieur mécanique, SolidWorks. ".repeat(20) } },
@@ -160,6 +160,24 @@ function fausseBase(docs, journal = []) {
   const sans = docs(); delete sans[0].data.accordIA; notes = 0;
   const s = await veillePour(fausseBase(sans), owner, outils, { maintenant: MAINTENANT });
   assert.ok(!s.ia && notes === 0 && s.trouvees > 0, "sans accord : rien chez Claude, note par mots-clés");
+
+  const general = docs(); general[0].data.accordIA = { ok: true }; notes = 0;
+  const g = await veillePour(fausseBase(general), owner, outils, { maintenant: MAINTENANT });
+  assert.ok(!g.ia && notes === 0 && g.trouvees > 0, "accord général sans l'accord des notes automatiques : mots-clés");
+  const epuise = await veillePour(fausseBase(docs()), owner, { ...outils, lire: async () => { throw new Error("lecture inutile"); } }, { maintenant: MAINTENANT, notesRestantes: 0 });
+  assert.ok(epuise.ignore && !epuise.echecs, "plus de note possible : rien n'est lu");
+
+  // budget global du jour : la dépense d'un autre compte compte, et il s'arrête aussi en cours de passage
+  const jour = MAINTENANT.toISOString().slice(0, 10), autre = { owner: "u2", jour, le: MAINTENANT.toISOString(), notees: 40, cout_usd: 3, data: {} };
+  const tous = (base) => veilleTous(base, { client, lire: lecteur(), maintenant: () => MAINTENANT, distance: async () => null });
+  notes = 0; let b = fausseBase(docs(), [autre]);
+  const [plein] = await tous(b);
+  assert.ok(notes === 0 && plein.trouvees > 0, "budget atteint : mots-clés seulement");
+  assert.equal(b.tables.veille_journal[1].data.budgetAtteint, true);
+  process.env.VEILLE_BUDGET_USD = "0.000001"; notes = 0; b = fausseBase(docs());
+  await tous(b); delete process.env.VEILLE_BUDGET_USD;
+  assert.equal(notes, 1, "le budget s'épuise en route : plus de note ensuite");
+  assert.ok(b.tables.veille_journal[0].cout_usd > 0);
 
   sb = fausseBase(docs());
   const passage = () => veilleTous(sb, { client, lire: lecteur(), maintenant: () => MAINTENANT, distance: async () => null });
