@@ -92,7 +92,7 @@ nav = await ouvrirNavigateur();
 nav = await ouvrirNavigateur();
 r = await envoyerCandidature({ consigne: "x", lien: "https://www.linkedin.com/jobs/view/1", fichiers: {}, main: async () => ({ ok: true }) }, nav, direct, { beta: { messages: { create: () => { throw new Error("ne doit pas appeler Claude"); } } } });
 await nav.browser.close();
-assert.equal(r.resultat, "bloquee"); assert.equal(r.action, "site");
+assert.equal(r.resultat, "bloquee"); assert.equal(r.action, "toi");
 
 // 4. « Prends la main » de bout en bout : l'agent tombe sur la connexion, la personne la fait depuis son « téléphone »
 //    (requêtes HTTP vers /main/<id>/…, jeton vérifié), appuie « C'est bon, continue », l'agent finit et envoie.

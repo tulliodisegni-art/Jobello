@@ -17,12 +17,13 @@ Les agents qui envoient les candidatures des abonnés Coach+ de l'appli Jobolino
 
 ## Garde-fous (dans le code, pas seulement dans la consigne)
 - Jamais de mot de passe tapé, de moyen de paiement, de newsletter : `navigateur.mjs` refuse l'action.
-- LinkedIn : arrêt immédiat, toujours (il interdit les agents). Indeed, Apec, France Travail, HelloWork : la personne se connecte (« Prends la main »), puis l'agent continue.
+- **Sites qui interdisent les robots** (Indeed, HelloWork, APEC, Cadremploi, Welcome to the Jungle, LinkedIn, Meteojob, Glassdoor, Jobteaser, Monster) : l'agent n'ouvre pas la page et n'y remplit JAMAIS un formulaire, même après « Prends la main » (`siteSansRobot` dans `navigateur.mjs` : arrêt avant ouverture, arrêt en cours de route, aucune action sur un cadre de ces sites, navigation remplacée par une page vide). `site-employeur.mjs` cherche la même offre chez l'employeur, avec ce que l'alerte mail dit déjà : sociétés cibles et catalogue, sinon recherche web par Claude Haiku (3 recherches au plus, cache de 7 jours par société et intitulé dans `cache/sitesEmployeur`), lecture par les adaptateurs de la veille. Envoi automatique seulement si : même société, intitulé proche à 80 % ou référence identique, même ville ou département, une seule offre possible, annonce non anonyme. Trouvée : `lienPostuler` = employeur, `lienOrigine` gardé. Sinon : « à envoyer par toi » (`envoi.parToi`), CV et lettre prêts, notification. La recherche web doit être autorisée dans la console Anthropic.
+- France Travail : la personne se connecte (« Prends la main »), puis l'agent continue.
 - Défi « je ne suis pas un robot » visible : l'agent ne le résout jamais, la personne le fait (« Prends la main »).
 - 25 étapes et 9 minutes de travail au plus par candidature (le temps passé par la personne ne compte pas) ; plafond du pass (200 envois réussis en 30 jours) et budget Claude par pass, vérifiés par la base.
 
 ## Essai local (sans réseau ni clé Claude)
-Gmail (connexion, lecture, envoi seulement du validé : `test/essai-gmail.mjs`), parcours complet, connexion refusée sans la personne, LinkedIn, « Prends la main » de bout en bout (jeton vérifié, mot de passe jamais envoyé à Claude), connexions chiffrées.
+Gmail (connexion, lecture, envoi seulement du validé : `test/essai-gmail.mjs`), parcours complet, connexion refusée sans la personne, sites interdits aux robots (`test/essai-site-employeur.mjs`), « Prends la main » de bout en bout (jeton vérifié, mot de passe jamais envoyé à Claude), connexions chiffrées.
 ```
 cd agents-serveur && npm install && npm test
 ```

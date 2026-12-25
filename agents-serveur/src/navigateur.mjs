@@ -5,10 +5,13 @@
 import { chromium, request } from "playwright";
 import dns from "node:dns/promises";
 
-// LinkedIn interdit toute automatisation (même avec la personne connectée) : on s'arrête toujours.
-const SITES_INTERDITS = [/(^|\.)linkedin\.com$/i];
+// Leurs conditions d'utilisation interdisent les robots : l'agent n'y ouvre rien et n'y remplit JAMAIS un formulaire, même
+// après « Prends la main ». Il cherche l'offre sur le site de l'employeur (site-employeur.mjs), sinon la personne envoie.
+const SANS_ROBOT = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
+/** Les mêmes, à écarter de la recherche web. */
+export const DOMAINES_SANS_ROBOT = ["indeed.com", "indeed.fr", "linkedin.com", "hellowork.com", "apec.fr", "cadremploi.fr", "welcometothejungle.com", "meteojob.com", "glassdoor.com", "glassdoor.fr", "jobteaser.com", "monster.com", "monster.fr"];
 // Sites où l'on ne peut rien envoyer sans le compte de la personne : elle se connecte (« Prends la main »), puis l'agent continue.
-const SITES_COMPTE = [/(^|\.)indeed\.(com|fr)$/i, /(^|\.)apec\.fr$/i, /(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i, /(^|\.)hellowork\.com$/i];
+const SITES_COMPTE = [/(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i];
 // Défis « je ne suis pas un robot » visibles : on ne les résout jamais.
 const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challenge|hcaptcha\.html#frame=challenge)|challenges\.cloudflare\.com|arkoselabs|funcaptcha|geo\.captcha-delivery\.com/i;
 
@@ -168,6 +171,8 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
   // l'agent n'en a pas besoin pour remplir un formulaire
   if (req.resourceType() === "media" || req.resourceType() === "eventsource") return route.abort("blockedbyclient");
   const navigation = req.isNavigationRequest();
+  // site qui interdit les robots : aucune page ne lui est demandée ; l'agent voit cette adresse et s'arrête
+  if (navigation && siteSansRobot(url)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><meta charset=utf-8><p>Ce site interdit les robots : Jobolino ne l'ouvre pas.</p>" });
   const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
   const origine = req.headers().origin || origineDe(url); // origine de la page qui demande (sans en-tête : même origine)
   let ici = url, methode = req.method(), corps, rep, ailleurs = false;
@@ -255,7 +260,7 @@ export function lienFichierAutorise(url, owner) {
   } catch { return false; }
 }
 
-export const siteInterdit = (url) => { try { const h = new URL(url).hostname; return SITES_INTERDITS.some((r) => r.test(h)); } catch { return false; } };
+export const siteSansRobot = (url) => { try { return SANS_ROBOT.test(new URL(url).hostname.replace(/\.+$/, "")); } catch { return false; } };
 
 // etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
 /** Chromium seul (sans page), pour fabriquer les PDF avec le code de l'appli (pdf.mjs). */
@@ -380,7 +385,10 @@ async function element(page, ref) {
   if (!/^(e|c\d+-)\d+$/.test(String(ref))) throw new Error("référence inconnue");
   for (const f of page.frames()) {
     const loc = f.locator(`[data-jb-ref="${ref}"]`);
-    if (await loc.count().catch(() => 0)) return loc.first();
+    if (await loc.count().catch(() => 0)) {
+      if (siteSansRobot(page.url()) || siteSansRobot(f.url())) throw new Error("REFUSÉ : ce site interdit les robots. Termine avec bloquee / site.");
+      return loc.first();
+    }
   }
   throw new Error("élément introuvable (la page a peut-être changé) : relis la page");
 }
@@ -441,7 +449,7 @@ export async function agir(page, a, fichiers) {
   if (t === "cliquer") {
     const el = await element(page, i.ref);
     const href = await el.getAttribute("href");
-    if (href) { try { const u = new URL(href, page.url()); if (siteInterdit(u.href)) return "REFUSÉ : ce lien mène à LinkedIn, où l'agent n'a pas le droit d'agir. Termine avec bloquee / site."; } catch {} }
+    if (href) { try { const u = new URL(href, page.url()); if (siteSansRobot(u.href)) return "REFUSÉ : ce lien mène à un site qui interdit les robots. Termine avec bloquee / site."; } catch {} }
     const pages = page.context().pages().length;
     await el.click({ timeout: 10000 });
     await page.waitForLoadState("domcontentloaded", { timeout: 15000 }).catch(() => {});
