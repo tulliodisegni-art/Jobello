@@ -242,6 +242,44 @@
   const noterGardees = (liste, sansEnvoi, enTri) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } });
   // « ↶ » ou « Plus tard » : l'offre notée pendant le tri est retirée, elle reviendra dans les offres
   const oublierGardees = (liste) => ecrireGardees((L) => { for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && aFaire(g)); if (i >= 0) L.splice(i, 1); enPrep.delete(o.url); } });
+  /* 25/12/2026 4e passe (tour 8) : agent arrêté, « Tout arrêter », pause ou accord retiré : toute offre gardée pas encore
+     confiée devient « dossier seulement ». À la reprise, rien ne part sans un geste (« Confier à mon agent »). */
+  const confiee = (g) => (state.cands || []).some((c) => (c.id === g.cand || c.lien === g.url) && c.envoi && c.envoi.statut);
+  const aRetenir = (g) => !g.abandon && !g.sansEnvoi && !confiee(g);
+  window.jobelloRetenirGardees = async () => {
+    if (!ready()) return;
+    const cur = await relireListe(GK);
+    if (fraiches(cur && cur.liste).some(aRetenir)) await ecrireGardees((L) => L.forEach((g) => { if (aRetenir(g)) g.sansEnvoi = true; }));
+  };
+  /* 25/12/2026 4e passe (tour 8) : « Plus tard » / « ↶ » : si un autre appareil a repris l'offre, elle ne « reviendra » pas :
+     on le dit. Pas encore confiée, elle devient « dossier seulement ». Renvoie les offres parties ailleurs. */
+  const rendreAuTri = async (liste) => {
+    let ailleurs = [];
+    await ecrireGardees((L) => { ailleurs = []; for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && !g.abandon); if (i < 0) continue; const g = L[i]; if (g.cand || (g.prend && g.prend.qui !== appareil)) { g.sansEnvoi = true; ailleurs.push({ o, cand: g.cand }); } else L.splice(i, 1); enPrep.delete(o.url); } });
+    for (const a of ailleurs) {
+      let c = null; if (a.cand) { const s = await relire(state.db.collection("candidatures").doc(a.cand)); if (s.exists) c = s.data(); }
+      const st = (c && c.envoi && c.envoi.statut) || "";
+      a.etat = c && (st === "envoyee" || !["a_envoyer", undefined].includes(c.statut)) ? "envoyee" : ["a_valider", "valide", "en_cours", "bloquee"].includes(st) ? "confiee" : "dossier";
+    }
+    return ailleurs;
+  };
+  function direAilleurs(ailleurs, total) {
+    const nb = (etat) => ailleurs.filter((a) => a.etat === etat).length, m = [], e = nb("envoyee"), c = nb("confiee"), d = nb("dossier");
+    if (e) m.push(e > 1 ? `${e} candidatures ne sont plus à envoyer : regarde leurs fiches.` : "Cette candidature n'est plus à envoyer : regarde sa fiche.");
+    if (c) m.push(`${c > 1 ? `${c} offres sont déjà confiées` : "Offre déjà confiée"} à ton agent depuis un autre appareil : pour arrêter l'envoi, ouvre la fiche et touche « Annuler l'envoi ».`);
+    if (d) m.push(`${d > 1 ? `${d} dossiers ont été repris` : "Dossier repris"} sur un autre appareil : à retrouver dans Candidatures, rien ne partira sans toi.`);
+    if (total > ailleurs.length) m.push("Les autres offres reviendront dans ton prochain tri.");
+    return m.join(" ");
+  }
+  // message long : laissé 8 s à l'écran
+  const direLong = (t) => { toast(t); clearTimeout(toast.t); toast.t = setTimeout(() => { const el = document.getElementById("toast"); if (el) el.hidden = true; }, 8000); };
+  // tant que le tri est ouvert, la « prise » est renouvelée : un 2e appareil ne prend pas l'offre pendant qu'on hésite
+  const renouveler = () => {
+    const urls = deck && ready() ? deck.garde.map((o) => o.url) : [];
+    if (urls.length) ecrireGardees((L) => { const le = new Date().toISOString(); L.forEach((g) => { if (aFaire(g) && urls.includes(g.url) && g.prend && g.prend.qui === appareil) g.prend.le = le; }); }).catch(() => {});
+  };
+  setInterval(renouveler, 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) renouveler(); });
   window.jobelloEnvoyerAussi = (url) => ecrireGardees((L) => L.forEach((g) => { if (g.url === url) { delete g.sansEnvoi; delete g.abandon; } }));
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
@@ -442,7 +480,11 @@
   function undo() {
     if (!deck || !deck.hist.length) return; const h = deck.hist.pop();
     if (h.tard) deck.tard = deck.tard.filter((x) => x !== h.o);
-    else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); oublierGardees([h.o]).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
+    else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); rendreAuTri([h.o]).then((a) => {
+      if (!a.length) return; direLong(direAilleurs(a, 1));
+      const k = a[0].etat !== "dossier" && deck ? deck.list.indexOf(h.o) : -1; // déjà partie chez l'agent : on ne la repropose pas
+      if (k >= 0) { deck.list.splice(k, 1); if (k < deck.i) deck.i--; drawDeck(); }
+    }).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
     else if (h.oui) { deck.oui--; annulerDemande(h.o).catch(() => {}); } else marquerVu(h.o, true).catch(() => {});
     deck.i = Math.max(0, deck.i - 1); drawDeck();
   }
@@ -482,10 +524,12 @@
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>${stop ? "Ton agent est arrêté : " : ""}Claude prépare CV et lettre seulement quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
     const caseOk = sansAgents() ? "" : `<label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
     if (!L.length) return go + prep + lienHTML() + caseOk + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
-    const pc = !cpMoi() && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
+    // 25/12/2026 4e passe (tour 8) : tout abonné Coach+ (pas seulement le propriétaire) envoie depuis le serveur
+    const serveur = cpMoi() || !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+    const pc = !serveur && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
     return go + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
-      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${cpMoi() ? "Ton agent Coach+ envoie depuis le serveur : pendant l’envoi, ton ordinateur et ton téléphone peuvent rester éteints." : relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
+      ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${serveur ? "Ton agent Coach+ envoie depuis le serveur : pendant l’envoi, ton ordinateur et ton téléphone peuvent rester éteints." : relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
       ${caseOk}`;
   }
   /* ---------- Départ immédiat : relier le téléphone et l'ordi ---------- */
@@ -745,7 +789,12 @@
     if (a === "lien-ok" || a === "lien-off") return lienAction(a);
     if (a === "open") return openDeck();
     if (a === "direct") { closeDeck(); if (window.jobelloDirect) window.jobelloDirect(); return; }
-    if (a === "plustard") { if (deck) { deck.oui = 0; if (deck.garde.length) oublierGardees(deck.garde).catch(() => toast("Pas enregistré : vérifie ta connexion")); } closeDeck(); return toast("D'accord : ces offres reviendront dans ton prochain tri"); }
+    if (a === "plustard") {
+      const rendues = deck ? deck.garde.slice() : []; if (deck) deck.oui = 0; closeDeck();
+      const revient = "D'accord : ces offres reviendront dans ton prochain tri";
+      if (!rendues.length) return toast(revient);
+      return rendreAuTri(rendues).then((l) => (l.length ? direLong(direAilleurs(l, rendues.length)) : toast(revient))).catch(() => toast("Pas enregistré : vérifie ta connexion"));
+    }
     if (a === "close" && deck && deck.garde && deck.garde.length && parRelais()) return preparerGardees();
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "preparer") return preparerGardees();

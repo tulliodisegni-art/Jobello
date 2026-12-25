@@ -167,6 +167,10 @@
     return n;
   }
 
+  // 25/12/2026 4e passe (tour 8) : arrêt ou pause : les offres gardées pas encore confiées ne partiront pas seules à la reprise
+  const retenirGardees = async () => { try { await window.jobelloRetenirGardees?.(); } catch {} };
+  const stoppe = () => ["pause", "arret"].includes(R().mode);
+
   async function enregistrer() {
     const b = brouillon; if (!b) return;
     const m = document.querySelector('input[name="rj-mode"]:checked')?.value || "pause";
@@ -180,8 +184,10 @@
     const patch = { recherche: r }, vp = veillePatch(m); if (vp) patch.veille = vp;
     if (m === "active") { const ap = aboReprise(false); if (ap) patch.abonnement = ap; }
     else { const ap = aboPatch(document.querySelector('input[name="rj-abo"]:checked')?.value || "garder"); if (ap) patch.abonnement = ap; }
+    if (m === "active" && stoppe()) await retenirGardees(); // arrêt posé ailleurs : noté avant de repartir
     const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobolino cherche à fond" : `${MODES[m].t} : c'est noté`);
     if (!ok) return;
+    if (m === "pause" || m === "arret") await retenirGardees();
     if (m === "douce" || m === "oeil") await window.jobelloOublierMain?.(); // 25/12/2026 4e passe : la veille retient aussi ces envois
     if (np.candId && m !== "active") { const c = state.cands.find((x) => x.id === np.candId); if (c && !c.accepte) { c.statut = "offre"; c.accepte = today(); c.decision = "continuer"; c.historique = [...(c.historique || []), { date: today(), texte: "Offre acceptée : j'ai trouvé mon job 🎉" }]; await saveCand(c); } }
     if (m === "active") { const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`); }
@@ -220,6 +226,7 @@
     const patch = { recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
     const vp = veillePatch("active"); if (vp) patch.veille = vp;
     const ap = aboReprise(!!document.getElementById("rj-reabo")?.checked); if (ap) patch.abonnement = ap;
+    if (stoppe()) await retenirGardees();
     const ok = await saveProfil(patch, "C'est reparti : Jobolino cherche à fond");
     if (!ok) return; const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`);
     try { closeSheet(); } catch {} try { render(); } catch {}
@@ -230,7 +237,7 @@
     const patch = { recherche: { ...R(), mode: "arret", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
     const vp = veillePatch("arret"); if (vp) patch.veille = vp;
     const ok = await saveProfil(patch, "Ton agent est arrêté : aucune candidature ne part");
-    if (ok) try { render(); } catch {}
+    if (ok) { await retenirGardees(); try { render(); } catch {} }
     return ok;
   }
   Object.assign(window.jobelloRecherche, { arreter, reprendre: feuilleReprise });
