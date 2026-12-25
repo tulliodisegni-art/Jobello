@@ -105,8 +105,10 @@
     const ok = !!(window.jobelloIA && window.jobelloIA.ok()), retire = !!(state.profil && state.profil.accordIA && state.profil.accordIA.ok === false);
     if (ok && !retire) return; // rien à noter : l'accord n'avait jamais été retiré
     const agent = !!window.jobelloCoachPlus();
+    // 25/12/2026 4e passe (tour 8) : au retrait comme au retour de l'accord, les offres gardées restent « dossier seulement »
+    if (ok) await window.jobelloRetenirGardees?.().catch(() => {});
     if (!(await saveProfil({ accordIA: { ok, le: new Date().toISOString() } }, ok ? "Accord enregistré" : agent ? "Accord retiré : ton agent Coach+ est arrêté, rien de nouveau ne part" : "Accord retiré"))) return;
-    if (!ok) await annulerEnAttente("accord pour Claude retiré");
+    if (!ok) { await annulerEnAttente("accord pour Claude retiré"); await window.jobelloRetenirGardees?.().catch(() => {}); }
     try { render(); } catch {}
   });
 
@@ -119,7 +121,8 @@
     let tri; try { const s = await state.db.doc("demandes/gardees").get(); tri = window.jobelloTriGardees(s.exists ? s.data().liste : []); } catch { return; }
     // « Me demander un dernier OK » relu dans la base : coché sur un autre appareil, il compte aussi
     let reglages; try { const s = await state.db.doc("demandes/envois").get(); reglages = s.exists ? s.data() : {}; } catch { return; }
-    if (arrete(profil) || enCours || !window.jobelloSurFiche) return; // pas encore chargé (ancien postuler.js en cache) : plus tard
+    if (arrete(profil)) { window.jobelloRetenirGardees?.().catch(() => {}); return; } // arrêt posé sur un autre appareil
+    if (enCours || !window.jobelloSurFiche) return; // pas encore chargé (ancien postuler.js en cache) : plus tard
     window.jobelloCoachPlusOublie(tri.non);
     const G = new Set([...gardes(), ...tri.oui]);
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
@@ -380,7 +383,7 @@
   }
   // Accord coché à l'activation : il remplace un ancien retrait
   async function noterAccord() {
-    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") await saveProfil({ accordIA: { ok: true, le: new Date().toISOString() } }, "Accord enregistré");
+    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
   }
 
   function panneau() {
