@@ -583,7 +583,14 @@
       let j = null; try { j = JSON.parse(await f.text()); } catch (x) {}
       if (!j || typeof j !== "object" || !j.docs || typeof j.docs !== "object") { err.className = "err"; err.textContent = "Ce fichier n'est pas une sauvegarde Jobolino (fichier « jobolino-mes-donnees-….json » créé par « Exporter »)."; return; }
       err.className = "err info"; err.textContent = "Lecture de la sauvegarde…";
-      let deja = 0; try { const db = await window.claude.use("db"); for (const p of Object.keys(j.docs)) if (!AUTRES_APPLIS.test(p) && (await db.doc(p).get()).exists) deja++; } catch (x) {}
+      // ce qui existe déjà (fiches et fichiers) ; si on ne peut pas le savoir, on n'importe pas à l'aveugle
+      let deja = 0, fichiersLa = new Set();
+      try {
+        const db = await window.claude.use("db"); for (const p of Object.keys(j.docs)) if (!AUTRES_APPLIS.test(p) && (await db.doc(p).get()).exists) deja++;
+        const ids = Object.keys(j.blobs || {}).filter((id) => !AUTRES_APPLIS.test(id));
+        if (ids.length && sb && user) { const rate = { liste: false, nombre: 0 }; fichiersLa = new Set(await listeFichiers(user.id, "", rate)); if (rate.liste) throw new Error("liste des fichiers illisible"); }
+        deja += ids.filter((id) => fichiersLa.has(id)).length;
+      } catch (x) { err.className = "err"; err.textContent = "Impossible de vérifier ce qui est déjà dans ton compte (connexion ?) : rien n'a été importé. Réessaie avec du réseau."; return; }
       let mode = "tout";
       if (deja) {
         if (confirm(`${deja} élément${deja > 1 ? "s" : ""} de cette sauvegarde existe${deja > 1 ? "nt" : ""} déjà dans ton compte.\n\nOK : les remplacer par la version de la sauvegarde (les changements faits depuis seront perdus).\nAnnuler : choisir une autre façon.`)) mode = "tout";
@@ -592,7 +599,7 @@
       }
       const prog = { n: 0, total: 0 };
       try {
-        const n = await importData(j, (m) => (err.textContent = m), { mode, prog });
+        const n = await importData(j, (m) => (err.textContent = m), { mode, prog, fichiersLa });
         const manque = j.fichiersManquants;
         if (manque) { err.className = "err"; err.textContent = `Importé : ${n} élément${n > 1 ? "s" : ""}. Attention, cette sauvegarde était incomplète : ${manque.liste ? "tous tes fichiers n'y étaient pas" : manque.nombre > 1 ? manque.nombre + " fichiers n'y étaient pas" : "1 fichier n'y était pas"} (CV, lettres ou documents à remettre à la main).`; }
         else err.textContent = `C'est fait : ${n} élément${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}.`;
@@ -753,14 +760,14 @@
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
   // mode "manquants" : ce qui existe déjà dans le compte n'est pas touché. Les données des autres applis ne sont jamais réécrites.
-  async function importData(j, say, { mode = "tout", prog = { n: 0, total: 0 } } = {}) {
+  async function importData(j, say, { mode = "tout", prog = { n: 0, total: 0 }, fichiersLa = new Set() } = {}) {
     const db = await window.claude.use("db"), docs = Object.entries(j.docs || {}).filter(([p]) => !AUTRES_APPLIS.test(p)), blobs = Object.entries(j.blobs || {}).filter(([id]) => !AUTRES_APPLIS.test(id));
     let n = 0; prog.total = docs.length + blobs.length;
     for (const [path, v] of docs) {
       if (!(mode === "manquants" && (await db.doc(path).get()).exists)) { await db.doc(path).set(v); n++; }
       if (++prog.n % 10 === 0) say(`Import : ${prog.n} / ${prog.total}`);
     }
-    for (const [id, b] of blobs) { const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; prog.n++; say(`Import : ${prog.n} / ${prog.total}`); }
+    for (const [id, b] of blobs) { if (mode === "manquants" && fichiersLa.has(id)) { prog.n++; continue; } const bin = Uint8Array.from(atob(b.b64), (c) => c.charCodeAt(0)); await window.jobelloPutBlob(id, new Blob([bin], { type: b.type || "application/pdf" })); n++; prog.n++; say(`Import : ${prog.n} / ${prog.total}`); }
     return n;
   }
   /* Export complet (droit à la portabilité) : toutes les données Jobolino du compte, fichiers PDF et images compris.
