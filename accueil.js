@@ -214,7 +214,10 @@ ${text.slice(0, 12000)}`, { cache: false });
   function fusion(r, remplacer) {
     let n = 0;
     // 25/12/2026 4e passe : en reconversion, le métier lu dans le CV est le métier actuel, pas le métier visé
-    if (F.reconversion) { const t = String(r.titre || "").trim(); if (t && !F.metierActuel) { F.metierActuel = t; n++; } r = { ...r, titre: "", postes: [] }; }
+    // 25/12/2026 4e passe (tour 8) : ce que le CV dit est gardé, pour le cas où la case est cochée après l'import
+    const t = String(r.titre || "").trim(), lus = Array.isArray(r.postes) ? r.postes : [];
+    if (t || lus.length) F.duCV = { titre: t || F.duCV?.titre || "", postes: uniq([...(F.duCV?.postes || []), ...lus]) };
+    if (F.reconversion) { if (t && !F.metierActuel) { F.metierActuel = t; n++; } r = { ...r, titre: "", postes: [] }; }
     ["nom", "email", "telephone", "linkedin", "ville", "adresse", "codePostal", "titre", "experience", "etudes"].forEach((k) => { const v = String(r[k] || "").trim(); if (v && (remplacer || !F[k])) { if (F[k] !== v) n++; F[k] = v; } });
     if (F.experience && !EXP.includes(F.experience)) F.experience = "";
     if (F.etudes && !ETUDES.includes(F.etudes)) F.etudes = "";
@@ -223,6 +226,32 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (F.secteurs.length) F.secteurs = F.secteurs.map((s) => SECTEURS.find((x) => normTxt(x) === normTxt(s)) || s);
     return n;
   }
+  /* 25/12/2026 4e passe (tour 8) : « Je me reconvertis » coché après coup : le métier lu dans le CV (ou déjà enregistré) devient
+     le métier actuel, ses postes sont retirés des postes visés. Décocher remet tout comme avant. */
+  function reconvertir(oui) {
+    if (!oui) { if (F.avantReco) Object.assign(F, F.avantReco); delete F.avantReco; delete F.viseAjoute; return; }
+    F.avantReco = { titre: F.titre, metierActuel: F.metierActuel, postes: [...F.postes] };
+    const f = fiche() || {}, ancien = F.duCV?.titre || (f.faite && !f.reconversion ? BASE.titre : "") || "";
+    const court = (x) => String(x || "").split(/\s[|·•–—-]\s|\s{2,}/)[0].trim();
+    if (ancien && !String(F.metierActuel).trim()) F.metierActuel = ancien;
+    if (ancien && normTxt(F.titre) === normTxt(ancien)) F.titre = "";
+    const exerces = new Set([...(F.duCV?.postes || []), ...(f.postesCV || []), ancien, court(ancien)].filter(Boolean).map(normTxt));
+    F.postes = F.postes.filter((x) => !exerces.has(normTxt(x)) || normTxt(x) === normTxt(F.titre));
+    if (ancien) viser();
+  }
+  // le métier visé entre dans les postes (une fois : retiré à la main, il ne revient pas ; corrigé, l'ancien est remplacé)
+  function viser() {
+    const v = String(F.titre || "").trim();
+    if (!F.reconversion || etu() || !v || v === F.viseAjoute) return;
+    F.postes = uniq([v, ...F.postes.filter((x) => x !== F.viseAjoute)]); F.viseAjoute = v;
+  }
+  const viseManque = () => !!F.reconversion && !etu() && !String(F.titre || "").trim();
+  function demanderVise() {
+    const k = PAGES.findIndex((pg) => pg.includes(2)); if (k >= 0) step = k;
+    else { PAGES = [[1, 2], [8]]; step = 0; }
+    draw(); toast("Écris d'abord le métier que tu vises"); ovEl.querySelector("#fi-titre")?.focus();
+  }
+
   /* 25/12/2026 4e passe : le CV importé est rangé dans « Mes CV » dès sa lecture (« Plus tard » ne le perd plus).
      Le même texte n'est jamais rangé deux fois ; « Enregistrer » reprend ce document. */
   let rangement = Promise.resolve("");
@@ -393,7 +422,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (t.id === "fi-photo-in" && e.type === "change") return photo(t.files[0]);
     if (t.dataset?.fi) { F[t.dataset.fi] = t.value; if (e.type === "change") garder(); }
     if (t.dataset?.fi === "telephone") { const n = ovEl.querySelector("#fi-tel-note"); if (n && (e.type === "change" || !telDouteux(t.value))) n.hidden = !telDouteux(t.value); }
-    if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); if (t.dataset.fiCoche === "reconversion" && e.type === "change") draw(); }
+    if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); if (t.dataset.fiCoche === "reconversion" && e.type === "change") { reconvertir(t.checked); garder(); draw(); } }
     if (t.dataset?.fiJob) { const [i, k] = t.dataset.fiJob.split(":"), L = [0, 1, 2].map((n) => ({ ...(F.jobs || [])[n] })); L[+i][k] = t.value; F.jobs = L; if (e.type === "change") garder(); }
   }
   async function photo(file) {
@@ -416,6 +445,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
       if (d.fiGo === "enregistrer") return enregistrer(t);
       ovEl.querySelectorAll("[data-fi-new]").forEach((i) => { if (i.value.trim()) ajout(i.dataset.fiNew); });
+      if (Number(d.fiGo) > 0 && PAGES[step].includes(2)) { if (viseManque()) return demanderVise(); viser(); }
       step = Math.max(0, Math.min(PAGES.length - 1, step + Number(d.fiGo))); garder(); draw(); const s = ovEl.querySelector(".sheet"); if (s) s.scrollTop = 0; return;
     }
     if (d.fiDel) { const [k, i] = d.fiDel.split(":"); F[k].splice(+i, 1); garder(); return draw(); }
@@ -438,6 +468,8 @@ ${text.slice(0, 12000)}`, { cache: false });
   /* ---------- Enregistrement : profil/main (+ Mon CV actuel dans Mes CV) ---------- */
   async function enregistrer(btn) {
     if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
+    if (viseManque()) return demanderVise();
+    viser();
     btn.disabled = true; btn.textContent = "Enregistrement…";
     const now = new Date().toISOString(), p = state.profil || {}, f0 = p.fiche || {};
     try {
@@ -453,7 +485,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const fiche = { version: 2, faite: f0.faite || now, maj: now, source: cvFile ? "cv" : cvText ? "texte" : "main", cvDocId,
         ville: F.ville, experience: F.experience, etudes: F.etudes, secteurs: F.secteurs, competences: F.competences, logiciels: F.logiciels, langues: F.langues, permis: F.permis || "",
         jobs: (F.jobs || []).filter((j) => lignesJobs([j]).length), contrats: F.contrats, typeEntreprise: F.typeEntreprise, teletravail: F.teletravail, disponibilite: F.disponibilite, eviter: F.eviter, tempsPartiel: !!F.tempsPartiel, interruption: String(F.interruption || "").trim(),
-        sitesCarriere: F.sites, claude: F.claude, genre: F.genre || "", reconversion: !etu() && !!F.reconversion, metierActuel: String(F.metierActuel || "").trim(), objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "" };
+        sitesCarriere: F.sites, claude: F.claude, genre: F.genre || "", reconversion: !etu() && !!F.reconversion, metierActuel: String(F.metierActuel || "").trim(), postesCV: F.duCV?.postes || f0.postesCV || [], objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "" };
       // comptes cochés : même format que « Plateformes » (id → date de création notée)
       const comptes = { ...(p.comptes || {}) };
       plats().forEach((x) => { if (F.comptes.includes(x.id)) comptes[x.id] = comptes[x.id] || todayISO(); else delete comptes[x.id]; });
