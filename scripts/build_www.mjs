@@ -30,7 +30,10 @@ const cut = (re, what) => { if (!re.test(html)) throw new Error(`index.html : ${
 cut(/<script src="gate\.js"><\/script>/, "l'écran d'invitation (gate.js)");
 cut(/<link rel="manifest" href="manifest\.webmanifest">\n?/, "le manifeste");
 cut(/<script>if \("serviceWorker" in navigator\) navigator\.serviceWorker\.register\("sw\.js"\)[^<]*<\/script>\n?/, "l'installation du service worker");
-const first = html.indexOf("<script");
+// native.js passe après le repli pour iOS 15.0-15.3 (id="jb-repli"), qui doit rester le tout premier script
+const repli = html.indexOf('<script id="jb-repli">');
+if (repli < 0 || repli !== html.indexOf("<script")) throw new Error("index.html : le repli jb-repli doit être le premier script");
+const first = html.indexOf("<script", repli + 1);
 if (first < 0 || first > html.indexOf("</head>")) throw new Error("index.html : aucun script dans <head>");
 html = html.slice(0, first) + '<script src="native.js"></script>\n' + html.slice(first);
 // iPhone : pas de zoom automatique quand on touche un champ (texte < 16 px). Sinon l'appli restait zoomée,
