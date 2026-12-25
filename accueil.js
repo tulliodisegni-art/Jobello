@@ -452,7 +452,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       // comptes cochés : même format que « Plateformes » (id → date de création notée)
       const comptes = { ...(p.comptes || {}) };
       plats().forEach((x) => { if (F.comptes.includes(x.id)) comptes[x.id] = comptes[x.id] || todayISO(); else delete comptes[x.id]; });
-      const patch = { fiche, comptes, prestataires: F.typeEntreprise === "jamais" ? "non" : "oui", competencesDetail: comp, postes: F.postes, conditions: { ...(p.conditions || {}), trajetMax: F.trajetMax, deplacements: F.deplacements } };
+      const patch = { fiche, comptes, prestataires: F.typeEntreprise === "jamais" ? "non" : "oui", competencesDetail: comp, postes: F.postes.length ? F.postes : (F.titre || "").trim() ? [F.titre.trim().split(/\s[|·•–—-]\s/)[0].trim()] : [], conditions: { ...(p.conditions || {}), trajetMax: F.trajetMax, deplacements: F.deplacements } };
       [["nom", "nom"], ["email", "email"], ["telephone", "telephone"], ["linkedin", "linkedin"], ["titre", "titre"], ["salaire", "salaire"], ["adresse", "adresse"], ["codePostal", "codePostal"]].forEach(([k, pk]) => { if (String(F[k] || "").trim() || !p[pk]) patch[pk] = String(F[k] || "").trim(); });
       if (F.ville && !p.mobilite) patch.mobilite = F.ville;
       if (F.ville && !p.ville) patch.ville = F.ville.replace(/\s*\(.*\)\s*/g, "").trim();

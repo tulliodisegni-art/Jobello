@@ -2815,7 +2815,7 @@ const ADJ_F = { heureux: "heureuse", ravi: "ravie", reconnaissant: "reconnaissan
 function accordeMoi(t) {
   if (typeof t !== "string" || !prenomFeminin(firstName((state.profil || {}).nom))) return t;
   const adj = Object.keys(ADJ_F).join("|"), adv = "(?:(?:très|tout à fait|vraiment|particulièrement|toujours|bien|aussi|encore|si|déjà) )*";
-  return t.replace(new RegExp(`((?<![\\p{L}'])(?:je suis|je serais|je serai|je reste|je resterai|j'ai été|j'étais|je me sens|m'ont|m'a|m'avez) ${adv})(${adj})(?![\\p{L}])`, "giu"), (m, a, w) => a + (ADJ_F[w.toLowerCase()] || w))
+  return t.replace(new RegExp(`(^|[^\\p{L}'])((?:je suis|je serais|je serai|je reste|je resterai|j'ai été|j'étais|je me sens|m'ont|m'a|m'avez) ${adv})(${adj})(?![\\p{L}])`, "giu"), (m, p, a, w) => p + a + (ADJ_F[w.toLowerCase()] || w))
     .replace(/, curieux d/g, ", curieuse d");
 }
 /* (les fonctions ci-dessous sont déclarées plus bas : elles sont remontées, on peut donc les envelopper ici) */
@@ -5168,7 +5168,7 @@ const ANN_MARK = [
 const ANN_COND = /^(?:salaire|rémunération|avantages?|télétravail|poste basé|basé à|lieu|contrat|cdi|cdd|horaires|prime|mutuelle|tickets? restaurant|rtt|package|statut cadre|démarrage|prise de poste)\b/i;
 const ANN_SOFT = /^(?:personnalité|savoir[- ]être|qualités|vous êtes|tu es|curieux|rigoureux|autonome)\b/i;
 const annCap = (t) => { t = String(t).trim().replace(/^[-–•·*]\s*/, "").replace(/[;.,]\s*$/, ""); return t ? t[0].toUpperCase() + t.slice(1) : ""; };
-const annPhrases = (t) => String(t).replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-ZÀ-Ý«])/).map((x) => x.trim()).filter(Boolean);
+const annPhrases = (t) => String(t).replace(/\s+/g, " ").replace(/([.!?])\s+(?=[A-ZÀ-Ý«])/g, "$1\n").split("\n").map((x) => x.trim()).filter(Boolean);
 function annListe(t) {
   t = String(t).trim(); if (!t) return [];
   const lignes = t.split(/\n+/).map((x) => x.trim()).filter(Boolean);
