@@ -661,7 +661,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   });
 
   /* ---------- Visite guidée : comment marche Jobolino (après la fiche, ou « Comment marche Jobolino ? ») ---------- */
-  let viEl = null, viStep = 0, viSlides = [], autoOk = null;
+  let viEl = null, viStep = 0, viSlides = [], autoOk = null, mailsOuverts = false;
   async function lireAuto() {
     if (autoOk !== null || owner()) return;
     try { const s = window.jobelloSupa && window.jobelloSupa(); const { data } = s ? await s.sb.rpc("offres_etat") : {}; autoOk = !!(data && data.cle); } catch { autoOk = false; }
@@ -686,9 +686,10 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   /* Choix de Tullio (24/12/2026) : la visite en 3 écrans au lieu de 7. « Ta fiche est prête » disparaît (la fiche vient de le dire),
      chaque écran réunit deux étapes, chacune garde sa phrase. */
   /* Demande de Tullio (24/12/2026) : la visite dit aussi ce que fait Jobolino avec les mails. La lecture des mails, les relances
-     et les réponses préparées sont dans Coach+ (coachplus.js, guide « Brancher mes mails ») : sans Coach+, on le dit. */
+     et les réponses préparées (coachplus.js, guide « Brancher mes mails ») sont dans Coach+, sauf quand les
+     mails sont ouverts à tous (mails.pour_tous) : « Avec Coach+ » ne se dit que s'ils ne le sont pas. */
   function mailsVisite() {
-    if (coachPlus()) return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Branche tes mails une fois (Gmail, iCloud, Outlook…) : toutes les heures, de 8 h à 20 h, Jobolino lit les réponses des recruteurs, met tes candidatures à jour et te prépare chaque réponse. Avec un Gmail, il relance aussi ceux qui ne répondent pas après 7 jours. Une réponse ne part qu'après ton accord, sauf si tu coches « Répondre tout seul aux recruteurs ».</p>${window.jobelloGuideMails ? `<div class="row"><button type="button" data-vi="mails">📩 Brancher mes mails</button></div>` : ""}`;
+    if (coachPlus() || mailsOuverts) return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Branche tes mails une fois (Gmail, iCloud, Outlook…) : toutes les heures, de 8 h à 20 h, Jobolino lit les réponses des recruteurs, met tes candidatures à jour et te prépare chaque réponse. Avec un Gmail, il relance aussi ceux qui ne répondent pas après 7 jours. Une réponse ne part qu'après ton accord, sauf si tu coches « Répondre tout seul aux recruteurs ».</p>${window.jobelloGuideMails ? `<div class="row"><button type="button" data-vi="mails">📩 Brancher mes mails</button></div>` : ""}`;
     return `<h3 class="vi-s">Tes mails</h3><p class="vi-t">Avec Coach+, Jobolino lit aussi tes mails toutes les heures : il met tes candidatures à jour, relance les recruteurs qui ne répondent pas (avec un Gmail) et te prépare chaque réponse.</p>`;
   }
   function slides3(cl) {
@@ -710,6 +711,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   async function visite(cl) {
     if (viEl) return;
     await lireAuto();
+    mailsOuverts = !!(window.jobelloMailsOuverts && await window.jobelloMailsOuverts());
     viSlides = slides3(cl); viStep = 0;
     viEl = document.createElement("div"); viEl.className = "overlay fi-ov"; document.body.appendChild(viEl); lockScroll(); viDraw();
     viEl.addEventListener("click", (e) => {

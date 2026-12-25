@@ -324,6 +324,12 @@
   let mails = null;
   const mailsVisibles = () => !!(owner() ? mails && mails.proprio_par_appli : etat && (etat.actif || (mails && mails.pour_tous)));
   window.jobelloProprioParAppli = () => owner() && mailsVisibles();
+  // pour la visite d'accueil : les mails sont-ils ouverts à ce compte ? (relu si pas encore connu)
+  window.jobelloMailsOuverts = async () => {
+    const s = supa();
+    if (!mails && s && s.sb) { try { const { data, error } = await s.sb.rpc("coachplus_mails"); if (!error && data) mails = data; } catch {} }
+    return mails ? !!(owner() ? mails.proprio_par_appli : mails.pour_tous) : mailsVisibles();
+  };
   // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   async function lire() {
@@ -341,7 +347,7 @@
         else { adminErr = String((error && error.message) || "pas de réponse"); if (/réservé au propriétaire/i.test(adminErr)) adminEssaye = true; }
       } catch (e) { adminErr = String((e && e.message) || e || "réseau"); }
     }
-    panneau(); majGuide();
+    panneau(); majGuide(); document.dispatchEvent(new CustomEvent("jobello:mails"));
     // tout seul pour les abonnés seulement ; les autres l'ouvrent avec le bouton (ou y reviennent après Google)
     if (mailsVisibles() && gmail && !lire.vu && (etat.actif || lire.retour)) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
   }
@@ -586,10 +592,11 @@
   const nomCle = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
   function aideAlertes() {
     if (!window.jbPlateformesPour) return "";
-    const al = state.alertes || {}, recues = new Set(Object.keys(al.recues || {}).concat((al.offres || []).map((o) => o.source)).map(nomCle));
+    // seulement ce qui vient d'un mail d'alerte : « recues » (posé par alertes.mjs) et les offres marquées « Reçue par ton alerte »
+    const al = state.alertes || {}, recues = new Set(Object.keys(al.recues || {}).concat((al.offres || []).filter((o) => String(o.pourquoi || "").startsWith("Reçue par ton alerte")).map((o) => o.source)).map(nomCle));
     const C = window.jbPlateformesPour(state.profil);
-    const ligne = (p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span>${E(p.nom)}${recues.has(nomCle(p.nom)) ? ` <b>reçue ✓</b>` : ""}</span><a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">Créer mon alerte</a></div>`;
-    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Crée tes alertes sur ces sites : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici.</p>${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
+    const ligne = (p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span>${E(p.nom)}${recues.has(nomCle(p.nom)) ? ` <b>reçue ✓</b>` : ""}</span><a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">${p.alerte_mail === "oui" ? "Créer mon alerte" : "Ouvrir le site"}</a></div>`;
+    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Là où tu vois « Créer mon alerte », crée une alerte par e-mail : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, ces offres arrivent ici" : "quand tu auras branché tes mails, ces offres arriveront ici"}. Pour les sites marqués « Ouvrir le site », je ne sais pas s'ils envoient des alertes.</p>${transfertOk() ? "" : `<div class="row"><button type="button" class="small" data-cpp="guide-mails">Brancher mes mails</button></div>`}${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
   }
   /* Mise en avant de l'aide ci-dessus (25/12/2026) : une étape après la visite d'accueil (une seule fois), puis une petite
      carte sur l'accueil tant qu'aucune offre n'est arrivée par une alerte. */
@@ -602,27 +609,29 @@
     if (oui) noter("aideAlertes.recue");
     return oui;
   }
-  // Indeed, LinkedIn, HelloWork pour tous ; APEC pour les cadres et ingénieurs ; Welcome to the Jungle en informatique et commerce
+  // Les premières plateformes à alerte mail utiles au métier (plateformes.js) ; repli si le fichier manque (vieux cache)
+  const SITES_REPLI = [["Indeed", "https://fr.indeed.com/"], ["LinkedIn", "https://www.linkedin.com/jobs/"], ["HelloWork", "https://www.hellowork.com/fr-fr/emploi/recherche.html"]]
+    .map(([nom, alerte_url]) => ({ nom, alerte_url, alerte_mail: "oui" }));
   function sitesMetier() {
-    const p = state.profil || {}, f = p.fiche || {};
-    const metier = [p.titre].concat(p.postes || []).join(" ").toLowerCase(), secteurs = (f.secteurs || []).join(" ").toLowerCase();
-    const cadre = /ing[ée]nieur|\bcadre|directeur|directrice|responsable|manager|consultant|chef(fe)? de (projet|produit|service)/.test(metier) || /bac\+5|doctorat/i.test(f.etudes || "");
-    const wttj = /informatique|numérique|commerce/.test(secteurs) || /d[ée]velopp|informatique|data|devops|commercial|vente|vendeu|business/.test(metier);
-    const noms = ["Indeed", "LinkedIn", "HelloWork"].concat(cadre ? ["APEC"] : [], wttj ? ["Welcome to the Jungle"] : []);
-    return ALERTES.filter((a) => noms.includes(a[0]));
+    const C = window.jbPlateformesPour ? window.jbPlateformesPour(state.profil) : null;
+    const L = C ? C.une.concat(C.plus).filter((p) => p.alerte_mail === "oui").slice(0, 5) : [];
+    return L.length ? L : SITES_REPLI;
   }
-  const liensAlertes = () => `<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">${sitesMetier().map(([n, u]) => `<a class="btn small ghost" href="${E(u)}" target="_blank" rel="noopener">${E(n)}</a>`).join("")}</div>`;
-  const TITRE_ALERTES = "Reçois les offres d'Indeed, LinkedIn, APEC…";
-  const TEXTE_ALERTES = "Crée tes alertes sur ces sites : quand tes mails sont transférés à Jobolino, leurs offres arrivent ici. Fais ta recherche sur le site, puis active l'alerte par e-mail.";
+  const liensAlertes = () => `<div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">${sitesMetier().map((p) => `<a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">${E(p.nom)}</a>`).join("")}</div>`;
+  const nomsSites = () => sitesMetier().slice(0, 3).map((p) => p.nom.replace(/\s*\(.*?\)/g, "")).join(", ");
+  const titreAlertes = () => `Reçois ici les offres : ${E(nomsSites())}…`;
+  const texteAlertes = () => `Crée tes alertes sur ces sites : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, leurs offres arrivent ici" : "quand tu auras branché tes mails, leurs offres arriveront ici"}. Fais ta recherche sur le site, puis active l'alerte par e-mail.`;
+  // lu par offres-auto.js
+  window.jobelloAlertesInfo = () => ({ noms: nomsSites(), ouverts: mailsVisibles(), recus: transfertOk() });
   function carteAlertes() {
     if (owner() || !mailsVisibles() || !(state.profil && state.profil.fiche) || alerteRecue()) return "";
-    return `<div class="cp-card" style="font-size:.875rem"><h3>🔔 ${TITRE_ALERTES}</h3><p style="margin:0 0 8px">${TEXTE_ALERTES}</p>${liensAlertes()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Régler le transfert de mes mails</button></div>`}</div>`;
+    return `<div class="cp-card" style="font-size:.875rem"><h3>🔔 ${titreAlertes()}</h3><p style="margin:0 0 8px">${texteAlertes()}</p>${liensAlertes()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Régler le transfert de mes mails</button></div>`}</div>`;
   }
   // renvoie false si l'étape n'a pas lieu d'être ; sinon « suite » est appelée quand la personne l'a passée
   window.jobelloEtapeAlertes = (suite) => {
     if (owner() || !mailsVisibles() || lu("aideAlertes.vue") || alerteRecue()) return false;
     noter("aideAlertes.vue");
-    const e = feuille(`<h2 style="font-size:1.375rem">${TITRE_ALERTES}</h2><p style="margin:0">${TEXTE_ALERTES}</p>${liensAlertes()}
+    const e = feuille(`<h2 style="font-size:1.375rem">${titreAlertes()}</h2><p style="margin:0">${texteAlertes()}</p>${liensAlertes()}
       <button type="button" class="primary" data-al="regler">Régler le transfert de mes mails</button>
       <a href="#" data-cpx="fermer" style="text-align:center">Plus tard</a>`);
     e.ov.querySelector("button[data-cpx=fermer]").remove(); // « Plus tard » suffit
