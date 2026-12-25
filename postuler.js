@@ -161,6 +161,8 @@
   const TARD_K = "jb-plustard";
   const tardLus = () => { try { return JSON.parse(localStorage.getItem(TARD_K) || "[]"); } catch { return []; } };
   const noteTard = (url) => { try { const l = tardLus().filter((u) => u !== url); l.push(url); localStorage.setItem(TARD_K, JSON.stringify(l.slice(-200))); } catch {} };
+  // 25/12/2026 4e passe : compte neuf, il n'y a jamais eu d'offre : ne pas dire « plus »
+  const plusRien = () => ((state.alertes?.offres || []).length ? "Plus d'offre à trier pour l'instant" : "Pas encore d'offre à trier");
   const aDefiler = () => { const t = new Set(tardLus()); return openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => t.has(x.url) - t.has(y.url) || isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50)); };
   window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
@@ -320,12 +322,12 @@
   function drawDeck() {
     const ov = document.getElementById("sw-ov"); if (!ov || !deck) return;
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
-    const head = `<div class="sw-top"><div><h2>Swipe et ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+    const head = `<div class="sw-top"><div><h2>Fais glisser, ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
-        <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : "Plus d'offre à trier pour l'instant"}</b>
+        <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : plusRien()}</b>
         <span class="muted">${n ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « En direct »." : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
         ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
@@ -336,7 +338,7 @@
       const lc = !!(deck.oui && lancerMode()), lanc = lc && !lien.enCours;
       const depart = relie() ? "Ça part tout de suite." : lc && lien.enCours ? "Tes agents sont déjà au travail : ils prennent aussi ces offres." : lanc ? `Touche ⚡ ci-dessous puis « Exécuter maintenant » : c'est tout. Les agents écrivent CV et lettre, se connectent au site et postulent jusqu'au bout. Si un site te demande de te connecter, tu reçois une notification : tu te connectes sur ton ordi et l'agent continue tout seul. Sans ⚡, ils partent vers ${nextSlot()}.` : `Prochain passage vers ${nextSlot()}.`;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${deck.oui ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
-        <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : "Plus d'offre à trier pour l'instant"}</b>
+        <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : plusRien()}</b>
         <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute 5 fois par jour. Reviens dans quelques heures !"}</span>${masquesHTML()}
         ${lanc ? `<a class="btn primary" href="${tacheURL()}" target="_blank" rel="noopener" data-lancer><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> Lancer mes agents maintenant</a>` : ""}
         ${deck.oui && !parRelais() && !chromeAuto() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
@@ -428,7 +430,7 @@
     // Une candidature partie sort de la liste : elle est déjà suivie plus bas (À faire, suivi). Il ne reste qu'un résumé « N envoyées ».
     const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
-    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Swipe ${n} offre${n > 1 ? "s" : ""}` : "Swipe et ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : "Plus d'offre à trier pour l'instant"}</small></span><span class="ch">›</span></button>`;
+    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     if (!L.length) return go + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
     const pc = !cpMoi() && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
     return go + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
@@ -665,7 +667,7 @@
   document.addEventListener("change", async (e) => {
     const s = e.target.closest && e.target.closest('[data-sw="valider"]'); if (!s) return;
     cfg = { ...cfg, valider: s.checked };
-    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Swipe à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
+    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
   });
   document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
 
@@ -699,6 +701,8 @@
   const m = brut.match(/https?:\/\/[^\s<>"']+/i);
   if (!m) return fait(), setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
   let url = m[0]; try { const x = new URL(url); [...x.searchParams.keys()].filter((k) => /^(utm_|trk|refId|trackingId|fbclid|gclid)/i.test(k)).forEach((k) => x.searchParams.delete(k)); url = x.href; } catch {}
+  // 25/12/2026 4e passe : lien coupé (« boulanger .com/jobs ») : on prévient au lieu de garder une adresse cassée
+  { let h = ""; try { h = new URL(url).hostname; } catch {} if (!h.includes(".")) return fait(), setTimeout(() => toast("Ce lien est incomplet ou coupé : partage la page de l'offre elle-même."), 1500); }
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
   function confirmerPartage(o, hote, cp, rate) {
