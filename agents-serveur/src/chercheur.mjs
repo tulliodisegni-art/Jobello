@@ -104,6 +104,9 @@ export function consignesPerso(p) {
     f.tempsPartiel === true ? "Rythme de travail : cherche un temps partiel." : "",
     jobs ? `Stages et jobs (dire honnêtement, ne rien inventer) : ${jobs}` : "",
     net(f.interruption) ? `Interruption dans le parcours (dire honnêtement, ne rien inventer) : ${net(f.interruption)}` : "",
+    // tour 7 : reconversion (même règle que reconIA() dans l'appli) et genre choisi dans la fiche
+    f.reconversion === true ? `RECONVERSION : métier visé, jamais exercé : ${net(p?.titre || (p?.postes || [])[0]) || "?"} ; métier exercé jusqu'ici : ${net(f.metierActuel) || "non précisé"}${net(f.experience) ? ` (expérience : ${net(f.experience)}, dans ce métier-là seulement)` : ""}. Dis honnêtement que la personne se reconvertit ; ne lui prête aucune expérience, mission, compétence ni diplôme du métier visé.` : "",
+    f.genre === "f" ? "Écris au féminin pour la personne." : f.genre === "m" ? "Écris au masculin pour la personne." : f.genre === "n" ? "Écris sans marquer le genre de la personne." : "",
   ].filter(Boolean).join("\n");
 }
 // règle horaire : début (copie identique dans atouts.js et agents-serveur/src/chercheur.mjs, essai-horaire.mjs le vérifie)
