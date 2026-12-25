@@ -6,6 +6,7 @@ import { tempsPleinSeul } from "../src/chercheur.mjs";
 const bloc = (f) => { const s = fs.readFileSync(new URL(f, import.meta.url), "utf8"); const a = s.indexOf("// règle horaire : début"), b = s.indexOf("// règle horaire : fin"); assert.ok(a >= 0 && b > a, f); return s.slice(a, b).split("\n").map((l) => l.trim()).join("\n"); };
 const appli = bloc("../../atouts.js");
 assert.equal(appli, bloc("../src/chercheur.mjs"), "la règle doit rester identique dans les deux fichiers");
+assert.ok(!/\(\?<[=!]/.test(appli), "pas de lookbehind : les iPhone avant iOS 16.4 ne le comprennent pas");
 const horaire = new Function(appli + "\nreturn horaire;")();
 
 // attendu : "plein" (écartée si la personne cherche un temps partiel), "partiel" (avertissement sinon), "" (ni l'un ni l'autre)
@@ -18,7 +19,7 @@ const CAS = [
   ["plein", "CDI à temps plein"], ["plein", "Temps complet"], ["plein", "35h par semaine"], ["plein", "35h/semaine"], ["plein", "35 heures hebdomadaires"], ["plein", "35 heures par semaine"],
   ["plein", "Poste sur une base 35h"], ["plein", "39h"], ["plein", "CDI 35h du lundi au vendredi"], ["plein", "Full time position"], ["plein", "Horaires : 37,5 heures"],
   ["plein", "Temps plein, mutuelle prise en charge à 80 %"], ["plein", "Temps plein, 4/5 ans d'expérience"], ["plein", "Durée hebdomadaire : 35h avec RTT"],
-  ["", "Mission avec 35 heures de formation incluse"], ["", "Réponse sous 35 h"], ["", "Mutuelle remboursée à 80 %"], ["", "Poste basé à Vincennes"],
+  ["", "Mission avec 35 heures de formation incluse"], ["", "Réponse sous 35 h"], ["", "Réponse sous 135 h par semaine"], ["plein", "35h/semaine, soit 151,67 h par mois"], ["", "Mutuelle remboursée à 80 %"], ["", "Poste basé à Vincennes"],
   ["partiel", "Poste à temps partiel"], ["partiel", "20 h/semaine"], ["partiel", "24 heures par semaine"], ["partiel", "Contrat de 20h"], ["partiel", "Mi-temps le matin"],
 ];
 let faux = 0;
