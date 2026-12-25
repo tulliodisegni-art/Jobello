@@ -140,5 +140,16 @@ for (const [nom, profil, envois, marque, attendu] of RETENU) {
   assert.equal(attendu === "demo" ? finis[0].p_suivi.resultat : finis[0].p_patch.envoi.statut, attendu, "serveur : " + nom);
   console.log(`✓ Serveur, ${nom} : ${attendu === "demo" ? "l'envoi suit son cours" : "rien ne part (" + attendu + ")"}`);
 }
+// ---------- tour 7 : fiche plus « à envoyer » pendant que l'agent remplit ----------
+{
+  const { lireEnvoi, travailCoupe } = await import("../src/arret.mjs");
+  // fausse base qui applique les alias du select (« nom:data->a->>b »), comme la vraie
+  const sbAlias = (row) => ({ from: () => { let cols; const b = { select: (s) => ((cols = s), b), eq: () => b, maybeSingle: async () => ({ error: null, data: Object.fromEntries(cols.split(",").map((c) => { const [a, k] = c.trim().split(/:(?!:)/); return [a, chemin(row, k) ?? null]; })) }) }; return b; } });
+  for (const [statut, coupe] of [["a_envoyer", false], ["abandon", true], ["envoyee", true], ["entretien", true], ["refus", true]]) {
+    const { data } = await lireEnvoi(sbAlias({ data: { statut, envoi: { statut: "en_cours", debut: "d1" } } }), O, "candidatures/c1");
+    assert.equal(travailCoupe(data, "d1"), coupe, "travail coupé : " + statut);
+  }
+  console.log("✓ Agent au travail : il s'arrête dès que la candidature n'est plus « à envoyer »");
+}
 console.log("✓ Arrêt, tour 4 : tous les essais sont passés");
 process.exit(0);

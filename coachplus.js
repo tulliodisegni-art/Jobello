@@ -57,6 +57,21 @@
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi mis en pause : rien ne part" }];
     return true;
   };
+  /* 25/12/2026 4e passe : statut changé à la main (abandonnée, « je l'ai envoyée », entretien…) : l'envoi encore ouvert passe
+     en pause, l'agent s'arrête. Tous les changements de statut passent par saveCand (index.html). */
+  const ouvert = (e) => !!e && ["valide", "a_valider", "en_cours"].includes(e.statut);
+  const _saveCand = saveCand;
+  saveCand = async function (c, o) {
+    const id = await _saveCand.apply(this, arguments);
+    if (id && !(o && o.sansSuite) && c.statut && c.statut !== "a_envoyer" && ouvert(c.envoi) && window.jobelloSurFiche) {
+      await window.jobelloSurFiche(c, (cur) => {
+        if (cur.statut === "a_envoyer" || !ouvert(cur.envoi)) return null;
+        const le = new Date().toISOString();
+        return { envoi: { ...cur.envoi, statut: "pause", avant: cur.envoi.statut, pauseLe: le, annuleLe: le }, historique: [...(cur.historique || []), { date: todayISO(), texte: "Envoi arrêté : la candidature n'est plus « à envoyer »" }] };
+      });
+    }
+    return id;
+  };
   /* Les envois pas encore partis passent en pause (comme « Annuler l'envoi ») : la personne les reprend une par une si elle veut.
      Le propriétaire garde ceux de ses tâches Claude : seuls ceux de l'agent Coach+ sont concernés. */
   async function annulerEnAttente(motif) {
@@ -104,7 +119,7 @@
     let tri; try { const s = await state.db.doc("demandes/gardees").get(); tri = window.jobelloTriGardees(s.exists ? s.data().liste : []); } catch { return; }
     // « Me demander un dernier OK » relu dans la base : coché sur un autre appareil, il compte aussi
     let reglages; try { const s = await state.db.doc("demandes/envois").get(); reglages = s.exists ? s.data() : {}; } catch { return; }
-    if (arrete(profil) || enCours) return;
+    if (arrete(profil) || enCours || !window.jobelloSurFiche) return; // pas encore chargé (ancien postuler.js en cache) : plus tard
     window.jobelloCoachPlusOublie(tri.non);
     const G = new Set([...gardes(), ...tri.oui]);
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
@@ -119,20 +134,25 @@
     if (!L.length) return;
     enCours = true;
     try {
+      let n = 0, aValider = 0;
       for (const c of L) {
+        if (window.jobelloAgentArrete()) break;
         let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
         if (!consigne) continue;
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
         const ok = !!(reglages.valider || (window.jobelloAgentsValider && window.jobelloAgentsValider()));
-        c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
-        if (c.id === aLaMain) c.envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
-        if (!c.cv && !c.cvAdapte) c.cv = cvBase.id;
-        c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
-        await saveCand(c);
+        const envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
+        if (c.id === aLaMain) envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
+        // 25/12/2026 4e passe : fiche relue juste avant d'écrire : pause, « J'arrête » ou statut changé entre-temps = pas confiée
+        const ecrit = await window.jobelloSurFiche(c, (cur) => (cur.statut !== "a_envoyer" || cur.sansEnvoi || cur.decision === "pause" || cur.decision === "stop" || (cur.envoi && cur.envoi.statut) || (window.jobelloEnPause && window.jobelloEnPause(cur.lien)) ? null
+          : { envoi, ...(cur.cv || cur.cvAdapte ? {} : { cv: c.cv || cvBase.id }), historique: [...(cur.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }] }));
+        if (ecrit) { n++; if (ok) aValider++; }
       }
+      if (!n) return;
       try { render(); } catch {}
-      toast(L.length > 1 ? `${L.length} candidatures confiées à ton agent : regarde-le faire dans « En direct »` : "Candidature confiée à ton agent : regarde-le faire dans « En direct »");
+      toast(aValider === n ? (n > 1 ? `${n} candidatures confiées : ton agent attend ton OK avant d'envoyer (bouton « Envoyer » sur chaque fiche)` : "Candidature confiée : ton agent attend ton OK avant d'envoyer (bouton « Envoyer » sur la fiche)")
+        : n > 1 ? `${n} candidatures confiées à ton agent : regarde-le faire dans « En direct »` : "Candidature confiée à ton agent : regarde-le faire dans « En direct »");
     } finally { enCours = false; }
   }
   // Confier à la main une candidature « À envoyer » (bouton de la fiche, si on veut l'ajouter)
