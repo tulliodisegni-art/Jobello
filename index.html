@@ -1191,15 +1191,20 @@ const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a
 /* Teams : on garde TOUJOURS le lien d'origine (https). Le réécrire en msteams:/ cassait les nouveaux liens courts
    teams.microsoft.com/meet/<id>?p=… : Teams s'ouvrait sur le compte puis échouait et proposait « rejoindre sans compte ».
    Sur iPhone, le lien https ouvre de lui-même l'appli Teams. En secours : ID de réunion + code secret à copier. */
-const extractUrl = (t) => { const m = String(t || "").match(/https?:\/\/[^\s<>"')]+/i); return m ? m[0] : String(t || "").trim(); };
+/* Lien de visio (Teams, Google Meet, Zoom, Webex) n'importe où dans une invitation collée : il passe avant les autres liens.
+   Le lien est gardé tel quel (https ajouté seulement s'il manque). Pas de « lookbehind » : les vieux iPhone ne le lisent pas. */
+const VISIO_RE = /(^|[^\w.\/%-])((?:https?:\/\/)?(?:teams\.(?:microsoft|live)\.com\/(?:meet|l\/meetup-join)\/|meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|(?:[\w-]+\.)*zoom\.us\/(?:j|my|w|s)\/|(?:[\w-]+\.)+webex\.com\/(?:meet|join|m\/|j\.php|[\w-]+\/j\.php|wbxmjs))[^\s<>"')]*)/i;
+const visioDe = (t) => { const m = VISIO_RE.exec(String(t || "")); if (!m) return ""; const u = m[2].replace(/[.,;:!\]]+$/, ""); return /^https?:/i.test(u) ? u : "https://" + u; };
+const visioNom = (u) => { u = String(u || ""); return /teams\.(microsoft|live)\.com/i.test(u) ? "Teams" : /meet\.google\.com/i.test(u) ? "Meet" : /zoom\.us/i.test(u) ? "Zoom" : /webex\.com/i.test(u) ? "Webex" : ""; };
+const extractUrl = (t) => { const v = visioDe(t); if (v) return v; const m = String(t || "").match(/https?:\/\/[^\s<>"')]+/i); return m ? m[0] : String(t || "").trim(); };
 const teamsIds = (c, u) => { const txt = JSON.stringify(c || {}).replace(/\\n/g, " ");
   const id = ((String(u).match(/\/meet\/(\d{9,})/) || [])[1]) || ((txt.match(/(?:Meeting ID|ID de (?:la )?r[ée]union|Num[ée]ro de (?:la )?r[ée]union)\s*:?\s*((?:\d[\s\u00a0]?){9,}\d)/i) || [])[1] || "").replace(/\D/g, "");
   const code = (txt.match(/(?:Passcode|Code secret|Code d['’]acc[èe]s|Secret code|Mot de passe)\s*:?\s*([A-Za-z0-9]{5,12})\b/i) || [])[1] || "";
   return { id, code }; };
-const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const isT = /teams\.(microsoft|live)\.com/i.test(u);
+const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const nom = visioNom(u), isT = nom === "Teams";
   const T = isT ? teamsIds(c, u) : null, idf = T && T.id ? T.id.replace(/(\d{3})(?=\d)/g, "$1 ") : "";
   const ids = T && T.id ? `<span class="small muted join-ids">Si Teams te fait rejoindre « sans compte » : dans Teams, Calendrier › Rejoindre avec un ID. ID <b>${esc(idf)}</b> <button type="button" class="small" data-copy="${esc(T.id)}">Copier l'ID</button>${T.code ? ` code <b>${esc(T.code)}</b> <button type="button" class="small" data-copy="${esc(T.code)}">Copier le code</button>` : ""}</span>` : "";
-  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (isT ? "Rejoindre sur Teams" : "Rejoindre la visio"))}</a>${!small ? ids : ""}</span>`; };
+  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (nom ? "Rejoindre sur " + nom : "Rejoindre la visio"))}</a>${!small ? ids : ""}</span>`; };
 /* Pièces jointes des mails d'entretien (plans d'accès, convocations…) : rangées dans Jobolino (fichiers/doc-pj-…), ouvertes d'un toucher, sans chercher dans les mails */
 const piecesOf = (c) => (c && Array.isArray(c.pieces) ? c.pieces.filter((p) => p && p.id) : []);
 const pjName = (p) => String(p.titre || p.nom || "Document").replace(/\.(pdf|png|jpe?g)$/i, "");
@@ -1518,7 +1523,7 @@ const homeUpcoming = () => { const today = todayISO(), seen = new Map();
 const entTel = (c) => /t[ée]l[ée]phon|appel/i.test(c.typeEntretien || "") && !c.lienVisio;
 const entVisio = (c) => !!c.lienVisio || /visio|teams|zoom|meet|webex/i.test(c.typeEntretien || "");
 const venirInfos = (c) => {
-  if (c.lienVisio) return joinHTML(c, /teams/i.test(c.lienVisio) ? "Rejoindre sur Teams" : "Rejoindre la visio", true);
+  if (c.lienVisio) return joinHTML(c, "", true);
   if (entVisio(c)) return `<span class="venir-s venir-wait">🔗 Lien de la visio pas encore reçu : il arrivera par mail et s'affichera ici.</span>`;
   if (entTel(c)) return `<span class="venir-s">📞 Ils t'appellent${state.profil?.telephone ? " au " + esc(state.profil.telephone) : ""}.</span>`;
   return adresseHTML(c, true);
@@ -2977,7 +2982,7 @@ function visioBox(c) {
   return `<div class="visio-box"><div><span class="label">Entretien${(c.entretiens || []).length ? " n° " + ((c.entretiens || []).length + 1) : ""}</span><strong style="display:block">${esc(when)}${c.typeEntretien ? " · " + esc(c.typeEntretien) : ""}</strong>${c.avecQui ? `<span class="muted" style="font-size:.875rem;display:block">Avec ${esc(c.avecQui)}</span>` : ""}</div>
     ${adresseHTML(c)}
     ${piecesHTML(c, true, true)}
-    ${c.lienVisio ? joinHTML(c) : isVisio ? `<div class="field"><label for="vx-link">Coller le lien Teams</label><input id="vx-link" placeholder="Colle ici le lien ou toute l'invitation reçue par e-mail"></div>
+    ${c.lienVisio ? joinHTML(c) : isVisio ? `<div class="field"><label for="vx-link">Coller le lien Teams, Meet ou Zoom</label><input id="vx-link" placeholder="Colle ici le lien ou toute l'invitation reçue par e-mail"></div>
       <div class="row"><button type="button" class="small" data-act="paste-visio">Coller depuis le presse-papiers</button><button type="button" class="small primary" data-act="save-visio">Enregistrer le lien</button></div>` : ""}
     ${c.statut === "entretien" && c.dateEntretien > todayISO() ? `<div class="row"><button type="button" class="small" data-act="nr-done">Je l'ai déjà passé</button></div>` : ""}</div>`;
 }
@@ -3006,7 +3011,7 @@ function drawDossier(isNew) {
   const ofr = [c.groupe && c.groupe !== c.entreprise ? "Groupe " + c.groupe : "", c.domaine, c.ville].filter(Boolean).join(" · ");
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">${isNew ? "Nouvelle candidature" : "Dossier"}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close" aria-label="Fermer">Fermer</button></div>
-    ${refusAutoBox(c)}${visioBox(c)}
+    ${refusAutoBox(c)}${window.jbCalAlerte?.(c) || ""}${visioBox(c)}
     ${briefHTML(c)}
     <div class="status-chips" role="group" aria-label="Statut">${STATUTS.map(([k, l]) => `<button type="button" class="st-${k}" data-statut="${k}" aria-pressed="${c.statut === k}">${l}</button>`).join("")}</div>
     <details class="sec" ${isNew || !c.entreprise ? "open" : ""}><summary>L'offre <small>${esc(ofr || c.source || "")}</small></summary><div class="body">
@@ -4314,7 +4319,7 @@ ${text.slice(0, 12000) || "(voir les captures)"}`, { signal: aiCtl.signal, cache
       if (same.length === 1) r.match = same[0].id;
       r.memeSociete = same.length;
     }
-    r.lienVisio = extractUrl(r.lienVisio || "");
+    r.lienVisio = visioDe(r.lienVisio) || extractUrl(r.lienVisio || "") || (r.type === "entretien" ? visioDe(text) : "");
     r.texte = text; r.hash = hashTxt(text || r.resume || "");
     mailRes = r; drawMailResult();
   } catch (e) { if (e?.code !== "cancelled") out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "Claude n'a pas réussi à lire ce mail. Vérifie que le texte est complet, puis réessaie." : e?.code === "image_rejected" ? "Une des captures n'a pas pu être lue. Retire-la ou colle le texte." : aiError(e))}</p>`; }
@@ -4930,7 +4935,7 @@ function drawCandSum() {
     (arch || c.statut === "a_envoyer" ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.875rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + " % adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-    ${refusAutoBox(c)}${sansNouvellesBox(c)}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
+    ${refusAutoBox(c)}${sansNouvellesBox(c)}${window.jbCalAlerte?.(c) || ""}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
       <div class="ou-jen-suis"><b>${esc(ouTitre)}</b>${ouSous ? `<p>${esc(ouSous)}${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}</div>
       <div class="fiche-acts">${b1}${b2}${b3}${b4}</div>
       ${stopPanel}${hadCallOpen ? hadCallHTML(c) : ""}</div>
@@ -6502,7 +6507,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ai-letter") return aiLetter();
     if (act === "ai-fit") return aiFit();
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
-    if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); readDossier(); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = "Visio Teams"; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Teams est prêt"); drawDossier(false); $("#overlay").__vals = valeursSheet(); } return; }
+    if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); readDossier(); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = { Teams: "Visio Teams", Zoom: "Visio Zoom", Meet: "Visio Google Meet" }[visioNom(u)] || ""; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Rejoindre est prêt"); drawDossier(false); $("#overlay").__vals = valeursSheet(); } return; }
     if (act === "new-contact") { readDossier(); const ent = editing.entreprise; if (editing.id || editing.poste || ent) await saveCand(editing); oublierSaisie(); closeSheet(); return openContact(null, { entreprise: ent }); }
     if (act === "ai-keep") return keepAiLetter();
     if (act === "ai-copy") return copyText(editing._aiLetter || "", $("#ai-letter-text"));
@@ -6710,7 +6715,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "sum-skip") { editing.recruteurSkip = true; if (await saveCand(editing)) { toast("D'accord, je ne te le propose plus pour cette candidature."); drawCandSum(); } return; }
     if (act === "sum-addcontact") { const c = editing; closeSheet(); return openContact(null, { entreprise: c.groupe && /thales|safran/i.test(c.groupe) ? c.groupe : c.entreprise, type: "Recruteur / RH", canal: "LinkedIn", etape: "a_contacter", inviteTexte: candInvite(c), _forCand: c.id, notes: `Pour ma candidature « ${c.poste || ""} » (${c.source || canalLabel(c)}${c.dateEnvoi ? ", envoyée le " + fmt(c.dateEnvoi) : ""}).` }); }
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
-    if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = "Visio Teams"; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Teams est prêt"); drawCandSum(); } return; }
+    if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = { Teams: "Visio Teams", Zoom: "Visio Zoom", Meet: "Visio Google Meet" }[visioNom(u)] || ""; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Rejoindre est prêt"); drawCandSum(); } return; }
   }
   if (sheetKind === "consum") {
     if (t.dataset.li) { await liAction(t.dataset.li); return; }
