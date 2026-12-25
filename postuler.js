@@ -594,7 +594,8 @@
       const cpAttente = !c.envoi && c.statut === "a_envoyer" && !!(window.jobelloCoachPlus && window.jobelloCoachPlus()) && ((c.coachplus && c.coachplus.auto) || !!(window.jobelloCoachPlusGarde && window.jobelloCoachPlusGarde(c.lien)));
       const e = c.envoi || (cpAttente ? { statut: "preparation" } : null);
       // 25/12/2026 4e passe : dossier « Préparer mon dossier » prêt : un abonné Coach+ peut le confier ensuite à son agent
-      if (!e) {
+      // en veille, rien ne la confie tout seul : le même bouton quand son dossier est prêt
+      if (!e || (cpAttente && retenu() === "douce" && c.dossierPret && (c.cv || c.cvAdapte))) {
         const sh0 = document.querySelector("#overlay .sheet .sheet-head");
         if (sh0 && c.statut === "a_envoyer" && c.dossierPret && (c.cv || c.cvAdapte) && c.lien && c.decision !== "pause" && c.decision !== "stop" && window.jobelloCoachPlus && window.jobelloCoachPlus() && !window.jobelloAgentArrete()) {
           const b = document.createElement("div"); b.className = "relance-box";
@@ -674,6 +675,15 @@
       // Coach+ sans consigne : on rend la candidature à coachplus.js, qui la confie de nouveau à l'agent
       if (window.jobelloCoachPlus && window.jobelloCoachPlus() && !e.consigne) c.envoi = null;
       else c.envoi = { ...e, statut: cfg.valider ? "a_valider" : "valide", valideLe: cfg.valider ? "" : new Date().toISOString(), reprise: e.page || e.reprise || "", relanceLe: new Date().toISOString() };
+      // 25/12/2026 4e passe : sans consigne, on la confie tout de suite (sinon, en veille, elle était effacée sans repartir)
+      if (!c.envoi) {
+        if (c.lien) try { await notePause(c.lien, false); } catch {}
+        if (!(await saveCand(c))) return;
+        const confiee = await window.jobelloConfierAgent(c.id);
+        const double = c.lien && state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer"));
+        if (!confiee) toast(double ? "Pas confiée : un envoi existe déjà pour cette offre." : retenu() ? "Envoi repris, mais pas encore confié : quand le dossier est prêt, touche « Confier à mon agent » sur cette fiche." : "Envoi repris : ton agent l'enverra quand le dossier sera prêt.");
+        closeSheet(); render(); preparer(); return;
+      }
       if (c.lien) notePause(c.lien, false).catch(() => {});
     }
     if (a === "ok") c.envoi = { ...c.envoi, statut: "valide", valideLe: new Date().toISOString() };
@@ -730,7 +740,8 @@
   document.addEventListener("change", async (e) => {
     const s = e.target.closest && e.target.closest('[data-sw="valider"]'); if (!s) return;
     cfg = { ...cfg, valider: s.checked };
-    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
+    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { return toast("Réglage non enregistré"); }
+    if (s.checked) await window.jobelloOublierMain?.(); // 25/12/2026 4e passe : les envois en file attendent aussi ton OK
   });
   document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
 
@@ -827,7 +838,9 @@
     if (r === "attente" || r === "annule") return;
     if (r !== "ok") return toast("L'offre est gardée : Jobolino reprendra le dossier à sa prochaine ouverture.");
     const c = state.cands.find((x) => x.lien === url) || dejaSuivie(o);
-    if (cp && c && !(c.envoi && c.envoi.statut) && window.jobelloConfierAgent) { try { await window.jobelloConfierAgent(c.id); } catch {} }
+    // 25/12/2026 4e passe : mode relu juste avant de confier (veille posée entre-temps sur un autre appareil ; illisible = on ne confie pas)
+    let veille = true; try { const s = await state.db.doc("profil/main").get(); veille = ["douce", "oeil"].includes(((s.exists && s.data().recherche) || {}).mode); } catch {}
+    if (cp && !veille && c && !(c.envoi && c.envoi.statut) && window.jobelloConfierAgent) { try { await window.jobelloConfierAgent(c.id); } catch {} }
     const st = c && c.envoi && c.envoi.statut;
     if (window.jbFenetreFin) window.jbFenetreFin(st === "valide" ? "Dossier prêt ✓ Confié à ton agent." : st === "a_valider" ? "Dossier prêt ✓ Il attend ton OK." : "Dossier prêt ✓");
   })(0);

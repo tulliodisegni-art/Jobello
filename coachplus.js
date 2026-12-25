@@ -75,6 +75,15 @@
     return n;
   }
   window.jobelloAnnulerEnvois = annulerEnAttente;
+  /* 25/12/2026 4e passe : veille douce, « œil » ou « dernier OK » choisi ensuite : « demandé à la main » (parMain, relanceLe) ne
+     vaut plus pour les envois encore en file, le serveur les retient. valideLe redaté : la garde de synchro laisse passer. */
+  window.jobelloOublierMain = async () => {
+    for (const c of (state.cands || []).filter((x) => x.statut === "a_envoyer" && x.envoi && x.envoi.statut === "valide" && (x.envoi.parMain || x.envoi.relanceLe))) {
+      const { parMain, relanceLe, ...e } = c.envoi;
+      c.envoi = { ...e, valideLe: new Date().toISOString() };
+      await saveCand(c, { silencieux: true, si: (cur) => !!cur.envoi && cur.envoi.statut === "valide" }); // pas si l'agent l'a prise entre-temps
+    }
+  };
   // La case « J'accepte… Claude » (Réglages) : le retrait est noté dans le profil, pour que le serveur le voie aussi
   addEventListener("jobello-ia", async () => {
     if (!(typeof state !== "undefined" && state && state.db && state.loaded && typeof saveProfil === "function")) return;

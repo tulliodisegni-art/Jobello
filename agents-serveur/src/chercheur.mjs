@@ -106,10 +106,39 @@ export function consignesPerso(p) {
     net(f.interruption) ? `Interruption dans le parcours (dire honnêtement, ne rien inventer) : ${net(f.interruption)}` : "",
   ].filter(Boolean).join("\n");
 }
-const PLEIN = /temps\s+(plein|complet)|full[\s-]?time|\b35\s?(h(?![a-zà-ÿ])|heures\b)/i;
-const PARTIEL = /temps\s+partiel|mi[\s-]temps|part[\s-]?time|temps\s+(choisi|aménagé)/i;
+// règle horaire : début (copie identique dans atouts.js et agents-serveur/src/chercheur.mjs, essai-horaire.mjs le vérifie)
+// 25/12/2026 4e passe : "plein" = clairement à temps plein ; "partiel" = clairement à temps partiel ; "" = ouvert aux deux, ou pas dit
+function horaire(o) {
+  const norme = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const courts = [o.titre, o.poste, o.type, o.contrat].map(norme).filter(Boolean), desc = norme(o.description);
+  const t = [...courts, desc].join(" · ");
+  const H35 = "(?:35|37|39)(?:[,.]5)? ?(?:h(?:00|30)?|heures)(?![a-zà-ÿ0-9])";
+  const H = "(?:[89]|1\\d|2\\d|3[0-4])(?:[,.]\\d)? ?(?:h(?:00|30)?|heures)(?![a-zà-ÿ0-9])"; // moins de 35 h
+  const B = "(?:^|[^\\d,.])", BS = "(?:^|[^\\d,.\\/])"; // rien de collé devant (pas de « lookbehind » : iPhone avant iOS 16.4)
+  const SEMAINE = "(?: ?\\/ ?(?:sem|hebdo)| par sem| hebdo| per week| annualis| ?(?:avec|\\+) ?rtt)";
+  const AVANT = "(?:base|hebdomadaires? ?:?|semaine de|cdi|cdd|contrat(?: de| à)?|poste (?:à|de)|horaires? ?:|(?:durée|temps) (?:de|du) travail ?:?) ?(?:de |à )?";
+  const a = (r, x = t) => new RegExp(r).test(x);
+  // 35 h ne compte que comme durée de la semaine (« 35 heures de formation », « réponse sous 35 h » ne disent rien)
+  const plein = a("temps[ -](?:plein|complet)|full[ -]?time", t.replace(/non[ -]complet/g, "")) || a(B + H35 + SEMAINE) || a(AVANT + H35)
+    || courts.some((x) => a(B + H35 + "(?! de )", x.replace(/(sous |\/|à )(?=3[579])/g, "$1_"))) || a("^" + H35 + "\\.?$", desc);
+  const nonComplet = a("non[ -]complet");
+  const PC = "(?:50|60|70|80|90) ?%";
+  const reduit = a("temps[ -]partiel|mi[ -]temps|part[ -]?time|quotité") || a(BS + "4 ?\\/ ?5 ?(?:e|è|ème|eme)?(?![\\d\\/a-zà-ÿ]| ans| années)")
+    // « 80 % » seulement s'il parle du temps de travail (pas la mutuelle prise en charge à 80 %)
+    || a("(?:temps(?: de travail)?|poste|contrat|cdi|cdd|activité|possibilité(?: de| d'un)?(?: travailler)?) ?:? ?(?:de |à )?" + PC)
+    || a(PC + " ?(?:ou (?:à )?temps (?:plein|complet)|possible|envisageable|accepté|d'activité)|temps (?:plein|complet) (?:ou|\\/) (?:à )?" + PC)
+    || courts.some((x) => a("\\b" + PC, x) || a(BS + "(?:1[5-9]|2\\d|3[0-4]) ?h(?![a-zà-ÿ0-9\\/])", x))
+    || a(B + H + SEMAINE + "(?! de )") || a("(?:contrat|cdi|cdd|poste)(?: de| à)? " + H + "(?! de )");
+  const plage = a(B + "(?:1[5-9]|2\\d|3[0-4]) ?(?:h|heures)? ?(?:\\/|-|–|à|et) ?(?:35|37|39) ?(?:h|heures)"); // « 24h/35h », « de 24 à 35 heures »
+  const ouvert = reduit || nonComplet || plage || a("(?:plein|complet) ?(?:ou|\\/|et) ?(?:à )?partiel");
+  if (!ouvert) return plein ? "plein" : "";
+  const auChoix = a("(?:temps[ -]partiel|mi[ -]temps|4 ?\\/ ?5\\w*|%) ?(?:est )?(?:possible|envisageable|accepté)|possibilité (?:de |d')?(?:un |travailler )?(?:à )?(?:temps[ -]partiel|mi[ -]temps|4|[5-9]0)|\\bou (?:à |en )?(?:temps[ -]partiel|mi[ -]temps)|(?:temps[ -]partiel|mi[ -]temps) ou ");
+  const partiel = (nonComplet && !a("temps[ -](?:plein|complet)", t.replace(/non[ -]complet/g, ""))) || (reduit && !plein && !auChoix);
+  return partiel ? "partiel" : "";
+}
+// règle horaire : fin
 /** Offre clairement à temps plein : elle le dit et ne parle nulle part de temps partiel. */
-export const tempsPleinSeul = (o) => { const t = [o.titre, o.type, o.description].join(" "); return PLEIN.test(t) && !PARTIEL.test(t); };
+export const tempsPleinSeul = (o) => horaire(o) === "plein";
 
 export function texteProfil(p) {
   const f = p.fiche || {};

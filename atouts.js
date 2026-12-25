@@ -115,15 +115,37 @@
     const o = L.find((x) => (c.lien && x.url === c.lien) || offerKey(x) === offerKey(c));
     return o ? o.date || "" : "";
   }
-  /* « clairement à temps plein » : le titre ou le type le dit ; sinon l'annonce le dit et ne parle nulle part de temps partiel */
-  const PARTIEL = /temps[ -]partiel|mi[ -]temps|part[ -]?time|\b80 ?%/i, PLEIN = /temps[ -](plein|complet)|full[ -]?time|\b(35|37|39) ?h(eures)?\b/i;
-  function tempsPlein(o) {
-    const court = [o.titre, o.poste, o.type, o.contrat].filter(Boolean).join(" · ");
-    if (PARTIEL.test(court)) return false;
-    if (PLEIN.test(court)) return true;
-    const texte = String(o.description || "");
-    return PLEIN.test(texte) && !PARTIEL.test(texte);
+  // règle horaire : début (copie identique dans atouts.js et agents-serveur/src/chercheur.mjs, essai-horaire.mjs le vérifie)
+  // 25/12/2026 4e passe : "plein" = clairement à temps plein ; "partiel" = clairement à temps partiel ; "" = ouvert aux deux, ou pas dit
+  function horaire(o) {
+    const norme = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const courts = [o.titre, o.poste, o.type, o.contrat].map(norme).filter(Boolean), desc = norme(o.description);
+    const t = [...courts, desc].join(" · ");
+    const H35 = "(?:35|37|39)(?:[,.]5)? ?(?:h(?:00|30)?|heures)(?![a-zà-ÿ0-9])";
+    const H = "(?:[89]|1\\d|2\\d|3[0-4])(?:[,.]\\d)? ?(?:h(?:00|30)?|heures)(?![a-zà-ÿ0-9])"; // moins de 35 h
+    const B = "(?:^|[^\\d,.])", BS = "(?:^|[^\\d,.\\/])"; // rien de collé devant (pas de « lookbehind » : iPhone avant iOS 16.4)
+    const SEMAINE = "(?: ?\\/ ?(?:sem|hebdo)| par sem| hebdo| per week| annualis| ?(?:avec|\\+) ?rtt)";
+    const AVANT = "(?:base|hebdomadaires? ?:?|semaine de|cdi|cdd|contrat(?: de| à)?|poste (?:à|de)|horaires? ?:|(?:durée|temps) (?:de|du) travail ?:?) ?(?:de |à )?";
+    const a = (r, x = t) => new RegExp(r).test(x);
+    // 35 h ne compte que comme durée de la semaine (« 35 heures de formation », « réponse sous 35 h » ne disent rien)
+    const plein = a("temps[ -](?:plein|complet)|full[ -]?time", t.replace(/non[ -]complet/g, "")) || a(B + H35 + SEMAINE) || a(AVANT + H35)
+      || courts.some((x) => a(B + H35 + "(?! de )", x.replace(/(sous |\/|à )(?=3[579])/g, "$1_"))) || a("^" + H35 + "\\.?$", desc);
+    const nonComplet = a("non[ -]complet");
+    const PC = "(?:50|60|70|80|90) ?%";
+    const reduit = a("temps[ -]partiel|mi[ -]temps|part[ -]?time|quotité") || a(BS + "4 ?\\/ ?5 ?(?:e|è|ème|eme)?(?![\\d\\/a-zà-ÿ]| ans| années)")
+      // « 80 % » seulement s'il parle du temps de travail (pas la mutuelle prise en charge à 80 %)
+      || a("(?:temps(?: de travail)?|poste|contrat|cdi|cdd|activité|possibilité(?: de| d'un)?(?: travailler)?) ?:? ?(?:de |à )?" + PC)
+      || a(PC + " ?(?:ou (?:à )?temps (?:plein|complet)|possible|envisageable|accepté|d'activité)|temps (?:plein|complet) (?:ou|\\/) (?:à )?" + PC)
+      || courts.some((x) => a("\\b" + PC, x) || a(BS + "(?:1[5-9]|2\\d|3[0-4]) ?h(?![a-zà-ÿ0-9\\/])", x))
+      || a(B + H + SEMAINE + "(?! de )") || a("(?:contrat|cdi|cdd|poste)(?: de| à)? " + H + "(?! de )");
+    const plage = a(B + "(?:1[5-9]|2\\d|3[0-4]) ?(?:h|heures)? ?(?:\\/|-|–|à|et) ?(?:35|37|39) ?(?:h|heures)"); // « 24h/35h », « de 24 à 35 heures »
+    const ouvert = reduit || nonComplet || plage || a("(?:plein|complet) ?(?:ou|\\/|et) ?(?:à )?partiel");
+    if (!ouvert) return plein ? "plein" : "";
+    const auChoix = a("(?:temps[ -]partiel|mi[ -]temps|4 ?\\/ ?5\\w*|%) ?(?:est )?(?:possible|envisageable|accepté)|possibilité (?:de |d')?(?:un |travailler )?(?:à )?(?:temps[ -]partiel|mi[ -]temps|4|[5-9]0)|\\bou (?:à |en )?(?:temps[ -]partiel|mi[ -]temps)|(?:temps[ -]partiel|mi[ -]temps) ou ");
+    const partiel = (nonComplet && !a("temps[ -](?:plein|complet)", t.replace(/non[ -]complet/g, ""))) || (reduit && !plein && !auChoix);
+    return partiel ? "partiel" : "";
   }
+  // règle horaire : fin
   function chances(o) {
     const ent = o.entreprise || o.groupe || "", isCand = !!o.statut;
     const score = o.score ?? o.analyse?.score ?? null, verdict = o.verdict || o.analyse?.verdict || "";
@@ -178,8 +200,10 @@
     if (n === 4 && lien < 4) n = 3; // sans une personne qui t'a répondu chez eux, on ne promet pas « très bonnes chances »
     if (sent && F === 0) n = Math.min(n, 2); // un long silence pèse plus lourd que la note de l'offre
     // 25/12/2026 4e passe : qui cherche un temps partiel n'a pas de « Bonnes chances » sur une annonce clairement à temps plein
-    const plein = state.profil?.fiche?.tempsPartiel === true && tempsPlein(o);
-    if (plein) n = Math.min(n, 2);
+    // et dans l'autre sens : annonce clairement à temps partiel, pour qui n'a pas coché temps partiel
+    const veutPartiel = state.profil?.fiche?.tempsPartiel === true, h = horaire(o);
+    const plein = veutPartiel && h === "plein", partiel = !veutPartiel && h === "partiel";
+    if (plein || partiel) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
     // Ce qui ferait monter tes chances, le levier le plus fort d'abord (tournures sans il/elle : on ne devine pas le genre d'un contact)
     let conseil;
@@ -199,7 +223,8 @@
     else if (mode !== "prestataire" && F >= 2) conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et envoie un message à une personne de chez ${ent || "eux"} : c'est ce qui fait le plus monter tes chances.`;
     else if (mode !== "prestataire") conseil = `L'annonce n'est plus toute neuve : un message à une personne de chez ${ent || "eux"} est ta meilleure carte.`;
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
-    if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
+    if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; if (!sent) conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
+    if (partiel) { At = "Annonce à temps partiel. " + At; if (!sent) conseil = "Avant de postuler, vérifie que les heures proposées te conviennent."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }
   const dots = (k) => `<span class="ch-dots" aria-label="${k} sur 4">${[1, 2, 3, 4].map((i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</span>`;
