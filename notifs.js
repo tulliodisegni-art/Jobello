@@ -352,7 +352,7 @@
     const id = u.searchParams.get("ouvrir");
     if (u.searchParams.has("coachplus")) { let n = 0; const go = () => { if (state.loaded && window.jobelloCoachPlusOffre) window.jobelloCoachPlusOffre(); else if (n++ < 40) setTimeout(go, 250); }; return go(); }
     if (!id) { if (u.hash) location.hash = u.hash; return; }
-    let n = 0; const go = () => { const c = state.loaded && state.cands.find((x) => x.id === id); if (c) { location.hash = "#accueil"; openCand(id, u.searchParams.get("tache") || undefined); } else if (n++ < 40) setTimeout(go, 250); };
+    let n = 0; const go = () => { const c = state.loaded && state.cands.find((x) => x.id === id); if (c) ouvrirSansEcraser(() => { location.hash = "#accueil"; openCand(id, u.searchParams.get("tache") || undefined); }, `À voir : ${c.entreprise || c.poste || "ta candidature"}`); else if (n++ < 40) setTimeout(go, 250); };
     go();
   }
   if (new URLSearchParams(location.search).has("ouvrir")) { const u = location.href; try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} ouvrir(u); }

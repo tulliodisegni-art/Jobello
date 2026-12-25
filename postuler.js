@@ -99,8 +99,7 @@
   const quand = (e) => cpCand(e) ? "tout de suite par ton agent Coach+" : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
-  let chain = Promise.resolve();
-  const queue = (fn) => (chain = chain.then(fn, fn));
+  const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
@@ -113,7 +112,7 @@
     const en = n(["the", "and", "with", "you", "your", "we", "our", "of", "to", "for", "will", "experience", "skills", "engineer", "requirements"]), fr = n(["le", "la", "les", "et", "des", "vous", "nous", "avec", "pour", "une", "du", "est", "dans", "ingénieur", "poste"]);
     return en > fr * 1.5 && en >= 4 ? "en" : "fr"; };
   const postuler = (o, lg = "") => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || state.demandes || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur"));
     const d = liste.find((x) => x.url === o.url || x.cle === offerKey(o));
     if (d) { d.auto = true; if (lg) d.langue = lg; } else liste.push({ url: o.url, cle: offerKey(o), offre: offreOf(o), statut: "en_attente", auto: true, ...(lg ? { langue: lg } : {}), demandeLe: new Date().toISOString() });
@@ -121,18 +120,18 @@
     await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   const annulerDemande = (o) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !((d.url === o.url || d.cle === offerKey(o)) && d.statut === "en_attente" && d.auto));
     const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   /* Retirer une offre swipée de la file (« Mes agents » > Retirer), même si elle est déjà en préparation */
   const retirerDemande = (url) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === url && !(d.candidature && cand(d.candidature))));
     const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   const pauseDemande = (url, on) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).map((d) => {
       if (d.url !== url) return d;
       const x = { ...d };
@@ -149,7 +148,7 @@
     await state.db.doc("demandes/envois").set({ pauses: cfg.pauses }, { merge: true });
   }
   const marquerVu = (o, retirer) => queue(async () => {
-    const a = (await reread("alertes/jour")) || state.alertes || { offres: [], vus: [] }, k = [o.url, offerKey(o)];
+    const a = (await relireListe("alertes/jour")) || state.alertes || { offres: [], vus: [] }, k = [o.url, offerKey(o)];
     a.vus = retirer ? (a.vus || []).filter((x) => !k.includes(x)) : [...(a.vus || []), ...k].slice(-400);
     await state.db.doc("alertes/jour").set(a); state.alertes = a;
   });
@@ -195,7 +194,7 @@
       return;
     }
     liste.forEach((o) => enPrep.add(o.url));
-    try { await noterGardees(liste); } catch {}
+    try { await noterGardees(liste); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); return; }
     await reprendreGardees();
   }
   /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
@@ -210,13 +209,14 @@
   const fraiches = (l) => (Array.isArray(l) ? l : []).filter((g) => g && g.url && Date.now() - new Date(g.le || 0).getTime() < 7 * 864e5);
   const aFaire = (g) => !g.cand && !g.abandon;
   // offre gardée dans la base (lu par coachplus.js : le dossier prêt part chez l'agent, même préparé sur un autre appareil)
-  window.jobelloGardeeBase = (url) => !!url && fraiches(gardDoc && gardDoc.liste).some((g) => g.url === url && !g.abandon);
+  // « sansEnvoi » : dossier demandé seulement (25/12/2026, 4e passe) : Coach+ ne l'envoie pas
+  window.jobelloGardeeBase = (url) => !!url && fraiches(gardDoc && gardDoc.liste).some((g) => g.url === url && !g.abandon && !g.sansEnvoi);
   const ecrireGardees = (f) => queue(async () => {
-    const cur = (await reread(GK)) || {}, L = fraiches(cur.liste); f(L);
+    const cur = (await relireListe(GK)) || {}, L = fraiches(cur.liste); f(L);
     gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
-  const noterGardees = (liste) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) if (o && o.url && !L.some((g) => g.url === o.url && aFaire(g))) { const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0 }); } });
+  const noterGardees = (liste, sansEnvoi) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(sansEnvoi ? { sansEnvoi: true } : {}) }); } });
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   async function reprendreGardees() {
     if (reprend || !ready() || document.hidden || typeof prepDossier !== "function") return;
@@ -230,13 +230,13 @@
         L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); else enPrep.delete(g.url); });
         const g = L.find((x) => aFaire(x) && !enPause(x.url) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
         if (!g) break;
-        const deja = state.cands.find((c) => c.lien === g.url);
+        const deja = dejaSuivie(g.offre ? { ...g.offre, url: g.url } : { url: g.url });
         if (deja) { await majGardee(g.url, (x) => { x.cand = deja.id; delete x.prend; }); continue; }
         await majGardee(g.url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; });
         if (!offerByUrl(g.url) && g.offre) { try { lastOffers.push({ ...g.offre }); } catch {} }
         const reste = L.filter(aFaire).length;
         if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
-        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"))) || "erreur"; } catch {}
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1 })) || "erreur"; } catch {}
         const c = state.cands.find((x) => x.lien === g.url);
         if (c) { await majGardee(g.url, (x) => { x.cand = c.id; delete x.prend; }); continue; }
         if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
@@ -250,6 +250,44 @@
     } catch {} finally { reprend = false; }
   }
   window.jobelloReprendreGardees = reprendreGardees;
+  /* 25/12/2026 (4e passe) : une offre notée dans demandes/gardees, préparée tout de suite (« Préparer mon dossier », Partager).
+     Appli fermée ou réseau coupé en route : reprendreGardees la termine. Renvoie "ok", "attente", "cache", "annule" ou "erreur". */
+  async function preparerNotee(url, btn) {
+    if (reprend || prepBusy) { toast("Ton dossier sera préparé juste après celui en cours."); return "attente"; }
+    reprend = true; let r = "erreur";
+    try {
+      const g = fraiches(gardDoc && gardDoc.liste).find((x) => x.url === url && aFaire(x));
+      if (g && g.prend && g.prend.qui !== appareil && Date.now() - new Date(g.prend.le).getTime() < PRISE) { toast("Ce dossier se prépare déjà sur un autre appareil."); return "attente"; }
+      try { await majGardee(url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; }); } catch {}
+      try { r = (await prepDossier(url, btn)) || "erreur"; } catch {}
+      const o = offerByUrl(url), c = state.cands.find((x) => x.lien === url) || (o && dejaSuivie(o));
+      if (c) r = "ok";
+      try {
+        await majGardee(url, (x) => {
+          delete x.prend;
+          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur") x.essais = (x.essais || 0) + 1;
+        });
+      } catch {}
+      if (c || r === "annule") enPrep.delete(url);
+      return r;
+    } finally { reprend = false; if (r === "ok") setTimeout(reprendreGardees, 1500); }
+  }
+  const trouverOffre = (url) => { if (offerByUrl(url)) return offerByUrl(url); const d = (state.demandes?.liste || []).find((x) => x.url === url); if (d && d.offre) lastOffers.push({ ...d.offre, url }); return offerByUrl(url); };
+  // Bouton « Préparer mon dossier » (Offres, accueil) : noté avant, pour reprendre si l'appli est fermée pendant que Claude écrit
+  window.jobelloPreparer = async (url, btn) => {
+    const o = trouverOffre(url);
+    if (!o || !ready() || prepBusy || dejaSuivie(o) || (typeof sansCle === "function" && sansCle()) || !(state.sample && state.sample.json)) return prepDossier(url, btn);
+    try { await noterGardees([o], true); } catch (e) { return toast(refusEcriture(e)); }
+    return preparerNotee(url, btn);
+  };
+  // « Préparer les N meilleures » (ciblage.js) dans l'appli : une par une, ici, sans envoi
+  window.jobelloPreparerListe = async (offres) => {
+    offres.forEach((o) => { if (!offerByUrl(o.url)) lastOffers.push(o); });
+    try { await noterGardees(offres, true); } catch (e) { return toast(refusEcriture(e)); }
+    toast(`${offres.length} dossier${offres.length > 1 ? "s" : ""} à préparer : Claude les écrit un par un tant que Jobolino reste ouvert.`);
+    reprendreGardees();
+  };
+  window.jobelloPreparerPartage = { noter: noterGardees, preparer: preparerNotee, demander: (o) => demanderDossier(o) };
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
     try { unlockScroll(); } catch {}
@@ -658,7 +696,8 @@
   if (!brut) return;
   try { history.replaceState(null, "", location.pathname + location.hash); } catch {}
   // iPhone : le partage rangé dans le trousseau n'est effacé qu'une fois traité (native.js)
-  const fait = () => { if (window.jbPartageFait) window.jbPartageFait(brut); };
+  const fait = () => { window.jbPartageEnAttente = false; if (window.jbPartageFait) window.jbPartageFait(brut); };
+  window.jbPartageEnAttente = true; // accueil.js : la fiche « Bienvenue » attend la réponse, elle ne passe pas par-dessus
   const m = brut.match(/https?:\/\/[^\s<>"']+/i);
   if (!m) return fait(), setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
   let url = m[0]; try { const x = new URL(url); [...x.searchParams.keys()].filter((k) => /^(utm_|trk|refId|trackingId|fbclid|gclid)/i.test(k)).forEach((k) => x.searchParams.delete(k)); url = x.href; } catch {}
@@ -666,15 +705,15 @@
   { let h = ""; try { h = new URL(url).hostname; } catch {} if (!h.includes(".")) return fait(), setTimeout(() => toast("Ce lien est incomplet ou coupé : partage la page de l'offre elle-même."), 1500); }
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
-  function confirmerPartage(o, hote) {
+  function confirmerPartage(o, hote, cp, rate) {
     return new Promise((fin) => {
-      const cp = !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
       openSheet(`<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>Postuler à cette offre ?</h2></div></div>
+        ${rate ? `<p role="alert" style="margin:0 0 10px"><b>${esc(rate)}</b> Ton offre n'est pas encore enregistrée.</p>` : ""}
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
         ${o.titre ? `<p style="margin:0 0 10px">${esc(o.titre)}</p>` : ""}
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature." : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
-        <div class="row"><button type="button" class="primary" data-partage="oui">Oui, je postule</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
+        <div class="row"><button type="button" class="primary" data-partage="oui">${cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");
       const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; clearInterval(veille); ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
       ov.addEventListener("click", clic, true);
@@ -684,7 +723,7 @@
   (async function go(k) {
     if (!pret()) {
       const garde = !!(window.jbPartageGarde && window.jbPartageGarde(brut));
-      if (k === 120) toast(garde ? "Connecte-toi à Jobolino : je te demanderai ensuite pour cette offre." : "Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
+      if (k === 120) toast(window.JB_FENETRE ? "Ouvre Jobolino pour te reconnecter : le lien est gardé." : garde ? "Connecte-toi à Jobolino : je te demanderai ensuite pour cette offre." : "Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
       if (k < 120 || garde) setTimeout(() => go(k + 1), 500);
       return;
     }
@@ -694,19 +733,39 @@
     const o = (typeof offerByUrl === "function" && offerByUrl(url)) || { url, titre: reste.split("\n")[0].slice(0, 140), entreprise: "", ville: "", source: hote || "Partage", description: reste.slice(0, 4000) };
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.
-    const reponse = await confirmerPartage(o, hote);
-    // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
-    if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } return; }
-    try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    // 25/12/2026 (4e passe) : le partage n'est effacé (et le ✓ affiché) qu'une fois l'offre enregistrée pour de vrai.
+    // Réseau coupé : la question revient avec la raison, le partage reste gardé.
+    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+    const ancienneFile = () => typeof sansCle === "function" && sansCle(); // site sans serveur seulement : jamais l'appli des stores
+    // Le bouton dit ce qui va se passer (« Oui, je postule » avec Coach+, sinon « prépare mon dossier ») : on attend donc de
+    // savoir si Coach+ est actif (5 s au plus ; sans réponse, on ne fait que préparer).
+    for (let k = 0; k < 20 && !(window.jobelloCoachPlusFin && window.jobelloCoachPlusFin() !== undefined); k++) await new Promise((ok) => setTimeout(ok, 250));
+    let rate = "", cp = false;
+    for (;;) {
+      cp = coach();
+      const reponse = await confirmerPartage(o, hote, cp, rate);
+      // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
+      if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } window.jbPartageEnAttente = false; return; }
+      if (ancienneFile()) { if (await P.demander(o)) break; rate = "La demande n'a pas pu être envoyée."; continue; }
+      try { await P.noter([o], !cp); break; } catch (e) { rate = refusEcriture(e); }
+    }
     fait();
-    try {
-      if (typeof offerByUrl === "function" && offerByUrl(url) && typeof prepDossier === "function" && !sansCle()) { await prepDossier(url, document.createElement("button")); return; }
-      await demanderDossier(o);
-      const dit = window.jobelloCoachPlus && window.jobelloCoachPlus()
-        ? "Offre reçue ✓ Son dossier se prépare, puis ton agent envoie la candidature tout seul."
-        : "Offre reçue ✓ Son dossier arrive dans Candidatures d'ici une heure environ.";
-      toast(dit);
-      if (window.jbFenetreFin && !(typeof demandeOf === "function" && !demandeOf(o))) window.jbFenetreFin(dit);
-    } catch { toast("L'offre n'a pas pu être ajoutée. Réessaie."); }
+    if (ancienneFile()) {
+      const dit = "Offre reçue ✓ Son dossier arrive dans Candidatures.";
+      toast(dit); if (window.jbFenetreFin) window.jbFenetreFin(dit);
+      return;
+    }
+    if (cp) try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    // un lien hors des offres (le cas normal d'un partage) rejoint les offres en mémoire, puis se prépare comme les autres
+    if (!offerByUrl(url)) lastOffers.push(o);
+    // Claude, le CV et la fiche se chargent juste après la liste : on les attend (sinon un dossier sans CV)
+    for (let k = 0; k < 60 && !(state.sample && state.sample.json && state.profilVu && state.docsVu); k++) await new Promise((ok) => setTimeout(ok, 500));
+    const r = state.sample && state.sample.json ? await P.preparer(url, document.createElement("button")) : "erreur";
+    if (r === "attente" || r === "annule") return;
+    if (r !== "ok") return toast("L'offre est gardée : Jobolino reprendra le dossier à sa prochaine ouverture.");
+    const c = state.cands.find((x) => x.lien === url) || dejaSuivie(o);
+    if (cp && c && !(c.envoi && c.envoi.statut) && window.jobelloConfierAgent) { try { await window.jobelloConfierAgent(c.id); } catch {} }
+    const st = c && c.envoi && c.envoi.statut;
+    if (window.jbFenetreFin) window.jbFenetreFin(st === "valide" ? "Dossier prêt ✓ Confié à ton agent." : st === "a_valider" ? "Dossier prêt ✓ Il attend ton OK." : "Dossier prêt ✓");
   })(0);
 })();

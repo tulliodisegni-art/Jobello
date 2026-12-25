@@ -35,6 +35,8 @@
     document.documentElement.classList.add("fenetre");
     const poste = (m) => { try { window.webkit.messageHandlers.fenetre.postMessage(m); } catch (e) {} };
     window.jbFenetreFin = (message) => poste({ type: "fin", message: message || "" });
+    // 25/12/2026 (4e passe) : question répondue et enregistrée (postuler.js). Fermée avant, l'extension garde le lien.
+    window.jbPartageFait = () => poste({ type: "repondu" });
     // « Fermer » pendant « Préparer mon dossier » (fait dans la page) : l'extension demande d'abord confirmation.
     window.jbFenetreOccupe = () => { try { return typeof prepBusy !== "undefined" && !!prepBusy; } catch (e) { return false; } };
     let derniere = null;
@@ -299,7 +301,8 @@
       essais++;
       let ok = false;
       try { ok = state.loaded && state.cands.some((c) => c.id === id); } catch (e) {}
-      if (ok && typeof openCand === "function") { clearInterval(t); openCand(id); }
+      // 25/12/2026 (4e passe) : jamais par-dessus une saisie (index.html, ouvrirSansEcraser)
+      if (ok && typeof openCand === "function") { clearInterval(t); const c = state.cands.find((x) => x.id === id); ouvrirSansEcraser(() => openCand(id), `À voir : ${c.entreprise || c.poste || "ta candidature"}`); }
       else if (essais > 60) clearInterval(t);
     }, 250);
   }
