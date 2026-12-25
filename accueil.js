@@ -232,7 +232,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       const now = new Date().toISOString(), doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu, source: "fiche", createdAt: now, updatedAt: now };
       if (file && state.assets) { try { const up = await state.assets.upload(file); Object.assign(doc, { assetId: up.id, fichier: file.name, pdfAJour: true, pdfGenere: false }); } catch {} }
       const ref = deja ? state.db.collection("documents").doc(deja.id) : state.db.collection("documents").doc();
-      if (deja) doc.createdAt = deja.createdAt || now;
+      // on ajoute seulement le PDF à un CV déjà là : son nom et son domaine restent ceux de la personne
+      if (deja) { const { id, ...d0 } = deja; Object.assign(doc, d0, { assetId: doc.assetId, fichier: doc.fichier, pdfAJour: true, pdfGenere: false, updatedAt: now }); if (!doc.assetId) return deja.id; }
       await ref.set(doc);
       state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
       return ref.id;
