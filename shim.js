@@ -38,6 +38,14 @@
   const listen = (key, fn) => { if (!listeners.has(key)) listeners.set(key, new Set()); listeners.get(key).add(fn); return () => listeners.get(key).delete(fn); };
   const refreshAll = () => listeners.forEach((s) => s.forEach((f) => f()));
   window.jobelloRefresh = refreshAll;
+  /* 25/12/2026 (4e passe) : relectures d'une collection regroupées (200 ms) et une seule à la fois : avant, chaque fiche
+     enregistrée faisait relire toute la liste (56 écritures = 16 Mo). */
+  const regroupe = (lire) => {
+    let prevu = null, enCours = false, encore = false;
+    const lancer = () => { prevu = null; if (enCours) { encore = true; return; } enCours = true; lire().catch((e) => console.warn(e)).then(() => { enCours = false; if (encore) { encore = false; plusTard(); } }); };
+    const plusTard = () => { if (!prevu) prevu = setTimeout(lancer, 200); };
+    return { lancer, plusTard };
+  };
   const colOf = (path) => path.split("/").slice(0, -1).join("/");
   const touched = (path) => { emit("doc:" + path); emit("col:" + colOf(path)); };
   const snapDoc = (id, v) => ({ id, exists: v != null, data: () => (v == null ? undefined : structuredClone(v)) });
@@ -49,7 +57,8 @@
     // relu au serveur, jamais la copie du téléphone (lève une erreur si la lecture n'est pas sûre)
     async frais() { return snapDoc(this.id, await (backend.frais || backend.get)(path)); },
     async set(v, o) { const cur = o && o.merge ? (await backend.get(path)) || {} : {}; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
-    async update(v) { const cur = (await backend.get(path)) || {}; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
+    // 25/12/2026 (4e passe) : un document supprimé (autre appareil) n'est pas recréé en fantôme par une retouche
+    async update(v) { const cur = await backend.get(path); if (cur == null) return; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
     async delete() { await backend.del(path); touched(path); },
     onSnapshot(fn, err) { const run = () => backend.get(path).then((v) => fn(snapDoc(this.id, v)), (e) => err && err(e)); run(); return listen("doc:" + path, run); },
     collection(c) { return colRef(path + "/" + c); },
@@ -69,7 +78,7 @@
       return d.map(({ id, data }) => snapDoc(id, data));
     },
     async get() { const docs = await this._docs(); return { docs, empty: !docs.length, size: docs.length, forEach: (f) => docs.forEach(f) }; },
-    onSnapshot(fn, err) { const run = () => this._docs().then((docs) => fn({ docs, empty: !docs.length, size: docs.length, forEach: (f) => docs.forEach(f) }), (e) => err && err(e)); run(); return listen("col:" + col, run); },
+    onSnapshot(fn, err) { const r = regroupe(() => this._docs().then((docs) => fn({ docs, empty: !docs.length, size: docs.length, forEach: (f) => docs.forEach(f) }), (e) => err && err(e))); r.lancer(); return listen("col:" + col, r.plusTard); },
   });
   const db = { collection: (c) => colRef(c), doc: (p) => docRef(p) };
 

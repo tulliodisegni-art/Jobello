@@ -1228,6 +1228,36 @@ const safeUrl = (u) => { u = String(u || "").trim(); if (!u) return ""; if (!/^h
 const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
+/* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
+   ou un formulaire ouvert (la saisie était effacée) : un bandeau « Ouvrir » à la place, la personne choisit. */
+function ecranOccupe() {
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file"].includes(a.type)))) return true;
+  return [...document.querySelectorAll(".overlay,.jb-ov,.gt-ov,.nt-ov,.cp-ov,.sw-ov,.pj-ov,.en-ov,.co-ov,.dv-ov,.rp-ov,.ev-ov,.cpt-ov,.ts-fond,dialog[open],[aria-modal=true]")].some((el) => el.getClientRects().length > 0);
+}
+// Ouverture demandée par la personne (bandeau, bouton « Ouvrir ») : une saisie non enregistrée n'est jamais perdue sans son accord
+function ouvrirDemande(ouvrir) {
+  const ov = $("#overlay");
+  if (!ov.hidden && ov.__vals !== undefined && valeursSheet() !== ov.__vals && !confirm("Fermer sans enregistrer tes changements ?")) return false;
+  if ([...document.querySelectorAll(".overlay:not(#overlay),.jb-ov,.gt-ov,.cp-ov,.sw-ov,.pj-ov,.en-ov,.co-ov,.dv-ov")].some((el) => el.getClientRects().length > 0)) { toast("Ferme d'abord la fenêtre ouverte"); return false; }
+  if (!ov.hidden) closeSheet();
+  ouvrir(); return true;
+}
+function ouvrirSansEcraser(ouvrir, titre) {
+  document.getElementById("jb-dispo")?.remove();
+  if (!ecranOccupe()) return ouvrir();
+  ouvrirSansEcraserBandeau(ouvrir, titre);
+}
+function ouvrirSansEcraserBandeau(ouvrir, titre) {
+  document.getElementById("jb-dispo")?.remove();
+  const b = document.createElement("div"); b.id = "jb-dispo"; b.setAttribute("role", "status");
+  b.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top,0px));z-index:9990;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.875rem";
+  b.innerHTML = `<span style="flex:1;min-width:0">${esc(titre)}</span><button type="button" class="small primary">Ouvrir</button><button type="button" class="small ghost" aria-label="Fermer ce message">✕</button>`;
+  const [o, x] = b.querySelectorAll("button");
+  o.onclick = (e) => { e.stopPropagation(); if (ouvrirDemande(ouvrir)) b.remove(); };
+  x.onclick = (e) => { e.stopPropagation(); b.remove(); };
+  document.body.appendChild(b);
+}
 function copyLegacy(text) {
   const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
   ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:1rem";
@@ -1817,6 +1847,7 @@ function sansNouvellesBox(c) {
 }
 let refusAutoFait = false;
 async function refusAutoPasse() {
+  if (window.JB_FENETRE) return; // 25/12/2026 (4e passe) : la fenêtre Partager ne classe rien, l'appli le fait
   if (refusAutoFait || !state.db || !state.loaded) return; refusAutoFait = true;
   await new Promise((ok) => setTimeout(ok, 8000)); // laisse arriver les dernières mises à jour (mails, agents) avant de classer
   const today = todayISO();
@@ -3043,6 +3074,19 @@ const relire = (ref) => (ref.frais ? ref.frais() : ref.get());
 // un seul enregistrement à la fois par fiche (sinon le 2e relirait la version d'avant le 1er)
 const files = new Map();
 function enFile(cle, fn) { const p = (files.get(cle) || Promise.resolve()).then(fn); files.set(cle, p.catch(() => {})); return p; }
+/* 25/12/2026 (4e passe) : les listes partagées (demandes, alertes) sont relues juste avant d'écrire, une écriture à la fois :
+   réécrites depuis la mémoire, elles effaçaient ce qu'un autre appareil venait d'ajouter. Lève une erreur si la lecture n'est pas sûre. */
+const enListe = (fn) => enFile("listes", fn);
+async function relireListe(path) { const s = await relire(state.db.doc(path)); return s.exists ? s.data() : null; }
+function noterVus(cles) {
+  return enListe(async () => {
+    const a = (await relireListe("alertes/jour")) || { offres: [], ...(state.alertes || {}) };
+    a.vus = [...new Set([...(a.vus || []), ...cles])].slice(-400);
+    await state.db.doc("alertes/jour").set(a); state.alertes = a;
+  });
+}
+// une offre est déjà suivie : même lien, ou même société et même poste (les deux connus : un lien partagé n'a souvent ni l'un ni l'autre)
+const dejaSuivie = (o) => state.cands.find((c) => c.lien === o.url || (o.entreprise && o.titre && offerKey(c) === offerKey(o)));
 const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
   : navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed/i.test(String(e && e.message)) ? "Pas de connexion : réessaie quand le réseau revient."
   : "Enregistrement refusé, réessaie.");
@@ -5496,8 +5540,13 @@ ${profileText().slice(0, 3500)}${state.profil?.salaire ? "\nSalaire minimum : " 
         fresh = fresh.sort((a, b) => (a.mode === "prestataire") - (b.mode === "prestataire") || (b.score ?? 0) - (a.score ?? 0));
       } catch {}
     }
-    const doc = { date: todayISO(), offres: fresh.concat((state.alertes?.offres || []).filter((o) => !(state.alertes?.vus || []).includes(o.url))).slice(0, 30), vus: [...(state.alertes?.vus || [])].slice(-400) };
-    state.alertes = doc; if (state.db) await state.db.doc("alertes/jour").set(doc);
+    await enListe(async () => {
+      const cur = state.db ? (await relireListe("alertes/jour")) || {} : state.alertes || {};
+      const vus = [...new Set([...(cur.vus || []), ...(state.alertes?.vus || [])])].slice(-400), pris = new Set(vus);
+      const offres = fresh.concat(cur.offres || [], state.alertes?.offres || []).filter((o) => !pris.has(o.url) && pris.add(o.url)).slice(0, 30);
+      const doc = { date: todayISO(), offres, vus };
+      state.alertes = doc; if (state.db) await state.db.doc("alertes/jour").set(doc);
+    });
     if (st()) st().textContent = fresh.length ? `${fresh.length} nouvelle${fresh.length > 1 ? "s" : ""} offre${fresh.length > 1 ? "s" : ""}` : "Rien de nouveau";
   } catch (err) {
     if (st()) st().textContent = ({ server_not_connected: "Connecte Indeed dans claude.ai, Paramètres, Connecteurs.", needs_reauth: "Reconnecte Indeed dans claude.ai, Paramètres, Connecteurs.", approval_required: "Accepte la demande d'accès à Indeed, puis relance." }[err?.code]) || "La recherche n'a pas abouti. Réessaie.";
@@ -5694,7 +5743,7 @@ function renderPicks() {
       ${o.pourquoi ? `<span style="font-size:.875rem">${esc(o.pourquoi)}</span>` : ""}
       <div class="row">${prepBtn(o)}<button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Pas pour moi</button></div></div>`).join("");
 }
-let prepBusy = false;
+let prepBusy = false, apEnCours = null;
 /* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
 // 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobolino » fait le travail, sans copier-coller
@@ -5712,6 +5761,8 @@ const hhmm = (m) => `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2,
 function etatDemande(d) {
   if (!d) return null;
   if (d.statut === "fait") return { k: "fait", court: "Prêt ✓", txt: `Prêt${d.faitLe ? " depuis le " + fmt(d.faitLe.slice(0, 10)).replace(/\.$/, "") : ""} : ouvre-le pour relire et envoyer.` };
+  // 25/12/2026 (4e passe) : dans l'appli des stores rien ne traite la file : une demande restée là se prépare d'un bouton
+  if (window.JB_NATIVE && !d.auto && !d.traduire && ["en_attente", "en_preparation"].includes(d.statut)) return { k: "erreur", court: "À préparer", txt: "Pas encore préparé. Touche « Préparer mon dossier ».", aPreparer: true };
   if (d.statut === "erreur") return { k: "erreur", court: "Échec", txt: `Claude n'a pas pu le préparer${d.raison ? " (" + d.raison + ")" : ""}. Tu peux le redemander.` };
   const m = parisMin(), dem = d.demandeLe ? parisMin(new Date(d.demandeLe)) : -1, memeJour = d.demandeLe && new Date(d.demandeLe).toDateString() === new Date().toDateString();
   const actif = PREP_SLOTS.find((s) => m >= s && m < s + PREP_DUREE && (!memeJour || dem < s));
@@ -5724,7 +5775,7 @@ function prepItemHTML(d) {
   const e = etatDemande(d), o = d.offre || {}, i = STEPS_PREP.findIndex((x) => x[0] === e.k);
   const cand = d.candidature && state.cands.find((c) => c.id === d.candidature);
   const act = e.k === "fait" && (cand || d.candidature) ? `<button type="button" class="small primary" data-open="${esc(d.candidature)}">Ouvrir le dossier</button>`
-    : e.k === "erreur" ? `<button type="button" class="small primary" data-prep="${esc(d.url)}">Redemander</button>` : "";
+    : e.k === "erreur" ? `<button type="button" class="small primary" data-prep="${esc(d.url)}">${e.aPreparer ? "Préparer mon dossier" : "Redemander"}</button>` : "";
   return `<div class="prep-it ${e.k}"><span class="prep-txt"><b>${esc(o.entreprise || "Offre")}</b><span class="muted" style="font-size:.8125rem">${esc(o.titre || "")}</span>
     ${e.k !== "erreur" ? `<span class="prep-steps">${STEPS_PREP.map((x, j) => `<span class="${j <= i ? "on" : ""}">${x[1]}</span>`).join("")}</span>` : ""}
     <span class="prep-st">${esc(e.txt)}</span></span>
@@ -5735,7 +5786,7 @@ function demandesVisibles() {
   const lim = Date.now() - 3 * 864e5;
   return (state.demandes?.liste || []).filter((d) => {
     if (d.auto) return false; // offre swipée : suivie dans « Mes agents » (un seul bloc, pas de doublon)
-    if (d.statut !== "fait") return true;
+    if (d.statut !== "fait") return !(window.JB_NATIVE && state.cands.some((c) => c.lien === d.url));
     const c = state.cands.find((x) => x.id === d.candidature);
     return (!c || c.statut === "a_envoyer") && new Date(d.faitLe || d.demandeLe || 0).getTime() > lim;
   }).sort((a, b) => (a.statut === "fait") - (b.statut === "fait") || String(b.demandeLe).localeCompare(String(a.demandeLe)));
@@ -5749,20 +5800,28 @@ function renderPrep() {
 clearInterval(window.__prepTick); window.__prepTick = setInterval(() => { try { renderPrep(); } catch {} }, 60000);
 function prepBtn(o) {
   const d = demandeOf(o);
-  if (d && d.statut !== "fait" && d.statut !== "erreur") { const e = etatDemande(d); return `<button type="button" class="small" data-prep-voir="${esc(o.url)}" title="${esc(e.txt)}">⏳ ${esc(e.court)}</button>`; }
+  if (d && d.statut !== "fait" && etatDemande(d).k !== "erreur") { const e = etatDemande(d); return `<button type="button" class="small" data-prep-voir="${esc(o.url)}" title="${esc(e.txt)}">⏳ ${esc(e.court)}</button>`; }
   if (d && d.statut === "fait" && d.candidature) return `<button type="button" class="small primary" data-open="${esc(d.candidature)}">Ouvrir le dossier</button>`;
   return `<button type="button" class="small primary" data-prep="${esc(o.url)}">Préparer mon dossier</button>`;
 }
 async function demanderDossier(o) {
-  if (!state.db) return toast("Claude n'est pas disponible pour le moment");
-  if (demandeOf(o) && demandeOf(o).statut !== "erreur") return toast("C'est déjà demandé : Claude s'en occupe.");
-  const cur = state.demandes || { liste: [] };
+  // 25/12/2026 (4e passe) : appli des stores : cette file n'est traitée par personne sur sa base, rien n'y est plus déposé
+  if (window.JB_NATIVE || !state.db) { toast("Claude n'est pas disponible pour le moment. Réessaie dans un instant."); return false; }
   const offre = { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "" };
-  const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", demandeLe: new Date().toISOString() }).slice(-50);
-  try { await state.db.doc("demandes/dossiers").set({ ...cur, liste }); state.demandes = { ...cur, liste }; }
-  catch { return toast("La demande n'a pas pu être envoyée. Réessaie."); }
+  let deja = false;
+  try {
+    await enListe(async () => {
+      const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
+      const d = (cur.liste || []).find((x) => x.url === o.url || x.cle === offerKey(o));
+      if (d && d.statut !== "erreur") { deja = true; state.demandes = cur; return; }
+      const liste = (cur.liste || []).filter((x) => !(x.url === o.url && x.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", demandeLe: new Date().toISOString() }).slice(-50);
+      await state.db.doc("demandes/dossiers").set({ ...cur, liste }); state.demandes = { ...cur, liste };
+    });
+  } catch { toast("La demande n'a pas pu être envoyée. Réessaie."); return false; }
+  if (deja) { toast("C'est déjà demandé : Claude s'en occupe."); return true; }
   renderPrep(); renderAlerts(); renderPicks(); if (typeof renderOffers === "function") try { renderOffers(); } catch {}
   toast("C'est envoyé à Claude : ton dossier arrivera dans Suivi, avec CV, lettre et message.");
+  return true;
 }
 /* Déroulé en direct de « Préparer mon dossier » */
 const LIVE_STEPS = [["read", "Lire l'offre", "Je lis l'offre"], ["poste", "Analyser le poste", "J'analyse le poste", ["resume", "motsCles"]],
@@ -5814,7 +5873,7 @@ document.addEventListener("click", (e) => {
   if (a === "toggle") { live.min = !live.min; try { localStorage.setItem("liveMin", live.min ? "1" : "0"); } catch {} drawLive(); }
   else if (a === "stop") live.ctl?.abort();
   else if (a === "close") { live = null; drawLive(); }
-  else if (a === "open") { const id = live.candId; live.min = true; drawLive(); openCand(id); }
+  else if (a === "open") { const id = live.candId; if (ouvrirDemande(() => openCand(id))) { live.min = true; drawLive(); } }
 });
 // Lit le JSON pendant qu'il s'écrit : dernière clé commencée et valeurs déjà lisibles
 function partialJSON(txt) {
@@ -5856,9 +5915,9 @@ async function jobText(o) {
 }
 /* Renvoie "ok", "cache" (l'appli est passée en arrière-plan pendant la préparation : l'iPhone coupe alors les requêtes),
    "annule" ou "erreur". preparerGardees (postuler.js) s'en sert pour reprendre toute seule une préparation coupée. */
-async function prepDossier(url, btn) {
+async function prepDossier(url, btn, opt = {}) {
   const o = offerByUrl(url); if (!o) return toast("Offre introuvable, relance la recherche.");
-  const dup = state.cands.find((c) => c.lien === o.url || offerKey(c) === offerKey(o));
+  const dup = dejaSuivie(o);
   if (dup) { toast("Tu as déjà un dossier pour cette offre : je l'ouvre."); return openCand(dup.id); }
   if (sansCle() || !state.sample?.json) return demanderDossier(o);
   if (!state.db) return toast("Claude n'est pas disponible pour le moment");
@@ -5894,7 +5953,7 @@ ${cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "")
 
 ${socText({ entreprise: o.entreprise })}
 
-OFFRE : ${o.titre} · ${o.entreprise} · ${o.ville || ""} · ${o.type || ""} · ${o.salaire || ""}
+OFFRE : ${o.titre} · ${o.entreprise} · ${o.ville || ""} · ${o.type || ""} · ${o.salaire || ""}${!o.titre && !o.entreprise ? "\nPoste et société inconnus (lien partagé) : n'en invente aucun, écris la lettre et le message sans les nommer." : ""}
 ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le titre et les exigences habituelles, et dis-le dans l'adéquation)"}`, { cache: false, modelTier: "complex", signal: ctl.signal, onText: ({ text }) => liveFromStream(text, cvs) }).catch((e) => {
       /* Réponse coupée ou JSON mal formé : on récupère ce qui a été écrit si la lettre est complète */
       const v = e?.code === "invalid_json" && e.text ? partialJSON(e.text).v : null;
@@ -5906,17 +5965,17 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
     const lref = state.db.collection("documents").doc();
-    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "" }), createdAt: now, updatedAt: now };
+    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "" }), createdAt: now, updatedAt: now };
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     if (cv?.contenu && (r.cvProfil || r.cvTitre)) {
       const cref = state.db.collection("documents").doc();
-      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), o.titre, r.ville || o.ville), createdAt: now, updatedAt: now };
+      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), o.titre, r.ville || o.ville), createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
     }
     const plat = /indeed/i.test(o.url) || o.jobId ? "Indeed" : "";
     const c = Object.assign(blankCand(), {
-      poste: o.titre, entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
+      poste: o.titre || (o.entreprise ? "" : `Offre partagée (${o.source || "lien"})`), entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: String(r.resume || ""), motsCles: (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       analyse: { score: Math.round(+r.score || 0), verdict: ["fonce", "tente", "bof"].includes(r.verdict) ? r.verdict : "tente", resume: String(r.adequation || ""), competences: (r.competences || []).slice(0, 12).map((x) => ({ nom: String(x.nom || ""), niveau: ["oui", "partiel", "non"].includes(x.niveau) ? x.niveau : "non", preuve: String(x.preuve || "") })), date: todayISO(), source: desc ? "d'après l'offre" : "d'après le titre de l'offre" },
@@ -5928,11 +5987,14 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     if (state.cands.some((x) => x.lien === o.url)) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); if (cvAdapte) { try { await state.db.collection("documents").doc(cvAdapte).delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== cvAdapte); } throw { code: "doublon" }; }
     const id = await saveCand(c); if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
     live && (live.det.save = { text: "Lettre enregistrée dans CV & lettres.\nCandidature créée avec le statut « À envoyer »." });
-    const a = state.alertes || { offres: [], vus: [] }; a.vus = [...(a.vus || []), o.url, offerKey(o)].slice(-400); state.alertes = a; try { await state.db.doc("alertes/jour").set(a); } catch {}
+    // la fiche est tout de suite dans la liste en mémoire : la suite (file des offres gardées, Coach+) la retrouve sans attendre la relecture
+    if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat({ ...c, id });
+    try { await noterVus([o.url, ...(o.entreprise && o.titre ? [offerKey(o)] : [])]); } catch {}
     const secs = live ? Math.round((Date.now() - live.t0) / 1000) : 0;
     toast("Dossier prêt"); prepBusy = false; renderPicks(); renderAlerts();
     liveEnd("done", `Prêt en ${secs} s`, id); if (live) { live.min = true; drawLive(); }
-    openCand(id, null, { ...c, id });
+    const voir = () => openCand(id, null, { ...(state.cands.find((x) => x.id === id) || c), id });
+    if (opt.sansOuvrir) ouvrirSansEcraserBandeau(voir, `Dossier prêt · ${c.entreprise || c.poste}`); else ouvrirSansEcraser(voir, `Dossier prêt · ${c.entreprise || c.poste}`);
     return "ok";
   } catch (e) {
     prepBusy = false; btn.disabled = false; btn.textContent = lbl;
@@ -6078,14 +6140,14 @@ function applyBoxHTML(c) {
   </div>`;
 }
 async function alertMark(url, keep) {
-  const a = state.alertes || { offres: [], vus: [] }, o = offerByUrl(url);
-  a.vus = [...(a.vus || []), url, ...(o ? [offerKey(o)] : [])].slice(-400); state.alertes = a; renderAlerts(); renderPicks();
+  const a = state.alertes || { offres: [], vus: [] }, o = offerByUrl(url), cles = [url, ...(o ? [offerKey(o)] : [])];
+  a.vus = [...(a.vus || []), ...cles].slice(-400); state.alertes = a; renderAlerts(); renderPicks();
   if (!keep) toast("Offre retirée de ta liste");
   if (keep && o) {
     const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, canal: "plateforme", source: "Indeed", lien: o.url, salaire: o.salaire && o.salaire !== "N/A" ? o.salaire : "", mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre gardée depuis les alertes du jour" }], ...(o.score != null ? { analyse: { score: o.score, verdict: o.verdict, resume: o.pourquoi, competences: [], date: todayISO(), source: "d'après le titre de l'offre" } } : {}) }));
     if (id) toast("Ajoutée à tes candidatures, statut « À envoyer »");
   }
-  try { await state.db?.doc("alertes/jour").set(JSON.parse(JSON.stringify(a))); } catch { toast("Enregistrement refusé, réessaie."); }
+  try { if (state.db) await noterVus(cles); } catch { toast("Enregistrement refusé, réessaie."); }
 }
 async function autoAlerts() {
   if (state.alertes?.date === todayISO()) return;
@@ -6343,7 +6405,11 @@ $("#overlay").addEventListener("click", async (e) => {
       suiteMode = ""; if (await saveCand(c)) { toast(msg); drawCandSum(); } return;
     }
     if (act === "chrome-copy" || act === "chrome-see") { const txt = chromePrompt(editing, $("#ch-stop")?.checked !== false), ta = $("#ch-prompt"); ta.value = txt; if (act === "chrome-see") { ta.hidden = !ta.hidden; return; } markLancee(editing); return copyText(txt, ta, t, "Consigne copiée : colle-la dans Claude, dans Chrome"); }
-    if (act === "ap-sent") { const c = editing; c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }); if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } return; }
+    if (act === "ap-sent") { // 25/12/2026 (4e passe) : un double appui n'écrit qu'une fois
+      const c = editing; if (apEnCours === c.id || (c.statut === "envoyee" && c.dateEnvoi)) return; apEnCours = c.id;
+      const avant = { statut: c.statut, dateEnvoi: c.dateEnvoi, prochaineRelance: c.prochaineRelance, historique: c.historique };
+      c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique = [...c.historique, { date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }];
+      try { if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } else Object.assign(c, avant); } finally { apEnCours = null; } return; }
     if (act === "ap-notyet") { delete editing.claudeLe; if (await saveCand(editing)) { toast("D'accord, elle reste à envoyer."); drawCandSum(); } return; }
     if (act === "soc-ai") return aiSociete(t);
     if (act === "offre-ia") return aiOffre(t);
@@ -6508,7 +6574,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   const pv = e.target.closest("[data-prep-voir]"); if (pv) { e.preventDefault(); const d = (state.demandes?.liste || []).find((x) => x.url === pv.dataset.prepVoir); const et = etatDemande(d); if (et) toast(et.txt); const P = [$("#prep-panel"), $("#prep-panel2")].find((x) => x && !x.hidden && x.offsetParent); if (P) P.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-  const pr = e.target.closest("[data-prep]"); if (pr && !e.target.closest("#overlay")) return prepDossier(pr.dataset.prep, pr);
+  const pr = e.target.closest("[data-prep]"); if (pr && !e.target.closest("#overlay")) return window.jobelloPreparer ? window.jobelloPreparer(pr.dataset.prep, pr) : prepDossier(pr.dataset.prep, pr);
   const ch = e.target.closest("[data-chrome]"); if (ch) {
     const o = offerByUrl(ch.dataset.chrome); if (!o) return;
     const cand = state.cands.find((c) => c.lien === o.url || (norm(c.entreprise) === norm(o.entreprise) && norm(c.poste) === norm(o.titre)));
@@ -6603,7 +6669,7 @@ render();
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
   db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || ""); banner(/abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas : tes candidatures ne se chargent pas. Vérifie ta connexion puis recharge." : "Tes candidatures ne se chargent pas (" + (e?.message || "erreur") + "). Recharge la page."); });
-  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
+  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; renderBientot(); }, () => {});
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
