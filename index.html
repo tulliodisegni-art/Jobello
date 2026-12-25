@@ -6454,6 +6454,7 @@ $("#overlay").addEventListener("click", async (e) => {
       const c = editing, m = c.mailCandidature; if (!m) return;
       if (act === "mc-cancel") { c.mailCandidature = { ...m, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Candidature par e-mail : pas envoyée par Jobolino (ton choix)" }); }
       else {
+        if (window.jobelloRefusArret && window.jobelloRefusArret()) return;
         const a = ($("#mc-a")?.value || "").trim(), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
         c.mailCandidature = { ...m, a, objet, texte, statut: "valide", valide: true, valideLe: new Date().toISOString(), raison: "" };

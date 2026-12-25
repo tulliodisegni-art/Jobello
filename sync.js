@@ -63,6 +63,8 @@
   const fetchDelai = (u, o) => { o = o || {}; const auth = /\/auth\/v1\//.test(String(u)), lecture = !o.method || /^(GET|HEAD)$/i.test(o.method) || auth; if ((!lecture && !/\/rest\/v1\//.test(String(u))) || o.signal || typeof AbortController === "undefined") return fetch(u, o); const ac = new AbortController(), t = setTimeout(() => ac.abort(), /\/auth\/v1\/token/.test(String(u)) ? 20000 : auth ? 8000 : lecture ? 15000 : 25000); return fetch(u, { ...o, signal: ac.signal }).then((r) => {
     // panne passagère au renouvellement (500, 429, 520…) : vue comme une panne de réseau, la session est gardée et retentée
     if (/\/auth\/v1\/token\?grant_type=refresh_token/.test(String(u)) && (r.status === 429 || r.status >= 500)) throw new TypeError("Failed to fetch");
+    // fenêtre Partager : la base refuse la session (401) ou son renouvellement est invalide : on le dit tout de suite
+    if (window.JB_FENETRE && ((r.status === 401 && /\/rest\/v1\//.test(String(u))) || ([400, 401, 403].includes(r.status) && /\/auth\/v1\/token\?grant_type=refresh_token/.test(String(u))))) deconnecteMalgreSoi();
     return r;
   }).finally(() => clearTimeout(t)); };
   const verrous = {};

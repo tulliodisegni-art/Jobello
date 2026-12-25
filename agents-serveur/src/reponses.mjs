@@ -34,7 +34,8 @@ export function expediteurConnu(a, c) {
   if (!dom || GRAND_PUBLIC.test(dom)) return false;
   return [c.entreprise, c.groupe].some((n) => {
     const x = normTxt(n).replace(/\b(sas|sasu|sa|sarl|group|groupe|france)\b/g, "").replace(/ /g, "");
-    return x.length >= 2 && dom === x;   // égalité stricte : « acme-evil.com » n'est pas « Acme »
+    // égalité stricte (« acme-evil.com » n'est pas « Acme ») et extension courante (« acme.xyz » ne compte pas)
+    return x.length >= 2 && dom === x && /^(fr|com|eu|net|org|io|co|be|ch|lu|ca|de|uk|it|es)$/.test(parts[parts.length - 1]);
   });
 }
 
@@ -173,6 +174,7 @@ export function aRelancer(cands, profil, moi = []) {
   const miennes = [...moi, profil.email];
   const rech = profil.recherche || {};
   if (["pause", "arret", "oeil"].includes(rech.mode)) return [];
+  if (agentArrete(profil)) return [];   // 25/12/2026 4e passe, tour 2 : accord IA retiré = plus aucune relance non plus
   const t = today();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
     && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)

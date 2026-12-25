@@ -21,6 +21,8 @@
   const gardes = () => { try { return JSON.parse(localStorage.getItem(LS) || "[]"); } catch { return []; } };
   const garder = (urls) => { try { localStorage.setItem(LS, JSON.stringify([...new Set([...gardes(), ...urls])].slice(-200))); } catch {} };
 
+  // 25/12/2026 4e passe : offre abandonnée ou « dossier seulement » : elle sort de la liste de cet appareil (postuler.js)
+  window.jobelloCoachPlusOublie = (urls) => { try { localStorage.setItem(LS, JSON.stringify(gardes().filter((u) => !urls.includes(u)))); } catch {} };
   window.jobelloCoachPlusGarde = (url) => !!url && gardes().includes(url); // « Annuler l'envoi » avant que l'agent la prenne (postuler.js)
   // 24/12/2026 (Tullio) : le propriétaire peut confier SES candidatures à l'agent Coach+ du serveur, pour vivre exactement
   // ce que vivront les clients (plus de page Claude « Exécuter maintenant »). Interrupteur dans sa carte « vue propriétaire »
@@ -78,15 +80,20 @@
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
     let profil; try { const s = await state.db.doc("profil/main").get(); profil = s.exists ? s.data() : {}; } catch { return; }
+    // demandes/gardees relu aussi : « dossier seulement » (sansEnvoi) et les abandons priment sur la liste de cet appareil
+    let tri; try { const s = await state.db.doc("demandes/gardees").get(); tri = window.jobelloTriGardees(s.exists ? s.data().liste : []); } catch { return; }
     if (arrete(profil) || enCours) return;
-    const G = new Set(gardes());
+    window.jobelloCoachPlusOublie(tri.non);
+    const G = new Set([...gardes(), ...tri.oui]);
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
     // offre gardée sur cet appareil (G) ou dans la base (demandes/gardees, postuler.js) : le dossier a pu être fini sur un autre appareil
-    const garde = (u) => G.has(u) || !!(window.jobelloGardeeBase && window.jobelloGardeeBase(u));
+    const garde = (u) => G.has(u);
     // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
+    // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
+    const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
     if (!L.length) return;
     enCours = true;
     try {
@@ -97,6 +104,7 @@
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
         const ok = !!(window.jobelloAgentsValider && window.jobelloAgentsValider());
         c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
+        if (!c.cv && !c.cvAdapte) c.cv = cvBase.id;
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);
       }
@@ -105,7 +113,22 @@
     } finally { enCours = false; }
   }
   // Confier à la main une candidature « À envoyer » (bouton de la fiche, si on veut l'ajouter)
-  window.jobelloConfierAgent = async (id) => { const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false; if (window.jobelloAgentArrete()) { toast("Ton agent est arrêté : relance-le d'abord"); return false; } garder([c.lien]); await confier(); return true; };
+  window.jobelloConfierAgent = async (id) => {
+    const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false;
+    if (window.jobelloRefusArret(c.envoi)) return false;
+    // demandé à la main : l'offre n'est plus « dossier seulement »
+    try { await window.jobelloEnvoyerAussi(c.lien); } catch (e) { toast(refusEcriture(e)); return false; }
+    garder([c.lien]);
+    for (let k = 0; k < 25 && enCours; k++) await new Promise((ok) => setTimeout(ok, 200));
+    await confier();
+    const x = state.cands.find((y) => y.id === id); return !!(x && x.envoi && x.envoi.statut);
+  };
+  /* Agent arrêté : on ne remet rien en « valide » (et on ne dit pas qu'il s'en occupe). Le propriétaire garde ses tâches Claude. */
+  window.jobelloRefusArret = (e) => {
+    const agent = (e && e.agent === "coachplus") || (!!window.jobelloCoachPlus() && (!owner() || !(e && e.consigne)));
+    if (!agent || !window.jobelloAgentArrete()) return false;
+    toast("Ton agent est arrêté : relance-le d'abord dans la carte Coach+"); return true;
+  };
 
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); clearTimeout(render.cpT); render.cpT = setTimeout(confier, 1200); return r; };

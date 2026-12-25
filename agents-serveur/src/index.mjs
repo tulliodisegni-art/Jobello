@@ -220,7 +220,8 @@ function outilsDossier(owner) {
           if (r.ok) await garderSession(cp, owner, nav.context);
           return r;
         };
-        res = await envoyerCandidature({ systeme: SYSTEME_DOSSIER, consigne, lien, entreprise: c.entreprise, poste: "Dossier de compétences " + (plateforme || ""), fichiers, main }, nav, ligne);
+        // 25/12/2026 4e passe, tour 2 : « Arrêter mon agent » ou accord IA retiré : le dossier s'arrête à sa prochaine étape
+        res = await envoyerCandidature({ systeme: SYSTEME_DOSSIER, consigne, lien, entreprise: c.entreprise, poste: "Dossier de compétences " + (plateforme || ""), fichiers, main, annule: async () => !!(await lireArret(sb, owner)) }, nav, ligne);
         await garderSession(cp, owner, nav.context);
         if (res.resultat === "envoyee") await ligne("Dossier enregistré ✓ Je prépare ta réponse, tu la valides");
       } catch (e) {
