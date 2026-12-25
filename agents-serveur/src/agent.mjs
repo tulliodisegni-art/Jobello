@@ -3,7 +3,8 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteInterdit } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteSansRobot } from "./navigateur.mjs";
+import { MODELE_SITE, PRIX_RECHERCHE_USD, pourToi } from "./site-employeur.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
 // le petit (Haiku 5.5) remplit les formulaires simples ; le fort (Sonnet 5.5) prend la suite dès que le petit bloque
@@ -78,6 +79,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  * @param {object} nav  { page, context }
+ *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un site qui interdit les robots
  * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
  */
@@ -85,19 +87,29 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   const debut = Date.now(), fait = [], parModele = {};
   let page = nav.page, etapes = 0, modele = MODELE_RAPIDE === MODELE ? MODELE : MODELE_RAPIDE, echecs = 0, vides = 0, monte = false;
   const total = () => Object.values(parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
-  const coutTotal = () => +Object.entries(parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
-  const fin = (resultat, action, raison) => ({ resultat, action, raison, page: page.url(), etapes, jetons: { ...total(), parModele }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele });
+  let recherches = 0, employeur = null, lien = t.lien;
+  const coutTotal = () => +(Object.entries(parModele).reduce((n, [m, j]) => n + cout(j, m), 0) + recherches * PRIX_RECHERCHE_USD).toFixed(4);
+  const fin = (resultat, action, raison, ou) => ({ resultat, action, raison, page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
   // le petit modèle passe la main au fort (une seule fois) ; on lui laisse quelques étapes de plus
   const monter = (pourquoi) => { if (monte || modele === MODELE) return false; monte = true; modele = MODELE; fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`); maxEtapes = Math.min(maxEtapes + 10, MAX_ETAPES + 50); return true; };
 
   if (!t.lien) return fin("bloquee", "site", "L'offre n'a pas de lien.");
-  if (siteInterdit(t.lien)) return fin("bloquee", "site", "LinkedIn interdit les agents : cette candidature se termine chez toi, dans LinkedIn.");
-  if (siteACompte(t.lien) && !t.main) return fin("bloquee", "connexion", "Ce site (Indeed, Apec…) exige ton compte : la candidature se termine chez toi.");
+  // Site qui interdit les robots : jamais ouvert. La même offre chez l'employeur, sinon la personne envoie (action « toi »)
+  if (siteSansRobot(lien)) {
+    let r = null;
+    if (t.chercherEmployeur) { await direct("Je cherche l'offre sur le site de l'employeur"); r = await t.chercherEmployeur(lien); }
+    if (r?.usage) { const j = (parModele[MODELE_SITE] ||= { e: 0, s: 0, cl: 0, ce: 0 }); for (const k of ["e", "s", "cl", "ce"]) j[k] += r.usage[k]; recherches += r.recherches; }
+    if (!r?.trouve || siteSansRobot(r.url)) return fin("bloquee", "toi", pourToi(r?.raison), lien);
+    employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
+    lien = r.url;
+    await direct("Offre retrouvée sur le site de " + r.societe);
+  }
+  if (siteACompte(lien) && !t.main) return fin("bloquee", "connexion", "Ce site (France Travail) exige ton compte : la candidature se termine chez toi.");
   // « Prends la main » : la personne fait l'étape (connexion, compte, captcha, question) sur son téléphone, puis l'agent reprend
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   const MAINS = { compte: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {
-    if (!t.main || mains >= 3 || !MAINS[action]) return false;
+    if (!t.main || mains >= 3 || !MAINS[action] || siteSansRobot(page.url())) return false;
     mains++;
     await direct("À toi : " + raison);
     const pause = Date.now();
@@ -113,10 +125,10 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     return true;
   };
   await direct("J'ouvre l'offre");
-  try { await page.goto(t.lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
+  try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
 
-  const tache = [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${t.lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
+  const tache = [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
 
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
@@ -125,6 +137,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
+    // une redirection ou un bouton « Postuler avec… » peut y mener en cours de route
+    if (siteSansRobot(page.url())) return fin("bloquee", "toi", "La candidature passe par un site qui interdit les robots : ton CV et ta lettre sont prêts, c'est toi qui envoies.", employeur?.lienOrigine || t.lien);
     if (await captchaVisible(page)) { if (await prendreLaMain("captcha", "Le site demande de prouver que tu n'es pas un robot.")) continue; return fin("bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir."); }
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");

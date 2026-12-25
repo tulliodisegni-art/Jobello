@@ -5,7 +5,7 @@
   "description": "Agents Coach+ de Jobolino : envoient les candidatures gardées depuis un navigateur sur serveur",
   "scripts": {
     "start": "node src/index.mjs",
-    "test": "node test/essai-local.mjs && node test/essai-gmail.mjs && node test/essai-reponses.mjs && node test/essai-transfert.mjs && node test/essai-dossier.mjs && node test/essai-accord.mjs && node test/essai-arret-t4.mjs && node test/essai-horaire.mjs && node test/essai-mails-tous.mjs && node test/essai-veille.mjs && node test/essai-plateformes.mjs",
+    "test": "node test/essai-local.mjs && node test/essai-gmail.mjs && node test/essai-reponses.mjs && node test/essai-transfert.mjs && node test/essai-dossier.mjs && node test/essai-accord.mjs && node test/essai-arret-t4.mjs && node test/essai-horaire.mjs && node test/essai-mails-tous.mjs && node test/essai-veille.mjs && node test/essai-site-employeur.mjs && node test/essai-catalogue-auto.mjs && node test/essai-plateformes.mjs",
     "test:garde": "node test/essai-garde-cors.mjs"
   },
   "dependencies": {

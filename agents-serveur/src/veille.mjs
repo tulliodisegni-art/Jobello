@@ -10,6 +10,7 @@ import { cout } from "./agent.mjs";
 import { gardeSesTaches, reglagesMails } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
+import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
 
 export const CATALOGUE = JSON.parse(fs.readFileSync(new URL("./catalogue-employeurs.json", import.meta.url), "utf8"));
 const { cle, normSoc } = _pourEssais;
@@ -76,7 +77,7 @@ export function publiquesPour(offres, profil, postes) {
   return offres.filter((o) => (!region || DEPTS[region].includes(o.departement)) && correspond(o.titre, postes));
 }
 
-const villeDe = (profil) => String(profil.fiche?.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
+export const villeDe = (profil) => String(profil.fiche?.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
 const RAYON = { "30 min": 15, "45 min": 25, "40 min à 1 h": 30, "1 h": 35, "1 h 15": 45, "1 h 30": 60 };
 export function rayonDe(profil) {
   const rk = profil.conditions?.rayonKm;
@@ -104,8 +105,9 @@ export function postesDe(profil, mode) {
 export const villeOffre = (v) => String(v || "").split(/[,;]|\s[-–]\s/).map((x) => x.replace(/\b\d{2,5}\b/g, "").trim())
   .find((x) => x && !/^(france( métropolitaine)?|fr|[îi]le[- ]de[- ]france|\d+ locations?)$/i.test(x)) || "";
 
-/** Les sources d'une personne : ses cibles d'abord, puis le catalogue qui correspond à son métier et à sa région. */
-export function choisirSources(profil, cibles, postes, { catalogue = CATALOGUE, max = MAX_SOURCES, reserve = 2 } = {}) {
+/** Les sources d'une personne : ses cibles d'abord, puis les employeurs trouvés pour son métier et son lieu (catalogue-auto.mjs),
+    puis le catalogue fixe qui correspond à son métier et à sa région. */
+export function choisirSources(profil, cibles, postes, { catalogue = CATALOGUE, max = MAX_SOURCES, reserve = 2, auto = [] } = {}) {
   const sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const out = [], noms = new Set();
   const ajouter = (s) => { const k = normSoc(s.nom) || s.carriere; if (noms.has(k) || out.length >= max - reserve) return; noms.add(k); out.push(s); };
@@ -114,6 +116,7 @@ export function choisirSources(profil, cibles, postes, { catalogue = CATALOGUE, 
     const connu = catalogue.find((e) => normSoc(e.nom) === normSoc(c.nom));
     ajouter({ nom: String(c.nom || ""), carriere: c.carriere, ats: connu && connu.carriere === c.carriere ? connu.ats : "", cible: true });
   }
+  for (const e of auto) if (/^https?:\/\//.test(e.carriere || "") && !hoteInterdit(e.carriere)) ajouter({ nom: String(e.nom || ""), carriere: e.carriere, ats: e.ats || "", frOnly: true });
   const secteurs = secteursDe(profil, postes), region = regionDe(profil), partout = rayonDe(profil) === 0;
   catalogue.map((e, i) => {
     const communs = e.secteurs.filter((s) => secteurs.includes(s)).length;
@@ -278,7 +281,8 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
   const cibles = L.filter((d) => d.col === "cibles").map((d) => d.data || {});
   const ville = villeDe(profil), rayon = rayonDe(profil), lieu = rayon === 0 || rayon > 60 ? "" : ville;
-  const sources = choisirSources(profil, cibles, postes, { reserve: (jooble.actif ? 1 : 0) + (ft.actif ? 1 : 0) });
+  const auto = outils.catalogueAuto ? await outils.catalogueAuto.pour(profil, postes) : [];
+  const sources = choisirSources(profil, cibles, postes, { reserve: (jooble.actif ? 1 : 0) + (ft.actif ? 1 : 0), auto });
   const { offres: brutes, lues, echecs } = await lireSources(lire, sources, postes, { maintenant });
   for (const s of sources) if (s.cible) brutes.forEach((o) => { if (o.entreprise === s.nom) o.cible = true; });
   for (const [nom, src, args] of [["Jooble", jooble, postes.slice(0, 2).map((q) => [q, lieu])], ["France Travail", ft, postes.slice(0, 3).map((q) => [q, lieu, rayon])]]) {
@@ -400,6 +404,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
   let signale = false;
   const signaler = () => { if (!signale && budget.depense >= budget.max) { signale = true; console.log(`Veille : budget Claude du jour atteint (${budget.depense.toFixed(2)} / ${budget.max} USD), notes par mots-clés seulement`); } };
   signaler();
+  const catalogueAuto = await ouvrirCatalogueAuto(cp, { client, lire, maintenant });
   const out = [];
   for (const { owner } of personnes) {
     if (out.length >= LOT || Date.now() - debut > MINUTES * 60e3) break;
@@ -407,7 +412,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
     actif();
     const avant = duJour.get(owner), depenseAvant = budget.depense;
     let r;
-    try { r = await veillePour(sb, owner, { lire, jooble, ft, sp, client, distance }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant, budget }); }
+    try { r = await veillePour(sb, owner, { lire, jooble, ft, sp, client, distance, catalogueAuto }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant, budget }); }
     catch (e) { console.error("veille", owner.slice(0, 8), e.message); r = { erreur: String(e.message).slice(0, 200) }; }
     const ligne = { owner, jour: auj, le: maintenant().toISOString(), notees: (avant?.notees || 0) + (r.notees || 0), cout_usd: +(Number(avant?.cout_usd || 0) + budget.depense - depenseAvant).toFixed(4), // compté même si le passage échoue en route
       data: { passages: [...(avant?.data?.passages || []), r].slice(-5), ...(budget.depense >= budget.max ? { budgetAtteint: true } : {}) } };
