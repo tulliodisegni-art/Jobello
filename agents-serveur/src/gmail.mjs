@@ -13,7 +13,7 @@ import { lienFichierAutorise } from "./navigateur.mjs";
 import { validerSeul, relancer } from "./reponses.mjs";
 import { estDemo } from "./demo.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { agentArrete } from "./arret.mjs";
+import { agentArrete, lireArret } from "./arret.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
@@ -410,8 +410,17 @@ export async function envoyerValides(sb, cp, g, gm) {
     let c = await relire(); if (!c) continue;
     const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
     // 1. Réponse au recruteur validée
+    // 25/12/2026 4e passe : agent arrêté (ou profil illisible) : ni réponse automatique ni candidature par e-mail.
+    // Ce que la personne a validé elle-même continue de partir. (L'appli pose « auto » aussi sur une validation à la main.)
     const R = c.reponseMail;
-    if (R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
+    const seule = !!(R && R.envoyeAuto && (!R.seulLe || R.seulLe === R.valideLe));
+    const bloque = seule && R.valide === true && !R.envoye ? await lireArret(sb, g.owner) : "";
+    if (bloque) {
+      const { envoyeAuto, auto, seulLe, enCours, erreur, ...reste } = R;
+      c.reponseMail = { ...reste, valide: false };
+      histo("Réponse automatique pas envoyée : ton agent est arrêté. Elle attend que tu la valides"); await ecrireCand(sb, g.owner, c);
+    }
+    if (bloque === "" && R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
       try {
         c.reponseMail = { ...R, enCours: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
@@ -455,11 +464,17 @@ export async function envoyerValides(sb, cp, g, gm) {
     const C = c.mailCandidature;
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
       if (c.statut === "envoyee") { c.mailCandidature = { ...C, statut: "envoye" }; await ecrireCand(sb, g.owner, c); continue; }
+      const arret = await lireArret(sb, g.owner);
+      if (arret === null) continue;
+      // arrêté : elle revient « à valider » (comme « Arrêter mon agent » dans l'appli). Envoi interrompu : vérifié plus bas
+      const retenir = async () => { c.mailCandidature = { ...C, statut: "a_valider", valide: false }; histo("Candidature par e-mail pas envoyée : ton agent est arrêté"); await ecrireCand(sb, g.owner, c); };
+      if (arret && C.statut === "valide") { await retenir(); continue; }
       const fichiers = (c.envoi?.fichiers || []).filter((f) => f.url && ["cv", "lettre"].includes(f.type));
-      if (fichiers.length < 2) { await pousser(sb, g.owner, "mail-cand-pdf:" + id + ":" + (C.valideLe || ""), "Ouvre Jobolino pour créer tes PDF", `Ta candidature à ${c.entreprise || "l'entreprise"} est validée : j'attends ton CV et ta lettre en PDF, ils se créent quand tu ouvres l'appli.`, "./?ouvrir=" + id); continue; }
+      if (fichiers.length < 2) { if (arret) { await retenir(); continue; } await pousser(sb, g.owner, "mail-cand-pdf:" + id + ":" + (C.valideLe || ""), "Ouvre Jobolino pour créer tes PDF", `Ta candidature à ${c.entreprise || "l'entreprise"} est validée : j'attends ton CV et ta lettre en PDF, ils se créent quand tu ouvres l'appli.`, "./?ouvrir=" + id); continue; }
       try {
         const deja = await gm.chercher(`in:sent to:${C.a} newer_than:30d`);
         if ((deja.messages || []).length && C.statut === "envoi_en_cours") { c.mailCandidature = { ...C, statut: "envoye", envoyeLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c); continue; }
+        if (arret) { await retenir(); continue; }
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
         const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
         await gm.envoyer(mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj }));

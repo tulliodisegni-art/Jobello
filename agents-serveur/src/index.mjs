@@ -94,19 +94,28 @@ async function notifier(owner, candId, c, raison) {
   if (error) console.error("notification :", error.message);
 }
 
+// 25/12/2026 4e passe : « En pause » ou « J'arrête » sur la fiche (decision) : comme les relances, rien ne part
+const decisionBloque = (d) => d === "pause" || d === "stop";
+const misEnPause = (le, avant) => ({ envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant } });
+const texteDecision = (d) => (d === "stop" ? "Rien n'est parti : tu as arrêté cette candidature" : "Rien n'est parti : tu as mis cette candidature en pause");
+async function decisionDe(owner, path) {
+  const { data } = await sb.from("docs").select("decision:data->>decision").eq("owner", owner).eq("path", path).maybeSingle();
+  return decisionBloque(data?.decision) ? data.decision : "";
+}
+
 // La personne a touché « Annuler l'envoi » (envoi.statut = pause), l'a reprise, ou a supprimé la candidature : l'agent s'arrête.
 // Lecture limitée à une toutes les 3 secondes, sauf juste avant un clic. En cas d'erreur de lecture, on continue (on ne bloque pas un envoi pour rien).
 const lecturesAnnul = new Map();
 async function annuleeParLaPersonne(owner, path, frais = false, debut = "") {
   const k = owner + "/" + path, m = lecturesAnnul.get(k);
   if (!frais && m && Date.now() - m.le < 3000) return m.oui; // avant un clic (peut-être « Envoyer ») : toujours relu
-  const { data, error } = await sb.from("docs").select("statut:data->envoi->>statut, debut:data->envoi->>debut").eq("owner", owner).eq("path", path).maybeSingle();
+  const { data, error } = await sb.from("docs").select("statut:data->envoi->>statut, debut:data->envoi->>debut, decision:data->>decision").eq("owner", owner).eq("path", path).maybeSingle();
   // 25/12/2026 4e passe : arrêt ou accord IA retiré pendant le travail : l'agent s'arrête avant son prochain clic
   if (await lireArret(sb, owner)) { lecturesAnnul.set(k, { le: Date.now(), oui: true }); return true; }
   if (error) return false;
   // pause, candidature supprimée, ou fiche qui n'est plus « en cours » pour CE travail (reprise puis reprise par un autre agent) :
   // ce travail s'arrête, pour qu'une candidature ne soit jamais envoyée deux fois
-  const oui = !data || data.statut !== "en_cours" || (!!debut && !!data.debut && data.debut !== debut);
+  const oui = !data || data.statut !== "en_cours" || decisionBloque(data.decision) || (!!debut && !!data.debut && data.debut !== debut);
   lecturesAnnul.set(k, { le: Date.now(), oui });
   return oui;
 }
@@ -135,6 +144,11 @@ async function traiterUne() {
     const texte = arret === null ? [] : [{ date: today(), texte: arret === "accord" ? "Rien n'est parti : tu as retiré ton accord pour Claude" : "Rien n'est parti : ton agent Coach+ est arrêté" }];
     const { error: e5 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: texte, p_suivi: { resultat: arret === null ? "erreur" : "annulee", action: "", raison: arret === null ? "profil illisible" : "agent arrêté : " + arret, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e5) console.error(`[${envoi_id}] finir (arrêt) :`, e5.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
+  if (decisionBloque(c.decision)) {
+    const { error: e6 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: misEnPause(new Date().toISOString(), "valide"), p_histo: [{ date: today(), texte: texteDecision(c.decision) }], p_suivi: { resultat: "annulee", action: "", raison: "candidature : " + c.decision, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e6) console.error(`[${envoi_id}] finir (pause) :`, e6.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
@@ -171,7 +185,8 @@ async function traiterUne() {
   }
   // Annulée par la personne (pendant le travail, ou juste avant le résultat) : on laisse sa pause telle quelle
   if (!ok && (res.resultat === "annulee" || await annuleeParLaPersonne(owner, path, true, c.envoi.debut))) {
-    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: {}, p_histo: [{ date: d, texte: "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
+    const dec = await decisionDe(owner, path);   // pause mise sur la fiche pendant le travail : l'envoi passe en pause
+    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: dec ? misEnPause(maintenant, "valide") : {}, p_histo: [{ date: d, texte: dec ? texteDecision(dec) : "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
     if (e4) console.error(`[${envoi_id}] finir (annulée) :`, e4.message);
     await dir.fin(); dernierTravail = Date.now();
     console.log(`[${envoi_id}] annulée par la personne`);
