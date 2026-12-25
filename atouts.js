@@ -115,6 +115,15 @@
     const o = L.find((x) => (c.lien && x.url === c.lien) || offerKey(x) === offerKey(c));
     return o ? o.date || "" : "";
   }
+  /* « clairement à temps plein » : le titre ou le type le dit ; sinon l'annonce le dit et ne parle nulle part de temps partiel */
+  const PARTIEL = /temps[ -]partiel|mi[ -]temps|part[ -]?time|\b80 ?%/i, PLEIN = /temps[ -](plein|complet)|full[ -]?time|\b(35|37|39) ?h(eures)?\b/i;
+  function tempsPlein(o) {
+    const court = [o.titre, o.poste, o.type, o.contrat].filter(Boolean).join(" · ");
+    if (PARTIEL.test(court)) return false;
+    if (PLEIN.test(court)) return true;
+    const texte = String(o.description || "");
+    return PLEIN.test(texte) && !PARTIEL.test(texte);
+  }
   function chances(o) {
     const ent = o.entreprise || o.groupe || "", isCand = !!o.statut;
     const score = o.score ?? o.analyse?.score ?? null, verdict = o.verdict || o.analyse?.verdict || "";
@@ -168,6 +177,9 @@
     let n = total >= 80 ? 4 : total >= 60 ? 3 : total >= 42 ? 2 : 1;
     if (n === 4 && lien < 4) n = 3; // sans une personne qui t'a répondu chez eux, on ne promet pas « très bonnes chances »
     if (sent && F === 0) n = Math.min(n, 2); // un long silence pèse plus lourd que la note de l'offre
+    // 25/12/2026 4e passe : qui cherche un temps partiel n'a pas de « Bonnes chances » sur une annonce clairement à temps plein
+    const plein = state.profil?.fiche?.tempsPartiel === true && tempsPlein(o);
+    if (plein) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
     // Ce qui ferait monter tes chances, le levier le plus fort d'abord (tournures sans il/elle : on ne devine pas le genre d'un contact)
     let conseil;
@@ -187,6 +199,7 @@
     else if (mode !== "prestataire" && F >= 2) conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et envoie un message à une personne de chez ${ent || "eux"} : c'est ce qui fait le plus monter tes chances.`;
     else if (mode !== "prestataire") conseil = `L'annonce n'est plus toute neuve : un message à une personne de chez ${ent || "eux"} est ta meilleure carte.`;
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
+    if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }
   const dots = (k) => `<span class="ch-dots" aria-label="${k} sur 4">${[1, 2, 3, 4].map((i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</span>`;

@@ -537,7 +537,7 @@
       ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Claude est branché sur le serveur de Jobolino : les boutons Claude marchent sans clé. Une clé Anthropic ici ne sert plus qu'en secours, tu peux l'effacer.</p>
       <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est déjà branché pour toi : il refait ton CV, écrit tes lettres et prépare tes entretiens tout seul. Tu n'as rien à connecter.</p>
       ${window.JB_NATIVE ? "" : `<details style="text-align:left"><summary style="cursor:pointer;font-size:.875rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}`}
-      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas).</label>
+      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia-ok" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas).</label>
       ${M ? `<h2>Mesure anonyme</h2><label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-mes" ${M.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> Aider à améliorer Jobolino : pages ouvertes, boutons touchés, erreurs et lenteurs sont envoyés à PostHog (serveurs en Europe), sans mon nom ni mon e-mail.${M.refusNavigateur() ? " Ton navigateur demande à ne pas être suivi : rien n'est envoyé." : ""}</label>` : ""}
       <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
@@ -550,7 +550,7 @@
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
     if ($(d, "#jb-key")) $(d, "#jb-key").oninput = (e) => { const v = e.target.value.trim(); if (v) ls.set("aiKey", v); };
-    if ($(d, "#jb-ia")) $(d, "#jb-ia").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
+    if ($(d, "#jb-ia-ok")) $(d, "#jb-ia-ok").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
     if ($(d, "#jb-mes")) $(d, "#jb-mes").onchange = (e) => M.set(e.target.checked);
     if (user) $(d, "#jb-me").onclick = () => {
       if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }
