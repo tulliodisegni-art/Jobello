@@ -63,3 +63,15 @@ Avant la première fois : lancer `supabase/veille-serveur.sql`. Secrets facultat
 `FT_CLIENT_ID` et `FT_CLIENT_SECRET` (francetravail.io) ; sans eux, ces deux sources sont sautées.
 Réglages : `VEILLE_LOT` (100 personnes par passage), `VEILLE_MINUTES` (45), `VEILLE_BUDGET_USD` (3 dollars de notes Claude par jour, tous comptes ; ensuite note par mots-clés).
 Claude ne note que si la personne a coché la case dédiée dans « Mes offres automatiques » (`profil.accordIA.veille`).
+
+## Catalogue qui grandit tout seul (éteint par défaut)
+
+Le catalogue fixe est fait pour l'ingénierie. `src/catalogue-auto.mjs` fait chercher à Claude (Sonnet 5.5 + recherche web) les employeurs d'un couple
+métier + région (ou ville), ne garde que les pages carrière autorisées (mêmes règles que la veille, robots.txt compris) et lisibles, et les partage entre
+les comptes (`coachplus.catalogue_auto`), rafraîchis au plus tous les 60 jours. 10 nouveaux couples au plus par passage.
+Claude ne reçoit que le métier et le lieu, et la recherche n'est lancée que pour une personne avec `profil.accordIA.ok`.
+
+Pour l'allumer : lancer `supabase/catalogue-auto.sql`, puis `update coachplus.config set catalogue_auto = true where id = 1;`.
+Plafond : `catalogue_auto_usd_mois` (5 $ par mois ; il peut être dépassé du coût d'une recherche), distinct de `VEILLE_BUDGET_USD`.
+Plafond atteint : plus de recherche, les listes déjà payées restent utilisées. Interrupteur éteint : catalogue fixe seul.
+Coût et résultat de chaque recherche : lignes « Catalogue auto : » du journal du serveur.
