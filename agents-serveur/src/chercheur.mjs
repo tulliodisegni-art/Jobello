@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
+import { cleOffre, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot } from "./navigateur.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
@@ -238,7 +239,9 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
   if (!cv || cv.texte.length < 200) return { ignore: "pas de CV de base" };
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
-  const liens = new Set(cands.map((c) => c.lien).filter(Boolean));
+  // déjà en fiche (autre alerte, envoyée à la main…) : par adresse, ou société + intitulé
+  const liens = new Set(cands.flatMap(liensDe)), postes = new Set(cands.map((c) => cleOffre(c.entreprise, c.poste)).filter(Boolean));
+  const enFiche = (o) => liensDe(o).some((l) => liens.has(l)) || postes.has(cleOffre(o.entreprise, o.titre));
   const parSociete = {};
   for (const c of cands) { const k = normSoc(c.entreprise); if (k && jours(c.createdAt) != null && jours(c.createdAt) < 60) parSociete[k] = (parSociete[k] || 0) + 1; }
   const sansPresta = profil.prestataires === "non" || (profil.fiche && profil.fiche.typeEntreprise === "direct");
@@ -249,7 +252,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const oublis = choix.gardees.map((g) => cle({ url: g.url })).filter((k) => !vues.has(k));
   if (oublis.length) { await cp.from("vues").upsert([...new Set(oublis)].map((k) => ({ owner, cle: k, score: null }))); oublis.forEach((k) => vues.add(k)); }
   const offres = (((L.find((d) => d.path === "alertes/jour") || {}).data || {}).offres || [])
-    .filter((o) => o && o.url && !liens.has(o.url) && !vues.has(cle(o)) && !choix.refusee(o))
+    .filter((o) => o && o.url && !enFiche(o) && !vues.has(cle(o)) && !choix.refusee(o))
     .filter((o) => { const j = jours(o.date || o.publieLe); return j == null || j <= FRAICHEUR_JOURS; })
     .filter((o) => !(sansPresta && o.mode === "prestataire"))
     .filter((o) => !(profil.fiche?.tempsPartiel === true && tempsPleinSeul(o)))
@@ -275,6 +278,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const gardees = []; let notees = 0;
   for (const o of offres) {
     if (gardees.length >= objectif) break;
+    if (gardees.some((g) => (cleOffre(o.entreprise, o.titre) && cleOffre(g.o.entreprise, g.o.titre) === cleOffre(o.entreprise, o.titre)) || liensDe(g.o).some((l) => liensDe(o).includes(l)))) continue;
     const k = normSoc(o.entreprise);
     if (k && (parSociete[k] || 0) >= MAX_PAR_SOCIETE) continue;
     let n = null;
@@ -296,6 +300,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   for (const { o, n } of gardees) {
     let d = null, ch = await relireChoix(sb, owner);
     if (!ch || ch.arrete) break;
+    if (enFiche(o)) continue;   // créée plus tôt dans ce passage
     if (ch.refusee(o)) continue;
     try {
       const r = await client.beta.messages.create({
@@ -315,11 +320,12 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     let site = null;
     const lienEnvoi = o.lienPostuler || o.url;
     if (!ch.sansEnvoi && siteSansRobot(lienEnvoi)) {
-      site = await trouverSiteEmployeur({ url: lienEnvoi, titre: o.titre, entreprise: o.entreprise, ville: o.ville, description: o.description },
+      site = await trouverSiteEmployeur({ url: lienEnvoi, titre: o.titre, entreprise: o.entreprise, ville: o.ville, contrat: o.type, description: o.description },
         { client, cibles: L.filter((x) => x.col === "cibles").map((x) => x.data || {}), cache: cacheDocs(sb, owner), ...outilsSite });
       ajoute(NOTEUR, { input_tokens: site.usage.e, output_tokens: site.usage.s, cache_read_input_tokens: site.usage.cl, cache_creation_input_tokens: site.usage.ce });
       recherches += site.recherches;
     }
+    if (site?.trouve && liens.has(lienNet(site.url))) continue;   // la même page employeur est déjà dans une fiche
     const retrouvee = !!site?.trouve, raisonToi = site && !retrouvee ? pourToi(site.raison) : "";
     const maintenant = new Date().toISOString(), jour = maintenant.slice(0, 10);
     const idL = id(), idC = id(), idCand = id();
@@ -346,6 +352,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     const { error } = await sb.from("docs").insert(ecrits);
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
+    liensDe(ecrits[2].data).forEach((l) => liens.add(l)); postes.add(cleOffre(o.entreprise, o.titre));
     if (raisonToi) aToi++;
     if (ch.sansEnvoi) { retenues++; continue; }
     laissees.push({ o, idCand });

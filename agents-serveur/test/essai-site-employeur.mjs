@@ -15,7 +15,7 @@ for (const u of ["https://fr.indeed.com/viewjob?jk=1", "https://www.indeed.fr/x"
 for (const u of ["https://ag.wd3.myworkdayjobs.com/Airbus", "https://monindeed.com/", "https://indeed.exemple.fr/"]) assert.ok(!siteSansRobot(u), u);
 assert.equal(similarite("Ingénieur conception mécanique H/F", "Ingénieur(e) Conception Mécanique (f/h) - Toulouse", "Toulouse"), 1);
 assert.ok(similarite("Ingénieur conception mécanique", "Stage ingénieur conception mécanique") < 0.8);
-assert.ok(memeSociete("Airbus", "Airbus Defence and Space")); assert.ok(!memeSociete("Air France", "Air Liquide"));
+assert.ok(!memeSociete("Airbus", "Airbus Defence and Space")); assert.ok(memeSociete("Airbus", "AIRBUS SAS")); assert.ok(!memeSociete("Air France", "Air Liquide"));
 assert.ok(await memeLieu("Toulouse (31)", "Blagnac, France", async (v) => (v === "blagnac" ? "31" : "")));
 assert.ok(!(await memeLieu("Toulouse", "Hambourg", async (v) => (v === "toulouse" ? "31" : ""))));
 assert.ok(!(await memeLieu("Saint-Denis (93)", "Saint-Denis 97400", async () => "")), "homonymes de départements différents");
