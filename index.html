@@ -3548,7 +3548,7 @@ ${humanStyle()}`;
 const msgModele = () => String((state.profil || {}).modeleMessage || "").trim();
 /* Ville de l'utilisateur, sans valeur par défaut */
 /* Métier de l'utilisateur, d'après son profil (titre, fiche d'accueil ou premier poste visé) */
-const metierProfil = () => { const p = state.profil || {}; return String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split("·")[0].trim(); };
+const metierProfil = () => { const p = state.profil || {}; return String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split(/\s+·\s+/)[0].trim(); }; // « Chargé·e de clientèle » reste entier
 const estTechnique = () => proprio() || /ing[ée]ni|technici|m[ée]cani|bureau d|r&d|cao|dessinat/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 /* Préfère-t-il les entreprises qui recrutent en direct (fiche d'accueil, ou profil/main.preferenceDirect) ? */
