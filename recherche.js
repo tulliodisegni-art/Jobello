@@ -226,7 +226,7 @@
     if (!el) { el = document.createElement("div"); el.id = "rj-ban"; home.querySelector(".home-head")?.insertAdjacentElement("afterend", el); }
     const m = mode(), r = R();
     // quand il y a de quoi « trouver » (un entretien ou une offre), ou pour un abonné qui veut pouvoir l'arrêter
-    lienStop(home, m === "active" && !pauseFinie() && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")));
+    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some((c) => c.statut === "offre" && !c.accepte) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")));
     const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
       const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);

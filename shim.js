@@ -31,13 +31,21 @@
     async del(path) { await tx("docs", "readwrite", (s) => s.delete(path)); },
   };
   let backend = local;
-  window.jobelloSetBackend = (b) => { backend = b; refreshAll(); };
+  window.jobelloSetBackend = (b) => { backend = b; listeners.forEach((s) => s.forEach((f) => f(false))); };
 
   const listeners = new Map(); // clé -> Set(fn)
-  const emit = (key) => (listeners.get(key) || new Set()).forEach((f) => f());
+  const emit = (key) => (listeners.get(key) || new Set()).forEach((f) => f(false));
   const listen = (key, fn) => { if (!listeners.has(key)) listeners.set(key, new Set()); listeners.get(key).add(fn); return () => listeners.get(key).delete(fn); };
-  const refreshAll = () => listeners.forEach((s) => s.forEach((f) => f()));
+  /* 25/12/2026 4e passe : une relecture générale (retour dans l'appli, temps réel) ne redessine que si les données ont changé.
+     L'empreinte contient l'heure (les « aujourd'hui », « en retard » avancent) et un compteur d'écritures ratées
+     (l'écran avait pu changer avant le refus : on le remet d'après la base). */
+  const refreshAll = () => { window.jobelloLuLe = Date.now(); listeners.forEach((s) => s.forEach((f) => f(true))); };
   window.jobelloRefresh = refreshAll;
+  let epoque = 0;
+  addEventListener("online", () => epoque++);
+  const stable = (v) => JSON.stringify(v ?? null, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
+  const empreinte = (v) => epoque + "|" + new Date().toString().slice(0, 18) + "|" + stable(v);
+  const ecrit = async (fn) => { try { await fn(); } catch (e) { epoque++; throw e; } };
   /* 25/12/2026 (4e passe) : relectures d'une collection regroupées (200 ms) et une seule à la fois : avant, chaque fiche
      enregistrée faisait relire toute la liste (56 écritures = 16 Mo). */
   const regroupe = (lire) => {
@@ -56,11 +64,15 @@
     async get() { return snapDoc(this.id, await backend.get(path)); },
     // relu au serveur, jamais la copie du téléphone (lève une erreur si la lecture n'est pas sûre)
     async frais() { return snapDoc(this.id, await (backend.frais || backend.get)(path)); },
-    async set(v, o) { const cur = o && o.merge ? (await backend.get(path)) || {} : {}; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
+    async set(v, o) { const cur = o && o.merge ? (await backend.get(path)) || {} : {}; await ecrit(() => backend.put(path, { ...cur, ...structuredClone(v) })); touched(path); },
     // 25/12/2026 (4e passe) : un document supprimé (autre appareil) n'est pas recréé en fantôme par une retouche
-    async update(v) { const cur = await backend.get(path); if (cur == null) return; await backend.put(path, { ...cur, ...structuredClone(v) }); touched(path); },
-    async delete() { await backend.del(path); touched(path); },
-    onSnapshot(fn, err) { const run = () => backend.get(path).then((v) => fn(snapDoc(this.id, v)), (e) => err && err(e)); run(); return listen("doc:" + path, run); },
+    async update(v) { const cur = await backend.get(path); if (cur == null) return; await ecrit(() => backend.put(path, { ...cur, ...structuredClone(v) })); touched(path); },
+    async delete() { await ecrit(() => backend.del(path)); touched(path); },
+    onSnapshot(fn, err) {
+      let vu;
+      const run = (siChange) => backend.get(path).then((v) => { const s = empreinte(v); if (siChange && s === vu) return; if (fn(snapDoc(this.id, v)) !== false) vu = s; }, (e) => err && err(e));
+      run(false); return listen("doc:" + path, run);
+    },
     collection(c) { return colRef(path + "/" + c); },
   });
   const colRef = (col, q = {}) => ({
@@ -78,7 +90,15 @@
       return d.map(({ id, data }) => snapDoc(id, data));
     },
     async get() { const docs = await this._docs(); return { docs, empty: !docs.length, size: docs.length, forEach: (f) => docs.forEach(f) }; },
-    onSnapshot(fn, err) { const r = regroupe(() => this._docs().then((docs) => fn({ docs, empty: !docs.length, size: docs.length, forEach: (f) => docs.forEach(f) }), (e) => err && err(e))); r.lancer(); return listen("col:" + col, r.plusTard); },
+    onSnapshot(fn, err) {
+      let vu, forcer = true; // forcer : une écriture d'ici est toujours redessinée
+      const r = regroupe(() => { const f = forcer; forcer = false; return this._docs().then((docs) => {
+        const s = empreinte(docs.map((d) => [d.id, d.data()]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+        if (!f && s === vu) return;
+        fn({ docs, empty: !docs.length, size: docs.length, forEach: (g) => docs.forEach(g) }); vu = s;
+      }, (e) => { if (f) forcer = true; err && err(e); }); });
+      r.lancer(); return listen("col:" + col, (siChange) => { if (!siChange) forcer = true; r.plusTard(); });
+    },
   });
   const db = { collection: (c) => colRef(c), doc: (p) => docRef(p) };
 

@@ -91,24 +91,24 @@
   .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
   .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8125rem;line-height:1.3}
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
-  .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
   .cp-ov h2{margin:0;font-size:1rem}.cp-ov .cp-raison{font-size:.875rem;color:var(--muted,#5a6172);margin:2px 0 8px}
-  .cp-ecran{flex:1;min-height:0;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:12px;position:relative}
+  .cp-ecran{flex:1 0 45vh;height:45vh;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:12px;position:relative}
   .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
   .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.75rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:999px}
   .cp-touche{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;animation:cpt .5s ease-out forwards}
   .cp-ligne{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
   .cp-ligne input{flex:1;min-width:0;font:inherit;font-size:1rem;padding:10px 12px;min-height:44px;border-radius:12px;border:1px solid var(--line,#d5dbe0);background:var(--surface,#fff);color:inherit}
   .cp-ligne button{min-height:44px;padding:8px 12px;border-radius:12px;font-weight:600}
-  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1rem;font-weight:800;border-radius:12px;background:#1e8c6e;color:#fff;border:0}
+  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1rem;font-weight:800;border-radius:12px;background:#0e7a5a;color:#fff;border:0}
   .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:18px;padding:14px;background:var(--surface,#fff)}
   .cp-card h3{margin:0 0 6px;font-size:1rem}
   .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:12px;font-size:.875rem;line-height:1.45}
   .cp-ov input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0}
   .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.75rem;font-weight:800}
   .cp-tab{width:100%;border-collapse:collapse;font-size:.875rem}.cp-tab td,.cp-tab th{padding:5px 4px;border-bottom:1px solid var(--line,#e3e7ea);text-align:right}.cp-tab td:first-child,.cp-tab th:first-child{text-align:left}
-  .cp-neg{color:#c0392b}.cp-pos{color:#1e8c6e}
+  .cp-neg{color:var(--t-refused)}.cp-pos{color:var(--accent)}
   @keyframes cpin{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
   @keyframes cpt{from{transform:scale(.6);opacity:1}to{transform:scale(1.6);opacity:0}}`;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -141,7 +141,7 @@
       <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
       <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
       <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
-      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:#c0392b" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
+      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:var(--t-refused)" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
     document.body.appendChild(ov); try { lockScroll(); } catch {}
     const img = ov.querySelector("#cp-img"), etat = ov.querySelector("#cp-etat"), txt = ov.querySelector("#cp-txt");
     let fini = false, url = null, timer = null, enVol = false;

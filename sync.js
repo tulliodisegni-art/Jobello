@@ -3,18 +3,18 @@
 (function () {
   const ls = window.jobelloStore, C = window.JOBELLO_CONFIG || {};
   const css = `
-  .jb-ov{position:fixed;inset:0;z-index:9999;background:#e6f2ee;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#0e1f2b}
+  .jb-ov{position:fixed;inset:0;z-index:9999;background:#e6f2ee;display:flex;align-items:flex-start;justify-content:center;padding:calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));box-sizing:border-box;height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;font:1rem/1.45 var(--body,-apple-system,system-ui,sans-serif);color:#0e1f2b}
   .jb-card{background:#fff;border-radius:18px;padding:24px 20px;width:100%;max-width:380px;box-sizing:border-box;margin:auto 0;flex-shrink:0;box-shadow:0 8px 24px rgba(14,58,50,.12);display:flex;flex-direction:column;gap:12px}
   .jb-card img{width:72px;height:72px;border-radius:18px;align-self:center}
   .jb-card h1{margin:0;text-align:center;font-size:1.375rem;font-weight:600}
   .jb-card p{margin:0;color:#56697a;font-size:.875rem;text-align:center}
   .jb-card label{font-size:.8125rem;font-weight:600;color:#56697a}
-  .jb-card input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid #d5e5df;background:#f7fbfa;color:#0e1f2b;width:100%;box-sizing:border-box}
-  .jb-card button{font:inherit;font-weight:600;min-height:48px;padding:12px 20px;border-radius:12px;border:0;background:#0E7A5A;color:#fff;cursor:pointer}
-  .jb-card button.ghost{background:transparent;color:#0E7A5A;border:1px solid #bfe3d4}
+  .jb-card input{font:inherit;padding:12px 14px;border-radius:8px;border:1px solid #d5e5df;background:#f7fbfa;color:#0e1f2b;width:100%;box-sizing:border-box}
+  .jb-card button{font:inherit;font-weight:600;min-height:48px;padding:12px 20px;border-radius:8px;border:0;background:var(--accent,#0e7a5a);color:var(--accent-ink,#fff);cursor:pointer}
+  .jb-card button.ghost{background:transparent;color:var(--accent,#0e7a5a);border:1px solid #bfe3d4}
   .jb-pw{position:relative;display:block}.jb-pw input{padding-right:92px}
   .jb-card button.jb-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:40px;padding:6px 12px;background:none;color:#56697a;font-weight:500;font-size:.8125rem}
-  .jb-card button.jb-link{background:none;color:#0E7A5A;min-height:40px;padding:6px;font-weight:500;font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
+  .jb-card button.jb-link{background:none;color:var(--accent,#0e7a5a);min-height:40px;padding:6px;font-weight:500;font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost,:root:not([data-theme=light]) .jb-card button.jb-link,:root:not([data-theme=light]) .jb-card .err.ok{color:#3fcf9b}}[data-theme=dark] .jb-card button.ghost,[data-theme=dark] .jb-card button.jb-link,[data-theme=dark] .jb-card .err.ok{color:#3fcf9b}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.ghost{border-color:#2d5866}}[data-theme=dark] .jb-card button.ghost{border-color:#29414a}
   .jb-card button.jb-soc{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#0e1f2b;border:1px solid #d5e5df}
   .jb-or{display:flex;align-items:center;gap:10px;color:#56697a;font-size:.8125rem}.jb-or::before,.jb-or::after{content:"";flex:1;height:1px;background:#d5e5df}
@@ -28,7 +28,7 @@
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0f2a33}:root:not([data-theme=light]) .jb-card{background:#163842;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0f2a33}:root[data-theme=dark] .jb-card{background:#163842;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
-  .jb-gear{position:absolute;right:12px;bottom:10px;z-index:2;width:30px;height:30px;padding:0;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.6);display:grid;place-items:center;cursor:pointer}.jb-gear:hover{color:#fff;background:rgba(255,255,255,.15)}
+  .jb-gear{position:absolute;right:5px;bottom:3px;z-index:2;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.75);display:grid;place-items:center;cursor:pointer}.jb-gear:hover{color:#fff;background:rgba(255,255,255,.15)}
 `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
   const ov = (html) => { const d = document.createElement("div"); d.className = "jb-ov"; d.innerHTML = `<div class="jb-card">${html}</div>`; if (document.body) document.body.appendChild(d); else addEventListener("DOMContentLoaded", () => document.body.appendChild(d), { once: true }); return d; };
@@ -182,12 +182,22 @@
     try { localStorage.setItem(MARQUE, "1"); localStorage.setItem(DEJA, "1"); } catch (e) {} // un compte est ouvert sur cet appareil
     window.__jbStep = "lecture du carnet"; window.jobelloSetBackend(remote); applyOwner();
     let abonne = false;
-    sb.channel("docs").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); })
+    const canal = sb.channel("docs"); canal.on("postgres_changes", { event: "*", schema: "public", table: "docs" }, () => { clearTimeout(start.t); start.t = setTimeout(window.jobelloRefresh, 300); })
       // canal retombé puis revenu : ce qui a changé pendant la coupure n'a pas été annoncé, on relit tout
       .subscribe((s) => { if (s !== "SUBSCRIBED") return; if (abonne) window.jobelloRefresh(); abonne = true; });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else window.jobelloRefresh(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else retour(canal); });
     addEventListener("online", () => verifier(true));
     ready();
+  }
+  /* 25/12/2026 4e passe : au retour dans l'appli, pas de relecture totale si la dernière a moins de 30 s et que le temps réel
+     est resté branché. Elle est seulement repoussée à la 30e seconde : une annonce perdue pendant la veille se rattrape. */
+  let apres = null;
+  function retour(canal) {
+    clearTimeout(apres);
+    const attente = 30000 - (Date.now() - (window.jobelloLuLe || 0));
+    let branche = false; try { branche = !bandeau && canal.state === "joined" && sb.realtime.isConnected(); } catch (e) {}
+    if (!branche || attente <= 0) return window.jobelloRefresh();
+    apres = setTimeout(() => { if (!document.hidden) window.jobelloRefresh(); }, attente);
   }
   /* Confirme la session auprès du serveur, en arrière-plan ; réessaie tout seul (5 s, 10 s, 20 s… jusqu'à 1 min) tant que ça ne passe pas */
   let enCours = null, essai = 0, relance = null;
@@ -328,13 +338,14 @@
       let mode = (() => { try { return localStorage.getItem(DEJA) || localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
       function main(msg) {
         const up = mode === "up";
+        const nbSoc = (() => { try { const n = localStorage.getItem("compte.soc"); return n == null ? (window.JB_NATIVE && window.Capacitor.getPlatform() === "ios" && window.Capacitor.Plugins.AppleConnexion ? 2 : 1) : +n; } catch (e) { return 1; } })(); // nombre de boutons vu la dernière fois
         card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Fais glisser les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.875rem;line-height:1.35">
           <div style="display:flex;justify-content:space-between;gap:8px"><b>Vendeur·se en magasin</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
           <div style="margin-top:6px">👉 Tu la gardes en la faisant glisser<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
-        <div id="jb-soc" style="display:grid;gap:10px"></div>
+        <div id="jb-soc" style="display:grid;gap:10px;align-content:start;min-height:${nbSoc ? nbSoc * 58 + 19 : 0}px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
@@ -373,8 +384,10 @@
           try {
             const j = await (await fetch(C.url + "/auth/v1/settings", { headers: { apikey: C.key } })).json();
             const ps = (AppleCo ? ["apple", "google"] : ["google"]).filter((p) => j && j.external && j.external[p]);
-            if (!ps.length || !$(d, "#jb-soc")) return;
-            const box = $(d, "#jb-soc");
+            try { localStorage.setItem("compte.soc", String(ps.length)); } catch (e) {}
+            const box = $(d, "#jb-soc"); if (!box) return;
+            if (!ps.length) { box.style.minHeight = "0"; return; }
+            box.style.minHeight = "0";
             box.innerHTML = ps.map((p) => p === "apple" ? '<button type="button" class="jb-soc" id="jb-apple">' + ASVG + 'Continuer avec Apple</button>' : '<button type="button" class="jb-soc" id="jb-google">' + GSVG + 'Continuer avec Google</button>').join("") + '<div class="jb-or">ou avec ton e-mail</div>';
             const gb = $(d, "#jb-google");
             if (gb) gb.onclick = async () => {
@@ -412,7 +425,7 @@
                 say(/ANNULE/.test(m) ? "" : offline(m) ? "Pas de connexion. Réessaie avec du réseau." : "Connexion avec Apple impossible pour l'instant.");
               }
             };
-          } catch (e) {}
+          } catch (e) { const box = $(d, "#jb-soc"); if (box && !box.children.length) box.style.minHeight = "0"; }
         })();
         // Envoie un code (connexion sans mot de passe, ou mot de passe oublié) puis passe à l'écran du code
         const sendCode = (kind, btn) => occupe(btn, () => demanderCode(kind));
@@ -524,12 +537,12 @@
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>
-      <button id="jb-ok">Enregistrer</button>${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button class="ghost" id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle") $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
-    $(d, "#jb-ok").onclick = () => { const v = $(d, "#jb-key").value.trim(); if (v) ls.set("aiKey", v); d.remove(); };
+    if ($(d, "#jb-key")) $(d, "#jb-key").oninput = (e) => { const v = e.target.value.trim(); if (v) ls.set("aiKey", v); };
     if ($(d, "#jb-ia")) $(d, "#jb-ia").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
     if (user) $(d, "#jb-me").onclick = () => {
       if (!window.Compte) { $(d, "#jb-err").textContent = "Recharge l'appli pour ouvrir ton compte."; return; }

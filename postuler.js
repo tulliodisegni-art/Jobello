@@ -48,16 +48,19 @@
   .sw-card .pst{font-size:1rem;font-weight:600}
   .sw-card .inf{font-size:.875rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .sw-card .why{font-size:.875rem;padding:8px 10px;border-radius:12px;background:var(--accent-soft)}
-  .sw-card .desc{flex:1;min-height:0;overflow:auto;touch-action:pan-y;font-size:.875rem;color:var(--muted);white-space:pre-line;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  .sw-card>*{flex:none}
+  .sw-card>.sw-scroll{flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  .sw-scroll>*{flex:none}.sw-scroll.defile{touch-action:pan-y;padding-bottom:28px}
+  .sw-card .desc{font-size:.875rem;color:var(--muted);white-space:pre-line}
   .sw-card .lnk{font-size:.875rem}
   .sw-stamp{position:absolute;top:22px;padding:4px 12px;border:3px solid;border-radius:12px;font-weight:800;font-size:1.125rem;opacity:0;transform:rotate(-12deg);pointer-events:none}
-  .sw-stamp.tard{left:50%;color:#c98a12;border-color:#c98a12;transform:translateX(-50%)}
+  .sw-stamp.tard{left:50%;color:var(--t-follow);border-color:var(--t-follow);transform:translateX(-50%)}
   .sw-stamp.yes{left:18px;color:var(--accent);border-color:var(--accent)}.sw-stamp.no{right:18px;color:#d0573a;border-color:#d0573a;transform:rotate(12deg)}
   .sw-btns{display:flex;justify-content:center;align-items:center;gap:22px;padding-top:14px}
   .sw-btns button{width:62px;height:62px;border-radius:50%;font-size:1.6rem;display:grid;place-items:center;padding:0;border:1px solid var(--line);background:var(--surface);box-shadow:0 4px 12px color-mix(in srgb,#000 10%,transparent)}
   .sw-btns .no{color:#d0573a}.sw-btns .yes{width:74px;height:74px;background:var(--accent);color:var(--accent-ink);border:0}
   .sw-btns .undo{width:46px;height:46px;font-size:1.125rem;color:var(--muted)}
-  .sw-btns .later{width:auto;height:46px;border-radius:999px;padding:0 14px;font-size:.875rem;font-weight:700;display:flex;gap:6px;color:#b07a10}.sw-btns .later svg{width:18px;height:18px}
+  .sw-btns .later{width:auto;height:46px;border-radius:999px;padding:0 14px;font-size:.875rem;font-weight:700;display:flex;gap:6px;color:var(--t-follow)}.sw-btns .later svg{width:18px;height:18px}
   .sw-btns:has(.later){gap:12px}
   .sw-help{text-align:center;font-size:.8125rem;color:var(--muted);margin-top:8px}
   .sw-end{margin:auto;text-align:center;display:flex;flex-direction:column;gap:12px;align-items:center;max-width:380px}
@@ -65,6 +68,14 @@
   .sw-lang{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.8125rem;color:var(--muted)}
   .sw-lang button{padding:3px 10px;border-radius:999px;font-size:.8125rem;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);min-height:0}
   .sw-lang button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+  /* 25/12/2026 4e passe : petits écrans (iPhone SE) : carte compacte */
+  @media (max-width:359px){.sw-lang{flex-wrap:nowrap}.sw-lang span{display:none}.sw-lang button{white-space:nowrap}.sw-btns:has(.later){gap:8px}.sw-btns .later{padding:0 10px;white-space:nowrap}}
+  @media (max-height:700px){
+    .sw-top{margin-bottom:6px}.sw-card{padding:12px 14px;gap:5px}.sw-scroll{gap:5px}
+    .sw-card .ent{font-size:1.125rem}.sw-card .sw-ent .jl{--jl:32px!important}
+    .sw-btns{padding-top:8px}.sw-btns button{width:52px;height:52px}.sw-btns .yes{width:60px;height:60px}.sw-btns .undo{width:44px;height:44px}.sw-btns .later{width:auto;height:44px}
+    .sw-help{font-size:.75rem;margin-top:4px;line-height:1.3}.sw-lang span:last-child{display:none}.sw-btns .later{white-space:nowrap}
+  }
   `;
   const stEl = document.createElement("style"); stEl.textContent = css; document.head.appendChild(stEl);
 
@@ -302,9 +313,9 @@
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société ?")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
       <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
-      ${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
+      <div class="sw-scroll">${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
       ${back || !window.jobelloChancesLigne ? "" : window.jobelloChancesLigne(o)}
-      <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div>
+      <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div></div>
       ${back ? "" : langRow(o)}
       <a class="lnk" href="${esc(offerHref(o))}" target="_blank" rel="noopener">Voir l'annonce ›</a>
     </div>`;
@@ -348,12 +359,14 @@
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
       <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
       <p class="sw-help">${parRelais() ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
+    // le milieu de la carte ne garde le geste vertical que s'il y a vraiment de quoi faire défiler
+    ov.querySelectorAll(".sw-scroll").forEach((z) => z.classList.toggle("defile", z.scrollHeight > z.clientHeight + 8));
     bindSwipe(ov.querySelector(".sw-card:not(.back)"));
   }
   function bindSwipe(el) {
     if (!el) return; let x0 = null, y0 = 0, dx = 0, dy = 0, drag = false, vert = false, dansTexte = false;
     const yes = el.querySelector(".sw-stamp.yes"), no = el.querySelector(".sw-stamp.no"), tard = el.querySelector(".sw-stamp.tard");
-    el.addEventListener("pointerdown", (e) => { if (e.target.closest("a,button")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0; drag = false; vert = false; dansTexte = !!e.target.closest(".desc,.sw-lang"); el.style.transition = "none"; });
+    el.addEventListener("pointerdown", (e) => { if (e.target.closest("a,button")) return; x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0; drag = false; vert = false; dansTexte = !!e.target.closest(".sw-scroll.defile,.sw-lang"); el.style.transition = "none"; });
     el.addEventListener("pointermove", (e) => {
       if (x0 == null) return; dx = e.clientX - x0; dy = e.clientY - y0;
       if (!drag && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { drag = true; try { el.setPointerCapture(e.pointerId); } catch {} }

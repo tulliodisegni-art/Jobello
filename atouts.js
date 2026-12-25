@@ -14,7 +14,7 @@
   const css = `
   .ch-pill{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid transparent;background:var(--surface-2);color:var(--fg);cursor:pointer;white-space:nowrap;line-height:1.5}
   .ch-pill i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
-  .ch-pill.n4{background:var(--accent-soft);color:var(--accent)} .ch-pill.n3{background:color-mix(in srgb,var(--s-sent) 14%,var(--surface));color:var(--t-sent)}
+  .ch-pill.n4{background:var(--accent-soft);color:var(--accent)} .ch-pill.n3{background:color-mix(in srgb,var(--s-sent) 14%,var(--surface));color:color-mix(in srgb,var(--t-sent) 80%,var(--fg))}
   .ch-pill.n2{background:color-mix(in srgb,var(--s-follow) 14%,var(--surface));color:var(--t-follow)} .ch-pill.n1{background:var(--surface-2);color:var(--muted)}
   .ch-line{display:flex;flex-direction:column;gap:2px;font-size:.8125rem;padding:7px 10px;border-radius:12px;border:1px solid var(--line)}
   .ch-line b{font-size:.875rem} .ch-line span{color:var(--muted)}
