@@ -124,6 +124,9 @@
   /* ---------- retour (bouton d'Android, glissement depuis le bord sur iPhone) : ferme d'abord ce qui est ouvert ---------- */
   const App = plugin("App");
   const retour = (siRien) => { // siRien : appelé si rien n'était ouvert
+    // 25/12/2026 4e passe : la question « Utiliser Claude ? » est au-dessus de tout : retour = « Pas maintenant »
+    const ia = document.querySelector("div#jb-ia .no");
+    if (ia) { ia.click(); return; }
     const signal = document.querySelector("#signal-dlg[open]");
     if (signal) { signal.close(); return; }
     // 25/12/2026 4e passe : les fenêtres posées par-dessus l'appli (écran du code, Coach+, fiche, visite) : la dernière d'abord
