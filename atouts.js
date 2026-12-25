@@ -65,6 +65,9 @@
   const capNom = (n) => String(n || "").trim().split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
   const moi = () => {
     const p = state.profil || {}, f = p.fiche || {};
+    // 25/12/2026 4e passe : en reconversion, pas de « assistante dentaire, 3 ans d'expérience » dans les messages
+    const rc = typeof reconversion === "function" ? reconversion() : null;
+    if (rc) return { reco: true, titre: recoPhrase(rc), ans: "", nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
     const titre = String(p.titre || (p.postes || [])[0] || "").split(/\s*[·|,;]\s*/)[0].trim();
     const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
     return { titre, ans, nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
@@ -114,6 +117,43 @@
     const L = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])];
     const o = L.find((x) => (c.lien && x.url === c.lien) || offerKey(x) === offerKey(c));
     return o ? o.date || "" : "";
+  }
+  /* 25/12/2026 4e passe : diplôme ou titre exigé (réglementé) que la fiche ne mentionne pas. Prudent : « souhaité », « apprécié »,
+     « ou expérience », « sans diplôme », alternance et stage ne comptent pas ; un niveau scolaire (Bac+2…) se compare à la fiche. */
+  const NIVEAUX = [[/\bcap\b|\bbep\b/, 2], [/\bbac\b(?! ?\+)/, 3], [/bac ?\+ ?2|\bbts\b|\bdut\b/, 4], [/bac ?\+ ?[34]|licence|bachelor|\bbut\b(?= )/, 5], [/bac ?\+ ?5|master|ingénieur/, 6], [/doctorat/, 7]];
+  const RANG_ETUDES = [[/^cap/i, 2], [/^bac$/i, 3], [/^bac\+2/i, 4], [/^bac\+3/i, 5], [/^bac\+5/i, 6], [/^doctorat/i, 7], [/^sans/i, 1]];
+  function diplomeManque(o) {
+    const titre = String(o.titre || o.poste || ""), brut = [titre, o.description].filter(Boolean).join(".\n").replace(/’/g, "'");
+    if (/alternan|apprenti|\bstage\b/i.test(titre + " " + (o.type || "") + " " + (o.contrat || ""))) return false;
+    const f = state.profil?.fiche || {};
+    const phrases = brut.split(/[.!?;\n•]+/).map((x) => x.trim()).filter((x) => x && !/sans (aucun )?dipl|(aucun|pas de) dipl|(non|pas) (obligatoire|exigé|requis|nécessaire)|jeunes? dipl|souhaité|apprécié|serait un plus|un atout|ou (une )?expérience|préparer|préparez|obtenir|obtiendrez|formation (assurée|financée|au |menant)|titres?[- ]restaurant|de séjour|certificat médical/i.test(x));
+    const exige = phrases.filter((x) => {
+      const t = x.toLowerCase();
+      return /dipl[ôo]me d'[ée]tat/.test(t) || /\b(DEAS|DEAES|DEAP|DEES|DEASS|BPJEPS|DEJEPS)\b|\(D\.?E\.?\)/.test(x)
+        || /(infirmi|aide[- ]soignant|éducat|auxiliaire|ambulanci|kinésith|sage[- ]femme|assistante? (de )?service social)[^,]{0,30}\bDE\b(?! [A-ZÀ-Ý]{3})/i.test(x) && /\bDE\b/.test(x) && x !== x.toUpperCase()
+        || (x === titre.trim() ? /dipl[ôo]mée?(?![a-zà-ÿ])/.test(t) : /(vous êtes|être|impérativement|obligatoirement)[^,]{0,50} dipl[ôo]mée?(?![a-zà-ÿ])|(assistante? dentaire|infirmi[eè]re?|aide[- ]soignante?|préparat(eur|rice) en pharmacie) dipl[ôo]mée?(?![a-zà-ÿ])/.test(t))
+        || /(titulaire|détenteur|détentrice) (du|d'un|d'une|de la|de l') ?(dipl[ôo]me|titre|certificat|certification)/.test(t)
+        || /(dipl[ôo]me|certificat|certification|titre (de|d'|professionnel))[^,]{0,60}(obligatoire|exigée?|indispensable|requise?)(?![a-zà-ÿ])/.test(t);
+    });
+    if (!exige.length) return false;
+    // un simple niveau scolaire : on compare avec « Ton niveau d'études » (non rempli : on ne dit rien)
+    const rang = (RANG_ETUDES.find(([re]) => re.test(f.etudes || "")) || [])[1];
+    const reste = exige.filter((x) => {
+      const t = x.toLowerCase(), niv = /d'[ée]tat/.test(t) ? null : NIVEAUX.find(([re]) => re.test(t));
+      return niv ? !!rang && rang < niv[1] : true;
+    });
+    if (!reste.length) return false;
+    // la personne le mentionne-t-elle ? mots du métier de l'annonce, sur une ligne qui parle de diplôme ou d'un emploi vraiment exercé
+    const vides = /^(dipl|assist|aide|agent|chef|respon|techni|consei|employ|charge|adjoin|etat|poste|recher|urgent|cdi|cdd|pour|avec|dans|temps|plein|partie)/;
+    const mots = normTxt(titre.replace(/\([^)]*\)|\b[HF]\s*\/\s*[HF]\b/g, " ").split(/\s+[-–|]\s+/)[0]).split(" ").filter((w) => w.length > 3);
+    const cles = (mots.filter((w) => !vides.test(w)).length ? mots.filter((w) => !vides.test(w)) : mots).slice(0, 2).map((w) => w.slice(0, 6));
+    const parle = (l) => cles.length && cles.every((k) => normTxt(l).includes(k));
+    const preuve = /dipl[ôo]m|\bD\.?E\b|d'état|titre |certifi|DEAS|DEAES|DEAP|BPJEPS|DEJEPS/i, pasEncore = /sans dipl|stage|observation|bénévol|en cours|préparation|vise|reconversion|recherche/i;
+    const jobs = (f.jobs || []).map((j) => `${j.quoi || ""} ${j.ou || ""}`);
+    const cv = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.contenu).flatMap((d) => d.contenu.split("\n"));
+    const dits = [...(f.competences || []), ...(f.logiciels || []), f.permis || "", f.diplome || "", ...(state.profil?.competencesDetail || []).map((c) => c.nom || ""), ...jobs, ...cv].map((l) => String(l).replace(/’/g, "'"));
+    const exerce = [...jobs, ...cv.filter((l) => /\b(19|20)\d\d\b/.test(l)), f.reconversion ? f.metierActuel || "" : ""];
+    return !(dits.some((l) => preuve.test(l) && !pasEncore.test(l) && parle(l)) || exerce.some((l) => !pasEncore.test(l) && parle(l)));
   }
   // règle horaire : début (copie identique dans atouts.js et agents-serveur/src/chercheur.mjs, essai-horaire.mjs le vérifie)
   // 25/12/2026 4e passe : "plein" = clairement à temps plein ; "partiel" = clairement à temps partiel ; "" = ouvert aux deux, ou pas dit
@@ -207,6 +247,10 @@
     const veutPartiel = state.profil?.fiche?.tempsPartiel === true;
     const plein = veutPartiel && h === "plein", partiel = !veutPartiel && h === "partiel";
     if (plein || partiel) n = Math.min(n, 2);
+    let od = o; // une offre gardée : la description est sur l'offre d'origine
+    if (!od.description && o.statut) { const L = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])]; const og = L.find((x) => (o.lien && x.url === o.lien) || offerKey(x) === offerKey(o)); if (og) od = { ...o, titre: og.titre, description: og.description }; }
+    const sansDiplome = diplomeManque(od);
+    if (sansDiplome) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
     // Ce qui ferait monter tes chances, le levier le plus fort d'abord (tournures sans il/elle : on ne devine pas le genre d'un contact)
     let conseil;
@@ -228,6 +272,7 @@
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
     if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; if (!sent) conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
     if (partiel) { At = "Annonce à temps partiel. " + At; if (!sent) conseil = "Avant de postuler, vérifie que les heures proposées te conviennent."; }
+    if (sansDiplome) { At = "Diplôme demandé, et ta fiche ne le mentionne pas. " + At; if (!sent) conseil = "Diplôme demandé : si tu l'as, ajoute-le dans « Ma fiche ». Sinon, vérifie qu'on peut postuler sans."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }
   const dots = (k) => `<span class="ch-dots" aria-label="${k} sur 4">${[1, 2, 3, 4].map((i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</span>`;
@@ -265,7 +310,7 @@
     const low = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
     const qui = [low(m.titre), m.ans && `${m.ans} ans d'expérience`].filter(Boolean).join(", ");
     const jeSuis = qui ? `Je suis ${qui}.` : "";
-    const quiCourt = low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} ans)` : ""}.` : "";
+    const quiCourt = m.reco ? "en reconversion" : low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} ans)` : ""}.` : "";
     const sig = m.prenom || "";
     // Une invitation tient en 200 caractères : on essaie la version complète, puis des versions plus courtes, sans jamais couper une phrase
     const inv = (f) => {
