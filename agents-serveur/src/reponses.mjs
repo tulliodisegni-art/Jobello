@@ -8,7 +8,9 @@
 // - Relances : comme chez Tullio (seuls mails qui partent tout seuls, règle du 17/12), à la date de relance de la fiche, par e-mail
 //   seulement quand on a la vraie adresse du recruteur (jamais une adresse relais), 2 relances au plus, puis on arrête.
 //
-// Le Gmail de Tullio n'est jamais branché ici (ses propres tâches Claude gardent sa règle : rien sans validation sauf les relances).
+// Le Gmail de Tullio n'est branché ici que si coachplus.config.proprio_par_appli est vrai (proprio.mjs).
+// Ouvert à tout compte connecté, abonné ou non (25/12/2026). Limites des relances : 7 jours entre deux mails à la même
+// personne, 2 par candidature, 8 par passage, 20 par jour.
 
 import { agentArrete, veilleDiscrete, candidatureFermee } from "./arret.mjs";
 
@@ -154,6 +156,15 @@ export function adresseRecruteur(c, moi = []) {
 const nbRelances = (c) => (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
 const apresEntretien = (c) => c.statut === "entretien" && !!c.dateEntretien && c.dateEntretien < today();
 
+const MAX_PAR_JOUR = 20;
+const jourParis = (le) => { const d = new Date(le); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }); };
+/** Jour du dernier mail parti vers cette personne, toutes candidatures confondues ("" = jamais). */
+export function dernierEnvoi(cands, a) {
+  const x = String(a || "").trim().toLowerCase();
+  return cands.flatMap((c) => [[c.relanceAuto?.a, c.relanceAuto?.le], [c.reponseMail?.a, c.reponseMail?.envoyeLe], [c.mailAuto?.a, c.mailAuto?.envoyeLe], [c.mailCandidature?.a, c.mailCandidature?.envoyeLe]])
+    .filter(([vers, le]) => le && String(vers || "").trim().toLowerCase() === x).map(([, le]) => jourParis(le)).sort().pop() || "";
+}
+
 export function texteRelance(c, profil) {
   const sig = signature(profil, true), deja = nbRelances(c), ref = c.refOffre;
   if (langue(c) === "en") {
@@ -174,23 +185,30 @@ export function texteRelance(c, profil) {
 /** Les candidatures à relancer aujourd'hui (même règle que « Relancer X » dans l'appli). */
 export function aRelancer(cands, profil, moi = []) {
   const miennes = [...moi, profil.email];
+  if (profil.coachplus?.relancesAuto === false) return [];   // interrupteur « Relancer tout seul » (allumé par défaut)
   const rech = profil.recherche || {};
   if (["pause", "arret", "oeil", "douce"].includes(rech.mode)) return [];
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe, tour 2 : accord IA retiré = plus aucune relance non plus
   const t = today();
+  // 25/12 : une échéance passée depuis plus de 14 jours (vieille candidature, transfert tout juste réglé) ne part pas toute seule
+  const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
-    && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
+    && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
     && !(c.relanceAuto && c.relanceAuto.enCours));
 }
 
 /** Envoie les relances du jour depuis le Gmail de la personne. */
-export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 5, moi = [] }) {
+export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 8, moi = [] }) {
   const faits = [];
-  for (const c0 of aRelancer(await lireCands(), profil, moi)) {
-    if (faits.length >= max) break;
+  const depart = await lireCands();
+  const duJour = depart.filter((c) => c.relanceAuto?.le && !c.relanceAuto.erreur && jourParis(c.relanceAuto.le) === today()).length;
+  for (const c0 of aRelancer(depart, profil, moi)) {
+    if (faits.length >= max || duJour + faits.length >= MAX_PAR_JOUR) break;
     let c = await relire(c0.id); if (!c || !aRelancer([c], profil, moi).length) continue;
     const a = adresseRecruteur(c, [...moi, profil.email]), dernier = nbRelances(c) >= 1, en = langue(c) === "en";
     try {
+      const ecrit = dernierEnvoi(await lireCands(), a);
+      if (ecrit && plusJours(ecrit, 7) > today()) { c.prochaineRelance = plusJours(ecrit, 7); await ecrire(c); continue; }
       const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
       if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }
       const texte = texteRelance(c, profil);

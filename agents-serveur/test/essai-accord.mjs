@@ -103,7 +103,7 @@ for (const mode of ["douce", "oeil"]) {
 
 // ---------- relances ----------
 {
-  const c = [{ id: "r", statut: "envoyee", prochaineRelance: "2000-01-01", recruteur: { email: "rh@acme.fr" } }];
+  const c = [{ id: "r", statut: "envoyee", prochaineRelance: new Date(Date.now() - 864e5).toISOString().slice(0, 10), recruteur: { email: "rh@acme.fr" } }];
   assert.equal(R.aRelancer(c, {}).length, 1);
   assert.deepEqual(R.aRelancer(c, { recherche: { mode: "douce" } }), []);
   console.log("✓ Veille douce : aucune relance");
