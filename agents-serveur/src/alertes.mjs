@@ -4,6 +4,7 @@
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
 import fs from "node:fs";
+import { cleOffre, liensDe } from "./doublon.mjs";
 
 const PLATEFORMES = JSON.parse(fs.readFileSync(new URL("./plateformes.json", import.meta.url), "utf8"));
 
@@ -162,16 +163,17 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
   const fiche = profil.fiche || {}, vus = new Set(doc.vus || []), anciennes = doc.offres || [];
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats = fiche.contrats || [], sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
-  const liens = new Set([...anciennes.map((o) => o.url), ...cands.map((c) => c.lien)].filter(Boolean));
-  const cles = new Set([...anciennes.map((o) => norm(o.entreprise + " " + o.titre)), ...cands.map((c) => norm(c.entreprise + " " + c.poste))]);
+  const liens = new Set([...anciennes, ...cands].flatMap(liensDe));
+  const cleDe = (soc, titre) => cleOffre(soc, titre) || norm(soc + " " + titre);
+  const cles = new Set([...anciennes.map((o) => cleDe(o.entreprise, o.titre)), ...cands.map((c) => cleDe(c.entreprise, c.poste))]);
   // les candidatures en cours comptent dans les 3 par groupe
   const occupes = [...anciennes.filter((o) => !vus.has(o.url)).map((o) => o.entreprise),
     ...cands.filter((c) => !["refus", "abandon"].includes(c.statut) && !c.archive).map((c) => c.groupe || c.entreprise)];
   const connus = [...occupes, ...offres.map((o) => o.entreprise), ...cands.map((c) => c.entreprise)].map(societe);
   const out = [];
   for (const o of offres) {
-    const k = norm(o.entreprise + " " + o.titre);
-    if (!o.url || liens.has(o.url) || cles.has(k) || vus.has(o.url) || vus.has(cleAppli(o))) continue;
+    const k = cleDe(o.entreprise, o.titre);
+    if (!o.url || liensDe(o).some((l) => liens.has(l)) || cles.has(k) || vus.has(o.url) || vus.has(cleAppli(o))) continue;
     if (eviter.some((e) => norm(o.titre).includes(norm(e)))) continue;
     const type = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : /^appren/i.test(o.type) ? "Alternance" : o.type || "";
     const dit = type || (/\b(stage|stagiaire)\b/i.test(o.titre) ? "Stage" : /\b(alternance|alternant|apprenti)/i.test(o.titre) ? "Alternance" : "");
@@ -180,7 +182,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
     if (mode === "prestataire" && sansPresta) continue;
     const g = racine(o.entreprise, connus);
     if (g.trim() && occupes.filter((e) => racine(e, connus) === g).length >= MAX_GROUPE) continue;
-    liens.add(o.url); cles.add(k); occupes.push(o.entreprise);
+    liensDe(o).forEach((l) => liens.add(l)); cles.add(k); occupes.push(o.entreprise);
     out.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville || "", type, salaire: o.salaire || "", source: site, date: jour,
       description: "", recherche: "", auto: true, mode, pourquoi: "Reçue par ton alerte " + site });
   }

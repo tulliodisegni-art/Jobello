@@ -17,17 +17,15 @@ const CATALOGUE = JSON.parse(fs.readFileSync(new URL("./catalogue-employeurs.jso
 const net = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+#]+/g, " ").trim();
 
 /* ---------- Société ---------- */
-function motsSociete(s) {
+export function motsSociete(s) {
   const m = net(s).split(" ").filter((w) => w && !/^(sas|sasu|sa|sarl|se|group|groupe)$/.test(w));
   if (m.length > 1 && m.at(-1) === "france" && m.slice(0, -1).join("").length >= 4) m.pop();
   return m;
 }
-/** Même nom, ou le plus court commence le plus long (« Airbus » et « Airbus Defence and Space »). */
+/** Même nom, forme juridique et « France » mises à part. Jamais « commence par » : « La Poste » n'est pas « La Poste Mobile ». */
 export function memeSociete(a, b) {
-  const x = motsSociete(a), y = motsSociete(b);
-  if (!x.length || !y.length) return false;
-  const [c, l] = x.length <= y.length ? [x, y] : [y, x];
-  return c.every((w, i) => w === l[i]);
+  const x = motsSociete(a).join(""), y = motsSociete(b).join("");
+  return !!x && x === y;
 }
 
 // Cabinet, intérim ou employeur caché : le vrai employeur est inconnu, rien ne part tout seul
@@ -44,6 +42,20 @@ function motsTitre(s, sans = []) {
   const t = String(s || "").replace(/\(\s*(e|ne|se|le|ice|trice|euse|ère)\s*\)|[·.](e|ne|trice|euse)(?![a-zà-ÿ])/gi, "")
     .replace(/(^|[^a-zà-ÿ])[hfm] ?\/ ?[hfm]( ?\/ ?[xdn])?(?![a-zà-ÿ])/gi, "$1");
   return new Set(net(t).split(" ").filter((w) => w && !VIDES.has(w) && !sans.includes(w)));
+}
+/* Stage, contrat court et niveau du poste : s'ils diffèrent, ce n'est pas la même offre */
+const NATURES = [/ (stage|stagiaire|internship|intern) /, / (alternance|alternant|alternante|apprentissage|apprenti|apprentie) /, / cdd /, / (interim|interimaire) /,
+  / (senior|sr) /, / (junior|jr) /, / lead /, / (chef|cheffe) /];
+export function memeNature(a, b) {
+  const x = ` ${net(a)} `, y = ` ${net(b)} `;
+  return NATURES.every((r) => r.test(x) === r.test(y));
+}
+/** Date « validThrough » dépassée (une date seule reste valable ce jour-là). */
+export function perimee(validThrough, maintenant = new Date()) {
+  const v = String(validThrough || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v < maintenant.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+  const t = Date.parse(v);
+  return !Number.isNaN(t) && t < maintenant.getTime();
 }
 /** Part des mots en commun (Jaccard) ; les mots de la ville ne comptent pas. */
 export function similarite(a, b, ville = "") {
@@ -98,14 +110,15 @@ const ATS_HEBERGE = /(^|\.)(myworkdayjobs\.com|greenhouse\.io|lever\.co|workable
 export function adresseDeLEmployeur(url, societe) {
   let u; try { u = new URL(url); } catch { return false; }
   if (!/^https?:$/.test(u.protocol) || siteSansRobot(url)) return false;
-  const m = motsSociete(societe), complet = m.join("");
+  const complet = motsSociete(societe).join("");
   if (complet.length < 2) return false;
-  const noms = [complet, ...(m[0].length >= 4 ? [m[0]] : [])];
+  // le nom entier, seul ou suivi d'un mot de site carrière : « orangebleue.fr » n'est pas « Orange »
+  const nom = new RegExp(`^${complet.replace(/\+/g, "\\+")}(group|groupe|france|careers?|jobs?|recrute|recrutement|carrieres?|talents?|external|externalcareers?|careersite)?$`);
   const colle = (s) => net(s).replace(/ /g, "");
   const h = u.hostname.toLowerCase(), labels = h.split(".");
-  if (ATS_HEBERGE.test(h)) return [labels[0], ...u.pathname.split("/").filter(Boolean).slice(0, 3)].some((s) => noms.some((n) => colle(s) === n || colle(s).startsWith(complet)));
+  if (ATS_HEBERGE.test(h)) return [labels[0], ...u.pathname.split("/").filter(Boolean).slice(0, 3)].some((s) => nom.test(colle(s)));
   const domaine = colle(labels.at(-2) || ""); // le nom de domaine lui-même, jamais un sous-domaine
-  return domaine.startsWith(complet) || noms.some((n) => new RegExp(`^${n}(group|groupe|careers?|jobs?|recrute|recrutement|carrieres?|talents?)?$`).test(domaine));
+  return nom.test(domaine);
 }
 
 /* ---------- La recherche web (Claude Haiku) ---------- */
@@ -155,7 +168,7 @@ async function lirePosting(lire, url) {
       const p = [j, ...(Array.isArray(j) ? j : []), ...(j["@graph"] || [])].find((x) => x && x["@type"] === "JobPosting");
       if (!p) continue;
       const ville = [p.jobLocation].flat().map((l) => [l?.address?.addressLocality, l?.address?.postalCode].filter(Boolean).join(" ")).filter(Boolean).join(" ; ");
-      return { url, titre: sansBalises(p.title), ville, description: sansBalises(decoder(p.description || "")).slice(0, 4000), employeur: p.hiringOrganization?.name || "" };
+      return { url, titre: sansBalises(p.title), ville, description: sansBalises(decoder(p.description || "")).slice(0, 4000), employeur: p.hiringOrganization?.name || "", validThrough: String(p.validThrough || "") };
     }
   } catch {}
   return null;
@@ -168,16 +181,19 @@ async function comparer(lire, source, o, ref, outils) {
   let liste = [];
   const requete = String(o.titre).replace(/\(?[hfm] ?\/ ?[hfm]\)?/gi, " ").replace(/\s+/g, " ").trim();
   try { liste = await ADAPTATEURS[rep.ats](lire, rep, { nom: source.nom, postes: [requete], maintenant: outils.maintenant }); } catch { liste = []; }
-  if (rep.ats === "page") { const p = await lirePosting(lire, source.carriere); if (p) liste.push(p); }
+  // la page elle-même : employeur égal à la société cherchée, et offre pas expirée
+  const bonne = (p) => !!p && (!p.employeur || memeSociete(p.employeur, o.entreprise)) && !perimee(p.validThrough, outils.maintenant);
+  if (rep.ats === "page") { const p = await lirePosting(lire, source.carriere); if (bonne(p)) liste.push(p); }
   const proches = liste.filter((x) => x.url && !siteSansRobot(x.url) && (porteReference(x, ref) || similarite(o.titre, x.titre, o.ville) >= SIMILARITE)).slice(0, 15);
   const bonnes = new Map();
   for (let x of proches) {
     if (x.detail) x = await completer(lire, x);
     if (!x.ville || /^\d+ locations?$/i.test(x.ville)) {
       const p = await lirePosting(lire, x.url);
-      if (!p || (p.employeur && !memeSociete(p.employeur, o.entreprise))) continue;
+      if (!bonne(p)) continue;
       x = { ...x, ...p };
     }
+    if (perimee(x.validThrough, outils.maintenant) || !memeNature(`${o.titre} ${o.contrat || ""}`, `${x.titre} ${x.type || ""}`)) continue;
     const reference = porteReference(x, ref), s = similarite(o.titre, x.titre, o.ville);
     if ((reference || s >= SIMILARITE) && (await memeLieu(o.ville, x.ville, outils.departement))) bonnes.set(x.url, { ...x, reference, s });
   }

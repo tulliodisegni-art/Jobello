@@ -45,7 +45,7 @@ export function correspond(titre, postes) {
 const SECTEURS = {
   mecanique: / (mecani\w*|conception|bureau d etudes|essais|industrialisation|solidworks|catia|cao|r d|qualification|plasturgie|aeronautique|usinage) /,
   medical: / (medica\w*|biomedical\w*) /,
-  sante: / (sante|infirmi\w*|aide soignant\w*|soignant\w*|pharma\w*|medecin|laboratoire|auxiliaire de vie|kine\w*|biologi\w*|clinique|hopital) /,
+  sante: / (sante|infirmi\w*|ide|idel|ibode|iade|puericultr\w*|aide soignant\w*|soignant\w*|brancardi\w*|ambulanci\w*|sages? femmes?|orthophoniste|ergotherapeute|psychomotricien\w*|manipulat\w* radio|ehpad|pharma\w*|medecin|laboratoire|auxiliaire de vie|kine\w*|biologi\w*|clinique|hopital) /,
   btp: / (btp|chantier|travaux|macon\w*|genie civil|batiment|electricien\w*|plombier\w*|chauffagiste|architect\w*|immobilier) /,
   logistique: / (logisti\w*|cariste|preparat\w*|magasinier\w*|chauffeur\w*|livreur\w*|transport|supply|entrepot|approvisionn\w*|manutention\w*) /,
   commerce: / (vente|vendeu\w*|commercial\w*|caissi\w*|magasin|boutique|retail|marketing|commerce|clientele) /,

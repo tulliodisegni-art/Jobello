@@ -18,6 +18,8 @@ import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
+import { dejaPartie, RAISON_DOUBLON } from "./doublon.mjs";
+import { noterClicEnvoi } from "./clic.mjs";
 import { trouverSiteEmployeur, cacheDocs } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
@@ -171,6 +173,15 @@ async function traiterUne() {
     if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
+  // tour 11 : cette adresse a déjà reçu une candidature de ce compte : rien ne part
+  const lienVise = c.lienPostuler || c.envoi.lienOffre || c.lien;
+  const doublon = demo ? false : await dejaPartie(sb, owner, candId, [lienVise]);
+  if (doublon !== false) {
+    const raison = doublon ? RAISON_DOUBLON : "Problème technique passager : relance l'envoi dans quelques minutes.";
+    const { error: e9 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison } }, p_histo: doublon ? [{ date: today(), texte: raison }] : [], p_suivi: { resultat: doublon ? "annulee" : "erreur", action: "", raison: doublon ? "doublon" : "doublon inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e9) console.error(`[${envoi_id}] finir (doublon) :`, e9.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
@@ -190,9 +201,11 @@ async function traiterUne() {
     // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
     const chercherEmployeur = async (url) => {
       const { data: cibles } = await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles");
-      return trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, description: c.description }, { client: new Anthropic(), cibles: (cibles || []).map((x) => x.data || {}), cache: cacheDocs(sb, owner) });
+      return trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: (cibles || []).map((x) => x.data || {}), cache: cacheDocs(sb, owner) });
     };
-    res = await envoyerCandidature({ chercherEmployeur, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
+    const dejaEnvoyee = async (url) => (await dejaPartie(sb, owner, candId, [url])) !== false;
+    const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
+    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);

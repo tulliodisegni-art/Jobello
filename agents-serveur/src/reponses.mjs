@@ -17,7 +17,8 @@ import { agentArrete, veilleDiscrete, candidatureFermee } from "./arret.mjs";
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 export const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const okMail = (a) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(String(a || "").trim());
-export const relais = (a) => /no-?reply|ne-?pas-?repondre|noreply|donotreply|notification|mailer-daemon|@(.*\.)?(indeed|linkedin|hellowork|welcometothejungle|apec|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
+// adresses relais (et plateformes) : on n'y écrit jamais, le message n'arriverait à personne
+export const relais = (a) => /no[-_.]?reply|ne[-_.]?pas[-_.]?repondre|do[-_.]?not[-_.]?reply|notification|mailer-daemon|@([^@]*\.)?(indeed|indeedemail|indeedmail|linkedin|hellowork|welcometothejungle|apec|glassdoor|meteojob|cadremploi|monster|jooble|smartrecruiters|workday|myworkday|taleo|successfactors|greenhouse|lever|teamtailor|jobteaser|francetravail|pole-emploi)\./i.test(String(a || ""));
 const normTxt = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
 /* L'expéditeur du mail est-il connu de la candidature ? Adresse notée par la personne sur la fiche, ou domaine exactement au nom de la société

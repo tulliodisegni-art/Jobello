@@ -4,6 +4,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteSansRobot } from "./navigateur.mjs";
+import { RAISON_DOUBLON } from "./doublon.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, pourToi } from "./site-employeur.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
@@ -102,15 +103,21 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (!r?.trouve || siteSansRobot(r.url)) return fin("bloquee", "toi", pourToi(r?.raison), lien);
     employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
     lien = r.url;
+    if (t.dejaEnvoyee && await t.dejaEnvoyee(r.url)) return fin("bloquee", "doublon", RAISON_DOUBLON, lien);
     await direct("Offre retrouvée sur le site de " + r.societe);
   }
   if (siteACompte(lien) && !t.main) return fin("bloquee", "connexion", "Ce site (France Travail) exige ton compte : la candidature se termine chez toi.");
   // « Prends la main » : la personne fait l'étape (connexion, compte, captcha, question) sur son téléphone, puis l'agent reprend
+  // tour 11 : noté dans la fiche avant un clic qui peut envoyer, pour ne pas la remettre en file si le serveur s'arrête
+  let note = false, rempli = false;
+  const noter = async () => (note ||= !t.noterClic || await t.noterClic().catch(() => false));
+  const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer/i.test(`${e?.texte || ""} ${e?.label || ""}`); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   const MAINS = { compte: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {
     if (!t.main || mains >= 3 || !MAINS[action] || siteSansRobot(page.url())) return false;
     mains++;
+    await noter();   // la personne peut appuyer elle-même sur « Envoyer »
     await direct("À toi : " + raison);
     const pause = Date.now();
     const r = await t.main({ action, raison, page });
@@ -173,6 +180,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       }
       if (a.input.journal) await direct(a.input.journal);
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
+      if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
+      if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
       catch (e) { res = "ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160); if (++echecs >= 2) monter("Plusieurs actions ont échoué"); }
