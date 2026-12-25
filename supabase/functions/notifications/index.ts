@@ -174,17 +174,22 @@ function calendrier(q: URLSearchParams) {
     const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8) + 1)), p = (n: number) => String(n).padStart(2, "0");
     debut = `DTSTART;VALUE=DATE:${date}`; fin = `DTEND;VALUE=DATE:${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}`;
   }
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobello//Entretiens//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+  // appli à jour (25/12/2026) : début et fin en UTC, identifiant stable, version, retrait
+  const annule = q.get("methode") === "CANCEL", seq = Math.max(0, Math.floor(Number(q.get("seq")) || 0));
+  const uid = (q.get("uid") || "").replace(/[^\w@.-]/g, "") || `${(q.get("id") || crypto.randomUUID()).replace(/[^\w-]/g, "")}-${date}${heure}@jobello`;
+  const d1 = q.get("debut") || "", d2 = q.get("fin") || "", horaire = /^\d{8}T\d{6}Z$/;
+  if (horaire.test(d1) && horaire.test(d2)) { debut = `DTSTART:${d1}`; fin = `DTEND:${d2}`; }
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobello//Entretiens//FR", "CALSCALE:GREGORIAN", `METHOD:${annule ? "CANCEL" : "PUBLISH"}`,
     "BEGIN:VTIMEZONE", "TZID:Europe/Paris",
     "BEGIN:DAYLIGHT", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200", "TZNAME:CEST", "DTSTART:19700329T020000", "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "END:DAYLIGHT",
     "BEGIN:STANDARD", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100", "TZNAME:CET", "DTSTART:19701025T030000", "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "END:STANDARD",
     "END:VTIMEZONE",
-    "BEGIN:VEVENT", `UID:${(q.get("id") || crypto.randomUUID()).replace(/[^\w-]/g, "")}-${date}${heure}@jobello`, `DTSTAMP:${stamp}`, debut, fin,
+    "BEGIN:VEVENT", `UID:${uid}`, `SEQUENCE:${seq}`, `STATUS:${annule ? "CANCELLED" : "CONFIRMED"}`, `DTSTAMP:${stamp}`, debut, fin,
     `SUMMARY:${icsEsc(q.get("titre") || "Entretien")}`];
   if (q.get("lieu")) lines.push(`LOCATION:${icsEsc(q.get("lieu")!)}`);
   if (q.get("notes")) lines.push(`DESCRIPTION:${icsEsc(q.get("notes")!)}`);
-  if (q.get("lien")) lines.push(`URL:${icsEsc(q.get("lien")!)}`);
-  if (heure.length === 4) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Entretien dans 1 heure", "TRIGGER:-PT1H", "END:VALARM");
+  if (q.get("lien")) lines.push(`URL:${q.get("lien")!.replace(/\s/g, "")}`);
+  if (heure.length === 4 && !annule) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Entretien dans 1 heure", "TRIGGER:-PT1H", "END:VALARM");
   lines.push("END:VEVENT", "END:VCALENDAR");
   return new Response(lines.map(fold).join("\r\n") + "\r\n", { headers: { ...CORS, "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `inline; filename="entretien.ics"` } });
 }
@@ -193,7 +198,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   const q = new URL(req.url).searchParams;
   if (req.method === "GET" && q.has("ics")) return calendrier(q);
-  if (req.method === "GET") return Response.json({ ok: true, service: "notifications" }, { headers: CORS });
+  if (req.method === "GET") return Response.json({ ok: true, service: "notifications", ics: 2 }, { headers: CORS });
   const secret = req.headers.get("x-cron") || "";
   if (!secret) return new Response("non autorisé", { status: 401, headers: CORS });
   try { return Response.json(await envoyer(secret), { headers: CORS }); }

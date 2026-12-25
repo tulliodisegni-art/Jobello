@@ -28,7 +28,7 @@
 
   /* ---------- Calcul des rappels à venir ---------- */
   const at = (iso, hhmm, plusMin = 0) => { const [h, m] = String(hhmm || "09:00").split(":").map(Number); const d = new Date(iso + "T00:00:00"); d.setHours(h || 0, (m || 0) + plusMin, 0, 0); return d; };
-  const typeOf = (c) => { const t = String(c.typeEntretien || "").toLowerCase(); return /t[ée]l[ée]phone/.test(t) ? { adj: "téléphonique", nom: "cet entretien téléphonique" } : /visio|teams|zoom|meet/.test(t) || c.lienVisio ? { adj: "en visio", nom: "cet entretien en visio" } : /place|physique|locaux/.test(t) || c.lieuEntretien ? { adj: "sur place", nom: "cet entretien sur place" } : { adj: "", nom: "cet entretien" }; };
+  const typeOf = (c) => { const t = String(c.typeEntretien || "").toLowerCase(); return /t[ée]l[ée]phone/.test(t) ? { adj: "téléphonique", nom: "cet entretien téléphonique" } : /visio|teams|zoom|meet|webex/.test(t) || c.lienVisio ? { adj: "en visio", nom: "cet entretien en visio" } : /place|physique|locaux/.test(t) || c.lieuEntretien ? { adj: "sur place", nom: "cet entretien sur place" } : { adj: "", nom: "cet entretien" }; };
   const hh = (h) => String(h).replace(/^0(\d)/, "$1").replace(":", " h ").replace(/ h 00$/, " h");
   const names = (l, f = (c) => c.entreprise || "?") => { const n = [...new Set(l.map(f))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? ` et ${n.length - 3} autre${n.length > 4 ? "s" : ""}` : ""); };
   const link = (c, t) => `./?ouvrir=${encodeURIComponent(c.id)}${t ? "&tache=" + t : ""}`;
@@ -257,7 +257,7 @@
   .nt-nx{display:flex;flex-direction:column;gap:2px;padding:10px 14px}.nt-nx+.nt-nx{border-top:1px solid var(--line)}.nt-nx small{color:var(--muted)}
   .nt-msg{font-size:.875rem;min-height:1.1em;text-align:center;color:var(--muted)}
   .nt-bell{position:relative}.nt-bell .nt-dot{position:absolute;top:8px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--sun,#b8f28a);box-shadow:0 0 0 2px rgba(255,255,255,.6)}
-  .visio-box .nt-cal{align-self:flex-start}
+  .visio-box .cal-zone{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cal-alerte{margin:0}
   `;
   const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -315,37 +315,129 @@
     a.prepend(b); majCloche();
   }
 
-  /* ---------- Ajouter un entretien au calendrier ---------- */
-  let fnOK = false;
-  fetch(FN, { cache: "no-store" }).then((r) => { fnOK = r.ok; }).catch(() => {});
-  const calInfo = (c) => {
-    const ty = typeOf(c), e = c.entreprise || "";
-    return { date: c.dateEntretien, heure: /^\d{1,2}:\d{2}$/.test(c.heureEntretien || "") ? c.heureEntretien.padStart(5, "0") : "", titre: `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`.trim(), lieu: c.lieuEntretien || (c.lienVisio ? c.lienVisio : ""),
-      notes: [c.poste && "Poste : " + c.poste, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, c.lienVisio && "Lien : " + c.lienVisio, "Ta préparation est dans Jobolino."].filter(Boolean).join("\n"), lien: c.lienVisio || "", id: c.id };
+  /* ---------- Ajouter un entretien au calendrier ----------
+     Aucune permission : soit le lien « nouvel événement » de Google Agenda, soit un fichier .ics (iPhone, Outlook…).
+     c.calendrier garde ce qui a été envoyé : même identifiant (UID) pour le même entretien, SEQUENCE qui monte, pour que
+     la mise à jour et le retrait visent le rendez-vous déjà posé. Google Agenda ne permet ni l'un ni l'autre par un lien :
+     on le dit et on ouvre le jour de l'ancien rendez-vous. */
+  let fnOK = false, fnIcs = 1; // fnIcs 2 : la fonction serveur sait lire uid, seq, debut, fin, methode
+  fetch(FN, { cache: "no-store" }).then((r) => { fnOK = r.ok; return r.json(); }).then((j) => { fnIcs = (j && j.ics) || 1; }).catch(() => {});
+  const CHOIX = "calendrier.choix", NOMS = { google: "Google Agenda", autre: "Autre calendrier (iPhone, Outlook…)" };
+  const choixCal = () => { try { return NOMS[localStorage.getItem(CHOIX)] ? localStorage.getItem(CHOIX) : ""; } catch (e) { return ""; } };
+  const heureCal = (h) => { const m = /^(\d{1,2}):(\d{2})/.exec(h || ""); return m ? m[1].padStart(2, "0") + ":" + m[2] : ""; };
+  const ouCal = (c) => c.lienVisio || c.lieuEntretien || "";
+  const utc = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  // début et fin (1 h) : l'heure saisie est celle de l'appareil (« heure de chez toi »), envoyée en UTC ; sans heure : la journée
+  const bornes = (date, heure) => {
+    if (heure) { const x = new Date(date + "T" + heure + ":00"); return { debut: utc(x), fin: utc(new Date(x.getTime() + 3600000)) }; }
+    return { debut: date.replace(/-/g, ""), fin: addDays(date, 1).replace(/-/g, "") };
   };
-  function icsLocal(i) {
-    const e = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"), d = i.date.replace(/-/g, "");
-    const p = (n) => String(n).padStart(2, "0");
-    let deb, fin;
-    if (i.heure) { const x = new Date(i.date + "T" + i.heure + ":00"), y = new Date(x.getTime() + 3600000), f = (z) => `${z.getFullYear()}${p(z.getMonth() + 1)}${p(z.getDate())}T${p(z.getHours())}${p(z.getMinutes())}00`; deb = "DTSTART:" + f(x); fin = "DTEND:" + f(y); }
-    else { const y = new Date(i.date + "T12:00:00"); y.setDate(y.getDate() + 1); deb = "DTSTART;VALUE=DATE:" + d; fin = `DTEND;VALUE=DATE:${y.getFullYear()}${p(y.getMonth() + 1)}${p(y.getDate())}`; }
-    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobello//FR", "BEGIN:VEVENT", `UID:${i.id}-${d}@jobello`, "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, ""), deb, fin, "SUMMARY:" + e(i.titre), i.lieu && "LOCATION:" + e(i.lieu), "DESCRIPTION:" + e(i.notes), i.heure && "BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Entretien dans 1 heure\r\nTRIGGER:-PT1H\r\nEND:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const calInfo = (c) => {
+    const ty = typeOf(c), e = c.entreprise || "", date = c.dateEntretien, heure = heureCal(c.heureEntretien), lien = safeUrl(c.lienVisio);
+    const T = visioNom(lien) === "Teams" ? teamsIds(c, lien) : null;
+    return { date, heure, ...bornes(date, heure), titre: `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`.trim(), lieu: lien || c.lieuEntretien || "", lien,
+      notes: [c.poste && "Poste : " + c.poste, e && "Société : " + e, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, lien && "Rejoindre la réunion : " + lien,
+        T && T.id && "ID de réunion Teams : " + T.id, T && T.code && "Code secret : " + T.code, "Ta préparation est dans Jobolino."].filter(Boolean).join("\n") };
+  };
+  // une ligne .ics fait au plus 75 octets ; la suite commence par une espace (sans couper un caractère en deux)
+  const plier = (ligne) => {
+    let out = "", n = 0;
+    for (const ch of ligne) {
+      const p = ch.codePointAt(0), o = p < 128 ? 1 : p < 2048 ? 2 : p < 65536 ? 3 : 4;
+      if (n + o > 75) { out += "\r\n "; n = 1; }
+      out += ch; n += o;
+    }
+    return out;
+  };
+  function icsLocal(i, ev) {
+    const e = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n");
+    const jour = i.debut.length === 8 ? ";VALUE=DATE" : "";
+    return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobello//FR", "CALSCALE:GREGORIAN", "METHOD:" + (ev.annule ? "CANCEL" : "PUBLISH"), "BEGIN:VEVENT",
+      "UID:" + ev.uid, "SEQUENCE:" + ev.seq, "DTSTAMP:" + utc(new Date()), `DTSTART${jour}:${i.debut}`, `DTEND${jour}:${i.fin}`,
+      "STATUS:" + (ev.annule ? "CANCELLED" : "CONFIRMED"), "SUMMARY:" + e(i.titre), i.lieu && "LOCATION:" + e(i.lieu), i.lien && "URL:" + i.lien.replace(/\s/g, ""), i.notes && "DESCRIPTION:" + e(i.notes),
+      ...(!ev.annule && !jour ? ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Entretien dans 1 heure", "TRIGGER:-PT1H", "END:VALARM"] : []),
+      "END:VEVENT", "END:VCALENDAR"].filter(Boolean).map(plier).join("\r\n") + "\r\n";
   }
-  function ajouterAuCalendrier(c) {
-    const i = calInfo(c);
-    if (fnOK) { const u = FN + "?ics=1&" + new URLSearchParams(Object.entries(i).filter(([, v]) => v)).toString(); const w = window.open(u, "_blank"); if (!w) location.href = u; return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([icsLocal(i)], { type: "text/calendar" })); a.download = `entretien-${(c.entreprise || "jobello").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`; document.body.appendChild(a); a.click(); a.remove();
+  const googleUrl = (i) => "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: i.titre, dates: i.debut + "/" + i.fin, details: i.notes, location: i.lieu }).toString();
+  const googleJour = (date) => "https://calendar.google.com/calendar/r/day/" + date.split("-").map(Number).join("/");
+
+  // le rendez-vous noté est-il celui d'un entretien déjà tenu (date passée, ou rangé dans « Mes entretiens ») ?
+  const calPasse = (c) => { const d = c.calendrier.dateVue, t = todayISO(); return !d || d < t || (d <= t && (c.entretiens || []).some((r) => r.date === d)); };
+  // "" rien de posé (ou entretien passé), "ok" à jour, "maj" à mettre à jour, "retirer" annulé
+  function calEtat(c) {
+    const k = c && c.calendrier; if (!k || k.annule || calPasse(c)) return "";
+    if (!c.dateEntretien || c.statut === "refus" || c.statut === "abandon") return "retirer";
+    return c.dateEntretien !== k.dateVue || heureCal(c.heureEntretien) !== (k.heureVue || "") || ouCal(c) !== (k.ouVu || "") ? "maj" : "ok";
   }
+  // l'identifiant et le numéro de version du prochain envoi
+  function calSuivant(c) {
+    const k = c.calendrier, d = c.dateEntretien;
+    if (k && k.uid && (!calPasse(c) || (k.dateVue === d && !(c.entretiens || []).some((r) => r.date === d)))) return { uid: k.uid, seq: (k.seq || 0) + 1 };
+    let uid = `${c.id || "n" + Date.now()}-t${(c.entretiens || []).length + 1}@jobello`;
+    if (k && k.uid === uid) uid = uid.replace("@", "-" + d.replace(/-/g, "") + "@");
+    return { uid, seq: 0 };
+  }
+  function livrerIcs(i, ev, c) {
+    const ouvrirUrl = (q) => { const u = FN + "?ics=1&" + new URLSearchParams(Object.entries(q).filter(([, v]) => v !== "" && v != null)).toString(); const w = window.open(u, "_blank"); if (!w) location.href = u; };
+    const q = { date: i.date, heure: i.heure, debut: i.debut, fin: i.fin, titre: i.titre, lieu: i.lieu, notes: i.notes, lien: i.lien, id: c.id, uid: ev.uid, seq: String(ev.seq), methode: ev.annule ? "CANCEL" : "" };
+    if (fnOK && fnIcs >= 2) return ouvrirUrl(q);
+    // fonction serveur pas encore à jour : sur iPhone, un premier ajout passe par elle comme avant (avec son identifiant à elle)
+    if (fnOK && !ev.seq && !ev.annule && (window.JB_NATIVE || /iPhone|iPad|iPod/.test(navigator.userAgent))) { ev.uid = `${String(c.id).replace(/[^\w-]/g, "")}-${i.date.replace(/-/g, "")}${i.heure.replace(":", "")}@jobello`; return ouvrirUrl(q); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([icsLocal(i, ev)], { type: "text/calendar" })); a.download = `entretien-${(c.entreprise || "jobello").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`; document.body.appendChild(a); a.click(); a.remove();
+  }
+  // note ce qui est parti sur la fiche, sans enregistrer au passage une saisie en cours
+  function calNoter(c, k) {
+    c.calendrier = k;
+    const st = c.id && state.cands.find((x) => x.id === c.id); if (!st) return;
+    const s = structuredClone(st); noterBase(s); s.calendrier = k; st.calendrier = k; saveCand(s, { silencieux: true });
+  }
+  function ajouterAuCalendrier(c, via) {
+    if (!c.dateEntretien) return;
+    const i = calInfo(c), ev = calSuivant(c);
+    if (via === "google") { const u = googleUrl(i); const w = window.open(u, "_blank"); if (!w) location.href = u; }
+    else livrerIcs(i, ev, c);
+    calNoter(c, { uid: ev.uid, seq: ev.seq, via, ajouteLe: todayISO(), dateVue: c.dateEntretien, heureVue: i.heure, ouVu: ouCal(c), titre: i.titre });
+  }
+  function retirerDuCalendrier(c) {
+    const k = c.calendrier; if (!k) return;
+    const seq = (k.seq || 0) + 1;
+    if (k.via === "google") { const u = googleJour(k.dateVue); const w = window.open(u, "_blank"); if (!w) location.href = u; toast("Google Agenda est ouvert à ce jour : supprime le rendez-vous."); }
+    else livrerIcs({ date: k.dateVue, heure: k.heureVue || "", ...bornes(k.dateVue, k.heureVue), titre: k.titre || "Entretien chez " + (c.entreprise || ""), lieu: "", lien: "", notes: "Entretien annulé." }, { uid: k.uid, seq, annule: true }, c);
+    calNoter(c, { ...k, seq, annule: true });
+  }
+  const calBouton = (c, act, texte, classe) => `<button type="button" class="small ${classe}" data-cal="${esc(c.id || "")}" data-cal-act="${act}">${texte}</button>`;
+  const calChoisi = (c) => choixCal() ? `<span class="small muted cal-choisi">${esc(NOMS[choixCal()].replace(/ \(.*/, ""))} · <button type="button" class="linkish" data-cal="${esc(c.id || "")}" data-cal-act="changer">changer</button></span>` : "";
+  window.jbCalAlerte = function (c) {
+    const e = calEtat(c); if (e !== "maj" && e !== "retirer") return "";
+    const k = c.calendrier, g = k.via === "google", le = esc(fmt(k.dateVue, { day: "numeric", month: "long" }));
+    return `<div class="tip cal-alerte" role="status"><b>${e === "maj" ? "L'entretien a changé : mettre à jour le calendrier" : "Entretien annulé : il est encore dans ton calendrier"}</b>${g && e === "maj" ? `<span class="small" style="display:block">Google Agenda crée un nouveau rendez-vous : <a href="${esc(googleJour(k.dateVue))}" target="_blank" rel="noopener">supprime l'ancien du ${le}</a>.</span>` : ""}
+      <div class="row" style="margin-top:6px">${e === "maj" ? calBouton(c, "", "📅 Ajouter au calendrier", "primary") : calBouton(c, "retirer", "Retirer du calendrier", "primary")}</div></div>`;
+  };
   const _visioBox = visioBox;
   visioBox = function (c) {
     const h = _visioBox(c); if (!h || !c || !c.dateEntretien) return h;
-    return h.replace(/<\/div>\s*$/, `<button type="button" class="small nt-cal" data-cal="${esc(c.id)}">📅 Ajouter au calendrier</button></div>`);
+    const e = calEtat(c);
+    return e === "maj" || e === "retirer" ? h : h.replace(/<\/div>\s*$/, `<div class="cal-zone">${calBouton(c, "", "📅 Ajouter au calendrier", "nt-cal")} ${calChoisi(c)}</div></div>`);
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-cal]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    const c = (editing && editing.id === b.dataset.cal ? editing : null) || state.cands.find((x) => x.id === b.dataset.cal); if (c) ajouterAuCalendrier(c);
+    const c = (editing && (editing.id || "") === b.dataset.cal ? editing : null) || state.cands.find((x) => x.id === b.dataset.cal); if (!c) return;
+    const act = b.dataset.calAct, zone = b.closest(".cal-zone, .cal-alerte");
+    if (act === "retirer") { retirerDuCalendrier(c); if (zone) zone.remove(); return; }
+    if (act === "google" || act === "autre") { try { localStorage.setItem(CHOIX, act); } catch (x) {} }
+    const via = act === "google" || act === "autre" ? act : act === "changer" ? "" : choixCal();
+    if (!via) { // la 1re fois (ou « changer ») : deux boutons à la place
+      zone.querySelectorAll("[data-cal], .cal-choisi").forEach((x) => (x.hidden = true));
+      zone.insertAdjacentHTML("beforeend", `<div class="row cal-choix" style="margin-top:6px">${calBouton(c, "google", NOMS.google, "primary")}${calBouton(c, "autre", NOMS.autre, "")}</div>`);
+      return;
+    }
+    ajouterAuCalendrier(c, via);
+    if (!zone) return;
+    if (zone.classList.contains("cal-alerte")) { const s = zone.parentNode.querySelector(".visio-box"); zone.remove(); if (s && !s.querySelector(".cal-zone")) s.insertAdjacentHTML("beforeend", `<div class="cal-zone">${calBouton(c, "", "📅 Ajouter au calendrier", "nt-cal")} ${calChoisi(c)}</div>`); }
+    else zone.innerHTML = `${calBouton(c, "", "📅 Ajouter au calendrier", "nt-cal")} ${calChoisi(c)}`;
   }, true);
+  window.jbCal = { info: calInfo, ics: icsLocal, google: googleUrl, etat: calEtat, suivant: calSuivant }; // pour les essais
 
   /* ---------- Ouvrir la bonne candidature quand on touche une notification ---------- */
   function ouvrir(url) {
