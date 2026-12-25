@@ -444,6 +444,8 @@ details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-botto
 .live.done .live-dot { animation: none; background: var(--s-offer); } .live.err .live-dot { animation: none; background: var(--s-refused); }
 @keyframes livepulse { 50% { opacity: .3; transform: scale(.8); } }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+/* 25/12/2026 4e passe : clavier ouvert, le bandeau « Dossier prêt » cachait le champ : il s'efface pendant la saisie */
+@media (pointer: coarse) { body:has(:is(input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=file]), textarea):focus) :is(#live, #jb-dispo) { display: none !important; } }
 /* Squelettes : lignes grises à la forme des tâches pendant l'ouverture du carnet (paraît plus rapide qu'un « Chargement… ») */
 .skel-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 10px; align-items: center; padding: 13px 14px; border-bottom: 1px solid var(--line); min-height: 56px; box-sizing: border-box; }
 .skel-b { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--line) 0%, color-mix(in srgb, var(--line) 40%, transparent) 50%, var(--line) 100%); background-size: 200% 100%; animation: skel 1.3s ease-in-out infinite; }
@@ -2548,7 +2550,7 @@ function renderKit() {
       ${dir.map(site).join("")}</div></details>
     ${pre.length ? `<details class="sec"><summary>Prestataires, 2e choix <small>${cnt(kx)} / ${kx.length} inscrit</small></summary><div class="body">${pre.map(site).join("")}</div></details>` : ""}`;
   $("#kit-count").textContent = `${cnt(kp.concat(kd, kx))} / ${kp.length + kd.length + kx.length} sites`;
-  el.innerHTML = `<p class="archive-note" style="margin:0">Je ne peux pas créer les comptes à ta place (mot de passe, code reçu par mail, conditions à accepter). Ouvre chaque site, colle les textes ci-dessous, puis coche « Inscrit ».</p>${texts}<div class="kit-step">Remplir les formulaires en un geste</div>${favBoxHTML()}${sites}`;
+  el.innerHTML = `<p class="archive-note" style="margin:0">Je ne peux pas créer les comptes à ta place (mot de passe, code reçu par mail, conditions à accepter). Ouvre chaque site, colle les textes ci-dessous, puis coche « Inscrit ».</p>${texts}${surTelephone() ? "" : `<div class="kit-step">Remplir les formulaires en un geste</div>${favBoxHTML()}`}${sites}`;
 }
 /* Sites carrières adaptés au métier de chacun (22/12/2026, demande de Tullio) : sa liste à lui est faite pour un ingénieur.
    Pour tout autre métier, Claude propose les employeurs qui recrutent ce métier près de chez la personne, rangés dans « cibles ».
@@ -2780,7 +2782,8 @@ function openDossier(id, preset) {
   if (saisie && saisie.statut) editing.statut = saisie.statut;
   drawDossier(!c);
   if (saisie) {
-    Object.entries(saisie.champs || {}).forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.value = v; });
+    const remettre = () => Object.entries(saisie.champs || {}).forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.value = v; });
+    remettre(); readDossier(); drawDossier(!c); remettre(); // 25/12/2026 4e passe : en-têtes à jour
     setTimeout(() => { if (sheetKind === "dossier") $("#overlay").__vals = ""; }, 10); // fermer redemande avant de la perdre
     toast("J'ai repris ta saisie en cours");
   }
@@ -3390,7 +3393,7 @@ function genreIA() {
 function fichePourIA() {
   const p = state.profil || {}, f = p.fiche || {};
   const txt = (v) => Array.isArray(v) ? v.map((x) => typeof x === "string" ? x : [x && (x.nom || x.langue), x && x.niveau].filter(Boolean).join(" ")).filter(Boolean).join(", ") : String(v || "");
-  const L = [["Métier", p.titre], ["Postes visés", txt(p.postes)], ["Présentation", p.presentation], ["Expérience", f.experience], ["Études", f.etudes], ["Secteurs", txt(f.secteurs)], ["Compétences", txt(f.competences)], ["Logiciels", txt(f.logiciels)], ["Langues", txt(f.langues)]]
+  const L = [["Métier", p.titre], ["Postes visés", txt(p.postes)], ["Présentation", p.presentation], ["Expérience", f.experience], ["Stages et jobs", txt((f.jobs || []).map((j) => [j.quoi, j.ou, j.quand].filter(Boolean).join(" · ")))], ["Études", f.etudes], ["Secteurs", txt(f.secteurs)], ["Compétences", txt(f.competences)], ["Logiciels", txt(f.logiciels)], ["Langues", txt(f.langues)]]
     .filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`);
   const comp = compText();
   return `(aucun CV enregistré : appuie-toi UNIQUEMENT sur cette fiche, n'invente aucune expérience ni compétence, et fais court s'il y a peu à dire ; "cv" reste vide)\n${L.join("\n") || "(fiche vide)"}${comp ? "\n" + comp : ""}`;
@@ -4046,7 +4049,7 @@ async function openMail() {
   mailImgs = []; mailRes = null;
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">Importer un mail</span><h2>Un mail d'une entreprise ?</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
-    <p class="muted" style="margin:0">Dans Mail sur ton iPhone, ouvre le message, appuie longuement sur le texte, « Tout sélectionner » puis « Copier », et colle-le ici. Tu peux aussi ajouter des captures d'écran du mail.</p>
+    <p class="muted" style="margin:0">Dans ton appli mail, ouvre le message, appuie longuement sur le texte, « Tout sélectionner » puis « Copier », et colle-le ici. Tu peux aussi ajouter des captures d'écran du mail.</p>
     <div class="field"><label for="m-text">Le mail</label><textarea id="m-text" placeholder="Colle ici le mail : expéditeur, objet et texte"></textarea></div>
     <div class="row"><button type="button" class="small" data-act="m-paste">Coller depuis le presse-papiers</button>
       <span id="m-img-wrap" hidden><label class="btn small" for="m-imgs">Ajouter des captures</label><input type="file" id="m-imgs" accept="image/*" multiple hidden></span></div>
@@ -4691,12 +4694,12 @@ function relanceRoutes(c) {
   const mail = recruiterOf(c).email ? [recruiterOf(c).email] : pMail0(p) ? [p.email] : null;
   const subj = en ? (apresEntretien(c) ? `Following our interview: ${posteNet(c)}` : `My application for the ${posteNet(c) || "engineering"} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`)
     : `${c.poste ? "Ma candidature au poste " + dePoste(c.poste) : "Ma candidature"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}`;
-  if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: gmailOk() ? `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.` : `Ouvre le mail déjà rempli pour ${mail[0]} et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
+  if (mail) r.unshift({ k: "mail", to: mail[0], subj, href: `mailto:${mail[0]}?subject=${enc(subj)}&body=${enc(msg)}`, label: "Relancer par e-mail", msg, hint: proprio() ? `Le plus simple : j'envoie ce mail à ${mail[0]} depuis ton Gmail. Ou ouvre-le déjà rempli et appuie sur Envoyer.` : `Ouvre le mail déjà rempli pour ${mail[0]} et appuie sur Envoyer.`, warn: !recruiterOf(c).email && p && p.emailFiable === false ? p : null });
   const q = `"${c.groupe || c.entreprise}" talent acquisition OR RH OR recrutement OR "bureau d'études"`;
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
   if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: la && la.message && (txtLang(la.message) || "fr") === relLang(c) ? la.message : candInvite(c), copy: true,
     hint: cib ? `${cib.nom}${cib.titre ? " (" + cib.titre + ")" : ""} est la meilleure personne à qui écrire chez ${c.entreprise || "eux"}. Son profil s'ouvre directement et le message est copié : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.`
-      : envoiAuto() ? "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire."
+      : proprio() ? "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire."
       : `Cherche sur LinkedIn la personne qui recrute chez ${c.entreprise || "eux"} (recruteur, sinon le responsable du service) : la recherche s'ouvre et le message est copié. Sur son profil : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.` });
   const pl = platOf(c);
   if (pl?.id === "indeed") r.push({ k: "plat", href: "https://messages.indeed.com/", label: "Messagerie Indeed", msg, copy: true, hint: "Si le recruteur t'a écrit sur Indeed, réponds dans la conversation : le message est copié, colle-le puis envoie. Sinon, Indeed ne permet pas de relancer." });
@@ -4741,7 +4744,7 @@ function drawCandSum() {
       <p class="muted" style="margin:0;font-size:.875rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
-      ${rt.k === "li" && (envoiAuto() || LI_AUTO_ON(c)) ? liAutoBox(c, rt) : ""}${rt.k === "mail" && (gmailOk() || RM_ON(c)) ? relanceMailBox(c, rt) : ""}
+      ${rt.k === "li" && proprio() ? liAutoBox(c, rt) : ""}${rt.k === "mail" && proprio() ? relanceMailBox(c, rt) : ""}
       <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
@@ -6055,7 +6058,7 @@ async function prepDossier(url, btn, opt = {}) {
     liveStep("read", { text: full ? `Offre complète lue sur Indeed : ${words} mots.` : desc ? `Description enregistrée utilisée : ${words} mots.` : "Texte complet indisponible : je me base sur le titre du poste." });
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
-    liveStep("poste", { text: cvs.length ? `Claude lit l'offre et tes ${cvs.length} CV…` : "Claude lit l'offre…" });
+    liveStep("poste", { text: cvs.length ? `Claude lit l'offre et ${cvs.length > 1 ? `tes ${cvs.length} CV` : "ton CV"}…` : "Claude lit l'offre…" });
     const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierProfil() || "voir son CV"}) à cette offre, en français. Réponds uniquement en JSON :
 {"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"Dispositifs médicaux|Automobile et industrie|Défense, aéronautique et spatial|Énergie|Autre","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
 Règles :
@@ -6094,7 +6097,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
       const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), o.titre, r.ville || o.ville), createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
     }
-    const plat = /indeed/i.test(o.url) || o.jobId ? "Indeed" : "";
+    const plat = siteEmploi(o);
     const c = Object.assign(blankCand(), {
       poste: o.titre || (o.entreprise ? "" : `Offre partagée (${o.source || "lien"})`), entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
@@ -6184,6 +6187,13 @@ async function apMsgAI(btn) {
   btn.disabled = false; btn.textContent = "Réécrire pour cette offre";
 }
 const offerHref = (o) => /to\.indeed\.com/i.test(o?.url || "") ? indeedFind({ poste: o.titre, entreprise: o.entreprise, ville: o.ville }) : safeUrl(o?.url);
+// 25/12/2026 4e passe : le site d'emploi d'une offre (d'après sa source, puis son adresse) ; "" = site de l'entreprise
+function siteEmploi(o) {
+  let h = ""; try { h = new URL(o.url).hostname; } catch {}
+  const L = [["Indeed", /indeed/i], ["HelloWork", /hellowork/i], ["LinkedIn", /linkedin/i], ["France Travail", /france ?travail|p[oô]le[ -]?emploi/i], ["Apec", /(^|\.|\b)apec(\.fr\b|$)/i], ["Jobijoba", /jobijoba/i], ["Talent.com", /(^|\.)talent\.com$/i], ["Welcome to the Jungle", /welcome ?to ?the ?jungle|^wttj$/i]];
+  const x = L.find(([, m]) => m.test(String(o.source || ""))) || L.find(([, m]) => m.test(h));
+  return x ? x[0] : o.jobId ? "Indeed" : "";
+}
 const isIndeed = (u) => /(^|\.)indeed\.(com|fr)\b|to\.indeed\.com/i.test(String(u || ""));
 const indeedFind = (c) => `https://fr.indeed.com/emplois?q=${enc(`${c.poste || ""} ${c.groupe || c.entreprise || ""}`.trim())}&l=${enc(String(c.ville || "").replace(/\s*\(\d+\)/, ""))}`;
 const indeedJk = (c) => c.jobId || (String(c.lien || "").match(/[?&]jk=([0-9a-f]{8,})/i) || [])[1] || "";
@@ -6343,6 +6353,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "copy-relance") return copyText($("#relance-msg").textContent, $("#relance-msg"), t);
     if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); noterUneFois(editing, "Relance envoyée"); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
     if (act === "save" || act === "dup-garder") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société");
+      if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
       if (!lienCorrect()) return toast("Le lien de l'offre n'a pas l'air d'une adresse : corrige-le ou efface-le");
       if (!editing.id && act === "save" && proposerDoublon()) return;
       t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
@@ -6399,7 +6410,7 @@ $("#overlay").addEventListener("click", async (e) => {
         if (sansCanalRelance(c) && c.historique.some((h) => /^Relance repoussée/.test(h.texte || ""))) { c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Plus de relance : personne à qui écrire (la plateforme ne permet pas de relancer), j'attends leur réponse" }); }
         else { c.prochaineRelance = addDays(today, 7); c.historique.push({ date: today, texte: "Relance repoussée d'une semaine" }); }
       }
-      if (act === "rel-pause") { c.decision = "pause"; c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Mise en pause : plus de relance" }); }
+      if (act === "rel-pause") { window.jobelloSuspendreEnvoi?.(c); c.decision = "pause"; c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Mise en pause : plus de relance" }); }
       if (act === "rel-stop") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer l'abandon"; return; } Object.assign(c, { statut: "abandon", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Décision : j'abandonne ce poste" }); }
       if (act === "rel-refus") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer le refus"; return; } Object.assign(c, { statut: "refus", prochaineRelance: "", dateReponse: c.dateReponse || today }); c.historique.push({ date: today, texte: "Réponse reçue : refus" }); }
       const pc = (act === "rel-stop" || act === "rel-refus") && viaContact(c);

@@ -126,11 +126,28 @@
   const retour = (siRien) => { // siRien : appelé si rien n'était ouvert
     const signal = document.querySelector("#signal-dlg[open]");
     if (signal) { signal.close(); return; }
+    // 25/12/2026 4e passe : les fenêtres posées par-dessus l'appli (écran du code, Coach+, fiche, visite) : la dernière d'abord
+    const dernier = (q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length).pop();
+    const code = dernier("#jb-back"); // écran du code reçu par e-mail : revenir à « Créer mon compte »
+    if (code) { code.click(); return; }
+    const fen = dernier(".cp-ov") || dernier(".fi-ov");
+    if (fen) {
+      const x = fen.querySelector('[data-cpx="fermer"], [data-cpa="plustard"], [data-fi-go="fermer"], [data-vi="fin"], [data-ordi="fermer"], [data-g="tard"], [data-pc="fermer"], [data-ec="fermer"]');
+      if (x) x.click(); else fen.remove();
+      return;
+    }
     const sheet = document.querySelector("#overlay:not([hidden])");
     if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
     if (btn) { btn.click(); return; }
+    const direct = dernier('.dv-ov [data-dv="close"]'); // écran « En direct »
+    if (direct) { direct.click(); return; }
+    // panneau de préparation du dossier : fini ou interrompu, on le ferme ; en cours, on le réduit (sans l'arrêter)
+    if (!document.querySelector(".sw-ov:not([hidden]), .jb-ov")) {
+      const prep = dernier('#live [data-live="close"]') || dernier('#live [data-live="toggle"][aria-expanded="true"]');
+      if (prep) { prep.click(); return; }
+    }
     // les autres fenêtres se ferment avec la touche Échap : on regarde si quelque chose a bougé
     let bouge = false;
     const mo = new MutationObserver(() => { bouge = true; });

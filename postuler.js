@@ -107,7 +107,9 @@
   const enPause = (url) => !!url && (cfg.pauses || []).includes(url);
   window.jobelloEnPause = enPause;
   const nextSlot = () => { const S = slots(), m = parisMin(), s = S.find((x) => x > m); return s != null ? hhmm(s) : "demain " + hhmm(S[0]); };
-  const quand = (e) => cpCand(e) ? "tout de suite par ton agent Coach+" : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
+  const retenu = () => (window.jobelloRetenu ? window.jobelloRetenu() : "");
+  const pourquoiRetenu = () => (retenu() === "arret" ? "Ton agent est arrêté" : "Tu es en veille : rien ne part tout seul");
+  const quand = (e) => cpCand(e) ? (window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
@@ -183,7 +185,7 @@
   const parRelais = () => { try { return (!!(window.jobelloParRelais && window.jobelloParRelais()) || cpMoi()) && !chromeAuto(); } catch { return false; } };
   // sans agents (mode relais sans Coach+) : on « garde » l'offre, Claude prépare le dossier et la personne envoie
   const sansAgents = () => parRelais() && !(window.jobelloCoachPlus && window.jobelloCoachPlus());
-  const confiees = (n) => sansAgents() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
+  const confiees = (n) => sansAgents() || retenu() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre${retenu() ? ", rien ne part" : ""}` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
   function openDeck() {
     if (!ready()) return toast("Connecte-toi d'abord");
     const list = aDefiler();
@@ -197,7 +199,9 @@
   async function preparerGardees() {
     const liste = deck ? deck.garde.slice() : []; closeDeck();
     // Coach+ : ces offres, une fois leur dossier prêt, partent chez l'agent sur serveur (coachplus.js)
-    try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: liste })); } catch {}
+    // 25/12/2026 4e passe : agent arrêté ou veille douce / « œil » : dossier seulement, rien ne partira tout seul ensuite
+    const seulement = !!retenu();
+    if (!seulement) try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: liste })); } catch {}
     // 11/12 : sans clé, chaque offre part dans la file ; Claude (tâche des invités) prépare les dossiers tout seul
     if (typeof sansCle === "function" && sansCle() && typeof demanderDossier === "function") {
       for (const o of liste) { if (state.cands.some((c) => c.lien === o.url)) continue; try { await demanderDossier(o); } catch {} }
@@ -205,7 +209,7 @@
       return;
     }
     liste.forEach((o) => enPrep.add(o.url));
-    try { await noterGardees(liste); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); return; }
+    try { await noterGardees(liste, seulement); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); return; }
     await reprendreGardees(true);
   }
   /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
@@ -217,8 +221,12 @@
   const GK = "demandes/gardees", PRISE = 4 * 60e3;
   let gardDoc = null, reprend = false;
   const appareil = (() => { try { let k = localStorage.getItem("jb.appareil"); if (!k) { k = Math.random().toString(36).slice(2, 10); localStorage.setItem("jb.appareil", k); } return k; } catch { return "?"; } })();
-  const fraiches = (l) => (Array.isArray(l) ? l : []).filter((g) => g && g.url && Date.now() - new Date(g.le || 0).getTime() < 7 * 864e5);
-  const aFaire = (g) => !g.cand && !g.abandon;
+  /* 25/12/2026 4e passe : « dossier seulement » et les abandons restent sans limite de durée (sans le texte de l'offre) : un autre
+     appareil garde parfois le lien bien plus longtemps, et l'offre partait après 7 jours. Le reste s'efface après 7 jours. */
+  const recente = (g) => Date.now() - new Date(g.le || 0).getTime() < 7 * 864e5;
+  const fraiches = (l) => (Array.isArray(l) ? l : []).filter((g) => g && g.url && (recente(g) || g.abandon || g.sansEnvoi))
+    .map((g) => (recente(g) ? g : { url: g.url, le: g.le, cand: g.cand, abandon: g.abandon, sansEnvoi: g.sansEnvoi })).slice(-600);
+  const aFaire = (g) => !g.cand && !g.abandon && recente(g);
   // offres gardées dans la base, triées pour coachplus.js : « oui » à envoyer (même préparées sur un autre appareil),
   // « non » à retirer de la liste d'un appareil. « sansEnvoi » : dossier demandé seulement (25/12/2026, 4e passe).
   window.jobelloTriGardees = (liste) => { const L = fraiches(liste), urls = (f) => L.filter(f).map((g) => g.url); return { oui: urls((g) => !g.abandon && !g.sansEnvoi), non: urls((g) => g.abandon || g.sansEnvoi), sansEnvoi: urls((g) => g.sansEnvoi) }; };
@@ -229,7 +237,7 @@
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
   const noterGardees = (liste, sansEnvoi) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(sansEnvoi ? { sansEnvoi: true } : {}) }); } });
-  window.jobelloEnvoyerAussi = (url) => ecrireGardees((L) => L.forEach((g) => { if (g.url === url) delete g.sansEnvoi; }));
+  window.jobelloEnvoyerAussi = (url) => ecrireGardees((L) => L.forEach((g) => { if (g.url === url) { delete g.sansEnvoi; delete g.abandon; } }));
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
   // ouverture). Un bouton « Préparer » reste dans « Mes agents » ; lui seul (manuel) repose la question.
@@ -345,13 +353,13 @@
   function drawDeck() {
     const ov = document.getElementById("sw-ov"); if (!ov || !deck) return;
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
-    const head = `<div class="sw-top"><div><h2>Fais glisser, ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+    const head = `<div class="sw-top"><div><h2>${retenu() ? "Fais glisser" : "Fais glisser, ça part"}</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() || retenu() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() || retenu() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : plusRien()}</b>
-        <span class="muted">${n ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « En direct »." : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
+        <span class="muted">${n ? (retenu() ? `${pourquoiRetenu()}. Claude prépare ton CV adapté et ta lettre pour chacune ; tu pourras confier chaque dossier à ton agent depuis sa fiche.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « En direct »." : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
         ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
         ${revoir}<button type="button" class="${n || !(state.profil?.fiche && (state.profil?.postes || []).length) ? "ghost" : "primary"}" data-sw="${n ? "plustard" : "close"}">${n ? "Plus tard" : "Fermer"}</button></div>`;
@@ -370,7 +378,7 @@
     }
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
       <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
-      <p class="sw-help">${parRelais() ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
+      <p class="sw-help">${parRelais() ? (retenu() ? `À droite : je la garde et Claude prépare CV et lettre. ${pourquoiRetenu()}.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? "À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ l'envoie. À gauche : pas pour moi." : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
     // le milieu de la carte ne garde le geste vertical que s'il y a vraiment de quoi faire défiler
     ov.querySelectorAll(".sw-scroll").forEach((z) => z.classList.toggle("defile", z.scrollHeight > z.clientHeight + 8));
     bindSwipe(ov.querySelector(".sw-card:not(.back)"));
@@ -455,7 +463,7 @@
     // Une candidature partie sort de la liste : elle est déjà suivie plus bas (À faire, suivi). Il ne reste qu'un résumé « N envoyées ».
     const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
-    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
+    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const ng = sansAccord() ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>Claude prépare CV et lettre quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
     if (!L.length) return go + prep + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
@@ -614,7 +622,11 @@
           ? `Le site ${site} ne veut pas : il a des protections qui empêchent l'agent d'opérer (${raison}). L'agent a essayé, c'est toi qui finis. Tout est prêt plus bas, dans « Postuler » : copie-colle ta lettre, ton message et tes infos sur le site, joins ton CV, envoie, puis touche « C'est envoyé ✓ ».`
           : `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Sur ton ordi, ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « C'est envoyé ✓ ».`
       }[e.action] || (go || (lancerMode() && !cpCand(e)) ? `L'agent a besoin de toi : ${raison}. ${page ? "Sur ton ordi, touche « Ouvrir la page à finir »" : "Va sur ce site dans Chrome sur ton ordi"} : fais ce qui manque (créer ton compte ou te reconnecter), puis touche « Réessayer ».${apres}` : `L'agent n'a pas pu finir : ${raison}. ${page ? "Ouvre la page à finir" : "Va sur le site"}, fais ce qui manque, puis touche « Réessayer », ou termine-la toi-même avec « Postuler » plus bas.`);
-      const t = { a_valider: "Les agents attendent ton OK pour envoyer cette candidature.",
+      // 25/12/2026 4e passe : agent arrêté ou veille douce : ne pas promettre un envoi qui n'aura pas lieu
+      const arretCp = (cpCand(e) || e.statut === "preparation") && window.jobelloAgentArrete && window.jobelloAgentArrete();
+      const retenue = arretCp && ["a_valider", "valide", "preparation"].includes(e.statut) ? "Ton agent est arrêté : cette candidature ne part pas. Tu peux le relancer dans la carte Coach+."
+        : e.statut === "preparation" && retenu() ? "Ton dossier se prépare. Tu es en veille : rien ne part tout seul. Une fois prêt, tu pourras la confier à ton agent depuis cette fiche." : "";
+      const t = retenue || { a_valider: "Les agents attendent ton OK pour envoyer cette candidature.",
         valide: (e.etape && /ordinateur|ordi\b/i.test(e.etape) && !cpCand(e) ? `Au dernier passage, ton ordinateur ne répondait pas. Laisse-le allumé avec Chrome ouvert : prochain essai vers ${nextSlot()}${lancerMode() && !occupe() ? ", ou touche « Lancer maintenant »" : ""}.` : (e.reprise ? "L'agent va reprendre sur la page où il s'était arrêté. " : "") + (cpCand(e) ? "Prête : ton agent Coach+ l'envoie depuis le serveur, tout de suite. Ton ordinateur peut rester éteint." : relie() ? "Prête : un agent l'envoie tout de suite si ton ordinateur est allumé avec Chrome ouvert." : occupe() ? "Prête : tes agents sont au travail sur ton ordi et la prennent pendant ce passage." : go ? `Prête : touche « Lancer maintenant » pour que tes agents l'envoient tout de suite, sinon elle partira au prochain passage (vers ${nextSlot()}).` : `Prête : un agent l'enverra au prochain passage (vers ${nextSlot()}).`)),
         en_cours: e.attente ? `Ton agent attend que tu ${e.attente.action === "compte" ? "crées ton compte" : "te connectes"} sur ${e.attente.site || site}. Sur ton ordi, l'onglet est ouvert dans Chrome${e.attente.action === "compte" ? " avec tout rempli sauf le mot de passe" : " (Chrome remplit tes codes, coche « Rester connecté »)"}. Dès que c'est fait, il continue tout seul jusqu'à l'envoi : rien d'autre à toucher.` : e.reprise ? "Un agent reprend la candidature sur la page où il s'était arrêté." : "Un agent est en train de remplir le formulaire sur le site.",
         envoyee: `Envoyée${e.via === "toi" ? " par toi" : " par un agent"}${e.fin ? " le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) : ""}${e.via && e.via !== "toi" ? " via " + e.via : ""}.`,
@@ -649,6 +661,7 @@
       return;
     }
     const avant = c.envoi ? c.envoi.statut : "";
+    if (["ok", "retry", "reprendre"].includes(a)) c.decision = "continuer"; // 25/12/2026 4e passe : relancée à la main
     // Annuler l'envoi : la candidature passe en pause (l'agent du serveur s'arrête à sa prochaine étape s'il travaillait dessus)
     if (a === "pause") {
       const le = new Date().toISOString(); // annuleLe : date que la garde de synchro Coach+ compare (synchro-coachplus-garde.sql)
@@ -783,7 +796,7 @@
     // qui voit l'adresse exacte du site.
     // 25/12/2026 (4e passe) : le partage n'est effacé (et le ✓ affiché) qu'une fois l'offre enregistrée pour de vrai.
     // Réseau coupé : la question revient avec la raison, le partage reste gardé.
-    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus() && !(window.jobelloRetenu && window.jobelloRetenu()));
     const ancienneFile = () => typeof sansCle === "function" && sansCle(); // site sans serveur seulement : jamais l'appli des stores
     // Le bouton dit ce qui va se passer (« Oui, je postule » avec Coach+, sinon « prépare mon dossier ») : on attend donc de
     // savoir si Coach+ est actif (5 s au plus ; sans réponse, on ne fait que préparer).
