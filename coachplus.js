@@ -583,11 +583,13 @@
     panneau();
   }
   // Alertes emploi (25/12/2026) : ces sites refusent les robots ; leurs alertes par mail arrivent par le transfert.
-  const ALERTES = [["Indeed", "https://fr.indeed.com/"], ["LinkedIn", "https://www.linkedin.com/jobs/"], ["APEC", "https://www.apec.fr/candidat/recherche-emploi.html/emploi"],
-    ["Welcome to the Jungle", "https://www.welcometothejungle.com/fr/jobs"], ["Cadremploi", "https://www.cadremploi.fr/"], ["HelloWork", "https://www.hellowork.com/fr-fr/emploi/recherche.html"],
-    ["Meteojob", "https://www.meteojob.com/"], ["Glassdoor", "https://www.glassdoor.fr/Emploi/index.htm"], ["Jobteaser", "https://www.jobteaser.com/fr/job-offers"]];
+  const nomCle = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
   function aideAlertes() {
-    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Crée tes alertes sur Indeed, LinkedIn, APEC… : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici. Fais ta recherche sur le site, puis active l'alerte par e-mail. Ces sites interdisent les robots : ton agent n'y remplit jamais de formulaire. Il cherche la même offre chez l'employeur ; sinon il prépare ton dossier et c'est toi qui envoies.</p><div class="chips" style="display:flex;flex-wrap:wrap;gap:6px">${ALERTES.map(([n, u]) => `<a class="btn small ghost" href="${E(u)}" target="_blank" rel="noopener">${E(n)}</a>`).join("")}</div></details>`;
+    if (!window.jbPlateformesPour) return "";
+    const al = state.alertes || {}, recues = new Set(Object.keys(al.recues || {}).concat((al.offres || []).map((o) => o.source)).map(nomCle));
+    const C = window.jbPlateformesPour(state.profil);
+    const ligne = (p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span>${E(p.nom)}${recues.has(nomCle(p.nom)) ? ` <b>reçue ✓</b>` : ""}</span><a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">Créer mon alerte</a></div>`;
+    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Crée tes alertes sur ces sites : comme tes mails sont transférés à Jobolino, leurs offres arrivent ici.</p>${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
   }
   /* Mise en avant de l'aide ci-dessus (25/12/2026) : une étape après la visite d'accueil (une seule fois), puis une petite
      carte sur l'accueil tant qu'aucune offre n'est arrivée par une alerte. */

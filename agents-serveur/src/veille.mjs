@@ -9,7 +9,7 @@ import fs from "node:fs";
 import { cout } from "./agent.mjs";
 import { gardeSesTaches, reglagesMails } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
-import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, hoteInterdit } from "./veille-sources.mjs";
+import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
 
 export const CATALOGUE = JSON.parse(fs.readFileSync(new URL("./catalogue-employeurs.json", import.meta.url), "utf8"));
@@ -67,6 +67,14 @@ export function regionDe(profil) {
   if (cp) { const d = Math.floor(+cp[1] / 1000); const r = Object.keys(DEPTS).find((k) => DEPTS[k].includes(d)); if (r) return r; }
   const t = norm(texte);
   return Object.keys(VILLES).find((k) => VILLES[k].split(" ").some((v) => v.length > 3 && t.includes(" " + v + " "))) || "";
+}
+
+// Offres publiques : pour tout le monde, sauf si la fiche les écarte (« à éviter »)
+export const accepteLePublic = (profil) => !/ (public|publique|fonction publique|fonctionnariat) /.test(norm(profil.fiche?.eviter));
+/** Les offres du fichier qui vont à la personne : un de ses postes, dans sa région (la distance est vérifiée ensuite). */
+export function publiquesPour(offres, profil, postes) {
+  const region = rayonDe(profil) === 0 ? "" : regionDe(profil);
+  return offres.filter((o) => (!region || DEPTS[region].includes(o.departement)) && correspond(o.titre, postes));
 }
 
 export const villeDe = (profil) => String(profil.fiche?.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
@@ -193,7 +201,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
     const type = typeContrat(o);
     if (type && contrats.length && !contrats.includes(type)) continue;
     if (fiche.tempsPartiel === true && tempsPleinSeul(o)) continue;
-    const mode = !o.siteCarriere && PRESTA.test(o.entreprise) ? "prestataire" : "direct";
+    const mode = !o.siteCarriere && !o.public && PRESTA.test(o.entreprise) ? "prestataire" : "direct";
     if (mode === "prestataire" && sansPresta) continue;
     // le site d'un employeur liste tous ses métiers : il faut que l'intitulé corresponde (les recherches, elles, sont déjà ciblées)
     const q = correspond(o.titre, postes) || (o.siteCarriere ? "" : postes[0]); if (!q) continue;
@@ -255,7 +263,7 @@ async function lireDocs(sb, owner) {
 }
 
 export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES_JOUR, maintenant = new Date(), deja = false, budget = { depense: 0, max: Infinity } } = {}) {
-  const { lire, jooble, ft, client, distance = distanceKm } = outils;
+  const { lire, jooble, ft, sp, client, distance = distanceKm } = outils;
   const cp = sb.schema("coachplus");
   const L = await lireDocs(sb, owner);
   const choix = choixDe(L), profil = choix.profil;
@@ -285,6 +293,10 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
       catch (e) { echecs.push({ nom, raison: String(e.message || e).replace(/api\/\S+/g, "api/…").slice(0, 80) }); }
     }
     if (ok) lues.push({ nom, ats: "api", n });
+  }
+  if (sp?.actif && accepteLePublic(profil)) {
+    try { const r = publiquesPour(await sp.chercher(maintenant), profil, postes); brutes.push(...r); lues.push({ nom: "Choisir le service public", ats: "donnees", n: r.length }); }
+    catch (e) { echecs.push({ nom: "Choisir le service public", raison: String(e.message || e).slice(0, 80) }); }
   }
 
   let candidates = trier(brutes, { profil, postes, alertes, cands, choix, maintenant });
@@ -375,7 +387,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
   }
   const { data: q, error: eQ } = await cp.from("veille_quota").select("n").eq("jour", auj).eq("source", "jooble").maybeSingle();
   if (eQ) throw new Error("veille_quota : " + eQ.message);
-  const jooble = creerJooble(lire, { utilise: q?.n || 0 }), ft = creerFranceTravail(lire);
+  const jooble = creerJooble(lire, { utilise: q?.n || 0 }), ft = creerFranceTravail(lire), sp = creerServicePublic({ fetch: lire.fetch });
   // part de ce passage dans ce qui reste du quota du jour
   const total = jooble.max; jooble.max = jooble.utilise + quotaPassage(jooble.utilise, maintenant(), total);
   const dernier = new Map(), duJour = new Map();
@@ -400,7 +412,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
     actif();
     const avant = duJour.get(owner), depenseAvant = budget.depense;
     let r;
-    try { r = await veillePour(sb, owner, { lire, jooble, ft, client, distance, catalogueAuto }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant, budget }); }
+    try { r = await veillePour(sb, owner, { lire, jooble, ft, sp, client, distance, catalogueAuto }, { notesRestantes: quotaPassage(avant?.notees || 0, maintenant()), maintenant: maintenant(), deja: !!avant, budget }); }
     catch (e) { console.error("veille", owner.slice(0, 8), e.message); r = { erreur: String(e.message).slice(0, 200) }; }
     const ligne = { owner, jour: auj, le: maintenant().toISOString(), notees: (avant?.notees || 0) + (r.notees || 0), cout_usd: +(Number(avant?.cout_usd || 0) + budget.depense - depenseAvant).toFixed(4), // compté même si le passage échoue en route
       data: { passages: [...(avant?.data?.passages || []), r].slice(-5), ...(budget.depense >= budget.max ? { budgetAtteint: true } : {}) } };

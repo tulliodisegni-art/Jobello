@@ -138,6 +138,7 @@ export function creerLecteur({ fetch: f = fetch, attendre = pause, interne = hot
     if (memo.size > memoMax) memo.delete(memo.keys().next().value); // les plus anciennes sortent
     return p;
   }
+  lire.fetch = f;
   lire.json = async (url, o = {}) => { const r = await lire(url, { ...o, headers: { Accept: "application/json", ...(o.headers || {}) } }); return r.texte ? JSON.parse(r.texte) : null; };
   return lire;
 }
@@ -323,4 +324,77 @@ export function creerFranceTravail(lire, { id = process.env.FT_CLIENT_ID || "", 
         date: jour(o.dateActualisation || o.dateCreation), description: String(o.description || "").slice(0, 4000), source: "France Travail", lienPostuler: direct(o) }));
     },
   };
+}
+
+/* ---------- Choisir le service public : jeu de données ouvert de la DGAFP sur data.gouv.fr (Licence Ouverte) ----------
+   Fichier CSV hebdomadaire d'environ 150 Mo : lu en flux, une seule fois par passage, seules les offres récentes sont gardées.
+   Les colonnes sont reconnues par leur nom ; si elles ne le sont pas, la source échoue clairement au lieu d'inventer. */
+export const JEU_SP = "https://www.data.gouv.fr/api/1/datasets/les-offres-diffusees-sur-choisir-le-service-public/";
+const plat = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const COLONNES = { titre: [/^intitule du poste/, /intitule/], date: [/date de premiere publication/, /date.*publication/], ref: [/^reference$/, /reference de l offre|^ref/],
+  lieu: [/localisation du poste/, /lieu d affectation/, /localisation|lieu/], employeur: [/organisme de rattachement/, /employeur|organisme/], type: [/nature (de |du )?contrat/, /contrat/],
+  url: [/^url|^lien|url de l offre|lien.*offre/], description: [/missions/, /description/], salaire: [/remuneration/] };
+function champs(ligne, sep) {
+  const out = []; let v = "", q = false;
+  for (let i = 0; i < ligne.length; i++) {
+    const c = ligne[i];
+    if (q) { if (c !== '"') v += c; else if (ligne[i + 1] === '"') { v += '"'; i++; } else q = false; }
+    else if (c === '"') q = true; else if (c === sep) { out.push(v); v = ""; } else v += c;
+  }
+  out.push(v);
+  return out;
+}
+async function* enregistrements(reponse) {
+  const flux = reponse.body?.getReader ? reponse.body : [new TextEncoder().encode(await reponse.text())];
+  const decodeur = new TextDecoder(); let reste = "", cur = "", ouvert = false;
+  const avaler = function* (ligne) {
+    cur += (ouvert ? "\n" : "") + ligne;
+    for (let i = ligne.indexOf('"'); i >= 0; i = ligne.indexOf('"', i + 1)) ouvert = !ouvert;
+    if (cur.length > 2e5) { cur = ""; ouvert = false; } // guillemet jamais refermé : on abandonne la ligne
+    else if (!ouvert) { if (cur.trim()) yield cur.replace(/\r$/, ""); cur = ""; }
+  };
+  for await (const bout of flux) {
+    const l = (reste + decodeur.decode(bout, { stream: true })).split("\n"); reste = l.pop();
+    for (const x of l) yield* avaler(x);
+  }
+  yield* avaler(reste + decodeur.decode());
+}
+const dateSP = (x) => { const m = String(x || "").match(/^\s*(\d{2})\/(\d{2})\/(\d{4})/); return jour(m ? `${m[3]}-${m[2]}-${m[1]}` : String(x || "").trim()); };
+const departement = (lieu) => { const m = String(lieu).match(/\((\d{2,3})\)/) || String(lieu).match(/\b(\d{2})\d{3}\b/) || String(lieu).match(/(?:^|[,;] ?)(\d{2,3}) ?[-–]/); return m ? +m[1] : null; };
+
+export async function lireServicePublic(reponse, limite) {
+  let col = null, sep = ";"; const out = [];
+  for await (const ligne of enregistrements(reponse)) {
+    if (!col) {
+      const tete = ligne.replace(/^\ufeff/, "");
+      sep = [";", "\t", "|", ","].sort((a, b) => tete.split(b).length - tete.split(a).length)[0];
+      const noms = champs(tete, sep).map(plat);
+      col = Object.fromEntries(Object.entries(COLONNES).map(([k, motifs]) => [k, motifs.map((m) => noms.findIndex((n) => m.test(n))).find((i) => i >= 0) ?? -1]));
+      if (col.titre < 0 || col.date < 0 || (col.url < 0 && col.ref < 0)) throw new Error("colonnes du fichier non reconnues");
+      continue;
+    }
+    const c = champs(ligne, sep), v = (k) => (col[k] >= 0 ? String(c[col[k]] || "").trim() : "");
+    const date = dateSP(v("date")); if (!date || date < limite) continue;
+    const titre = sansBalises(v("titre")), ref = v("ref");
+    const url = /^https:\/\//.test(v("url")) ? v("url") : ref ? `https://choisirleservicepublic.gouv.fr/offre-emploi/${plat(titre).replace(/ /g, "-").slice(0, 120)}-reference-${encodeURIComponent(ref)}/` : "";
+    if (!titre || !url) continue;
+    out.push(brute({ url, titre, entreprise: sansBalises(v("employeur")) || "Employeur public", ville: v("lieu"), departement: departement(v("lieu")), type: /cdd|contract/i.test(v("type")) ? "CDD" : "",
+      salaire: v("salaire").slice(0, 80), date, description: annonce(v("description")), source: "Choisir le service public", public: true, frOnly: true }));
+  }
+  return out;
+}
+
+export function creerServicePublic({ fetch: f = fetch, jeu = JEU_SP, joursMax = 14 } = {}) {
+  let lu = null;
+  async function charger(maintenant) {
+    const limite = new Date(maintenant.getTime() - joursMax * 864e5).toISOString().slice(0, 10);
+    const lire = async (url) => { const r = await f(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(300000) }); if (r.status !== 200) throw new Error("réponse " + r.status); return r; };
+    const fiches = JSON.parse(await (await lire(jeu)).text()).resources || [];
+    const dernier = fiches.map((r) => ({ url: r.url, le: String(r.title).match(/^offres-datagouv-(\d{4})(\d{2})(\d{2})\.csv$/) })).filter((r) => r.le)
+      .map((r) => ({ url: r.url, le: r.le.slice(1).join("-") })).sort((a, b) => b.le.localeCompare(a.le))[0];
+    if (!dernier) throw new Error("fichier introuvable sur data.gouv.fr");
+    if (dernier.le < limite) throw new Error(`fichier trop ancien (${dernier.le}), aucune offre récente`);
+    return lireServicePublic(await lire(dernier.url), limite);
+  }
+  return { actif: true, chercher: (maintenant = new Date()) => (lu ||= charger(maintenant)) };
 }

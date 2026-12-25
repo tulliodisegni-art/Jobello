@@ -3,8 +3,12 @@
 // ces alertes et leurs offres rejoignent alertes/jour (même forme que la fonction « offres »). Lecture sans IA ; Claude Haiku
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
+import fs from "node:fs";
+
+const PLATEFORMES = JSON.parse(fs.readFileSync(new URL("./plateformes.json", import.meta.url), "utf8"));
+
 const SITES = [
-  { nom: "Indeed", domaine: /(^|\.)indeed\.com$/, offre: /\/(rc\/clk|pagead\/clk|viewjob|applystart|job-listing)|[?&]v?jk=|\/\/cts\.indeed\.com\//i },
+  { nom: "Indeed", envoi: /(^|\.)indeed(email|mail)?\.com$/, domaine: /(^|\.)indeed\.com$/, offre: /\/(rc\/clk|pagead\/clk|viewjob|applystart|job-listing)|[?&]v?jk=|\/\/cts\.indeed\.com\//i },
   { nom: "LinkedIn", domaine: /(^|\.)linkedin\.com$/, offre: /\/jobs\/view\//i },
   { nom: "APEC", domaine: /(^|\.)apec\.fr$/, offre: /detail-offre|\/offre|numeroOffre/i },
   { nom: "Welcome to the Jungle", domaine: /(^|\.)welcometothejungle\.com$/, offre: /\/jobs\/|\/\/links?\./i },
@@ -16,10 +20,28 @@ const SITES = [
 ];
 
 const hote = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : ""; } catch { return ""; } };
-/** Le site d'emploi qui a envoyé ce mail (d'après le domaine de l'expéditeur), ou null. */
+/* ---------- Toutes les autres plateformes, et la lecture générique ---------- */
+// boîtes mail ouvertes à tous : leur domaine ne désigne aucun site
+const MESSAGERIES = /^(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|orange|wanadoo|free|sfr|neuf|laposte|bbox|numericable|aol|gmx|protonmail|proton)\.[a-z.]+$/;
+// « emails.hellowork.com » → « hellowork.com » ; « x.truc.gouv.fr » → « truc.gouv.fr »
+const racineDe = (h) => { const p = String(h).split("."); const n = /\.(beta\.gouv\.fr)$/.test(h) ? 4 : /\.(gouv|asso|tm|com|nom)\.fr$|\.(co|org)\.uk$/.test(h) ? 3 : 2; return p.slice(-n).join("."); };
+const sousDomaine = (h, d) => h === d || h.endsWith("." + d);
+const domaineDe = (...doms) => ({ test: (h) => doms.some((d) => d && sousDomaine(String(h), d)) });
+const OFFRE = /\/(offres?|emplois?|jobs?|annonces?|viewjob|postes?)([\/_-][^\/?#]|\/?\?)|detail-offre|[?&](jk|job_?id|offre(_?id)?|offer_?id|id_?offre|annonce)=/i;
+const PAS_OFFRE = /\/(unsubscribe|desabonn\w*|desinscri\w*|preferences|parametres|login|connexion|mon-compte|recherche|search|alertes?)(\/|$)/i;
+const offreGenerique = { test: (u) => { try { const x = new URL(u); return !PAS_OFFRE.test(x.pathname) && OFFRE.test(x.pathname + x.search); } catch { return false; } } };
+const INDEX = PLATEFORMES.map((p) => ({ nom: p.nom, envois: p.expediteurs.map((e) => e.split("@")[1]), site: p.alerte_url ? racineDe(new URL(p.alerte_url).hostname.replace(/^www\./, "")) : "" }));
+const generique = (nom, ...doms) => ({ nom, domaine: domaineDe(...doms), offre: offreGenerique, generique: true });
+const expediteur = (adresse) => (String(adresse || "").toLowerCase().split("@")[1] || "").trim();
+
+/** La plateforme connue qui a envoyé ce mail (d'après le domaine de l'expéditeur), ou null. */
 export function siteAlerte(adresse) {
-  const d = String(adresse || "").toLowerCase().split("@")[1] || "";
-  return SITES.find((s) => s.domaine.test(d.trim())) || null;
+  const d = expediteur(adresse);
+  const s = SITES.find((x) => (x.envoi || x.domaine).test(d));
+  if (s) return s;
+  if (!d.includes(".") || MESSAGERIES.test(racineDe(d))) return null;
+  const p = INDEX.find((x) => x.envois.some((e) => sousDomaine(d, e))) || INDEX.find((x) => x.site === racineDe(d));
+  return p ? generique(p.nom, racineDe(d), p.site) : null;
 }
 // un lien n'est gardé que s'il mène au site qui écrit (un faux expéditeur ne glisse pas une adresse piégée)
 const lienOffre = (s, u) => s.domaine.test(hote(u)) && s.offre.test(u);
@@ -85,11 +107,22 @@ export function lireAlerte(site, html) {
 // une réponse à une candidature ou un message d'une personne, envoyés par le même site : ce n'est pas une alerte
 const PAS_ALERTE = /votre candidature|ta candidature|your application|candidature (a été |bien )?(envoyée|transmise|reçue)|entretien|interview|vous a (envoyé|écrit|contacté)|nouveau message|new message|sent you|consulté votre/i;
 const ALERTE = /alert|alerte|offres?\b|emplois?\b|\bjobs?\b|postes?\b|recommand|sélection|recrute|hiring/i;
+// plateformes hors des 9 premières et expéditeurs inconnus : un vocabulaire d'alerte précis est exigé
+const VOCABULAIRE = /\balertes?\b|job ?alert|nouvelles? offres?|nouveaux emplois|nouvelles annonces|new jobs|offres? (d.emploi )?(pour (vous|toi)|qui (vous|te) correspond)|correspond\w* (à|a) (votre|ta|vos|tes) (recherche|profil|critère)|matching your (search|profile)/i;
+const sansPistage = (u) => u.replace(/#.*$/, "").replace(/([?&])utm_[^&]*&?/g, "$1").replace(/[?&]$/, "");
 /** { site, offres } si ce mail est une alerte emploi d'un des sites, sinon null (il suit le chemin des mails de recruteurs). */
 export function alerte(mail) {
-  const site = siteAlerte(mail.adresse); if (!site || PAS_ALERTE.test(mail.objet || "")) return null;
+  const d = expediteur(mail.adresse);
+  const site = siteAlerte(mail.adresse) || (d.includes(".") && !MESSAGERIES.test(racineDe(d)) ? generique(racineDe(d), racineDe(d)) : null);
+  if (!site || PAS_ALERTE.test(mail.objet || "")) return null;
+  const tete = `${String(mail.adresse).split("@")[0]} ${mail.objet || ""}`;
+  if (site.generique) {
+    const M = morceaux(mail.html);
+    const liens = new Set(M.filter((m) => m.url && lienOffre(site, m.url)).map((m) => sansPistage(m.url)));
+    if (liens.size < 2 || !VOCABULAIRE.test(`${tete} ${M.flatMap((m) => m.lignes).join(" ")}`)) return null;
+  }
   const offres = lireAlerte(site, mail.html);
-  if (offres.length < 2 && !ALERTE.test(`${mail.adresse.split("@")[0]} ${mail.objet || ""}`)) return null;
+  if (!site.generique && offres.length < 2 && !ALERTE.test(tete)) return null;
   return { site, offres };
 }
 
@@ -157,15 +190,23 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
 /** Ajoute les offres d'une alerte à alertes/jour. Renvoie le nombre ajouté. */
 export async function ranger(sb, owner, profil, cands, site, offres, jour) {
   const m = profil.recherche?.mode;
-  if (!offres.length || profil.veille?.active === false || m === "pause" || m === "arret") return 0;
+  if (profil.veille?.active === false || m === "pause" || m === "arret") return 0;
   const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "alertes/jour").maybeSingle();
   if (error) throw error;
   const doc = data?.data || { offres: [], vus: [] };
   const neuves = filtrer(offres, { profil, doc, cands, site, jour });
-  if (!neuves.length) return 0;
+  // « reçue ✓ » dans l'appli : la date de la dernière alerte de chaque site
+  const recues = { ...(doc.recues || {}), [site]: jour };
+  if (!neuves.length) {
+    if (doc.recues?.[site] !== jour) {
+      const { error: e1 } = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", updated_at: new Date().toISOString(), data: { ...doc, recues } });
+      if (e1) throw e1;
+    }
+    return 0;
+  }
   const vus = new Set(doc.vus || []);
   const { error: e2 } = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", updated_at: new Date().toISOString(),
-    data: { ...doc, date: jour, offres: neuves.concat((doc.offres || []).filter((o) => !vus.has(o.url))).slice(0, 40) } });
+    data: { ...doc, recues, date: jour, offres: neuves.concat((doc.offres || []).filter((o) => !vus.has(o.url))).slice(0, 40) } });
   if (e2) throw e2;
   return neuves.length;
 }
