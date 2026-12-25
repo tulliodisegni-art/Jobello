@@ -40,9 +40,45 @@
   // Les offres gardées d'un swipe sont mémorisées : leur dossier, une fois prêt, part chez l'agent
   document.addEventListener("jobello:gardees", (e) => { if (window.jobelloCoachPlus()) garder((e.detail || []).map((o) => o.url).filter(Boolean)); });
 
+  /* 25/12/2026 4e passe : pause, arrêt et retrait de l'accord IA arrêtent vraiment l'agent (même règle côté serveur,
+     agents-serveur/src/arret.mjs). "pause", "arret", "accord" ou "". */
+  const arrete = (p) => { const m = p && p.recherche && p.recherche.mode; return m === "pause" || m === "arret" ? m : p && p.accordIA && p.accordIA.ok === false ? "accord" : ""; };
+  window.jobelloAgentArrete = () => arrete(typeof state !== "undefined" && state ? state.profil : null);
+  /* Les envois pas encore partis passent en pause (comme « Annuler l'envoi ») : la personne les reprend une par une si elle veut.
+     Le propriétaire garde ceux de ses tâches Claude : seuls ceux de l'agent Coach+ sont concernés. */
+  async function annulerEnAttente(motif) {
+    let n = 0;
+    for (const c of (state.cands || []).filter((x) => x.statut === "a_envoyer")) {
+      const e = c.envoi, mail = c.mailCandidature, le = new Date().toISOString();
+      const env = !!e && ["valide", "a_valider", "en_cours"].includes(e.statut) && (e.agent === "coachplus" || !owner());
+      const parMail = !owner() && !!mail && mail.statut === "valide";
+      if (!env && !parMail) continue;
+      if (env) c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
+      if (parMail) c.mailCandidature = { ...mail, statut: "a_valider", valide: false };
+      c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi annulé : " + motif }];
+      await saveCand(c); n++;
+    }
+    try { render(); } catch {}
+    return n;
+  }
+  window.jobelloAnnulerEnvois = annulerEnAttente;
+  // La case « J'accepte… Claude » (Réglages) : le retrait est noté dans le profil, pour que le serveur le voie aussi
+  addEventListener("jobello-ia", async () => {
+    if (!(typeof state !== "undefined" && state && state.db && state.loaded && typeof saveProfil === "function")) return;
+    const ok = !!(window.jobelloIA && window.jobelloIA.ok()), retire = !!(state.profil && state.profil.accordIA && state.profil.accordIA.ok === false);
+    if (ok && !retire) return; // rien à noter : l'accord n'avait jamais été retiré
+    const agent = !!window.jobelloCoachPlus();
+    if (!(await saveProfil({ accordIA: { ok, le: new Date().toISOString() } }, ok ? "Accord enregistré" : agent ? "Accord retiré : ton agent Coach+ est arrêté, rien de nouveau ne part" : "Accord retiré"))) return;
+    if (!ok) await annulerEnAttente("accord pour Claude retiré");
+    try { render(); } catch {}
+  });
+
   let enCours = false;
   async function confier() {
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
+    // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
+    let profil; try { const s = await state.db.doc("profil/main").get(); profil = s.exists ? s.data() : {}; } catch { return; }
+    if (arrete(profil) || enCours) return;
     const G = new Set(gardes());
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
     // offre gardée sur cet appareil (G) ou dans la base (demandes/gardees, postuler.js) : le dossier a pu être fini sur un autre appareil
@@ -50,7 +86,7 @@
     // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)));
     if (!L.length) return;
     enCours = true;
     try {
@@ -69,7 +105,7 @@
     } finally { enCours = false; }
   }
   // Confier à la main une candidature « À envoyer » (bouton de la fiche, si on veut l'ajouter)
-  window.jobelloConfierAgent = async (id) => { const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false; garder([c.lien]); await confier(); return true; };
+  window.jobelloConfierAgent = async (id) => { const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false; if (window.jobelloAgentArrete()) { toast("Ton agent est arrêté : relance-le d'abord"); return false; } garder([c.lien]); await confier(); return true; };
 
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); clearTimeout(render.cpT); render.cpT = setTimeout(confier, 1200); return r; };
@@ -253,6 +289,33 @@
     return `<h3>${nomPass()} est terminé</h3><p style="margin:0">${n ? `Ton agent a envoyé ${n} candidature${n > 1 ? "s" : ""}. ` : ""}Il est maintenant à l'arrêt. Tu gardes tes fiches, tes CV et tes lettres, et tu peux continuer à suivre tes candidatures.${etat.ouvert ? "" : " Tu n'as rien à payer."}</p>`;
   }
 
+  // 25/12/2026 4e passe : un bouton dans la carte pour arrêter l'agent, et le même endroit pour le relancer
+  const arretAgent = () => (window.jobelloAgentArrete ? window.jobelloAgentArrete() : "");
+  function etatAgent() {
+    const a = arretAgent();
+    if (!a) return `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="arreter">Arrêter mon agent</button></div>`;
+    return `<div class="cp-avert" style="margin-top:10px"><b>Ton agent est arrêté.</b> Aucune candidature ne part${a === "accord" ? " : tu as retiré ton accord pour Claude" : ""}.</div><div class="row" style="margin-top:8px"><button type="button" data-cpp="relancer">Relancer mon agent</button></div>`;
+  }
+  async function arreterAgent() {
+    if (!window.jobelloRecherche || !window.jobelloRecherche.arreter) return;
+    if (!confirm("Arrêter ton agent ? Les candidatures pas encore parties passent en pause, plus aucune candidature ni relance ne part et la recherche d'offres s'arrête. Un formulaire déjà en cours s'arrête à sa prochaine étape. La durée de ton " + (etat && etat.palier === "beta" ? "essai" : "pass") + " continue de courir.")) return;
+    if (!(await window.jobelloRecherche.arreter())) return;
+    await window.jobelloAnnulerEnvois("tu as arrêté ton agent");
+    panneau();
+  }
+  async function relancerAgent() {
+    if (arretAgent() === "accord") {
+      if (!confirm("Relancer ton agent ? Il enverra à nouveau ta fiche, ton CV et les offres à Claude (Anthropic), et tes candidatures aux employeurs. Tu acceptes ?")) return;
+      if (window.jobelloIA) window.jobelloIA.set(true); // coachplus note l'accord dans le profil (« jobello-ia »)
+      return;
+    }
+    if (window.jobelloRecherche && window.jobelloRecherche.reprendre) window.jobelloRecherche.reprendre();
+  }
+  // Accord coché à l'activation : il remplace un ancien retrait
+  async function noterAccord() {
+    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") await saveProfil({ accordIA: { ok: true, le: new Date().toISOString() } }, "Accord enregistré");
+  }
+
   function panneau() {
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
@@ -263,7 +326,7 @@
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}${etatAgent()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ offert pour essayer</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert, pour un nombre de places limité.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (passFini() && !owner() && (etat.ouvert || joursFin() >= -14)) {
@@ -301,9 +364,9 @@
   function transfert() {
     if (!gmail || !gmail.adresse) return "";
     const t = gmail.transfert || {}, A = E(gmail.adresse), nom = NOMS[source()] || "Ta boîte mail";
-    if (t.dernier) return `<div class="cp-transfert" style="margin-top:8px">📬 <b>Transfert actif</b> · dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. <span class="muted">Je ne garde que les mails des recruteurs, les autres sont ignorés.</span></div>`;
+    if (t.dernier) return `<div class="cp-transfert" style="margin-top:8px">📬 <b>Transfert actif</b> · dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. <span class="muted">Claude (Anthropic) lit les mails transférés pour repérer ceux des recruteurs. Je ne garde que ceux-là.</span></div>`;
     return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
-      <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, ${E(nom === "mail" ? "ta boîte" : nom)} doit m'en transférer une copie. Ça se règle une seule fois. Je ne garde que les mails des recruteurs, les autres sont ignorés.</p>
+      <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, ${E(nom === "mail" ? "ta boîte" : nom)} doit m'en transférer une copie. Ça se règle une seule fois. Claude (Anthropic) lit ces mails pour repérer ceux des recruteurs : je ne garde que ceux-là.</p>
       <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
       ${etapes()}</details>`;
   }
@@ -354,14 +417,14 @@
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
           ${facultatif ? `<li>Pas encore de Gmail ? ${`<a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a>`} (2 minutes, choisis « Pour mon usage personnel »).</li>` : ""}
           <li>Touche « Connecter mon Gmail » et choisis ton compte.</li>
-          <li>Si Google affiche « Google n'a pas validé cette application », touche « Paramètres avancés », puis « Accéder à Jobolino ».</li>
+          <li>Lis les accès que Google affiche. Si un avertissement apparaît, c'est à toi de décider de continuer : sans Gmail connecté, tes réponses restent prêtes sur chaque fiche et tu les envoies toi-même.</li>
           <li>Coche bien la case « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
         </ol>
         <div class="row" style="margin-top:8px"><button type="button" ${facultatif ? 'class="ghost"' : ""} data-cpp="gmail-on">Connecter mon Gmail</button></div>`;
     const suivre = (n, terne) => carte(g2, n, `<b>Me faire suivre tes mails</b>
         ${g2 ? `<p class="muted" style="margin:4px 0 0">C'est fait : je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.</p>`
         : terne ? `<p class="muted" style="margin:4px 0 0">Après l'étape 1 : Gmail me transférera une copie de tes mails pour que je lise les réponses des recruteurs.</p>`
-        : `<p style="margin:4px 0 0">${E(NOMS[src] && src !== "autre" ? NOMS[src] : "Ta boîte")} me transfère une copie de tes mails : je lis les réponses des recruteurs (entretiens, refus, demandes) et je range chacune dans la bonne fiche. Les autres mails sont ignorés. À faire une seule fois.</p>
+        : `<p style="margin:4px 0 0">${E(NOMS[src] && src !== "autre" ? NOMS[src] : "Ta boîte")} me transfère une copie de tes mails : Claude (Anthropic) les lit pour repérer les réponses des recruteurs (entretiens, refus, demandes), et je range chacune dans la bonne fiche. Les autres mails ne sont pas gardés. À faire une seule fois.</p>
         ${gmail && gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${etapes(src)}` : `<p class="muted">Ton adresse Jobolino arrive dans un instant…</p>`}
         <p class="muted" style="margin:8px 0 0;font-size:.875rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule dès que je recevrai ton premier mail transféré."}</p>
         <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>`}`, terne);
@@ -402,7 +465,7 @@
   // ton « Valider et envoyer ». Jamais pour une proposition d'embauche. Réglage : profil.coachplus.reponsesAuto.
   const repAutoOn = () => !!(state && state.profil && state.profil.coachplus && state.profil.coachplus.reponsesAuto);
   function caseAuto() {
-    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.875rem">${repAutoOn() ? "Activé : j'accepte les entretiens proposés (ou je propose d'autres moments si tu as déjà un entretien ce jour-là) et je réponds aux autres mails sans attendre ta validation. Jamais pour une proposition d'embauche." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.875rem">${repAutoOn() ? "Activé : quand le mail vient de la société de ta candidature, j'accepte l'entretien proposé (ou je propose d'autres moments si tu as déjà un entretien ce jour-là), avec une réponse type, sans attendre ta validation. Tous les autres mails attendent ta validation." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
   }
   async function basculerAuto(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), reponsesAuto: !!on, reponsesAutoLe: new Date().toISOString() };
@@ -469,9 +532,10 @@
   // Accord avant l'activation (règle Apple 5.1.2) : ce que l'agent envoie, à qui, et le droit de refuser
   const ACCORD_IA = `<div class="cp-card" style="font-size:.875rem"><b>Ce que ton agent envoie, et à qui</b>
       <p style="margin:6px 0 0">À <b>Claude (Anthropic)</b>, l'IA qui fait le travail : ta fiche, ton CV et les offres trouvées, pour trier les offres, adapter ton CV et écrire tes lettres.</p>
-      <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même.</p>
+      <p style="margin:6px 0 0">Aussi à Claude : ton nom et tes coordonnées, les réponses que tu donnes aux questions des formulaires (casier judiciaire, handicap… si tu les remplis) et, si tu branches tes mails, les mails que tu me fais suivre.</p>
+      <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même, et tes réponses quand leur formulaire les demande.</p>
       <p class="muted" style="margin:6px 0 0">Tu peux refuser : ferme cette fenêtre, rien n'est envoyé, et Jobolino reste utilisable sans Coach+. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que mon agent envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que Jobolino envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
   function feuille(html) {
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
@@ -513,6 +577,7 @@
     b.addEventListener("click", async () => {
       if (b.disabled || typeof saveProfil !== "function") return; b.disabled = true;
       const ok = await saveProfil({ coachplusMoi: { actif: true, accordIA: true, depuis: new Date().toISOString() } }, "Ton compte passe sur Coach+ ✓");
+      if (ok) await noterAccord();
       if (ok) { f.fermer(); try { render(); } catch {} } else b.disabled = false;
     });
   }
@@ -578,7 +643,8 @@
   async function offre(apercuSeul) {
     if (!apercuSeul) await lire();
     if (!apercuSeul && betaLibre()) return offreBeta();
-    if (!apercuSeul && (!etat || !etat.ouvert)) return offreFermee();
+    // 25/12/2026 4e passe : essai en cours = écran court de l'essai, pas celui du pass à acheter
+    if (!apercuSeul && (!etat || !etat.ouvert || (etat.actif && ["beta", "testeur"].includes(etat.palier)))) return offreFermee();
     const P = pass(), R = recharge(), A = apercuSeul ? null : window.jobelloAchats, actif = !apercuSeul && etat && etat.actif;
     const f = feuille(`<h2 style="font-size:1.375rem">Coach+</h2>
       ${apercuSeul ? BANDE_APERCU(etat && etat.beta ? ["apercu-beta", "Voir l'essai offert"] : null) : `${bientotFini()}${passFini() ? `<div class="cp-card">${finiCarte()}</div>` : ""}`}
@@ -623,6 +689,7 @@
       try {
         const ok = await A.acheter(prod);
         if (!ok) { msg.textContent = ""; b.disabled = false; return; }
+        if (prod.id === P.id) await noterAccord();
         msg.textContent = "Paiement reçu, j'ouvre ton pass…";
         await attendreActif(prod.id === P.id);
         msg.textContent = etat && etat.actif ? "C'est parti ! Ton agent commence à chercher et à postuler pour toi." : "Paiement reçu. Ton pass s'ouvre dans quelques minutes.";
@@ -649,7 +716,6 @@
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
-        <p class="muted" style="margin-bottom:0">Dis-nous ce qui marche et ce qui coince : ça nous aide à l'améliorer.</p>
       </div>
       <div class="cp-avert"><b>À savoir.</b> Coach+ trouve les offres, envoie tes candidatures et te prépare à chaque entretien. L'entretien lui-même, c'est toi, le candidat, qui le passes : Jobolino ne peut pas le faire à ta place. Coach+ ne promet donc ni un nombre d'entretiens, ni une embauche.</div>
       ${ACCORD_IA}
@@ -669,6 +735,7 @@
         if (error) throw error;
         const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de l'essai offert sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de l'essai offert sont prises." };
         msg.textContent = txt[data] || "Réessaie dans un instant.";
+        if (data === "ok") await noterAccord();
         await lire(); panneau();
         if (data === "ok") setTimeout(() => guide(false), 1500);
         if (data !== "ok") b.disabled = false;
@@ -767,6 +834,8 @@
     const b = e.target.closest && e.target.closest("[data-cpp]"); if (!b) return;
     e.preventDefault();
     if (b.dataset.cpp === "offre") offre();
+    if (b.dataset.cpp === "arreter") arreterAgent();
+    if (b.dataset.cpp === "relancer") relancerAgent();
     if (b.dataset.cpp === "couts") couts();
     if (b.dataset.cpp === "apercu" && owner()) apercu();
     if (b.dataset.cpp === "moi-on" && owner()) moiOn();

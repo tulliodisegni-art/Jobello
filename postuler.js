@@ -194,7 +194,7 @@
     }
     liste.forEach((o) => enPrep.add(o.url));
     try { await noterGardees(liste); } catch {}
-    await reprendreGardees();
+    await reprendreGardees(true);
   }
   /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
      la requête à Claude est coupée : avant, le dossier restait « Préparation interrompue » et les offres suivantes
@@ -216,9 +216,19 @@
   });
   const noterGardees = (liste) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) if (o && o.url && !L.some((g) => g.url === o.url && aFaire(g))) { const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0 }); } });
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
-  async function reprendreGardees() {
+  // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
+  // ouverture). Un bouton « Préparer » reste dans « Mes agents » ; lui seul (manuel) repose la question.
+  const sansAccord = () => !!(window.jobelloIA && !window.jobelloIA.ok());
+  const gardeesEnAttente = () => fraiches(gardDoc && gardDoc.liste).filter((g) => aFaire(g) && !enPause(g.url)).length;
+  async function reprendreGardees(manuel) {
     if (reprend || !ready() || document.hidden || typeof prepDossier !== "function") return;
     if ((typeof sansCle === "function" && sansCle()) || !(state.sample && state.sample.json)) return; // sans clé : la file demandes/dossiers s'en charge
+    if (manuel !== true && sansAccord()) {
+      const avant = gardeesEnAttente(), cur = await reread(GK);
+      if (cur) { gardDoc = cur; fraiches(cur.liste).forEach((g) => { if (aFaire(g)) enPrep.add(g.url); }); if (gardeesEnAttente() !== avant) drawPanel(); }
+      return;
+    }
+    if (manuel === true && sansAccord() && !(await window.jobelloIA.demander())) return drawPanel(); // « Pas maintenant » : rien ne compte comme un essai raté
     reprend = true;
     try {
       for (let tour = 0; tour < 20; tour++) {
@@ -245,7 +255,7 @@
         await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
         break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
       }
-    } catch {} finally { reprend = false; }
+    } catch {} finally { reprend = false; if (manuel === true) drawPanel(); }
   }
   window.jobelloReprendreGardees = reprendreGardees;
   function closeDeck() {
@@ -391,9 +401,11 @@
     const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
     const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Swipe ${n} offre${n > 1 ? "s" : ""}` : "Swipe et ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : "Plus d'offre à trier pour l'instant"}</small></span><span class="ch">›</span></button>`;
-    if (!L.length) return go + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
+    const ng = sansAccord() ? gardeesEnAttente() : 0;
+    const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>Claude prépare CV et lettre quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
+    if (!L.length) return go + prep + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
     const pc = !cpMoi() && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
-    return go + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
+    return go + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
       ${pc ? `<p class="ag-meta">${esc(pc)}</p>` : `<p class="ag-meta">${cpMoi() ? "Ton agent Coach+ envoie depuis le serveur : pendant l’envoi, ton ordinateur et ton téléphone peuvent rester éteints." : relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : chromeAuto() ? `Ton Claude dans Chrome passe à ${(chromeAuto().heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.` : "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."}</p>`}
       <label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
@@ -608,6 +620,7 @@
     if (a === "close" && deck && deck.garde && deck.garde.length && parRelais()) return preparerGardees();
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "preparer") return preparerGardees();
+    if (a === "gardees") return reprendreGardees(true);
     if (a === "retirer") { const u = s.dataset.url; s.disabled = true; return retirerDemande(u).then(() => notePause(u, false)).then(() => { toast("Supprimée : les agents n'y toucheront pas"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "annuler" || a === "reprendre") { const u = s.dataset.url, on = a === "annuler"; s.disabled = true; return pauseDemande(u, on).then(() => { toast(on ? "Annulée : rien ne se prépare ni ne part. Elle reste en pause." : "Reprise : elle repart chez tes agents"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "yes") return decide(true);

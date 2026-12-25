@@ -20,6 +20,7 @@ import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous } from "./chercheur.mjs";
+import { lireArret } from "./arret.mjs";
 import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
@@ -100,6 +101,8 @@ async function annuleeParLaPersonne(owner, path, frais = false, debut = "") {
   const k = owner + "/" + path, m = lecturesAnnul.get(k);
   if (!frais && m && Date.now() - m.le < 3000) return m.oui; // avant un clic (peut-être « Envoyer ») : toujours relu
   const { data, error } = await sb.from("docs").select("statut:data->envoi->>statut, debut:data->envoi->>debut").eq("owner", owner).eq("path", path).maybeSingle();
+  // 25/12/2026 4e passe : arrêt ou accord IA retiré pendant le travail : l'agent s'arrête avant son prochain clic
+  if (await lireArret(sb, owner)) { lecturesAnnul.set(k, { le: Date.now(), oui: true }); return true; }
   if (error) return false;
   // pause, candidature supprimée, ou fiche qui n'est plus « en cours » pour CE travail (reprise puis reprise par un autre agent) :
   // ce travail s'arrête, pour qu'une candidature ne soit jamais envoyée deux fois
@@ -120,6 +123,18 @@ async function traiterUne() {
   const demo = await estDemo(sb, owner);   // null = on ne sait pas : rien ne part, la personne relance
   if (demo === null) {
     await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }, p_histo: [], p_suivi: { resultat: "erreur", action: "", raison: "demo inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
+  // 25/12/2026 4e passe : profil relu juste avant d'envoyer (pause, arrêt, accord IA retiré) ; illisible = rien ne part
+  const arret = await lireArret(sb, owner);
+  if (arret !== "") {
+    const le = new Date().toISOString();
+    const patch = arret === null
+      ? { envoi: { statut: "bloquee", fin: le, action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }
+      : { envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant: "valide" } };
+    const texte = arret === null ? [] : [{ date: today(), texte: arret === "accord" ? "Rien n'est parti : tu as retiré ton accord pour Claude" : "Rien n'est parti : ton agent Coach+ est arrêté" }];
+    const { error: e5 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: texte, p_suivi: { resultat: arret === null ? "erreur" : "annulee", action: "", raison: arret === null ? "profil illisible" : "agent arrêté : " + arret, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e5) console.error(`[${envoi_id}] finir (arrêt) :`, e5.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }

@@ -62,14 +62,56 @@ function texte(html: string, base: string): string {
   return h.replace(/[ \t]+/g, " ").replace(/\n\s*/g, "\n").replace(/\n{2,}/g, "\n").trim();
 }
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function lirePage(url: string, essai = 0): Promise<{ html: string; url: string } | null> {
+/* 25/12/2026 4e passe : l'adresse d'un « site carrière » vient de la personne : jamais une adresse du réseau interne
+   (même règle que hoteInterne dans agents-serveur/src/navigateur.mjs). */
+function adresseInterne(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return true;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h.endsWith(".flycast")) return true;
+    if (h.includes(":")) return h === "::1" || h === "::" || /^(fc|fd|fe80)/i.test(h) || h.startsWith("::ffff:");
+    const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+    if (!ip) return !h.includes(".") || /^\d+$/.test(h) || /^0x/i.test(h); // nom sans point, ou adresse écrite en un seul nombre
+    const [a, b] = [+ip[1], +ip[2]];
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  } catch { return true; }
+}
+async function hoteInterne(url: string): Promise<boolean> {
+  if (adresseInterne(url)) return true;
+  const h = new URL(url).hostname;
+  if (h.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(h)) return false;
+  // nom d'apparence publique qui pointe vers l'intérieur (si la résolution n'est pas disponible ici, la vérification ci-dessus reste)
+  for (const type of ["A", "AAAA"] as const) {
+    try { const r = await Deno.resolveDns(h, type) as string[]; if (r.some((ip) => adresseInterne("http://" + (ip.includes(":") ? `[${ip}]` : ip) + "/"))) return true; } catch { /* pas d'enregistrement de ce type */ }
+  }
+  return false;
+}
+// Lecture gardée : chaque redirection est vérifiée avant d'être suivie (5 au plus)
+async function fetchPublic(url: string, init: RequestInit): Promise<Response | null> {
+  for (let i = 0; i < 6; i++) {
+    if (await hoteInterne(url)) return null;
+    const r = await fetch(url, { ...init, redirect: "manual" });
+    const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+    if (!loc) return r;
+    url = new URL(loc, url).href;
+  }
+  return null;
+}
+async function lirePage(url: string, essai = 0, garde = false): Promise<{ html: string; url: string } | null> {
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, redirect: "follow", headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9", Accept: "text/html,application/xhtml+xml" } });
+    const init: RequestInit = { signal: ctrl.signal, redirect: "follow", headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9", Accept: "text/html,application/xhtml+xml" } };
+    let adresse = url;
+    let r: Response;
+    if (garde) {
+      const x = await fetchPublic(url, { ...init, redirect: "manual" }); if (!x) return null;
+      r = x; adresse = x.url || url;
+    } else { r = await fetch(url, init); adresse = r.url; }
     // LinkedIn répond 429 quand on enchaîne trop vite : on attend un peu et on réessaie une fois
-    if (r.status === 429 && !essai) { clearTimeout(t); await attendre(2500 + Math.random() * 1500); return lirePage(url, 1); }
+    if (r.status === 429 && !essai) { clearTimeout(t); await attendre(2500 + Math.random() * 1500); return lirePage(url, 1, garde); }
     if (!r.ok) { console.log("page", r.status, url.slice(0, 80)); return null; }
-    return { html: await r.text(), url: r.url };
+    return { html: await r.text(), url: adresse };
   } catch (e) { console.log("page", String(e).slice(0, 100)); return null; } finally { clearTimeout(t); }
 }
 // « il y a 3 jours », « Publié hier », « aujourd'hui », « il y a 8 heures » → date ISO ; null si inconnue
@@ -280,6 +322,7 @@ function dateWorkday(s: string): string | null { // « Posted 3 Days Ago », « 
 }
 async function chercherSiteCarriere(nom: string, lien: string, postes: string[]): Promise<(Brute & { q: string })[]> {
   let u: URL; try { u = new URL(lien); } catch { return []; }
+  if (await hoteInterne(u.href)) return [];
   const out: (Brute & { q: string })[] = [];
   const garder = (titre: string, url: string, ville = "", date: string | null = null, description = "") => {
     const q = correspond(titre, postes); if (!q || !url || out.some((o) => o.url === url)) return;
@@ -317,7 +360,7 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
     return out;
   }
   // Autres sites : chaque lien <a> de la page ; son intitulé = le titre (h1-h4) qu'il contient, sinon son texte
-  const pg = await lirePage(u.href); if (!pg) return [];
+  const pg = await lirePage(u.href, 0, true); if (!pg) return [];
   const html = pg.html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ");
   for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     let url = ""; try { url = new URL(decoder(m[1]), pg.url).href; } catch { continue; }

@@ -3242,9 +3242,22 @@ function socText(c) {
   return L.length ? L.join("\n") + "\nPersonnalise vraiment : cite au moins un élément précis et vérifiable de cette société ou de l'offre (produit, projet, site, mission), jamais une généralité qui irait à n'importe quelle entreprise." : "Personnalise vraiment : cite au moins un élément précis de l'offre (produit, mission, équipe), jamais une généralité qui irait à n'importe quelle entreprise.";
 }
 const KW_FALLBACK = "les mots-clés techniques de l'offre (outils, normes, domaines, méthodes)";
+/* 25/12/2026 4e passe : les consignes sont au masculin : avec un prénom féminin, on le dit et on demande l'accord */
+function genreIA() {
+  return prenomFeminin(firstName((state.profil || {}).nom)) ? "\n- La personne qui postule est une femme (d'après son prénom) : là où ces consignes disent « il », lis « elle », et accorde au féminin tout ce qui parle d'elle." : "";
+}
+/* Sans CV enregistré, la fiche (expérience, études, compétences) sert de base : sinon la lettre serait inventée */
+function fichePourIA() {
+  const p = state.profil || {}, f = p.fiche || {};
+  const txt = (v) => Array.isArray(v) ? v.map((x) => typeof x === "string" ? x : [x && (x.nom || x.langue), x && x.niveau].filter(Boolean).join(" ")).filter(Boolean).join(", ") : String(v || "");
+  const L = [["Métier", p.titre], ["Postes visés", txt(p.postes)], ["Présentation", p.presentation], ["Expérience", f.experience], ["Études", f.etudes], ["Secteurs", txt(f.secteurs)], ["Compétences", txt(f.competences)], ["Logiciels", txt(f.logiciels)], ["Langues", txt(f.langues)]]
+    .filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`);
+  const comp = compText();
+  return `(aucun CV enregistré : appuie-toi UNIQUEMENT sur cette fiche, n'invente aucune expérience ni compétence, et fais court s'il y a peu à dire ; "cv" reste vide)\n${L.join("\n") || "(fiche vide)"}${comp ? "\n" + comp : ""}`;
+}
 function letterRules(c) {
   const kw = (c?.motsCles || []).filter(Boolean);
-  return `RÈGLES DE LA LETTRE :
+  return `RÈGLES DE LA LETTRE :${genreIA()}
 - Pas d'en-tête : ni coordonnées, ni date, ni destinataire, ni objet. La mise en page les ajoute.
 - Commence par « Madame, Monsieur, » (ou « Madame X, » / « Monsieur X, » si le recruteur est nommé).
 - 3 ou 4 paragraphes de longueurs différentes, séparés par une ligne vide, 220 à 300 mots en tout. Dans l'ordre, sans le signaler : un premier paragraphe qui parle de la société elle-même (ce qu'elle fait, ses produits cités par leur nom quand l'offre ou ce que tu sais de la société les donne, ce qui la rend belle ou admirable), avec sobriété et sans flatterie appuyée, et qui dit simplement qu'il est passionné par ce domaine ou par ce qu'ils construisent (une seule fois, sans en faire trop) et pourquoi ce poste l'attire ; puis ce qu'il a fait de plus proche (missions et outils réels du CV), une autre force utile au poste si elle existe, puis une ou deux phrases sincères sur sa personnalité : curieux, il aime découvrir et développer de nouvelles compétences et de nouveaux métiers (en le reliant si possible à ce que le poste lui ferait apprendre), puis sa disponibilité (${dispo()}) et la proposition d'en parler de vive voix.
@@ -3266,7 +3279,7 @@ const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.type
 const villeProfil = () => { const p = state.profil || {}; return String(p.mobilite || p.fiche?.ville || p.ville || "").split("·")[0].trim(); };
 function messageRules(c) {
   const kw = (c?.motsCles || []).filter(Boolean), p = state.profil || {};
-  return `RÈGLES DU MESSAGE DE CANDIDATURE (champ « message au recruteur » d'une plateforme, formulaire de site carrière ou e-mail) :
+  return `RÈGLES DU MESSAGE DE CANDIDATURE (champ « message au recruteur » d'une plateforme, formulaire de site carrière ou e-mail) :${genreIA()}
 - Même esprit et même longueur que le MODÈLE ci-dessous (800 à 1 200 caractères, texte brut, vouvoiement), en prose : aucune liste.
 - « Bonjour, » (ou « Bonjour Madame X, » si le recruteur est nommé), puis 3 ou 4 courts paragraphes : le poste visé${c?.ref ? " (réf. " + c.ref + ")" : ""}, la société, la ville et ce qui l'attire dans cette mission ; ce qu'il a fait de plus proche, raconté en 2 ou 3 phrases avec des faits du CV (entreprises, produits, outils) ; diplôme, expérience, disponibilité (${dispo()})${villeProfil() ? " et lieu (" + villeProfil() + ")" : ""}, CV et lettre joints ; une phrase pour proposer d'en parler.
 - « Bien cordialement, » puis ${p.nom || "le nom"}, puis ${[p.telephone, p.email].filter(Boolean).join(", puis ") || "téléphone, puis e-mail"}, chacun sur sa ligne.
@@ -3288,7 +3301,7 @@ function candMessage(c) {
   const faits = (Array.isArray(p.faitsMessage) ? p.faitsMessage : []).filter((f) => f && String(f.texte || "").trim());
   const choisis = [...faits.filter(vise), ...faits.filter((f) => !vise(f))].slice(0, 3).map((f) => String(f.texte).trim());
   const ville = villeProfil();
-  const moi = [String(p.presentation || p.titre || "").trim().replace(/\.$/, ""), dispo().replace(/^D/, "d"), ville && "basé à " + ville].filter(Boolean);
+  const moi = [String(p.presentation || p.titre || "").trim().replace(/\.$/, ""), dispo().replace(/^D/, "d"), ville && (prenomFeminin(firstName(p.nom)) ? "basée à " : "basé à ") + ville].filter(Boolean);
   return `${qui}
 
 Je vous adresse ma candidature au poste ${dePoste(c.poste || "proposé")} chez ${c.entreprise || "votre société"}${c.ville ? ", à " + c.ville.replace(/\s*\(\d+\)/, "") : ""}${c.ref ? " (réf. " + c.ref + ")" : ""}. Votre offre correspond bien à ce que je fais.
@@ -5069,7 +5082,7 @@ async function aiPrepa(btn) {
     const r = await state.sample.json(`Prépare un candidat à son entretien d'embauche, en français et en tutoiement.
 Réponds uniquement en JSON :
 {"pitch":"présentation orale de 1 minute à la première personne","techniques":[{"q":"question technique probable","r":"réponse conseillée, appuyée sur une expérience précise du CV"}],"rh":[{"q":"","r":""}],"cas":"si une étude de cas ou un exercice est probable, la méthode pour le réussir (sinon vide)","aPoser":["question intelligente à poser au recruteur"],"salaire":"quoi répondre si on demande ses prétentions, avec une fourchette chiffrée","attention":["point faible du profil pour ce poste et comment le présenter"]}
-Règles : 6 à 8 questions techniques liées à l'offre et au métier de la société, 4 à 5 questions RH (dont « pourquoi nous », « parlez-moi d'un échec », la disponibilité), 5 questions à poser, 2 à 4 points d'attention. Les réponses citent des faits réels du CV, jamais inventés. Prétentions : jamais sous ${state.profil?.salaire || "45 k€"} brut annuel.
+Règles : 6 à 8 questions techniques liées à l'offre et au métier de la société, 4 à 5 questions RH (dont « pourquoi nous », « parlez-moi d'un échec », la disponibilité), 5 questions à poser, 2 à 4 points d'attention. Les réponses citent des faits réels du CV, jamais inventés.${salaireMin() ? ` Prétentions : jamais sous ${salaireMin()} brut annuel.` : ""}
 
 ENTRETIEN : ${c.typeEntretien || ""} ${c.dateEntretien || ""}
 POSTE : ${c.poste || ""} chez ${c.entreprise || ""} ${c.groupe ? "(" + c.groupe + ")" : ""}, ${c.ville || ""}. Salaire affiché : ${c.salaire || "non précisé"}.
@@ -5392,7 +5405,7 @@ La lettre s'appuie sur des faits réels du CV choisi. Dans le JSON, sépare les 
 ${letterRules(c)}
 ${messageRules(c)}
 CV DISPONIBLES :
-${cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n")}
+${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n") : fichePourIA()}
 
 ${socText(c)}
 
@@ -5405,7 +5418,7 @@ ${(c.description || "").slice(0, 5000)}`, { cache: false, modelTier: "complex" }
     const ref = state.db.collection("documents").doc(), now = new Date().toISOString();
     const doc = { type: "lettre", nom: `Lettre ${c.entreprise || c.poste}`, domaine: c.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields(c), createdAt: now, updatedAt: now };
     await ref.set(doc);
-    c.cv = cv?.id || c.cv; c.lettre = ref.id; c.historique.push({ date: todayISO(), texte: `CV choisi : ${cv?.nom || ""}. Lettre rédigée pour cette offre.` });
+    c.cv = cv?.id || c.cv; c.lettre = ref.id; c.historique.push({ date: todayISO(), texte: cv ? `CV choisi : ${cv.nom}. Lettre rédigée pour cette offre.` : "Lettre rédigée pour cette offre, d'après ta fiche." });
     c.choixCV = String(r.pourquoi || ""); if (r.message) c.messageCandidature = String(r.message);
     if (await saveCand(c)) { state.docs = state.docs.concat({ id: ref.id, ...doc }); drawCandSum(); toast("CV choisi et lettre prête"); }
   } catch (e) { toast(e?.code === "invalid_json" ? "La lettre n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "Choisir le CV et écrire la lettre"; }
@@ -5890,7 +5903,7 @@ ${messageRules({ motsCles: [] }).replace("les mots-clés techniques de l'offre",
 - "competences" : 6 à 10 exigences de l'offre ; juge "niveau" d'après les compétences déclarées ci-dessous quand elles existent.
 ${compText()}
 CV DISPONIBLES :
-${cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n")}
+${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n") : fichePourIA()}
 
 ${socText({ entreprise: o.entreprise })}
 
@@ -6024,8 +6037,8 @@ function chromePrompt(c, stop = true) {
   if (c.lienPostuler && c.lienPostuler !== url) L.push(`Lien direct pour postuler (site de l'employeur) : ${c.lienPostuler}\n(Si la page de l'offre ne s'ouvre pas ou refuse l'accès, va directement sur ce lien.)`);
   L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
-  L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France ; availability: ${dispo()}, traduit en anglais ; salary expectations: annual gross ; contract: permanent (CDI)). Mon CV et ma lettre sont en anglais.` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
-  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}\n- Poste actuel / titre : ${p.titre || ""}\n- Disponibilité : ${dispo()}\n- Prétentions : ${/brut/i.test(p.salaire || "") ? p.salaire + " minimum" : (p.salaire || "45 k€") + " brut annuel minimum"}\n- Type de contrat recherché : CDI${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
+  L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France ; availability: ${dispo()}, traduit en anglais ; ${salaireMin() ? "salary expectations: annual gross ; " : ""}contract: permanent (CDI)). Mon CV et ma lettre sont en anglais.` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
+  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}\n- Poste actuel / titre : ${p.titre || ""}\n- Disponibilité : ${dispo()}${salaireMin() ? "\n- Prétentions : " + (/brut|net|mois|heure|jour/i.test(salaireMin()) ? salaireMin() + " minimum" : salaireMin() + " brut annuel minimum") : ""}\n- Type de contrat recherché : CDI${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
   L.push(`\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
   if (lt?.contenu) L.push(`\nLettre de motivation complète (si le site demande une lettre en texte et non en fichier) :\n"""\n${lt.contenu}\n"""`);
   L.push(`\nNe paie rien, n'accepte aucune newsletter ni offre commerciale, et ne modifie pas mes autres candidatures.`);

@@ -219,6 +219,16 @@
     try { closeSheet(); } catch {} try { render(); } catch {}
   }
 
+  // 25/12/2026 4e passe : « Arrêter mon agent » (carte Coach+) = le même « Tout arrêter », en un geste
+  async function arreter() {
+    const patch = { recherche: { ...R(), mode: "arret", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
+    const vp = veillePatch("arret"); if (vp) patch.veille = vp;
+    const ok = await saveProfil(patch, "Ton agent est arrêté : aucune candidature ne part");
+    if (ok) try { render(); } catch {}
+    return ok;
+  }
+  Object.assign(window.jobelloRecherche, { arreter, reprendre: feuilleReprise });
+
   /* ---------- Accueil : bandeau ---------- */
   function bandeau() {
     const home = document.getElementById("v-accueil"); if (!home || !state.loaded) return;

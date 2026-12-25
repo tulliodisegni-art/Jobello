@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
+import { agentArrete } from "./arret.mjs";
 
 const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
 const REDACTEUR = process.env.CHERCHEUR_REDACTEUR || "claude-sonnet-5-5";
@@ -127,6 +128,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const profil = (L.find((d) => d.path === "profil/main") || {}).data || {};
   const rech = profil.recherche || {};
   if (["pause", "arret"].includes(rech.mode) || (profil.veille && profil.veille.active === false)) return { ignore: "recherche en pause" };
+  if (agentArrete(profil) === "accord") return { ignore: "accord IA retiré" };   // 25/12/2026 4e passe : rien ne part chez Claude
   const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
   if (!cv || cv.texte.length < 200) return { ignore: "pas de CV de base" };
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
