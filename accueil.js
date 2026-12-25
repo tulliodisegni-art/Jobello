@@ -101,7 +101,7 @@
       logiciels: f.logiciels ? [...f.logiciels] : comp.filter((x) => /logiciel|cao|outil/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 30),
       langues: [...(f.langues || [])], contrats: [...(f.contrats || ["CDI"])], typeEntreprise: p.prestataires === "non" ? "jamais" : p.prestataires === "oui" && f.typeEntreprise === "jamais" ? "direct" : f.typeEntreprise || "direct", teletravail: f.teletravail || "",
       adresse: p.adresse || "", codePostal: p.codePostal || "", comptes: Object.keys(p.comptes || {}), sites: [...(f.sitesCarriere || [])], claude: f.claude || "",
-      jobs: (f.jobs || []).map((j) => ({ ...j })), trajetMax: c.trajetMax || "", permis: f.permis || "", deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "",
+      jobs: (f.jobs || []).map((j) => ({ ...j })), trajetMax: c.trajetMax || "", permis: f.permis || "", deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "", tempsPartiel: f.tempsPartiel === true, interruption: f.interruption || "",
       // alternants et stagiaires (17/12/2026, etudiant.js)
       objectif: PE() ? PE().objectif(f) : "emploi", ecole: f.ecole || "", diplome: f.diplome || "", periodes: JSON.parse(JSON.stringify(p.periodes || [])),
     };
@@ -220,6 +220,27 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (F.secteurs.length) F.secteurs = F.secteurs.map((s) => SECTEURS.find((x) => normTxt(x) === normTxt(s)) || s);
     return n;
   }
+  /* 25/12/2026 4e passe : le CV importé est rangé dans « Mes CV » dès sa lecture (« Plus tard » ne le perd plus).
+     Le même texte n'est jamais rangé deux fois ; « Enregistrer » reprend ce document. */
+  let rangement = Promise.resolve("");
+  function rangerCV() {
+    const file = cvFile, contenu = cvText;
+    if (!state.db || !contenu) return;
+    rangement = rangement.then(async () => {
+      const deja = state.docs.find((d) => d.type === "cv" && !d.adapte && d.contenu === contenu);
+      if (deja && (deja.assetId || !file)) return deja.id;
+      const now = new Date().toISOString(), doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu, source: "fiche", createdAt: now, updatedAt: now };
+      if (file && state.assets) { try { const up = await state.assets.upload(file); Object.assign(doc, { assetId: up.id, fichier: file.name, pdfAJour: true, pdfGenere: false }); } catch {} }
+      const ref = deja ? state.db.collection("documents").doc(deja.id) : state.db.collection("documents").doc();
+      if (deja) doc.createdAt = deja.createdAt || now;
+      await ref.set(doc);
+      state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
+      return ref.id;
+    }).catch(() => "");
+  }
+  // « pas obligatoire en France » : date de naissance ou situation familiale dans l'en-tête du CV
+  const PRIVE = (text) => /date de naissance|\bn[ée](e|\(e\))? le\b|situation (familiale|de famille)/i.test(text) || /\b(mari[ée]e?|c[ée]libataire|pacs[ée]e?|divorc[ée]e?)\b/i.test(String(text).split("\n").slice(0, 12).join("\n"));
+  let conseil = "";
   async function ajouterCV(file) {
     if (!file) return;
     if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) return toast("Choisis ton CV en PDF");
@@ -227,7 +248,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     try {
       const text = await textePdf(file);
       if (text.replace(/\s/g, "").length < 80) { busy = false; found = "Je n'arrive pas à lire le texte de ce PDF (CV scanné ou en image ?). Remplis la fiche à la main, ou colle le texte de ton CV ci-dessous."; step = 0; draw(); return; }
-      cvFile = file; cvText = text;
+      cvFile = file; cvText = text; rangerCV();
+      conseil = PRIVE(text) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : "";
       const avant = JSON.stringify(F), avantF = JSON.parse(avant), devine = lireTexte(text);
       fusion(devine);
       let ia = false;
@@ -245,7 +267,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   }
   function collerTexte(text) {
     if (String(text || "").trim().length < 80) return toast("Colle tout le texte de ton CV");
-    cvText = text.trim(); cvFile = null; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
+    cvText = text.trim(); cvFile = null; rangerCV(); conseil = PRIVE(cvText) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : ""; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
   }
 
   /* ---------- La fiche ---------- */
@@ -266,20 +288,20 @@ ${text.slice(0, 12000)}`, { cache: false });
   const toggles = (key, list) => `<div class="fi-chips" role="group">${list.map((x) => `<button type="button" data-fi-tog="${key}" data-v="${esc(x)}" aria-pressed="${F[key].includes(x)}">${esc(x)}</button>`).join("")}</div>`;
   const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}></div>`;
   const choix = (k, label, list) => `<div class="field"><label for="fi-${k}">${label}</label><select id="fi-${k}" data-fi="${k}">${opts(list, F[k])}</select></div>`;
-  /* 25/12/2026 4e passe : stages et jobs (quoi, où, quand), recopiés tels quels par « Refaire mon CV » */
+  /* 25/12/2026 4e passe : expériences, jobs, bénévolat (quoi, où, quand), recopiés tels quels par « Refaire mon CV » */
   const lignesJobs = (l) => (l || []).filter((j) => j && (String(j.quoi || "").trim() || String(j.ou || "").trim())).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · "));
-  const blocJobs = () => `<div class="field"><span class="lbl">Stages et jobs (si tu en as)</span><p class="fi-note">Seulement ce que tu as vraiment fait : « Refaire mon CV » l'écrit dans la rubrique Expérience.</p>
-      ${[0, 1, 2].map((i) => { const j = (F.jobs || [])[i] || {}, c = (k, label, ph) => `<input data-fi-job="${i}:${k}" value="${esc(j[k] || "")}" placeholder="${ph}" aria-label="${label} (stage ou job ${i + 1})"${k === "quoi" ? ' style="grid-column:1/-1"' : ""}>`;
-        return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">${c("quoi", "Quoi", ["Quoi (ex. vendeur, job d'été)", "Quoi (ex. stage d'observation)", "Quoi"][i])}${c("ou", "Où", "Où")}${c("quand", "Quand", "Quand (ex. été 2025)")}</div>`; }).join("")}</div>`;
+  const blocJobs = () => `<div class="field"><span class="lbl">Expériences, jobs, bénévolat (si tu en as)</span><p class="fi-note">Seulement ce que tu as vraiment fait : « Refaire mon CV » l'écrit dans la rubrique Expérience.</p>
+      ${[0, 1, 2].map((i) => { const j = (F.jobs || [])[i] || {}, c = (k, label, ph) => `<input data-fi-job="${i}:${k}" value="${esc(j[k] || "")}" placeholder="${ph}" aria-label="${label} (expérience ${i + 1})"${k === "quoi" ? ' style="grid-column:1/-1"' : ""}>`;
+        return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">${c("quoi", "Quoi", ["Quoi (ex. vendeur, job d'été)", "Quoi (ex. trésorerie d'une association, bénévolat)", "Quoi (ex. stage d'observation)"][i])}${c("ou", "Où", "Où")}${c("quand", "Quand", "Quand (ex. été 2025)")}</div>`; }).join("")}</div>`;
   function corpsEtape(st) {
     if (st === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes, prépare tes candidatures avec Claude${owner() || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " et les envoie pour toi" : ""}. Ça prend 5 minutes, et tout reste modifiable.</p>
       <div class="fi-cv"><b>Ajouter mon CV actuel</b><p>Je le lis et je remplis la fiche pour toi : tu n'as plus qu'à vérifier. Ton CV est aussi rangé dans « Mes CV ».</p>
         <div class="row"><label class="btn primary" for="fi-file">${busy ? "Lecture…" : "Choisir mon CV (PDF)"}</label><input type="file" id="fi-file" accept="application/pdf,.pdf" hidden></div></div>
-      ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : ""}
+      ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : state.docs.some((d) => d.type === "cv" && d.source === "fiche") ? `<p class="fi-found">Ton CV est déjà rangé dans « Mes CV » : pas besoin de le redonner.</p>` : ""}
       <details><summary class="fi-note" style="cursor:pointer">Mon CV n'est pas en PDF : coller son texte</summary><textarea id="fi-paste" rows="6" placeholder="Colle ici tout le texte de ton CV"></textarea><div class="row" style="margin-top:6px"><button type="button" class="small" data-fi-paste>Lire ce texte</button></div></details>
       <p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`;
     if (st === 1) { const ph = state.profil?.photoAssetId;
-      return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}
+      return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}${conseil ? `<p class="fi-note">${esc(conseil)}</p>` : ""}
       <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobolino prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
         <label class="btn small${ph ? "" : " primary"}" for="fi-photo-in">${busy === "photo" ? "Envoi…" : ph ? "Changer" : "Ajouter"}</label><input type="file" id="fi-photo-in" accept="image/png,image/jpeg" hidden></div>
       <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
@@ -290,12 +312,14 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Technicien méthodes, assistant RH, développeur web…")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP, Master génie mécanique")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${champ("titre", "Ton métier", "ex. Ingénieur mécanique, comptable, aide-soignante…")}${choix("experience", "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
       <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Vendeuse, comptable, ingénieur d'études")}</div>
       ${blocJobs()}
+      <div class="field"><label for="fi-interruption">Une pause dans ton parcours ? (congé parental, maladie, voyage…)</label><input id="fi-interruption" data-fi="interruption" value="${esc(F.interruption)}" placeholder="Facultatif, ex. congé parental de 2019 à 2025"><p class="fi-note">Si tu l'écris, tes lettres et tes entretiens en tiennent compte.</p></div>
       <div class="field"><span class="lbl">Les secteurs qui t'intéressent</span>${chips("secteurs", SECTEURS, "Autre secteur")}</div>`;
     if (st === 3) return `<p class="fi-lead">Garde seulement ce que tu sais vraiment faire : l'appli ne t'attribuera jamais une compétence que tu n'as pas. Tu pourras préciser ton niveau dans « Mes compétences ».</p>
       <div class="field"><span class="lbl">Ce que tu sais faire</span>${chips("competences", [], "ex. Accueil des clients, gestion des stocks")}</div>
       <div class="field"><span class="lbl">Les logiciels et outils que tu utilises</span>${chips("logiciels", [], "ex. Excel, logiciel de caisse, SAP…")}</div>
       <div class="field"><span class="lbl">Tes langues</span>${chips("langues", ["Anglais (courant)", "Anglais (notions)", "Espagnol (notions)", "Allemand (notions)"], "ex. Italien (courant)")}</div>`;
-    if (st === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}</div>
+    if (st === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}
+        <label style="display:flex;gap:10px;align-items:center;margin-top:10px;min-height:44px;cursor:pointer"><input type="checkbox" data-fi-coche="tempsPartiel"${F.tempsPartiel ? " checked" : ""} style="width:auto;min-height:0;flex:none"> Je cherche un temps partiel</label></div>
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       ${etu() && PE() ? `<div class="field"><span class="lbl">${F.objectif === "stage" ? "Ton stage" : "Ton alternance"} : quand, combien de temps, à quel rythme</span><p class="fi-note">Tes CV et tes lettres le diront tout seuls, et se mettront à jour si tu changes les dates.</p>${PE().html(F.periodes, () => { garder(); draw(); }, F.objectif)}</div>` : ""}
       <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 1 900 € net par mois, ou 30 000 € brut par an")}</div>
@@ -314,10 +338,10 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (st === I_PORTFOLIO) return window.jobelloPortfolioEtape ? window.jobelloPortfolioEtape() : `<p class="fi-lead">Tu pourras ajouter ton portfolio dans « CV & lettres ».</p>`;
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
-      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · "))}${L("Postes visés", F.postes.join(", "))}${L("Secteurs", F.secteurs.join(", "))}${L("Stages et jobs", lignesJobs(F.jobs).join(" ; "))}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Contrat", F.contrats.join(", "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
+      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · "))}${L("Postes visés", F.postes.join(", "))}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel"].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
       ${!claudeOk() ? `<p class="fi-found">Il te manque Claude (étape « Ton Claude ») : c'est lui qui prépare et envoie tes candidatures.</p>` : ""}
       ${!F.postes.length ? `<p class="fi-found">Ajoute au moins un poste visé (écran « Toi et ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
-      ${cvFile || cvText ? `<p class="fi-note">Ton CV sera rangé dans « Mes CV » sous le nom « Mon CV actuel ».</p>` : ""}`;
+      ${cvFile || cvText ? `<p class="fi-note">Ton CV est rangé dans « Mes CV ».</p>` : ""}`;
   }
   /* Choix de Tullio (24/12/2026) : la fiche en 4 écrans au lieu de 9. « Tes comptes » et « Portfolio » sortent du parcours
      (ils restent dans Plateformes et dans Moi) ; « Ton Claude » n'apparaît que s'il n'est pas encore branché ;
@@ -358,6 +382,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (t.id === "fi-file" && e.type === "change") return ajouterCV(t.files[0]);
     if (t.id === "fi-photo-in" && e.type === "change") return photo(t.files[0]);
     if (t.dataset?.fi) { F[t.dataset.fi] = t.value; if (e.type === "change") garder(); }
+    if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); }
     if (t.dataset?.fiJob) { const [i, k] = t.dataset.fiJob.split(":"), L = [0, 1, 2].map((n) => ({ ...(F.jobs || [])[n] })); L[+i][k] = t.value; F.jobs = L; if (e.type === "change") garder(); }
   }
   async function photo(file) {
@@ -405,12 +430,10 @@ ${text.slice(0, 12000)}`, { cache: false });
     btn.disabled = true; btn.textContent = "Enregistrement…";
     const now = new Date().toISOString(), p = state.profil || {}, f0 = p.fiche || {};
     try {
-      let cvDocId = f0.cvDocId || "";
-      if (cvFile || cvText) {
-        const doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu: cvText, source: "fiche", createdAt: now, updatedAt: now };
-        if (cvFile && state.assets) { try { const up = await state.assets.upload(cvFile); Object.assign(doc, { assetId: up.id, fichier: cvFile.name, pdfAJour: true, pdfGenere: false }); } catch {} }
-        const ref = state.db.collection("documents").doc(); await ref.set(doc); cvDocId = ref.id;
-      }
+      // le CV importé est déjà rangé (rangerCV) ; on le relance si le rangement avait échoué
+      if (cvFile || cvText) rangerCV();
+      const range = await rangement;
+      const cvDocId = (cvFile || cvText ? range : f0.cvDocId) || f0.cvDocId || (state.docs.find((d) => d.type === "cv" && !d.adapte && d.source === "fiche") || {}).id || "";
       // compétences : on ajoute seulement celles qui manquent, sans toucher aux niveaux déjà donnés
       const comp = (p.competencesDetail || []).filter((x) => x && x.nom).map((x) => ({ ...x })), deja = new Set(comp.map((x) => normTxt(x.nom)));
       const src = cvFile || cvText ? "d'après ton CV" : "ta fiche";
@@ -418,7 +441,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       F.logiciels.forEach((x) => add(x, "Logiciels et outils")); String(F.permis || "").split(/[,;]\s*/).filter(Boolean).forEach((x) => add(x.trim(), "Permis et CACES")); F.competences.forEach((x) => add(x, "Savoir-faire")); F.langues.forEach((x) => add(x, "Langues"));
       const fiche = { version: 2, faite: f0.faite || now, maj: now, source: cvFile ? "cv" : cvText ? "texte" : "main", cvDocId,
         ville: F.ville, experience: F.experience, etudes: F.etudes, secteurs: F.secteurs, competences: F.competences, logiciels: F.logiciels, langues: F.langues, permis: F.permis || "",
-        jobs: (F.jobs || []).filter((j) => lignesJobs([j]).length), contrats: F.contrats, typeEntreprise: F.typeEntreprise, teletravail: F.teletravail, disponibilite: F.disponibilite, eviter: F.eviter,
+        jobs: (F.jobs || []).filter((j) => lignesJobs([j]).length), contrats: F.contrats, typeEntreprise: F.typeEntreprise, teletravail: F.teletravail, disponibilite: F.disponibilite, eviter: F.eviter, tempsPartiel: !!F.tempsPartiel, interruption: String(F.interruption || "").trim(),
         sitesCarriere: F.sites, claude: F.claude, objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "" };
       // comptes cochés : même format que « Plateformes » (id → date de création notée)
       const comptes = { ...(p.comptes || {}) };
@@ -427,7 +450,10 @@ ${text.slice(0, 12000)}`, { cache: false });
       [["nom", "nom"], ["email", "email"], ["telephone", "telephone"], ["linkedin", "linkedin"], ["titre", "titre"], ["salaire", "salaire"], ["adresse", "adresse"], ["codePostal", "codePostal"]].forEach(([k, pk]) => { if (String(F[k] || "").trim() || !p[pk]) patch[pk] = String(F[k] || "").trim(); });
       if (F.ville && !p.mobilite) patch.mobilite = F.ville;
       if (F.ville && !p.ville) patch.ville = F.ville.replace(/\s*\(.*\)\s*/g, "").trim();
-      if (F.disponibilite && !p.disponibilite) patch.disponibilite = F.disponibilite === "Tout de suite" ? "Disponible immédiatement" : "Disponible " + F.disponibilite.toLowerCase();
+      const phraseDispo = (v) => !v ? "" : v === "Tout de suite" ? "Disponible immédiatement" : "Disponible " + v.toLowerCase();
+      if (F.disponibilite && !p.disponibilite) patch.disponibilite = phraseDispo(F.disponibilite);
+      // 25/12/2026 4e passe : changée ou remise à « À préciser » dans la fiche : la phrase qui en venait suit
+      else if (f0.disponibilite && F.disponibilite !== f0.disponibilite && p.disponibilite === phraseDispo(f0.disponibilite)) patch.disponibilite = phraseDispo(F.disponibilite);
       if (!(await saveProfil(patch, "Ta fiche est enregistrée"))) { btn.disabled = false; btn.textContent = "Enregistrer ma fiche"; return; }
       if (etu() && PE()) await PE().enregistrer(F.periodes); // périodes de stage / alternance → profil, disponibilité, CV et lettres
       cvFile = null; cvText = "";
@@ -503,6 +529,8 @@ ${text.slice(0, 12000)}`, { cache: false });
         consigne: "CV d'étudiant : ligne 3 = la ligne « ligne3 », puis les coordonnées ; rubriques dans l'ordre PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES ; une page." } : {};
       et.regle = "N'invente aucun poste, employeur, date, diplôme ni compétence : ce qui manque n'apparaît pas."; // 25/12/2026 4e passe
       et.jobs = lignesJobs(fiche()?.jobs);
+      et.tempsPartiel = fiche()?.tempsPartiel === true; et.interruption = String(fiche()?.interruption || "").trim();
+      if (et.jobs.length || et.interruption) et.regle += " Expériences, jobs, bénévolat et pause dans le parcours : en parler honnêtement, sans s'excuser, ne rien inventer.";
       try { await state.db.doc("demandes/cv").set({ statut: "en_attente", demandeLe: new Date().toISOString(), ...et }); }
       catch { return toast("La demande n'a pas pu partir. Réessaie."); }
       cvDem = { statut: "en_attente" }; panneaux();
@@ -522,7 +550,7 @@ Chaque expérience : une ligne « Intitulé · Société · AAAA - AAAA », puis
 Garde toutes les expériences et tous les faits. N'ajoute aucune compétence, aucun chiffre ni aucun fait absent du CV ou de la fiche.
 N'invente jamais un poste, un employeur ni une date : si l'un manque, écris la ligne sans lui. Une rubrique sans contenu est omise. Réponds uniquement par le texte du CV.
 
-FICHE : métier ${p.titre || ""} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; permis et CACES ${f.permis || ""} ; stages et jobs ${lignesJobs(f.jobs).join(" | ")} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
+FICHE : métier ${p.titre || ""} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; permis et CACES ${f.permis || ""} ; expériences, jobs, bénévolat ${lignesJobs(f.jobs).join(" | ")} ; pause dans le parcours ${f.interruption || ""} (en parler honnêtement, sans s'excuser, ne rien inventer ; rien si vide)${f.tempsPartiel ? " ; je cherche un temps partiel" : ""} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
 
 CV ACTUEL :
 ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
@@ -534,6 +562,8 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
     editDoc(null, "cv");
     const nom = $("#d-nom"), ct = $("#d-contenu"); if (nom) nom.value = "CV refait"; if (ct) ct.value = texte;
     $("#cv-fab")?.remove();
+    // 25/12/2026 4e passe : un CV écrit par l'appli n'est pas enregistré : fermer demande « Fermer sans enregistrer ? »
+    setTimeout(() => { if ($("#d-nom")) $("#overlay").__vals = "non enregistré"; }, 0);
     // 25/12/2026 4e passe : sans emploi écrit, on le demande au lieu d'en inventer
     const sansEmploi = !/^(EXPÉRIENCE|EXPERIENCE|PROJETS)/m.test(texte);
     if (sansEmploi && ct) ct.closest(".field").insertAdjacentHTML("beforebegin", `<p class="tip" role="status">Il manque tes emplois. Ajoute dans le texte un titre EXPÉRIENCE PROFESSIONNELLE, puis pour chacun : le métier, l'employeur, les années et ce que tu y faisais. Jobolino n'en invente aucun.</p>`);
