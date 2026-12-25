@@ -250,6 +250,9 @@
     if (!ready()) return;
     const cur = await relireListe(GK);
     if (fraiches(cur && cur.liste).some(aRetenir)) await ecrireGardees((L) => L.forEach((g) => { if (aRetenir(g)) g.sansEnvoi = true; }));
+    // 25/12/2026 4e passe (tour 9) : pareil pour les fiches du chercheur Coach+ pas encore confiées (pas dans demandes/gardees)
+    const libre = (c) => c.statut === "a_envoyer" && !!(c.coachplus && c.coachplus.auto) && !(c.envoi && c.envoi.statut) && !c.sansEnvoi;
+    for (const c of (state.cands || []).filter(libre)) await surFiche(c, (x) => (libre(x) ? { sansEnvoi: true } : null));
   };
   /* 25/12/2026 4e passe (tour 8) : « Plus tard » / « ↶ » : si un autre appareil a repris l'offre, elle ne « reviendra » pas :
      on le dit. Pas encore confiée, elle devient « dossier seulement ». Renvoie les offres parties ailleurs. */
@@ -662,7 +665,7 @@
     try {
       const c = cand(id); if (!c) return r;
       // Coach+ : offre gardée d'un swipe dont le dossier se prépare encore (pas encore confiée à l'agent)
-      const cpAttente = !c.envoi && c.statut === "a_envoyer" && !!(window.jobelloCoachPlus && window.jobelloCoachPlus()) && ((c.coachplus && c.coachplus.auto) || !!(window.jobelloCoachPlusGarde && window.jobelloCoachPlusGarde(c.lien)));
+      const cpAttente = !c.envoi && !c.sansEnvoi && c.statut === "a_envoyer" && !!(window.jobelloCoachPlus && window.jobelloCoachPlus()) && ((c.coachplus && c.coachplus.auto) || !!(window.jobelloCoachPlusGarde && window.jobelloCoachPlusGarde(c.lien)));
       const e = c.envoi || (cpAttente ? { statut: "preparation" } : null);
       // 25/12/2026 4e passe : dossier « Préparer mon dossier » prêt : un abonné Coach+ peut le confier ensuite à son agent
       // en veille, rien ne la confie tout seul : le même bouton quand son dossier est prêt

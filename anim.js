@@ -42,7 +42,7 @@
   });
 
   /* ---------- 1. Maintenir pour supprimer ---------- */
-  const DUREE = 800;
+  const DUREE = 1500; // 25/12/2026 4e passe : 1,5 s, un toucher lent ne supprime pas
   let appui = null, avaler = false;
 
   // La suppression tout de suite : on répond « oui » à la question de confirmation, le temps d'un seul clic.
@@ -68,9 +68,12 @@
     vide.onfinish = () => a.jauge.remove();
     // Lâché après un appui long : Android n'envoie alors pas de clic. On le rend, pour retrouver l'action d'avant.
     if (clicRendu && Date.now() - a.debut > 350) {
-      let vu = false; const noter = () => (vu = true);
-      a.b.addEventListener("click", noter);
-      setTimeout(() => { a.b.removeEventListener("click", noter); if (!vu && a.b.isConnected && !a.b.disabled) a.b.click(); }, 120);
+      // 25/12/2026 4e passe : écouté sur window en capture : postuler.js arrête le clic avant le bouton, il n'était pas vu et un 2e
+      // clic valait confirmation. Un toucher = un clic au plus : un vrai clic arrivé après celui rendu ne compte pas.
+      const noter = (ev) => { if (a.b.contains(ev.target)) vu = true; };
+      let vu = false;
+      addEventListener("click", noter, true);
+      setTimeout(() => { removeEventListener("click", noter, true); if (!vu && a.b.isConnected && !a.b.disabled) { avaler = true; a.b.click(); } }, 120);
     }
   }
   addEventListener("pointerdown", (e) => {
