@@ -579,7 +579,7 @@
     $(d, "#jb-imp").onclick = () => $(d, "#jb-file").click();
     $(d, "#jb-file").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return; const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Import en cours…";
-      try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} éléments importés.`; window.jobelloRefresh(); }
+      try { const n = await importData(JSON.parse(await f.text()), (m) => (err.textContent = m)); err.textContent = `C'est fait : ${n} élément${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}.`; window.jobelloRefresh(); }
       catch (x) { err.className = "err"; err.textContent = "Import impossible : " + (x.message || x); }
     };
     $(d, "#jb-exp").onclick = async () => {
@@ -590,8 +590,8 @@
         const n = Object.keys(data.docs || {}).length, m = data.fichiersManquants;
         if (m) {
           err.className = "err";
-          err.textContent = `Attention, export incomplet : ${m.liste ? "la liste de tes fichiers n'a pas pu être lue, tes fichiers (CV, lettres, documents) ne sont pas tous joints" : m.nombre > 1 ? m.nombre + " fichiers n'ont pas pu être joints" : "1 fichier n'a pas pu être joint"}. Le fichier téléchargé contient tes ${n} éléments. Réessaie avec du réseau avant de supprimer quoi que ce soit.`;
-        } else err.textContent = `C'est prêt : ${n} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
+          err.textContent = `Attention, export incomplet : ${m.liste ? "la liste de tes fichiers n'a pas pu être lue, tes fichiers (CV, lettres, documents) ne sont pas tous joints" : m.nombre > 1 ? m.nombre + " fichiers n'ont pas pu être joints" : "1 fichier n'a pas pu être joint"}. Le fichier téléchargé contient ${n > 1 ? "tes " + n + " éléments" : n + " élément"}. Réessaie avec du réseau avant de supprimer quoi que ce soit.`;
+        } else { const nf = Object.keys(data.blobs || {}).length; err.textContent = `C'est prêt : ${n} élément${n > 1 ? "s" : ""} et ${nf} fichier${nf > 1 ? "s" : ""}.`; }
       } catch (x) { err.className = "err"; err.textContent = (!navigator.onLine || /failed to fetch|networkerror|load failed/i.test(String(x && x.message || x))) ? "Pas de connexion : réessaie quand le réseau revient." : "Export impossible : " + (x.message || x); }
     };
   };
