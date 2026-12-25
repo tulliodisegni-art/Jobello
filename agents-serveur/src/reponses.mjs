@@ -120,7 +120,8 @@ export function validerSeul(c, profil, cands, avant = null) {
   const draft = texteReponse(c, profil, { sansIA: true }).trim();
   const slots = (R.creneaux || []).filter((x) => x.on).map((x) => slotLabel(x, false, profil).replace(/^le /, ""));
   const objet = String(R.objetRecu || "").trim() || `Entretien, ${c.poste || ""}`;   // l'objet du recruteur, pas celui de l'IA
-  c.reponseMail = { ...R, objet, draft, valide: true, valideLe: new Date().toISOString(), auto: true, envoyeAuto: true, creneauxProposes: slots };
+  const le = new Date().toISOString();   // seulLe = valideLe : validée par la case, pas par la personne (gmail.mjs)
+  c.reponseMail = { ...R, objet, draft, valide: true, valideLe: le, seulLe: le, auto: true, envoyeAuto: true, creneauxProposes: slots };
   if (conflit && c.dateEntretien === R.dateProp) { c.dateEntretien = ""; c.heureEntretien = ""; c.entretienAConfirmer = true; }
   c.historique = [...(c.historique || []), { date: today(), texte: R.mode === "autre" ? `Réponse automatique : tu avais déjà un entretien ce jour-là, autres moments proposés (${slots.join(", ")})` : R.dateProp ? `Réponse automatique : entretien du ${jourMois(R.dateProp)} accepté` : "Réponse automatique : tes disponibilités proposées" }];
   return true;
@@ -173,7 +174,7 @@ export function texteRelance(c, profil) {
 export function aRelancer(cands, profil, moi = []) {
   const miennes = [...moi, profil.email];
   const rech = profil.recherche || {};
-  if (["pause", "arret", "oeil"].includes(rech.mode)) return [];
+  if (["pause", "arret", "oeil", "douce"].includes(rech.mode)) return [];
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe, tour 2 : accord IA retiré = plus aucune relance non plus
   const t = today();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
