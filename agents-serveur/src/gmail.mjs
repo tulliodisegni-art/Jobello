@@ -542,6 +542,10 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         continue;
       }
       if (!okMail(M.a) || relais(M.a)) { c.mailAuto = { ...M, statut: "sans_adresse", valide: false }; await ecrireCand(sb, g.owner, c); continue; }
+      // 25/12/2026 (audit externe) : le même texte est déjà parti à la même personne (validation rejouée depuis une fiche restée ouverte) : pas de 2e envoi
+      if (c.remerciement && String(c.messageMerci || "").trim() === String(M.texteVoulu).trim() && (c.historique || []).some((h) => String(h.texte || "").startsWith(`Mail de remerciement envoyé à ${M.a}`))) {
+        c.mailAuto = { ...M, statut: "envoye", valide: true, texte: M.texteVoulu }; await ecrireCand(sb, g.owner, c); continue;
+      }
       let tente = false;
       try {
         c.mailAuto = { ...M, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);

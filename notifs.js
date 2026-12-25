@@ -134,7 +134,8 @@
   const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); if (window.JB_NATIVE) { clearTimeout(timerP); timerP = setTimeout(() => proposer().catch(() => {}), 4000); } };
   const _render = render;
   render = function () { const r = _render.apply(this, arguments); programmer(); return r; };
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) programmer(); });
+  // 25/12/2026 (audit externe) : appli mise de côté juste après un changement (entretien ou fiche supprimés) : les rappels du serveur suivent tout de suite
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) programmer(); else if (timer) { clearTimeout(timer); timer = 0; syncNow().catch(() => {}); } });
 
   /* ---------- Abonnement de cet appareil ---------- */
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -405,6 +406,11 @@
     else livrerIcs({ date: k.dateVue, heure: k.heureVue || "", ...bornes(k.dateVue, k.heureVue), titre: k.titre || "Entretien chez " + (c.entreprise || ""), lieu: "", lien: "", notes: "Entretien annulé." }, { uid: k.uid, seq, annule: true }, c);
     calNoter(c, { ...k, seq, annule: true });
   }
+  // fiche supprimée : son rendez-vous à venir est encore dans le calendrier (index.html, supprimerCand)
+  // fiche supprimée : ses rappels sont retirés du serveur tout de suite, sans attendre 2,5 s (l'appli peut être fermée aussitôt)
+  window.jbRappelsMaintenant = () => { clearTimeout(timer); timer = 0; return syncNow().catch(() => {}); };
+  window.jbCalActif = (c) => !!(c && c.calendrier && !c.calendrier.annule && !calPasse(c));
+  window.jbCalRetirer = (c) => retirerDuCalendrier(c);
   const calBouton = (c, act, texte, classe) => `<button type="button" class="small ${classe}" data-cal="${esc(c.id || "")}" data-cal-act="${act}">${texte}</button>`;
   const calChoisi = (c) => choixCal() ? `<span class="small muted cal-choisi">${esc(NOMS[choixCal()].replace(/ \(.*/, ""))} · <button type="button" class="linkish" data-cal="${esc(c.id || "")}" data-cal-act="changer">changer</button></span>` : "";
   window.jbCalAlerte = function (c) {

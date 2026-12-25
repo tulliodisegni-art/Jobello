@@ -139,6 +139,7 @@
     if (!c) return;
     if (a === "voir") { const t = box.querySelector("textarea"); t.hidden = !t.hidden; return; }
     if (a === "bloque") { bloque = c.id; return evDraw(); }
+    const copie = structuredClone(c); // coupure : la fiche reprend son état d'avant (audit externe, 25/12/2026)
     if (a === "ok") {
       const d = todayISO(); c.statut = "envoyee"; c.dateEnvoi = d; c.prochaineRelance = addDays(d, 7);
       c.historique = [...(c.historique || []), { date: d, texte: "Candidature envoyée par ton Claude dans Chrome" }];
@@ -150,6 +151,7 @@
       bloque = "";
     }
     if (await saveCand(c)) { toast(a === "ok" ? "Envoyée ✓" : "C'est noté : elle attend ton coup de main"); try { render(); } catch {} evDraw(); }
+    else { Object.keys(c).forEach((k) => delete c[k]); Object.assign(c, copie); try { render(); } catch {} evDraw(); }
   }
   function pageEnvois() {
     if (!new URLSearchParams(location.search).has("envois")) return;
