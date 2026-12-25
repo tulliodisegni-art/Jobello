@@ -543,7 +543,7 @@
   function drawTel(ov, L, lancer) {
     ov.classList.add("tl-ov");
     const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
-    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
+    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
     const x = vue === "detail" || L.length === 1 ? L.find((i) => i.id === sel) || (L.length === 1 ? L[0] : null) : null;
     const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
     ov.dataset.tlCle = cle;
@@ -582,7 +582,7 @@
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
     }
-    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">📨</span><b>Aucun agent au travail</b><span>Swipe des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
+    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Swiper des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
     ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>

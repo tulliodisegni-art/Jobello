@@ -42,7 +42,8 @@
     return c.length && c.every((x) => x === "Alternance" || x === "Stage") ? (c.includes("Alternance") ? "alternance" : "stage") : "emploi";
   }
   const etudiant = (fiche) => objectif(fiche) !== "emploi";
-  const vide = (type) => ({ id: nid(), type: type === "stage" ? "stage" : "alternance", debut: "", duree: type === "stage" ? 6 : 24, rythme: "", convention: type === "stage" });
+  // 25/12/2026 4e passe : aucune durée choisie à la place de la personne (« À préciser »)
+  const vide = (type) => ({ id: nid(), type: type === "stage" ? "stage" : "alternance", debut: "", duree: 0, rythme: "", convention: type === "stage" });
 
   /* « une alternance de 24 mois à partir de septembre 2027, au rythme de 3 semaines en entreprise et 1 semaine à l'école » */
   function phraseUne(p) {
@@ -58,7 +59,7 @@
     if (p.rythme) s += `, au rythme de ${String(p.rythme).trim().replace(/,\s*/, " et ")}`;
     return s;
   }
-  const utiles = (list) => (list || []).filter((p) => p && (p.debut || p.duree) && (!p.debut || !finYM(p) || finYM(p) >= ceMois()));
+  const utiles = (list) => (list || []).filter((p) => p && (p.debut || p.duree || p.rythme) && (!p.debut || !finYM(p) || finYM(p) >= ceMois()));
   function phrase(list) {
     const L = utiles(list === undefined ? state.profil?.periodes : list).slice(0, 2).map(phraseUne);
     return L.length > 1 ? `${L[0]}, puis ${L[1]}` : L[0] || "";
@@ -109,7 +110,7 @@
   /* Enregistre les périodes (et la phrase qui va dans les CV et lettres), puis met les documents à jour */
   async function enregistrer(list, extra) {
     const p = state.profil || {}, ancien = p.periodesTexte || "";
-    const propre = (list || []).filter((x) => x && (x.debut || x.duree)).map((x) => ({ id: x.id || nid(), type: x.type === "stage" ? "stage" : "alternance", debut: x.debut || "", duree: Number(x.duree) || 0, rythme: x.type === "stage" ? "" : String(x.rythme || "").trim(), convention: x.type === "stage" && !!x.convention }));
+    const propre = (list || []).filter((x) => x && (x.debut || x.duree || x.rythme)).map((x) => ({ id: x.id || nid(), type: x.type === "stage" ? "stage" : "alternance", debut: x.debut || "", duree: Number(x.duree) || 0, rythme: x.type === "stage" ? "" : String(x.rythme || "").trim(), convention: x.type === "stage" && !!x.convention }));
     const nouveau = phrase(propre);
     const patch = { ...(extra || {}), periodes: propre, periodesTexte: nouveau };
     if (nouveau) patch.disponibilite = dispo(propre);
@@ -150,7 +151,7 @@
     if (k === "convention") p.convention = el.checked;
     else if (k === "duree") p.duree = Number(el.value) || 0;
     else p[k] = el.value;
-    if (k === "type") { p.duree = el.value === "stage" ? 6 : 24; p.convention = el.value === "stage"; if (el.value === "stage") p.rythme = ""; return cur.redraw(); }
+    if (k === "type") { p.duree = 0; p.convention = el.value === "stage"; if (el.value === "stage") p.rythme = ""; return cur.redraw(); }
     // le reste : on change seulement la phrase d'aperçu (redessiner pendant un « blur » ferait perdre le clic suivant)
     const it = el.closest("[data-pe-i]"); let t = it.querySelector(".pe-txt");
     if (!t) { t = document.createElement("p"); t.className = "pe-txt"; it.appendChild(t); }

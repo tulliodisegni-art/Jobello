@@ -25,7 +25,8 @@
 
   /* ========== 1. Envoyer mes dossiers à la suite ========== */
   const serie = { on: false, ids: [], i: 0, done: {} };
-  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send").map((x) => x.c.id);
+  // 25/12/2026 4e passe : la série ne compte que les dossiers vraiment prêts (lettre et CV), comme la phrase l'annonce
+  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send" && x.c.lettre && (x.c.cvAdapte || x.c.cv)).map((x) => x.c.id);
   const candOf = (id) => state.cands.find((x) => x.id === id);
   const reste = () => serie.ids.filter((id) => !serie.done[id] && candOf(id) && candOf(id).statut === "a_envoyer");
 

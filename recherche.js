@@ -251,7 +251,7 @@
     let el = document.getElementById("rj-stop");
     if (!voir) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement("div"); el.id = "rj-stop"; el.className = "rj-stop"; const ref = document.getElementById("home-foot"); ref ? ref.insertAdjacentElement("beforebegin", el) : home.appendChild(el); }
-    el.innerHTML = `<span><b>J'ai trouvé un poste 🎉</b><br>Arrêter de postuler, les veilles et l'abonnement. Tu reprends quand tu veux.</span><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button>`;
+    el.innerHTML = `<span><b>J'ai trouvé un poste 🎉</b><br>Arrêter de postuler et les veilles. Tu reprends quand tu veux.</span><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button>`;
   }
   /* ---------- CV & lettres : panneau « Ma recherche » ---------- */
   function panneau() {

@@ -99,8 +99,7 @@
   const quand = (e) => cpCand(e) ? "tout de suite par ton agent Coach+" : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
-  let chain = Promise.resolve();
-  const queue = (fn) => (chain = chain.then(fn, fn));
+  const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
@@ -113,7 +112,7 @@
     const en = n(["the", "and", "with", "you", "your", "we", "our", "of", "to", "for", "will", "experience", "skills", "engineer", "requirements"]), fr = n(["le", "la", "les", "et", "des", "vous", "nous", "avec", "pour", "une", "du", "est", "dans", "ingénieur", "poste"]);
     return en > fr * 1.5 && en >= 4 ? "en" : "fr"; };
   const postuler = (o, lg = "") => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || state.demandes || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur"));
     const d = liste.find((x) => x.url === o.url || x.cle === offerKey(o));
     if (d) { d.auto = true; if (lg) d.langue = lg; } else liste.push({ url: o.url, cle: offerKey(o), offre: offreOf(o), statut: "en_attente", auto: true, ...(lg ? { langue: lg } : {}), demandeLe: new Date().toISOString() });
@@ -121,18 +120,18 @@
     await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   const annulerDemande = (o) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !((d.url === o.url || d.cle === offerKey(o)) && d.statut === "en_attente" && d.auto));
     const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   /* Retirer une offre swipée de la file (« Mes agents » > Retirer), même si elle est déjà en préparation */
   const retirerDemande = (url) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === url && !(d.candidature && cand(d.candidature))));
     const doc = { ...cur, liste }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
   });
   const pauseDemande = (url, on) => queue(async () => {
-    const cur = (await reread("demandes/dossiers")) || { liste: [] };
+    const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).map((d) => {
       if (d.url !== url) return d;
       const x = { ...d };
@@ -149,7 +148,7 @@
     await state.db.doc("demandes/envois").set({ pauses: cfg.pauses }, { merge: true });
   }
   const marquerVu = (o, retirer) => queue(async () => {
-    const a = (await reread("alertes/jour")) || state.alertes || { offres: [], vus: [] }, k = [o.url, offerKey(o)];
+    const a = (await relireListe("alertes/jour")) || state.alertes || { offres: [], vus: [] }, k = [o.url, offerKey(o)];
     a.vus = retirer ? (a.vus || []).filter((x) => !k.includes(x)) : [...(a.vus || []), ...k].slice(-400);
     await state.db.doc("alertes/jour").set(a); state.alertes = a;
   });
@@ -162,6 +161,8 @@
   const TARD_K = "jb-plustard";
   const tardLus = () => { try { return JSON.parse(localStorage.getItem(TARD_K) || "[]"); } catch { return []; } };
   const noteTard = (url) => { try { const l = tardLus().filter((u) => u !== url); l.push(url); localStorage.setItem(TARD_K, JSON.stringify(l.slice(-200))); } catch {} };
+  // 25/12/2026 4e passe : compte neuf, il n'y a jamais eu d'offre : ne pas dire « plus »
+  const plusRien = () => ((state.alertes?.offres || []).length ? "Plus d'offre à trier pour l'instant" : "Pas encore d'offre à trier");
   const aDefiler = () => { const t = new Set(tardLus()); return openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => t.has(x.url) - t.has(y.url) || isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50)); };
   window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
@@ -193,7 +194,7 @@
       return;
     }
     liste.forEach((o) => enPrep.add(o.url));
-    try { await noterGardees(liste); } catch {}
+    try { await noterGardees(liste); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); return; }
     await reprendreGardees(true);
   }
   /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
@@ -208,13 +209,14 @@
   const fraiches = (l) => (Array.isArray(l) ? l : []).filter((g) => g && g.url && Date.now() - new Date(g.le || 0).getTime() < 7 * 864e5);
   const aFaire = (g) => !g.cand && !g.abandon;
   // offre gardée dans la base (lu par coachplus.js : le dossier prêt part chez l'agent, même préparé sur un autre appareil)
-  window.jobelloGardeeBase = (url) => !!url && fraiches(gardDoc && gardDoc.liste).some((g) => g.url === url && !g.abandon);
+  // « sansEnvoi » : dossier demandé seulement (25/12/2026, 4e passe) : Coach+ ne l'envoie pas
+  window.jobelloGardeeBase = (url) => !!url && fraiches(gardDoc && gardDoc.liste).some((g) => g.url === url && !g.abandon && !g.sansEnvoi);
   const ecrireGardees = (f) => queue(async () => {
-    const cur = (await reread(GK)) || {}, L = fraiches(cur.liste); f(L);
+    const cur = (await relireListe(GK)) || {}, L = fraiches(cur.liste); f(L);
     gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
-  const noterGardees = (liste) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) if (o && o.url && !L.some((g) => g.url === o.url && aFaire(g))) { const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0 }); } });
+  const noterGardees = (liste, sansEnvoi) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(sansEnvoi ? { sansEnvoi: true } : {}) }); } });
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
   // ouverture). Un bouton « Préparer » reste dans « Mes agents » ; lui seul (manuel) repose la question.
@@ -238,13 +240,13 @@
         L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); else enPrep.delete(g.url); });
         const g = L.find((x) => aFaire(x) && !enPause(x.url) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
         if (!g) break;
-        const deja = state.cands.find((c) => c.lien === g.url);
+        const deja = dejaSuivie(g.offre ? { ...g.offre, url: g.url } : { url: g.url });
         if (deja) { await majGardee(g.url, (x) => { x.cand = deja.id; delete x.prend; }); continue; }
         await majGardee(g.url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; });
         if (!offerByUrl(g.url) && g.offre) { try { lastOffers.push({ ...g.offre }); } catch {} }
         const reste = L.filter(aFaire).length;
         if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
-        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"))) || "erreur"; } catch {}
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1 })) || "erreur"; } catch {}
         const c = state.cands.find((x) => x.lien === g.url);
         if (c) { await majGardee(g.url, (x) => { x.cand = c.id; delete x.prend; }); continue; }
         if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
@@ -258,6 +260,44 @@
     } catch {} finally { reprend = false; if (manuel === true) drawPanel(); }
   }
   window.jobelloReprendreGardees = reprendreGardees;
+  /* 25/12/2026 (4e passe) : une offre notée dans demandes/gardees, préparée tout de suite (« Préparer mon dossier », Partager).
+     Appli fermée ou réseau coupé en route : reprendreGardees la termine. Renvoie "ok", "attente", "cache", "annule" ou "erreur". */
+  async function preparerNotee(url, btn) {
+    if (reprend || prepBusy) { toast("Ton dossier sera préparé juste après celui en cours."); return "attente"; }
+    reprend = true; let r = "erreur";
+    try {
+      const g = fraiches(gardDoc && gardDoc.liste).find((x) => x.url === url && aFaire(x));
+      if (g && g.prend && g.prend.qui !== appareil && Date.now() - new Date(g.prend.le).getTime() < PRISE) { toast("Ce dossier se prépare déjà sur un autre appareil."); return "attente"; }
+      try { await majGardee(url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; }); } catch {}
+      try { r = (await prepDossier(url, btn)) || "erreur"; } catch {}
+      const o = offerByUrl(url), c = state.cands.find((x) => x.lien === url) || (o && dejaSuivie(o));
+      if (c) r = "ok";
+      try {
+        await majGardee(url, (x) => {
+          delete x.prend;
+          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur") x.essais = (x.essais || 0) + 1;
+        });
+      } catch {}
+      if (c || r === "annule") enPrep.delete(url);
+      return r;
+    } finally { reprend = false; if (r === "ok") setTimeout(reprendreGardees, 1500); }
+  }
+  const trouverOffre = (url) => { if (offerByUrl(url)) return offerByUrl(url); const d = (state.demandes?.liste || []).find((x) => x.url === url); if (d && d.offre) lastOffers.push({ ...d.offre, url }); return offerByUrl(url); };
+  // Bouton « Préparer mon dossier » (Offres, accueil) : noté avant, pour reprendre si l'appli est fermée pendant que Claude écrit
+  window.jobelloPreparer = async (url, btn) => {
+    const o = trouverOffre(url);
+    if (!o || !ready() || prepBusy || dejaSuivie(o) || (typeof sansCle === "function" && sansCle()) || !(state.sample && state.sample.json)) return prepDossier(url, btn);
+    try { await noterGardees([o], true); } catch (e) { return toast(refusEcriture(e)); }
+    return preparerNotee(url, btn);
+  };
+  // « Préparer les N meilleures » (ciblage.js) dans l'appli : une par une, ici, sans envoi
+  window.jobelloPreparerListe = async (offres) => {
+    offres.forEach((o) => { if (!offerByUrl(o.url)) lastOffers.push(o); });
+    try { await noterGardees(offres, true); } catch (e) { return toast(refusEcriture(e)); }
+    toast(`${offres.length} dossier${offres.length > 1 ? "s" : ""} à préparer : Claude les écrit un par un tant que Jobolino reste ouvert.`);
+    reprendreGardees();
+  };
+  window.jobelloPreparerPartage = { noter: noterGardees, preparer: preparerNotee, demander: (o) => demanderDossier(o) };
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
     try { unlockScroll(); } catch {}
@@ -292,12 +332,12 @@
   function drawDeck() {
     const ov = document.getElementById("sw-ov"); if (!ov || !deck) return;
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
-    const head = `<div class="sw-top"><div><h2>Swipe et ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+    const head = `<div class="sw-top"><div><h2>Fais glisser, ça part</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} ${sansAgents() ? "gardée" : "envoyée"}${deck.oui > 1 ? "s" : ""}${sansAgents() ? "" : " aux agents"}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
-        <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : "Plus d'offre à trier pour l'instant"}</b>
+        <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : plusRien()}</b>
         <span class="muted">${n ? (window.jobelloCoachPlus && window.jobelloCoachPlus() ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « En direct »." : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
         ${n ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
         ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
@@ -308,7 +348,7 @@
       const lc = !!(deck.oui && lancerMode()), lanc = lc && !lien.enCours;
       const depart = relie() ? "Ça part tout de suite." : lc && lien.enCours ? "Tes agents sont déjà au travail : ils prennent aussi ces offres." : lanc ? `Touche ⚡ ci-dessous puis « Exécuter maintenant » : c'est tout. Les agents écrivent CV et lettre, se connectent au site et postulent jusqu'au bout. Si un site te demande de te connecter, tu reçois une notification : tu te connectes sur ton ordi et l'agent continue tout seul. Sans ⚡, ils partent vers ${nextSlot()}.` : `Prochain passage vers ${nextSlot()}.`;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${deck.oui ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
-        <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : "Plus d'offre à trier pour l'instant"}</b>
+        <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : plusRien()}</b>
         <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute 5 fois par jour. Reviens dans quelques heures !"}</span>${masquesHTML()}
         ${lanc ? `<a class="btn primary" href="${tacheURL()}" target="_blank" rel="noopener" data-lancer><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> Lancer mes agents maintenant</a>` : ""}
         ${deck.oui && !parRelais() && !chromeAuto() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
@@ -400,7 +440,7 @@
     // Une candidature partie sort de la liste : elle est déjà suivie plus bas (À faire, suivi). Il ne reste qu'un résumé « N envoyées ».
     const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
-    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Swipe ${n} offre${n > 1 ? "s" : ""}` : "Swipe et ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : "Plus d'offre à trier pour l'instant"}</small></span><span class="ch">›</span></button>`;
+    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const ng = sansAccord() ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>Claude prépare CV et lettre quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
     if (!L.length) return go + prep + lienHTML() + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
@@ -640,7 +680,7 @@
   document.addEventListener("change", async (e) => {
     const s = e.target.closest && e.target.closest('[data-sw="valider"]'); if (!s) return;
     cfg = { ...cfg, valider: s.checked };
-    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Swipe à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
+    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { toast("Réglage non enregistré"); }
   });
   document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
 
@@ -669,21 +709,24 @@
   if (!brut) return;
   try { history.replaceState(null, "", location.pathname + location.hash); } catch {}
   // iPhone : le partage rangé dans le trousseau n'est effacé qu'une fois traité (native.js)
-  const fait = () => { if (window.jbPartageFait) window.jbPartageFait(brut); };
+  const fait = () => { window.jbPartageEnAttente = false; if (window.jbPartageFait) window.jbPartageFait(brut); };
+  window.jbPartageEnAttente = true; // accueil.js : la fiche « Bienvenue » attend la réponse, elle ne passe pas par-dessus
   const m = brut.match(/https?:\/\/[^\s<>"']+/i);
   if (!m) return fait(), setTimeout(() => toast("Partage reçu sans lien d'offre : partage la page de l'offre elle-même."), 1500);
   let url = m[0]; try { const x = new URL(url); [...x.searchParams.keys()].filter((k) => /^(utm_|trk|refId|trackingId|fbclid|gclid)/i.test(k)).forEach((k) => x.searchParams.delete(k)); url = x.href; } catch {}
+  // 25/12/2026 4e passe : lien coupé (« boulanger .com/jobs ») : on prévient au lieu de garder une adresse cassée
+  { let h = ""; try { h = new URL(url).hostname; } catch {} if (!h.includes(".")) return fait(), setTimeout(() => toast("Ce lien est incomplet ou coupé : partage la page de l'offre elle-même."), 1500); }
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
-  function confirmerPartage(o, hote) {
+  function confirmerPartage(o, hote, cp, rate) {
     return new Promise((fin) => {
-      const cp = !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
       openSheet(`<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>Postuler à cette offre ?</h2></div></div>
+        ${rate ? `<p role="alert" style="margin:0 0 10px"><b>${esc(rate)}</b> Ton offre n'est pas encore enregistrée.</p>` : ""}
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
         ${o.titre ? `<p style="margin:0 0 10px">${esc(o.titre)}</p>` : ""}
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature." : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
-        <div class="row"><button type="button" class="primary" data-partage="oui">Oui, je postule</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
+        <div class="row"><button type="button" class="primary" data-partage="oui">${cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");
       const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; clearInterval(veille); ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
       ov.addEventListener("click", clic, true);
@@ -693,7 +736,7 @@
   (async function go(k) {
     if (!pret()) {
       const garde = !!(window.jbPartageGarde && window.jbPartageGarde(brut));
-      if (k === 120) toast(garde ? "Connecte-toi à Jobolino : je te demanderai ensuite pour cette offre." : "Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
+      if (k === 120) toast(window.JB_FENETRE ? "Ouvre Jobolino pour te reconnecter : le lien est gardé." : garde ? "Connecte-toi à Jobolino : je te demanderai ensuite pour cette offre." : "Connecte-toi à Jobolino, puis partage l'offre à nouveau.");
       if (k < 120 || garde) setTimeout(() => go(k + 1), 500);
       return;
     }
@@ -703,19 +746,39 @@
     const o = (typeof offerByUrl === "function" && offerByUrl(url)) || { url, titre: reste.split("\n")[0].slice(0, 140), entreprise: "", ville: "", source: hote || "Partage", description: reste.slice(0, 4000) };
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.
-    const reponse = await confirmerPartage(o, hote);
-    // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
-    if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } return; }
-    try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    // 25/12/2026 (4e passe) : le partage n'est effacé (et le ✓ affiché) qu'une fois l'offre enregistrée pour de vrai.
+    // Réseau coupé : la question revient avec la raison, le partage reste gardé.
+    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
+    const ancienneFile = () => typeof sansCle === "function" && sansCle(); // site sans serveur seulement : jamais l'appli des stores
+    // Le bouton dit ce qui va se passer (« Oui, je postule » avec Coach+, sinon « prépare mon dossier ») : on attend donc de
+    // savoir si Coach+ est actif (5 s au plus ; sans réponse, on ne fait que préparer).
+    for (let k = 0; k < 20 && !(window.jobelloCoachPlusFin && window.jobelloCoachPlusFin() !== undefined); k++) await new Promise((ok) => setTimeout(ok, 250));
+    let rate = "", cp = false;
+    for (;;) {
+      cp = coach();
+      const reponse = await confirmerPartage(o, hote, cp, rate);
+      // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
+      if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } window.jbPartageEnAttente = false; return; }
+      if (ancienneFile()) { if (await P.demander(o)) break; rate = "La demande n'a pas pu être envoyée."; continue; }
+      try { await P.noter([o], !cp); break; } catch (e) { rate = refusEcriture(e); }
+    }
     fait();
-    try {
-      if (typeof offerByUrl === "function" && offerByUrl(url) && typeof prepDossier === "function" && !sansCle()) { await prepDossier(url, document.createElement("button")); return; }
-      await demanderDossier(o);
-      const dit = window.jobelloCoachPlus && window.jobelloCoachPlus()
-        ? "Offre reçue ✓ Son dossier se prépare, puis ton agent envoie la candidature tout seul."
-        : "Offre reçue ✓ Son dossier arrive dans Candidatures d'ici une heure environ.";
-      toast(dit);
-      if (window.jbFenetreFin && !(typeof demandeOf === "function" && !demandeOf(o))) window.jbFenetreFin(dit);
-    } catch { toast("L'offre n'a pas pu être ajoutée. Réessaie."); }
+    if (ancienneFile()) {
+      const dit = "Offre reçue ✓ Son dossier arrive dans Candidatures.";
+      toast(dit); if (window.jbFenetreFin) window.jbFenetreFin(dit);
+      return;
+    }
+    if (cp) try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: [o] })); } catch {}
+    // un lien hors des offres (le cas normal d'un partage) rejoint les offres en mémoire, puis se prépare comme les autres
+    if (!offerByUrl(url)) lastOffers.push(o);
+    // Claude, le CV et la fiche se chargent juste après la liste : on les attend (sinon un dossier sans CV)
+    for (let k = 0; k < 60 && !(state.sample && state.sample.json && state.profilVu && state.docsVu); k++) await new Promise((ok) => setTimeout(ok, 500));
+    const r = state.sample && state.sample.json ? await P.preparer(url, document.createElement("button")) : "erreur";
+    if (r === "attente" || r === "annule") return;
+    if (r !== "ok") return toast("L'offre est gardée : Jobolino reprendra le dossier à sa prochaine ouverture.");
+    const c = state.cands.find((x) => x.lien === url) || dejaSuivie(o);
+    if (cp && c && !(c.envoi && c.envoi.statut) && window.jobelloConfierAgent) { try { await window.jobelloConfierAgent(c.id); } catch {} }
+    const st = c && c.envoi && c.envoi.statut;
+    if (window.jbFenetreFin) window.jbFenetreFin(st === "valide" ? "Dossier prêt ✓ Confié à ton agent." : st === "a_valider" ? "Dossier prêt ✓ Il attend ton OK." : "Dossier prêt ✓");
   })(0);
 })();

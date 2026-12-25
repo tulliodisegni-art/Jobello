@@ -35,6 +35,8 @@
     document.documentElement.classList.add("fenetre");
     const poste = (m) => { try { window.webkit.messageHandlers.fenetre.postMessage(m); } catch (e) {} };
     window.jbFenetreFin = (message) => poste({ type: "fin", message: message || "" });
+    // 25/12/2026 (4e passe) : question répondue et enregistrée (postuler.js). Fermée avant, l'extension garde le lien.
+    window.jbPartageFait = () => poste({ type: "repondu" });
     // « Fermer » pendant « Préparer mon dossier » (fait dans la page) : l'extension demande d'abord confirmation.
     window.jbFenetreOccupe = () => { try { return typeof prepBusy !== "undefined" && !!prepBusy; } catch (e) { return false; } };
     let derniere = null;
@@ -255,6 +257,12 @@
      widget à l'ouverture de l'appli puis quand on la quitte. Rien n'est envoyé sur internet. */
   const Widget = plugin("Widget");
   const propre = (t) => String(t || "").replace(/\s+·\s+/g, ", ").trim();
+  // 25/12/2026 4e passe : le widget garde ce texte plusieurs jours : rien de relatif (« aujourd'hui » serait faux demain)
+  function quandDurable(w) {
+    const le = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return "le " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
+    return String(w || "").replace(/aujourd'hui/i, () => le(0)).replace(/\bdemain\b/i, () => le(1))
+      .replace(/\d+ j de retard/i, "en retard").replace(/\d+ j sans/i, "sans");
+  }
   function donneesWidget() {
     if (typeof state === "undefined" || !state.loaded || typeof homeTasks !== "function") return null;
     const d = new Date(), jour = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -264,7 +272,7 @@
       .map((c) => ({ id: c.id, societe: c.entreprise || "", poste: c.poste || "", date: c.dateEntretien, heure: (c.heureEntretien || "").slice(0, 5), type: propre(c.typeEntretien) }));
     return {
       jour,
-      action: t ? { id: t.c.id, titre: propre(t.t), sous: propre(t.s || t.c.poste), quand: propre(t.w) } : null,
+      action: t ? { id: t.c.id, titre: propre(t.t), sous: propre(t.s || t.c.poste), quand: propre(quandDurable(t.w)) } : null,
       entretiens: ents,
       offres: typeof window.jbOffresATrier === "function" ? window.jbOffresATrier() : 0,
       vide: !state.cands.length
@@ -293,7 +301,8 @@
       essais++;
       let ok = false;
       try { ok = state.loaded && state.cands.some((c) => c.id === id); } catch (e) {}
-      if (ok && typeof openCand === "function") { clearInterval(t); openCand(id); }
+      // 25/12/2026 (4e passe) : jamais par-dessus une saisie (index.html, ouvrirSansEcraser)
+      if (ok && typeof openCand === "function") { clearInterval(t); const c = state.cands.find((x) => x.id === id); ouvrirSansEcraser(() => openCand(id), `À voir : ${c.entreprise || c.poste || "ta candidature"}`); }
       else if (essais > 60) clearInterval(t);
     }, 250);
   }

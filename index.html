@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jobolino">
-<meta name="description" content="Trouve ton prochain job : swipe les offres, Claude écrit ton CV et ta lettre, Jobolino suit tes relances et tes entretiens."><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Jobolino"><meta property="og:title" content="Jobolino · Mes candidatures"><meta property="og:description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:url" content="https://tulliodisegni-art.github.io/Jobello/"><meta property="og:image" content="https://tulliodisegni-art.github.io/Jobello/icons/icon-512.png"><meta name="twitter:card" content="summary">
+<meta name="description" content="Trouve ton prochain job : fais glisser les offres, Claude écrit ton CV et ta lettre, Jobolino suit tes relances et tes entretiens."><meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:site_name" content="Jobolino"><meta property="og:title" content="Jobolino · Mes candidatures"><meta property="og:description" content="Mes candidatures, mes relances et mon planning, au même endroit."><meta property="og:url" content="https://tulliodisegni-art.github.io/Jobello/"><meta property="og:image" content="https://tulliodisegni-art.github.io/Jobello/icons/icon-512.png"><meta name="twitter:card" content="summary">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -31,7 +31,7 @@ var d=document.createElement("div");d.id="jb-wd";d.style.cssText="position:fixed
 d.innerHTML='<b>Ton carnet ne se charge pas</b><div style="font-size:.875rem;color:#56697a;margin:4px 0 10px">Étape : '+window.__jbStep+(window.__jbErr?" · "+String(window.__jbErr).replace(/[<>&]/g,"").slice(0,140):"")+" · "+V+(navigator.onLine===false?" · hors ligne":"")+'</div><div style="display:flex;gap:8px"><button id="jb-wd-r" style="flex:1;font:inherit;font-weight:600;min-height:44px;border:0;border-radius:12px;background:#0E7A5A;color:#fff">Tout recharger</button><button id="jb-wd-x" style="font:inherit;min-height:44px;border:1px solid #bfe3d4;border-radius:12px;background:#fff;color:#0E7A5A;padding:0 14px">Fermer</button></div>';
 document.body.appendChild(d);document.getElementById("jb-wd-r").onclick=window.jbToutRecharger;document.getElementById("jb-wd-x").onclick=function(){d.remove()};}
 setTimeout(montrer,15000);})();</script>
-<script>window.GATE_CFG={app:"jobello",name:"Jobolino",pitch:"Trouve ton prochain job : swipe les offres, Claude écrit ton CV et ta lettre.",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
+<script>window.GATE_CFG={app:"jobello",name:"Jobolino",pitch:"Trouve ton prochain job : fais glisser les offres, Claude écrit ton CV et ta lettre.",url:"https://vvxkkqcmjrwytagbxdfg.supabase.co",key:"sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo",link:"https://tulliodisegni-art.github.io/Jobello/",about:"decouvrir.html",logo:"icons/icon-192.png",accent:"#0E7A5A",isOwner:function(){try{return localStorage.getItem("jb_owner")==="1"||localStorage.getItem("jb_owner_mail")==="1"}catch(e){return false}}};</script><script src="gate.js"></script><script src="mesure.js"></script>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
@@ -1228,6 +1228,36 @@ const safeUrl = (u) => { u = String(u || "").trim(); if (!u) return ""; if (!/^h
 const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
+/* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
+   ou un formulaire ouvert (la saisie était effacée) : un bandeau « Ouvrir » à la place, la personne choisit. */
+function ecranOccupe() {
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file"].includes(a.type)))) return true;
+  return [...document.querySelectorAll(".overlay,.jb-ov,.gt-ov,.nt-ov,.cp-ov,.sw-ov,.pj-ov,.en-ov,.co-ov,.dv-ov,.rp-ov,.ev-ov,.cpt-ov,.ts-fond,dialog[open],[aria-modal=true]")].some((el) => el.getClientRects().length > 0);
+}
+// Ouverture demandée par la personne (bandeau, bouton « Ouvrir ») : une saisie non enregistrée n'est jamais perdue sans son accord
+function ouvrirDemande(ouvrir) {
+  const ov = $("#overlay");
+  if (!ov.hidden && ov.__vals !== undefined && valeursSheet() !== ov.__vals && !confirm("Fermer sans enregistrer tes changements ?")) return false;
+  if ([...document.querySelectorAll(".overlay:not(#overlay),.jb-ov,.gt-ov,.cp-ov,.sw-ov,.pj-ov,.en-ov,.co-ov,.dv-ov")].some((el) => el.getClientRects().length > 0)) { toast("Ferme d'abord la fenêtre ouverte"); return false; }
+  if (!ov.hidden) closeSheet();
+  ouvrir(); return true;
+}
+function ouvrirSansEcraser(ouvrir, titre) {
+  document.getElementById("jb-dispo")?.remove();
+  if (!ecranOccupe()) return ouvrir();
+  ouvrirSansEcraserBandeau(ouvrir, titre);
+}
+function ouvrirSansEcraserBandeau(ouvrir, titre) {
+  document.getElementById("jb-dispo")?.remove();
+  const b = document.createElement("div"); b.id = "jb-dispo"; b.setAttribute("role", "status");
+  b.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top,0px));z-index:9990;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.875rem";
+  b.innerHTML = `<span style="flex:1;min-width:0">${esc(titre)}</span><button type="button" class="small primary">Ouvrir</button><button type="button" class="small ghost" aria-label="Fermer ce message">✕</button>`;
+  const [o, x] = b.querySelectorAll("button");
+  o.onclick = (e) => { e.stopPropagation(); if (ouvrirDemande(ouvrir)) b.remove(); };
+  x.onclick = (e) => { e.stopPropagation(); b.remove(); };
+  document.body.appendChild(b);
+}
 function copyLegacy(text) {
   const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
   ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:1rem";
@@ -1378,6 +1408,8 @@ const sansPresta = () => (state.profil?.prestataires || (state.profil?.fiche?.ty
 const prestaLast = (x, y) => (modeOf(x) === "prestataire") - (modeOf(y) === "prestataire");
 const CANAUX = [["site", "Site carrière de l'entreprise"], ["plateforme", "Plateforme d'emploi"], ["recruteur", "Via un recruteur (LinkedIn)"], ["spontanee", "Candidature spontanée"]];
 const canalLabel = (c) => c.canal === "plateforme" ? "Plateforme · " + (c.source || "non précisée") : (CANAUX.find(([k]) => k === c.canal)?.[1] || "Canal non précisé");
+// 25/12/2026 4e passe : « Abandonnée » sans date d'envoi n'a jamais été envoyée
+const estEnvoyee = (c) => c.statut !== "a_envoyer" && !(c.statut === "abandon" && !c.dateEnvoi);
 const answered = (c) => ["entretien", "offre"].includes(c.statut) || (c.statut === "refus" && !c.refusAuto);
 const prenom = () => (state.profil?.nom || "").split(" ")[0] || "";
 
@@ -1496,8 +1528,8 @@ function renderHome() {
   if (rest.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? plusTard("todo", `Voir les ${more.length} autres`, () => more.map(row).join("")) : "");
   if (!state.loaded) $("#todo").innerHTML = skelRows(3);
 
-  const sentN = all.filter((c) => c.statut !== "a_envoyer").length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
-  const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => ["entretien", "offre"].includes(c.statut)).length;
+  const sentN = all.filter(estEnvoyee).length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
+  const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => c.statut === "entretien").length;
   const kpi = (n, l, href, cls) => `<a class="kpi ${cls || ""}" href="${href}"><b data-compteur="kpi-${href}-${cls || l}">${n}</b><span>${l}</span></a>`;
   $("#kpis").innerHTML = state.loaded ? kpi(nDue, nDue > 1 ? "urgentes" : "urgente", "#accueil:a-faire", nDue ? "hot" : "") + kpi(act.filter((c) => c.statut !== "a_envoyer").length, "en cours", "#candidatures") + kpi(nEnt, nEnt > 1 ? "entretiens" : "entretien", "#candidatures", nEnt ? "ent" : "") + kpi(act.filter((c) => c.statut === "a_envoyer").length, "à envoyer", "#candidatures") : "";
   // semaine : 7 jours à partir d'aujourd'hui
@@ -1505,7 +1537,7 @@ function renderHome() {
   $("#home-week").innerHTML = Array.from({ length: 7 }, (_, i) => { const d = addDays(today, i), e = evs.filter((x) => x.date === d || (i === 0 && x.date < today)); const ent = e.some((x) => x.st === "entretien");
     return `<button type="button" class="wk-day${i === 0 ? " today" : ""}${d === homeDay ? " sel" : ""}" data-wk="${d}"><small>${fmt(d, { weekday: "short" }).replace(".", "")}</small><b>${new Date(d + "T12:00:00").getDate()}</b><span class="wk-dots">${e.length ? (ent ? `<i class="ent"></i>` : "") + `<em>${e.length}</em>` : ""}</span></button>`; }).join("");
   renderHomeDay(evs);
-  const sent = all.filter((c) => c.statut !== "a_envoyer"), F = [["Envoyées", sent.length, "envoyee"], ["Réponses", sent.filter(answered).length, "relancee"], ["Entretiens", all.filter(eueEntretien).length, "entretien"], ["Offres", all.filter((c) => c.statut === "offre" || c.offre).length, "offre"]];
+  const sent = all.filter(estEnvoyee), F = [["Envoyées", sent.length, "envoyee"], ["Réponses", sent.filter(answered).length, "relancee"], ["Entretiens", all.filter(eueEntretien).length, "entretien"], ["Offres", all.filter((c) => c.statut === "offre" || c.offre).length, "offre"]];
   const mx = Math.max(1, F[0][1]);
   $("#funnel").innerHTML = F.map(([l, n, st]) => `<div class="fn st-${st}"><span class="fn-l">${l}</span><span class="fn-bar"><i style="width:${Math.max(n ? 6 : 0, Math.round(n / mx * 100))}%"></i></span><b>${n}</b></div>`).join("");
   // même compte que la tuile « en cours » de l'accueil (sans les « à envoyer ») : jugement du 23/12/2026
@@ -1530,7 +1562,8 @@ const NEWS_ST = { refus: "refus", offre: "offre", entretien: "entretien", demand
 function newsEvent(c) {
   const m = (c.mails || []).slice(-1)[0];
   let ev = m && m.date ? { date: m.date, type: NEWS_K[m.type] ? m.type : "autre", txt: m.resume || "", key: m.gmailId || m.hash || m.date + m.type } : null;
-  const h = [...(c.historique || [])].reverse().find((x) => /^Statut : (Entretien|Offre reçue|Refus)/.test(x.texte || ""));
+  // 25/12/2026 4e passe : un statut que j'ai changé moi-même n'est pas une « nouvelle réponse »
+  const h = [...(c.historique || [])].reverse().find((x) => !x.manuel && /^Statut : (Entretien|Offre reçue|Refus)/.test(x.texte || ""));
   if (h && h.date && (!ev || h.date > ev.date)) { const t = /Refus/.test(h.texte) ? "refus" : /Offre/.test(h.texte) ? "offre" : "entretien"; ev = { date: h.date, type: t, txt: "", key: h.date + t }; }
   if (!ev) return null;
   // Heure de l'évolution : la dernière mise à jour de la fiche si elle suit le mail (mail rangé à midi), sinon midi le jour du mail
@@ -1598,6 +1631,18 @@ function itemHTML(c) {
     ${closed ? "" : `<span class="cc-prog" aria-label="Étape ${st + 1} sur 5 : ${STEP_L[st]}">${STEP_L.map((l, i) => `<i class="${i <= st ? "on" : ""}"></i>`).join("")}</span>`}
     <span class="cc-foot"><span class="cc-sub">${esc(sub)}</span>${nx ? `<span class="cc-next ${nk}">${esc(nx)}</span>` : ""}</span></button>`;
 }
+/* 25/12/2026 4e passe : la recherche regarde aussi les contacts, et montre ce qui est rangé ailleurs (historique, autre étape) */
+const trouve = (c, q) => sansAccent([c.poste, c.entreprise, c.groupe, c.domaine, c.ville, c.source, c.notes, c.contact, ...contactsOf(c.entreprise).map((p) => p.nom)].join(" ")).includes(q);
+function chercherAilleurs(q, ici) {
+  let el = $("#groups-plus");
+  if (!el) { $("#groups").insertAdjacentHTML("afterend", `<div id="groups-plus"></div>`); el = $("#groups-plus"); }
+  if (!q) return void (el.innerHTML = "");
+  const vus = new Set(ici.map((c) => c.id));
+  const autres = state.cands.filter((c) => !vus.has(c.id) && trouve(c, q)).slice(0, 20);
+  const gens = state.contacts.filter((p) => sansAccent([p.nom, p.entreprise, p.email].join(" ")).includes(q)).slice(0, 10);
+  el.innerHTML = (autres.length ? `<h3 style="margin:14px 0 6px;font-size:1rem">Aussi trouvé ailleurs (historique, autre étape)</h3><div class="items" style="display:grid;gap:8px">${autres.map(itemHTML).join("")}</div>` : "")
+    + (gens.length ? `<h3 style="margin:14px 0 6px;font-size:1rem">Dans Mon réseau</h3><div class="row" style="gap:6px;flex-wrap:wrap">${gens.map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc([p.nom, p.entreprise].filter(Boolean).join(" · "))}</button>`).join("")}</div>` : "");
+}
 const candVues = new Map(); // groupe -> nombre de cartes montrées (50, puis « Afficher plus »)
 function renderCands() {
   $("#groupby").innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-groupby="${k}" aria-pressed="${state.groupBy === k}">${l}</button>`).join("");
@@ -1611,7 +1656,8 @@ function renderCands() {
   $("#fs-sort").textContent = `Par ${(GROUPS.find(([k]) => k === state.groupBy) || [, ""])[1].toLowerCase()} · ${(fl.find(([k]) => k === state.filter) || [, "Toutes"])[1]}`;
   const q = sansAccent(state.q);
   $("#stage-tabs").innerHTML = hist ? "" : fl.map(([k, l]) => { const n = all.filter((c) => match(c, k)).length; return (n || k === "tous" || state.filter === k) ? `<button type="button" data-filter="${k}" class="${k === "relance" && n ? "hot" : ""}" aria-pressed="${state.filter === k}">${l}<span>${n}</span></button>` : ""; }).join("");
-  const list = all.filter((c) => match(c, state.filter)).filter((c) => !q || sansAccent([c.poste, c.entreprise, c.groupe, c.domaine, c.ville, c.source, c.notes].join(" ")).includes(q));
+  const list = all.filter((c) => match(c, state.filter)).filter((c) => !q || trouve(c, q));
+  chercherAilleurs(q, all.filter((c) => match(c, state.filter)));
   const urg = (c) => { const k = nextOf(c)[1]; return k === "hot" ? 0 : k === "ent" ? 1 : 2; };
   if (!list.length) {
     if (hist) { $("#groups").innerHTML = `<div class="empty">L'historique est vide.<br>Quand tu arrêtes une candidature (« J'arrête », refus ou abandon), elle vient ici et ne te rappelle plus de relance.</div>`; return; }
@@ -1817,6 +1863,7 @@ function sansNouvellesBox(c) {
 }
 let refusAutoFait = false;
 async function refusAutoPasse() {
+  if (window.JB_FENETRE) return; // 25/12/2026 (4e passe) : la fenêtre Partager ne classe rien, l'appli le fait
   if (refusAutoFait || !state.db || !state.loaded) return; refusAutoFait = true;
   await new Promise((ok) => setTimeout(ok, 8000)); // laisse arriver les dernières mises à jour (mails, agents) avant de classer
   const today = todayISO();
@@ -2183,7 +2230,7 @@ document.addEventListener("click", (e) => {
 async function entrGenerer() {
   if (entrGen) return;
   if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
-  if (!state.profil?.fiche && !(state.profil?.postes || []).length) return toast("Remplis d'abord ta fiche (CV & lettres, « Modifier ma fiche »)");
+  if (!state.profil?.fiche && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
   entrGen = true; renderEntr();
   try {
     const r = await state.sample.json(`Prépare 12 questions d'entretien d'embauche qu'on pose presque partout, pour ce candidat (${metierProfil() || "voir son profil"}). Thèmes : « Parcours » (dont « Parlez-moi de vous »), « Motivation », « Qualités et défauts », « Situations » (une fois où…), « Salaire et conditions », « Questions pièges ». Pour chacune, une réponse de 60 à 120 mots à la première personne, naturelle à l'oral, fondée uniquement sur des faits réels de son CV ; mets entre [crochets] ce qu'il doit compléter lui-même (nom de l'entreprise, chiffre exact…). N'invente aucune expérience. Ajoute un conseil court. Réponds uniquement en JSON : [{"theme":"Parcours","q":"…","a":"…","tip":"…"}]
@@ -2510,7 +2557,7 @@ async function carGenerer() {
   if (carGen) return;
   if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
   const m = metierProfil(), v = villeProfil();
-  if (!m && !(state.profil?.postes || []).length) return toast("Remplis d'abord ta fiche (CV & lettres, « Modifier ma fiche »)");
+  if (!m && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
   carGen = true; renderPlats();
   try {
     const deja = state.cibles.map((c) => c.nom).filter(Boolean).slice(0, 80);
@@ -2642,6 +2689,7 @@ function valeursSheet() {
 function fermerSheet() {
   const ov = $("#overlay");
   if (SHEETS_GARDEES.has(sheetKind) && ov.__vals !== undefined && valeursSheet() !== ov.__vals && !confirm("Fermer sans enregistrer tes changements ?")) return false;
+  if (sheetKind === "dossier" && !editing?.id) oublierSaisie();
   closeSheet(); return true;
 }
 window.fermerSheet = fermerSheet;
@@ -2701,7 +2749,14 @@ function openDossier(id, preset) {
   if (id && !c) return;
   editing = c ? structuredClone(c) : Object.assign(blankCand(), preset || {});
   editing.historique = editing.historique || []; noterBase(editing);
+  const saisie = !id && !preset ? lireSaisie() : null;
+  if (saisie && saisie.statut) editing.statut = saisie.statut;
   drawDossier(!c);
+  if (saisie) {
+    Object.entries(saisie.champs || {}).forEach(([k, v]) => { const el = document.getElementById(k); if (el) el.value = v; });
+    setTimeout(() => { if (sheetKind === "dossier") $("#overlay").__vals = ""; }, 10); // fermer redemande avant de la perdre
+    toast("J'ai repris ta saisie en cours");
+  }
 }
 const dePoste = (x) => (/^[aeiouyéèêàâîôûh]/i.test(x) ? "d'" : "de ") + x;
 const deSoc = (x) => (/^[aeiouyàâéèêëîïôûh]/i.test(String(x || "")) ? "d'" : "de ") + x; // « l'offre d'Auchan », « de Decathlon »
@@ -2819,12 +2874,20 @@ function socLang(ent, sauf) {
   const k = normTxt(ent); if (!k) return "";
   return (state.cands || []).some((x) => x.id !== sauf && normTxt(x.entreprise) === k && (x.langueRelance === "en" || x.langueMerci === "en" || x.langue === "en" || (x.langueDocs === "en" && x.langue !== "fr"))) ? "en" : "";
 }
+/* 25/12/2026 4e passe : sans langue choisie, une annonce écrite en anglais donne un message en anglais */
+function annonceEn(c) {
+  if (c.langue || c.langueDocs === "fr") return false;
+  const t = " " + String(c.description || "").toLowerCase().replace(/[^a-zà-ÿ']+/g, "  ") + " ";
+  const en = (t.match(/ (the|and|with|you|will|our|for|are|we|of) /g) || []).length, fr = (t.match(/ (le|la|les|des|et|vous|nous|pour|avec|une|est) /g) || []).length;
+  return en >= 8 && en > fr * 2;
+}
 /* Langue des relances : choix fait sur la fiche, sinon celle de la candidature, de la société, ou des mails reçus */
 function relLang(c) {
   if (c.langueRelance === "en" || c.langueRelance === "fr") return c.langueRelance;
   if (c.langueMerci === "en" || c.langueMerci === "fr") return c.langueMerci;
   if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr")) return "en";
   if (c.langue === "fr") return "fr";
+  if (annonceEn(c)) return "en";
   return socLang(c.entreprise, c.id) || mailLang(c, true);
 }
 /* Message de relance : celui déjà écrit s'il est dans la bonne langue, sinon le modèle */
@@ -2899,7 +2962,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-envoi">Date d'envoi</label><input id="f-envoi" type="date" value="${esc(c.dateEnvoi)}"></div>
         <div class="field"><label for="f-relance">Prochaine relance</label><input id="f-relance" type="date" value="${esc(c.prochaineRelance)}"></div>
         <div class="field"><label for="f-entretien">Entretien le</label><input id="f-entretien" type="date" value="${esc(c.dateEntretien)}"></div>
-        <div class="field"><label for="f-heure">à</label><input id="f-heure" type="time" value="${esc(c.heureEntretien)}"></div>
+        <div class="field"><label for="f-heure">à</label><input id="f-heure" type="time" value="${esc(c.heureEntretien)}"><span class="muted" style="font-size:.75rem">heure de chez toi</span></div>
         <div class="field"><label for="f-typeent">Type d'entretien</label><select id="f-typeent"><option value="">Non précisé</option>${opts(["Visio Teams", "Visio Zoom", "Visio Google Meet", "Téléphone", "Sur place"], c.typeEntretien)}</select></div>
         <div class="field"><label for="f-visio">Lien de la visio ou adresse</label><input id="f-visio" value="${esc(c.lienVisio || c.lieuEntretien || "")}" placeholder="Colle le lien Teams reçu par e-mail"></div>
       </div>
@@ -2991,16 +3054,48 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false });
 function noterUneFois(o, texte) { const date = todayISO(); if (!(o.historique = o.historique || []).some((h) => h.date === date && h.texte === texte)) o.historique.push({ date, texte }); }
 function readDossier() {
   const v = (id) => $("#" + id)?.value.trim() ?? "";
+  const avant = { envoi: editing.dateEnvoi, relance: editing.prochaineRelance };
   Object.assign(editing, { poste: v("f-poste"), entreprise: v("f-entreprise"), groupe: v("f-groupe"), domaine: v("f-domaine"), ville: v("f-ville"), source: v("f-source"), lien: v("f-lien"), contact: v("f-contact"),
     description: $("#f-desc") ? $("#f-desc").value.trim() : (editing.description || ""), canal: $("#f-canal") ? v("f-canal") : (editing.canal || ""), mode: $("#f-mode") ? v("f-mode") : (editing.mode || ""), contrat: $("#f-contrat") ? v("f-contrat") : (editing.contrat || ""), salaire: $("#f-salaire") ? v("f-salaire") : (editing.salaire || ""), dateEnvoi: v("f-envoi"), prochaineRelance: v("f-relance"), dateEntretien: v("f-entretien"), heureEntretien: v("f-heure"), typeEntretien: v("f-typeent"), cv: v("f-cv"), lettre: v("f-lettre"), notes: $("#f-notes")?.value ?? editing.notes });
   if ($("#vx-link") && $("#vx-link").value.trim()) $("#f-visio").value = extractUrl($("#vx-link").value);
   if ($("#f-visio")) { const vv = extractUrl(v("f-visio")); if (/^(https?:\/\/|www\.|teams\.|zoom\.|meet\.)/i.test(vv)) { editing.lienVisio = vv; editing.lieuEntretien = ""; } else { editing.lieuEntretien = vv; editing.lienVisio = ""; } }
+  // 25/12/2026 4e passe : date d'envoi corrigée : la relance posée toute seule suit ; une relance choisie à la main reste
+  if (editing.dateEnvoi && editing.dateEnvoi !== avant.envoi && avant.relance && editing.prochaineRelance === avant.relance && avant.relance === addDays(avant.envoi || todayISO(), 7)) editing.prochaineRelance = addDays(editing.dateEnvoi, 7);
   if (ACTIVE.includes(editing.statut) && editing.dateEnvoi && !editing.prochaineRelance && !viaContact(editing)) editing.prochaineRelance = addDays(editing.dateEnvoi, 7);
 }
+/* 25/12/2026 4e passe : lien de l'offre (nouveau ou modifié) : on garde l'adresse collée avec du texte autour, on refuse une adresse cassée */
+function lienCorrect() {
+  const l = editing.lien || "", avant = editing.id && state.cands.find((x) => x.id === editing.id);
+  if (!l || (avant && avant.lien === l)) return true;
+  const m = l.match(/https?:\/\/[^\s<>"']+/i), u = m ? m[0] : /\s/.test(l) ? "" : l;
+  try { if (!new URL(safeUrl(u)).hostname.includes(".")) return false; } catch { return false; }
+  editing.lien = u; return true;
+}
+/* Même lien, ou même société et même poste : « Tu l'as déjà » avant d'en créer une 2e */
+function proposerDoublon() {
+  const lien = (x) => String(x.lien || "").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const d = state.cands.find((x) => (editing.lien && lien(x) === lien(editing)) || (editing.poste && editing.entreprise && normTxt(x.poste) === normTxt(editing.poste) && normTxt(x.entreprise) === normTxt(editing.entreprise) && (!x.ville || !editing.ville || normTxt(x.ville) === normTxt(editing.ville))));
+  if (!d) return false;
+  $("#dup-box")?.remove();
+  $("#overlay .sheet-foot").insertAdjacentHTML("beforebegin", `<div class="tip" id="dup-box" role="alert"><b>Tu l'as déjà :</b> ${esc([d.entreprise, d.poste].filter(Boolean).join(" · "))} (${esc(LABEL[d.statut] || "")}).<div class="row" style="margin-top:6px"><button type="button" class="small primary" data-act="dup-ouvrir" data-id="${esc(d.id)}">L'ouvrir</button><button type="button" class="small ghost" data-act="dup-garder">Enregistrer quand même</button></div></div>`);
+  $("#dup-box").scrollIntoView({ block: "center" });
+  return true;
+}
+/* Nouvelle candidature en cours de saisie : gardée sur l'appareil si la page est rechargée (effacée à l'enregistrement,
+   à la fermeture voulue et à la déconnexion, la clé commençant par « jobello ») */
+const SAISIE = "jobello.brouillon.cand";
+function garderSaisie() {
+  if (sheetKind !== "dossier" || !editing || editing.id) return;
+  const champs = {}; let rempli = false;
+  document.querySelectorAll("#overlay [id^=f-]").forEach((el) => { if (el.type === "file") return; champs[el.id] = el.value; if (el.value && el.tagName !== "SELECT") rempli = true; });
+  try { if (rempli) localStorage.setItem(SAISIE, JSON.stringify({ champs, statut: editing.statut })); else localStorage.removeItem(SAISIE); } catch {}
+}
+function oublierSaisie() { try { localStorage.removeItem(SAISIE); } catch {} }
+function lireSaisie() { try { return JSON.parse(localStorage.getItem(SAISIE) || "null"); } catch { return null; } }
 function setStatut(s) {
   if (s === editing.statut) return;
   if (editing.refusAuto && s !== "refus") { editing.refusAuto = null; editing.refusAutoRepris = todayISO(); }
-  editing.historique.push({ date: todayISO(), texte: "Statut : " + LABEL[s] });
+  editing.historique.push({ date: todayISO(), texte: "Statut : " + LABEL[s], manuel: true });
   if (s === "envoyee" && !editing.dateEnvoi) editing.dateEnvoi = todayISO();
   if (ACTIVE.includes(s) && !editing.prochaineRelance) editing.prochaineRelance = addDays(editing.dateEnvoi || todayISO(), 7);
   if (["entretien", "offre", "refus"].includes(s) && !editing.dateReponse) editing.dateReponse = todayISO();
@@ -3043,6 +3138,19 @@ const relire = (ref) => (ref.frais ? ref.frais() : ref.get());
 // un seul enregistrement à la fois par fiche (sinon le 2e relirait la version d'avant le 1er)
 const files = new Map();
 function enFile(cle, fn) { const p = (files.get(cle) || Promise.resolve()).then(fn); files.set(cle, p.catch(() => {})); return p; }
+/* 25/12/2026 (4e passe) : les listes partagées (demandes, alertes) sont relues juste avant d'écrire, une écriture à la fois :
+   réécrites depuis la mémoire, elles effaçaient ce qu'un autre appareil venait d'ajouter. Lève une erreur si la lecture n'est pas sûre. */
+const enListe = (fn) => enFile("listes", fn);
+async function relireListe(path) { const s = await relire(state.db.doc(path)); return s.exists ? s.data() : null; }
+function noterVus(cles) {
+  return enListe(async () => {
+    const a = (await relireListe("alertes/jour")) || { offres: [], ...(state.alertes || {}) };
+    a.vus = [...new Set([...(a.vus || []), ...cles])].slice(-400);
+    await state.db.doc("alertes/jour").set(a); state.alertes = a;
+  });
+}
+// une offre est déjà suivie : même lien, ou même société et même poste (les deux connus : un lien partagé n'a souvent ni l'un ni l'autre)
+const dejaSuivie = (o) => state.cands.find((c) => c.lien === o.url || (o.entreprise && o.titre && offerKey(c) === offerKey(o)));
 const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
   : navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed/i.test(String(e && e.message)) ? "Pas de connexion : réessaie quand le réseau revient."
   : "Enregistrement refusé, réessaie.");
@@ -3077,6 +3185,9 @@ async function ecrireCand(c, o) {
   } catch (e) { if (!o.silencieux) toast(refusEcriture(e)); return null; }
 }
 
+/* 25/12/2026 4e passe : un CV = du texte ou un fichier */
+const aUnCV = () => state.docs.some((d) => d.type === "cv" && !d.adapte && (String(d.contenu || "").trim() || d.assetId));
+const fabriquerCV = () => state.profil?.fiche ? `<button type="button" class="small primary" data-fi-cv>Le fabriquer depuis ma fiche</button>` : `<button type="button" class="small primary" data-fi-open>Remplir ma fiche</button>`;
 /* Document (CV / lettre) */
 function editDoc(id, type) {
   const d = id ? state.docs.find((x) => x.id === id) : null;
@@ -3093,6 +3204,7 @@ function editDoc(id, type) {
         <div class="row">${editing.assetId ? `<a class="btn small" href="/_blob/${esc(editing.assetId)}" target="_blank" rel="noopener">Ouvrir ${esc(editing.fichier || "le fichier")}</a>` : ""}
         <label class="btn small" for="d-file">${editing.assetId ? "Remplacer" : "Joindre un fichier"}</label><input type="file" id="d-file" accept=".pdf,.doc,.docx,.odt,.txt,.md,image/*" hidden></div><span class="muted" id="d-file-name" style="font-size:.8125rem"></span></div>
     </div>
+    ${!d && editing.type === "cv" && window.jobelloFiche ? `<div class="tip" id="cv-fab">Pas de CV sous la main ? Jobolino peut en faire un avec ce que tu as écrit dans ta fiche.<div class="row" style="margin-top:6px">${fabriquerCV()}</div></div>` : ""}
     <div class="field"><div class="row between"><label for="d-contenu">Texte</label><button type="button" class="small" data-act="copy-doc">Copier le texte</button></div>
       <textarea id="d-contenu" class="doc-text" placeholder="Colle ou écris ici le texte de ton ${editing.type === "cv" ? "CV" : "courrier"}.">${esc(editing.contenu)}</textarea>
       <span class="muted" style="font-size:.8125rem">Corrige directement le texte. En enregistrant, je refais un PDF propre et mis en page${editing.assetId && !editing.pdfGenere ? " ; ton PDF d'origine reste disponible" : ""}. Les titres de rubrique en MAJUSCULES deviennent des titres.</span></div>
@@ -3109,6 +3221,7 @@ async function saveDoc(dup) {
   if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return; }
   const btns = document.querySelectorAll("[data-act=save-doc],[data-act=dup-doc]"); btns.forEach((b) => b.disabled = true);
   const doc = editing, form = lireDoc(), depart = bases.get(doc), file = $("#d-file").files[0];
+  if (!doc.id && !file && !doc.assetId && !form.contenu.trim()) { btns.forEach((b) => b.disabled = false); return toast("Écris d'abord le texte, ou joins un fichier"); }
   try {
     let cur = doc, relu = false; // copie ou nouveau document : ce qui est à l'écran
     if (doc.id && !dup) {
@@ -3147,7 +3260,7 @@ function openProfil() {
       <div class="field"><label for="p-adr">Adresse postale (n° et rue)</label><input id="p-adr" autocomplete="street-address" value="${esc(p.adresse)}" placeholder="ex. 12 rue de Fontenay"></div>
       <div class="field"><label for="p-cp">Code postal et ville</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="p-cp" inputmode="numeric" autocomplete="postal-code" style="max-width:6.5em" value="${esc(p.codePostal)}" placeholder="94300"><input id="p-ville" autocomplete="address-level2" value="${esc(p.ville)}" placeholder="Vincennes"></div></div>
       <div class="field"><label for="p-dispo">Disponibilité</label><input id="p-dispo" value="${esc(p.disponibilite || dispo())}" placeholder="ex. Disponible sous 1 mois (préavis)"></div>
-      <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="ex. 45 k€ brut / an"></div>
+      <div class="field"><label for="p-salaire">Salaire visé</label><input id="p-salaire" value="${esc(p.salaire)}" placeholder="${proprio() ? "ex. 45 k€ brut / an" : "ex. 1 900 € net par mois, ou 30 000 € brut par an"}"></div>
       <div class="field"><label for="p-mob">Mobilité</label><input id="p-mob" value="${esc(p.mobilite)}" placeholder="ex. Mobile en France"></div>
       <div class="field"><label>Questions des formulaires</label><button type="button" class="small" data-rp="ouvrir">Mes réponses toutes prêtes${p.reponses ? " ✓" : ""}</button></div>
     </div>
@@ -3298,6 +3411,16 @@ function candMessage(c) {
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const cible = `${c.domaine || ""} ${c.poste || ""}`;
   const vise = (f) => { try { return f.domaines && new RegExp(f.domaines, "i").test(cible); } catch { return false; } };
+  if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr") || annonceEn(c)) return `${c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Dear Sir or Madam,"}
+
+I would like to apply for the ${c.poste || "advertised"} position at ${c.entreprise || "your company"}${c.ref ? " (ref. " + c.ref + ")" : ""}.
+
+My CV details the experience most relevant to this role. My CV and cover letter are attached.
+
+I would be glad to discuss my application with you, by phone or video call.
+
+Best regards,
+${[p.nom, p.telephone, p.email].filter(Boolean).join("\n")}`;
   const faits = (Array.isArray(p.faitsMessage) ? p.faitsMessage : []).filter((f) => f && String(f.texte || "").trim());
   const choisis = [...faits.filter(vise), ...faits.filter((f) => !vise(f))].slice(0, 3).map((f) => String(f.texte).trim());
   const ville = villeProfil();
@@ -4016,6 +4139,7 @@ Règles :
 - "accuse" = accusé de réception ou confirmation de candidature ; "refus" = réponse négative ; "entretien" = invitation ou confirmation d'entretien ; "relance" = nouvelles sans décision ; "demande" = on lui demande un document ou une info ; "offre" = proposition d'embauche.
 - "match" : choisis dans la LISTE l'id de la même candidature (même société ou même groupe, poste proche). Laisse vide si aucune ne correspond vraiment. Une même société peut avoir plusieurs postes : départage par l'intitulé.
 - Recopie les liens exactement, sans les modifier. N'invente rien : laisse vide ce que le mail ne dit pas.
+- "dateEntretien" et "heureEntretien" sont à l'heure du candidat (fuseau ${Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris"}) : si le mail donne un autre fuseau (« 8 PM EST », « heure de Montréal »), convertis-les et dis-le dans "resume". Dans "reponse", reprends le créneau tel que le mail l'écrit, avec son fuseau.
 - Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
 - "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question. Sans salutation ni signature (je les ajoute). Vouvoiement, 2 à 5 phrases. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
 ${humanStyle()}
@@ -4608,7 +4732,7 @@ function drawCandSum() {
   const quand = (d, h) => fmt(d, { weekday: "long", day: "numeric", month: "long" }) + (h ? " à " + String(h).replace(":", " h ") : "");
   const nEnt = (c.entretiens || []).length + (c.dateEntretien ? 1 : 0);
   let ouTitre = LABEL[c.statut] || "Candidature";
-  if (c.statut === "a_envoyer") ouTitre = c.dossierPret ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
+  if (c.statut === "a_envoyer") ouTitre = c.dossierPret && (c.cv || c.cvAdapte || aUnCV()) ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
   else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
     : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
@@ -4755,7 +4879,8 @@ function societeOf(c) {
   const has = (a, b) => (" " + a + " ").includes(" " + b + " ");
   return state.societes.find((s) => [s.nom, String(s.id || "").replace(/-/g, " "), ...(s.alias || [])].map(socKey).some((k) => k && keys.some((x) => has(x, k) || has(k, x)))) || null;
 }
-const kEur = (s) => { const m = String(s || "").replace(/\s| /g, "").match(/(\d{2,3})(?:[.,]\d+)?k|(\d{2,3})000/gi); return m ? m.map((x) => /000$/.test(x) ? Math.round(parseInt(x) / 1000) : parseInt(x)) : []; };
+// 25/12/2026 4e passe : un montant en dollars, livres ou francs suisses n'est pas des k€ : on ne le compare pas
+const kEur = (s) => { if (/\$|£|\b(USD|CAD|AUD|CHF|GBP)\b/i.test(String(s || ""))) return []; const m = String(s || "").replace(/\s| /g, "").match(/(\d{2,3})(?:[.,]\d+)?k|(\d{2,3})000/gi); return m ? m.map((x) => /000$/.test(x) ? Math.round(parseInt(x) / 1000) : parseInt(x)) : []; };
 /* Salaire minimum de la personne : celui de sa fiche ; 45 k€ par défaut seulement pour le propriétaire */
 const salaireMin = () => state.profil?.salaire || (proprio() ? "45 k€" : "");
 function salaryLine(c, s) {
@@ -5293,7 +5418,7 @@ function suiteHTML(c, top) {
   const form = {
     next: `<div class="grid2"><div class="field"><label for="su-type">Type</label><select id="su-type">${opts(ROUND_TYPES, ROUND_TYPES.find((x) => c.etapeSuivante && c.etapeSuivante.toLowerCase().endsWith(x.toLowerCase())) || "Technique sur place")}</select></div>
       <div class="field"><label for="su-date">Date (si connue)</label><input id="su-date" type="date"></div>
-      <div class="field"><label for="su-heure">Heure</label><input id="su-heure" type="time"></div>
+      <div class="field"><label for="su-heure">Heure</label><input id="su-heure" type="time"><span class="muted" style="font-size:.75rem">heure de chez toi</span></div>
       <div class="field"><label for="su-lieu">Adresse ou lien visio</label><input id="su-lieu" placeholder="ex. leurs locaux, adresse…"></div></div>
       <div class="field"><label for="su-qui">Avec qui (si tu sais)</label><input id="su-qui" placeholder="ex. le responsable du bureau d'études"></div>
       <div class="row"><button type="button" class="primary" data-act="suite-next">Enregistrer le prochain entretien</button></div>`,
@@ -5315,7 +5440,7 @@ function nextRoundHTML(c) {
   if (c.statut !== "entretien" || c.dateEntretien || archivedCand(c)) return "";
   const n = (c.entretiens || []).length + 1;
   return `<div class="visio-box"><div><span class="label">Entretien n° ${n}</span><strong style="display:block">${esc(c.typeEntretien || "Prochain entretien")} · date à fixer</strong>${c.avecQui ? `<span class="muted" style="font-size:.875rem">Avec ${esc(c.avecQui)}</span>` : ""}${dispoEnvoyees(c) ? `<span class="muted" style="display:block;font-size:.875rem">✉️ Tes disponibilités sont parties le ${esc(fmt(c.reponseMail.envoye))} : rien à faire, j'attends qu'ils fixent la date. Note-la ici dès que tu l'as.</span>` : ""}</div>
-    <div class="grid2"><div class="field"><label for="nr-date">Date</label><input id="nr-date" type="date"></div><div class="field"><label for="nr-heure">Heure</label><input id="nr-heure" type="time"></div></div>
+    <div class="grid2"><div class="field"><label for="nr-date">Date</label><input id="nr-date" type="date"></div><div class="field"><label for="nr-heure">Heure</label><input id="nr-heure" type="time"><span class="muted" style="font-size:.75rem">heure de chez toi</span></div></div>
     <div class="field"><label for="nr-lieu">Adresse ou lien visio</label><input id="nr-lieu" value="${esc(c.lieuEntretien || "")}" placeholder="ex. adresse de leurs locaux"></div>
     <div class="row"><button type="button" class="small primary" data-act="nr-save">Enregistrer la date</button><button type="button" class="small" data-act="nr-done">Je l'ai déjà passé</button></div></div>`;
 }
@@ -5509,8 +5634,13 @@ ${profileText().slice(0, 3500)}${state.profil?.salaire ? "\nSalaire minimum : " 
         fresh = fresh.sort((a, b) => (a.mode === "prestataire") - (b.mode === "prestataire") || (b.score ?? 0) - (a.score ?? 0));
       } catch {}
     }
-    const doc = { date: todayISO(), offres: fresh.concat((state.alertes?.offres || []).filter((o) => !(state.alertes?.vus || []).includes(o.url))).slice(0, 30), vus: [...(state.alertes?.vus || [])].slice(-400) };
-    state.alertes = doc; if (state.db) await state.db.doc("alertes/jour").set(doc);
+    await enListe(async () => {
+      const cur = state.db ? (await relireListe("alertes/jour")) || {} : state.alertes || {};
+      const vus = [...new Set([...(cur.vus || []), ...(state.alertes?.vus || [])])].slice(-400), pris = new Set(vus);
+      const offres = fresh.concat(cur.offres || [], state.alertes?.offres || []).filter((o) => !pris.has(o.url) && pris.add(o.url)).slice(0, 30);
+      const doc = { date: todayISO(), offres, vus };
+      state.alertes = doc; if (state.db) await state.db.doc("alertes/jour").set(doc);
+    });
     if (st()) st().textContent = fresh.length ? `${fresh.length} nouvelle${fresh.length > 1 ? "s" : ""} offre${fresh.length > 1 ? "s" : ""}` : "Rien de nouveau";
   } catch (err) {
     if (st()) st().textContent = ({ server_not_connected: "Connecte Indeed dans claude.ai, Paramètres, Connecteurs.", needs_reauth: "Reconnecte Indeed dans claude.ai, Paramètres, Connecteurs.", approval_required: "Accepte la demande d'accès à Indeed, puis relance." }[err?.code]) || "La recherche n'a pas abouti. Réessaie.";
@@ -5707,7 +5837,7 @@ function renderPicks() {
       ${o.pourquoi ? `<span style="font-size:.875rem">${esc(o.pourquoi)}</span>` : ""}
       <div class="row">${prepBtn(o)}<button type="button" class="small ghost" data-alert-skip="${esc(o.url)}">Pas pour moi</button></div></div>`).join("");
 }
-let prepBusy = false;
+let prepBusy = false, apEnCours = null;
 /* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
 // 11/12 : les invités sans clé passent aussi par la file (demandes/…) : la tâche « Claude pour les invités Jobolino » fait le travail, sans copier-coller
@@ -5725,6 +5855,8 @@ const hhmm = (m) => `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2,
 function etatDemande(d) {
   if (!d) return null;
   if (d.statut === "fait") return { k: "fait", court: "Prêt ✓", txt: `Prêt${d.faitLe ? " depuis le " + fmt(d.faitLe.slice(0, 10)).replace(/\.$/, "") : ""} : ouvre-le pour relire et envoyer.` };
+  // 25/12/2026 (4e passe) : dans l'appli des stores rien ne traite la file : une demande restée là se prépare d'un bouton
+  if (window.JB_NATIVE && !d.auto && !d.traduire && ["en_attente", "en_preparation"].includes(d.statut)) return { k: "erreur", court: "À préparer", txt: "Pas encore préparé. Touche « Préparer mon dossier ».", aPreparer: true };
   if (d.statut === "erreur") return { k: "erreur", court: "Échec", txt: `Claude n'a pas pu le préparer${d.raison ? " (" + d.raison + ")" : ""}. Tu peux le redemander.` };
   const m = parisMin(), dem = d.demandeLe ? parisMin(new Date(d.demandeLe)) : -1, memeJour = d.demandeLe && new Date(d.demandeLe).toDateString() === new Date().toDateString();
   const actif = PREP_SLOTS.find((s) => m >= s && m < s + PREP_DUREE && (!memeJour || dem < s));
@@ -5737,7 +5869,7 @@ function prepItemHTML(d) {
   const e = etatDemande(d), o = d.offre || {}, i = STEPS_PREP.findIndex((x) => x[0] === e.k);
   const cand = d.candidature && state.cands.find((c) => c.id === d.candidature);
   const act = e.k === "fait" && (cand || d.candidature) ? `<button type="button" class="small primary" data-open="${esc(d.candidature)}">Ouvrir le dossier</button>`
-    : e.k === "erreur" ? `<button type="button" class="small primary" data-prep="${esc(d.url)}">Redemander</button>` : "";
+    : e.k === "erreur" ? `<button type="button" class="small primary" data-prep="${esc(d.url)}">${e.aPreparer ? "Préparer mon dossier" : "Redemander"}</button>` : "";
   return `<div class="prep-it ${e.k}"><span class="prep-txt"><b>${esc(o.entreprise || "Offre")}</b><span class="muted" style="font-size:.8125rem">${esc(o.titre || "")}</span>
     ${e.k !== "erreur" ? `<span class="prep-steps">${STEPS_PREP.map((x, j) => `<span class="${j <= i ? "on" : ""}">${x[1]}</span>`).join("")}</span>` : ""}
     <span class="prep-st">${esc(e.txt)}</span></span>
@@ -5748,7 +5880,7 @@ function demandesVisibles() {
   const lim = Date.now() - 3 * 864e5;
   return (state.demandes?.liste || []).filter((d) => {
     if (d.auto) return false; // offre swipée : suivie dans « Mes agents » (un seul bloc, pas de doublon)
-    if (d.statut !== "fait") return true;
+    if (d.statut !== "fait") return !(window.JB_NATIVE && state.cands.some((c) => c.lien === d.url));
     const c = state.cands.find((x) => x.id === d.candidature);
     return (!c || c.statut === "a_envoyer") && new Date(d.faitLe || d.demandeLe || 0).getTime() > lim;
   }).sort((a, b) => (a.statut === "fait") - (b.statut === "fait") || String(b.demandeLe).localeCompare(String(a.demandeLe)));
@@ -5762,20 +5894,28 @@ function renderPrep() {
 clearInterval(window.__prepTick); window.__prepTick = setInterval(() => { try { renderPrep(); } catch {} }, 60000);
 function prepBtn(o) {
   const d = demandeOf(o);
-  if (d && d.statut !== "fait" && d.statut !== "erreur") { const e = etatDemande(d); return `<button type="button" class="small" data-prep-voir="${esc(o.url)}" title="${esc(e.txt)}">⏳ ${esc(e.court)}</button>`; }
+  if (d && d.statut !== "fait" && etatDemande(d).k !== "erreur") { const e = etatDemande(d); return `<button type="button" class="small" data-prep-voir="${esc(o.url)}" title="${esc(e.txt)}">⏳ ${esc(e.court)}</button>`; }
   if (d && d.statut === "fait" && d.candidature) return `<button type="button" class="small primary" data-open="${esc(d.candidature)}">Ouvrir le dossier</button>`;
   return `<button type="button" class="small primary" data-prep="${esc(o.url)}">Préparer mon dossier</button>`;
 }
 async function demanderDossier(o) {
-  if (!state.db) return toast("Claude n'est pas disponible pour le moment");
-  if (demandeOf(o) && demandeOf(o).statut !== "erreur") return toast("C'est déjà demandé : Claude s'en occupe.");
-  const cur = state.demandes || { liste: [] };
+  // 25/12/2026 (4e passe) : appli des stores : cette file n'est traitée par personne sur sa base, rien n'y est plus déposé
+  if (window.JB_NATIVE || !state.db) { toast("Claude n'est pas disponible pour le moment. Réessaie dans un instant."); return false; }
   const offre = { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "" };
-  const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", demandeLe: new Date().toISOString() }).slice(-50);
-  try { await state.db.doc("demandes/dossiers").set({ ...cur, liste }); state.demandes = { ...cur, liste }; }
-  catch { return toast("La demande n'a pas pu être envoyée. Réessaie."); }
+  let deja = false;
+  try {
+    await enListe(async () => {
+      const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
+      const d = (cur.liste || []).find((x) => x.url === o.url || x.cle === offerKey(o));
+      if (d && d.statut !== "erreur") { deja = true; state.demandes = cur; return; }
+      const liste = (cur.liste || []).filter((x) => !(x.url === o.url && x.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", demandeLe: new Date().toISOString() }).slice(-50);
+      await state.db.doc("demandes/dossiers").set({ ...cur, liste }); state.demandes = { ...cur, liste };
+    });
+  } catch { toast("La demande n'a pas pu être envoyée. Réessaie."); return false; }
+  if (deja) { toast("C'est déjà demandé : Claude s'en occupe."); return true; }
   renderPrep(); renderAlerts(); renderPicks(); if (typeof renderOffers === "function") try { renderOffers(); } catch {}
   toast("C'est envoyé à Claude : ton dossier arrivera dans Suivi, avec CV, lettre et message.");
+  return true;
 }
 /* Déroulé en direct de « Préparer mon dossier » */
 const LIVE_STEPS = [["read", "Lire l'offre", "Je lis l'offre"], ["poste", "Analyser le poste", "J'analyse le poste", ["resume", "motsCles"]],
@@ -5827,7 +5967,7 @@ document.addEventListener("click", (e) => {
   if (a === "toggle") { live.min = !live.min; try { localStorage.setItem("liveMin", live.min ? "1" : "0"); } catch {} drawLive(); }
   else if (a === "stop") live.ctl?.abort();
   else if (a === "close") { live = null; drawLive(); }
-  else if (a === "open") { const id = live.candId; live.min = true; drawLive(); openCand(id); }
+  else if (a === "open") { const id = live.candId; if (ouvrirDemande(() => openCand(id))) { live.min = true; drawLive(); } }
 });
 // Lit le JSON pendant qu'il s'écrit : dernière clé commencée et valeurs déjà lisibles
 function partialJSON(txt) {
@@ -5869,9 +6009,9 @@ async function jobText(o) {
 }
 /* Renvoie "ok", "cache" (l'appli est passée en arrière-plan pendant la préparation : l'iPhone coupe alors les requêtes),
    "annule" ou "erreur". preparerGardees (postuler.js) s'en sert pour reprendre toute seule une préparation coupée. */
-async function prepDossier(url, btn) {
+async function prepDossier(url, btn, opt = {}) {
   const o = offerByUrl(url); if (!o) return toast("Offre introuvable, relance la recherche.");
-  const dup = state.cands.find((c) => c.lien === o.url || offerKey(c) === offerKey(o));
+  const dup = dejaSuivie(o);
   if (dup) { toast("Tu as déjà un dossier pour cette offre : je l'ouvre."); return openCand(dup.id); }
   if (sansCle() || !state.sample?.json) return demanderDossier(o);
   if (!state.db) return toast("Claude n'est pas disponible pour le moment");
@@ -5888,7 +6028,7 @@ async function prepDossier(url, btn) {
     liveStep("read", { text: full ? `Offre complète lue sur Indeed : ${words} mots.` : desc ? `Description enregistrée utilisée : ${words} mots.` : "Texte complet indisponible : je me base sur le titre du poste." });
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
-    liveStep("poste", { text: `Claude lit l'offre et tes ${cvs.length} CV…` });
+    liveStep("poste", { text: cvs.length ? `Claude lit l'offre et tes ${cvs.length} CV…` : "Claude lit l'offre…" });
     const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierProfil() || "voir son CV"}) à cette offre, en français. Réponds uniquement en JSON :
 {"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"Dispositifs médicaux|Automobile et industrie|Défense, aéronautique et spatial|Énergie|Autre","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
 Règles :
@@ -5907,7 +6047,7 @@ ${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.c
 
 ${socText({ entreprise: o.entreprise })}
 
-OFFRE : ${o.titre} · ${o.entreprise} · ${o.ville || ""} · ${o.type || ""} · ${o.salaire || ""}
+OFFRE : ${o.titre} · ${o.entreprise} · ${o.ville || ""} · ${o.type || ""} · ${o.salaire || ""}${!o.titre && !o.entreprise ? "\nPoste et société inconnus (lien partagé) : n'en invente aucun, écris la lettre et le message sans les nommer." : ""}
 ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le titre et les exigences habituelles, et dis-le dans l'adéquation)"}`, { cache: false, modelTier: "complex", signal: ctl.signal, onText: ({ text }) => liveFromStream(text, cvs) }).catch((e) => {
       /* Réponse coupée ou JSON mal formé : on récupère ce qui a été écrit si la lettre est complète */
       const v = e?.code === "invalid_json" && e.text ? partialJSON(e.text).v : null;
@@ -5919,33 +6059,36 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
     const lref = state.db.collection("documents").doc();
-    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "" }), createdAt: now, updatedAt: now };
+    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "" }), createdAt: now, updatedAt: now };
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     if (cv?.contenu && (r.cvProfil || r.cvTitre)) {
       const cref = state.db.collection("documents").doc();
-      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), o.titre, r.ville || o.ville), createdAt: now, updatedAt: now };
+      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || ""), o.titre, r.ville || o.ville), createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
     }
     const plat = /indeed/i.test(o.url) || o.jobId ? "Indeed" : "";
     const c = Object.assign(blankCand(), {
-      poste: o.titre, entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
+      poste: o.titre || (o.entreprise ? "" : `Offre partagée (${o.source || "lien"})`), entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: String(r.resume || ""), motsCles: (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       analyse: { score: Math.round(+r.score || 0), verdict: ["fonce", "tente", "bof"].includes(r.verdict) ? r.verdict : "tente", resume: String(r.adequation || ""), competences: (r.competences || []).slice(0, 12).map((x) => ({ nom: String(x.nom || ""), niveau: ["oui", "partiel", "non"].includes(x.niveau) ? x.niveau : "non", preuve: String(x.preuve || "") })), date: todayISO(), source: desc ? "d'après l'offre" : "d'après le titre de l'offre" },
       cv: cv?.id || "", cvAdapte, lettre: lref.id, choixCV: String(r.pourquoiCV || ""), messageCandidature: String(r.message || ""), inviteRecruteur: String(r.invitation || ""), dossierPret: todayISO(),
-      historique: [{ date: todayISO(), texte: "Dossier préparé par Claude : résumé, CV, lettre et message" }]
+      historique: [{ date: todayISO(), texte: cv ? "Dossier préparé par Claude : résumé, CV, lettre et message" : "Dossier préparé par Claude : résumé, lettre et message (pas encore de CV)" }]
     });
     liveStep("save", { text: "Lettre enregistrée. Je crée la candidature « À envoyer »…" });
     // un autre appareil (site / iPhone) a pu finir le même dossier entre-temps : jamais deux dossiers pour une offre
     if (state.cands.some((x) => x.lien === o.url)) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); if (cvAdapte) { try { await state.db.collection("documents").doc(cvAdapte).delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== cvAdapte); } throw { code: "doublon" }; }
     const id = await saveCand(c); if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
     live && (live.det.save = { text: "Lettre enregistrée dans CV & lettres.\nCandidature créée avec le statut « À envoyer »." });
-    const a = state.alertes || { offres: [], vus: [] }; a.vus = [...(a.vus || []), o.url, offerKey(o)].slice(-400); state.alertes = a; try { await state.db.doc("alertes/jour").set(a); } catch {}
+    // la fiche est tout de suite dans la liste en mémoire : la suite (file des offres gardées, Coach+) la retrouve sans attendre la relecture
+    if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat({ ...c, id });
+    try { await noterVus([o.url, ...(o.entreprise && o.titre ? [offerKey(o)] : [])]); } catch {}
     const secs = live ? Math.round((Date.now() - live.t0) / 1000) : 0;
-    toast("Dossier prêt"); prepBusy = false; renderPicks(); renderAlerts();
+    toast(aUnCV() ? "Dossier prêt" : "Lettre prête. Il te manque un CV : fabrique-le depuis la fiche."); prepBusy = false; renderPicks(); renderAlerts();
     liveEnd("done", `Prêt en ${secs} s`, id); if (live) { live.min = true; drawLive(); }
-    openCand(id, null, { ...c, id });
+    const voir = () => openCand(id, null, { ...(state.cands.find((x) => x.id === id) || c), id });
+    if (opt.sansOuvrir) ouvrirSansEcraserBandeau(voir, `Dossier prêt · ${c.entreprise || c.poste}`); else ouvrirSansEcraser(voir, `Dossier prêt · ${c.entreprise || c.poste}`);
     return "ok";
   } catch (e) {
     prepBusy = false; btn.disabled = false; btn.textContent = lbl;
@@ -6062,12 +6205,12 @@ function applyBoxHTML(c) {
   if (c.statut !== "a_envoyer" || archivedCand(c)) return "";
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre), ca = state.docs.find((d) => d.id === c.cvAdapte);
   const msg = c.messageCandidature || candMessage(c);
-  return `<div class="relance-box apply-box"><span class="lbl" style="font-weight:600">${c.claudeLe ? "Lancée avec Claude " + lanceeFr(c) : "Postuler" + (c.dossierPret ? " : ton dossier est prêt" : "")}</span>
+  return `<div class="relance-box apply-box"><span class="lbl" style="font-weight:600">${c.claudeLe ? "Lancée avec Claude " + lanceeFr(c) : "Postuler" + (!c.dossierPret ? "" : ca || cv || aUnCV() ? " : ton dossier est prêt" : " : il te manque un CV")}</span>
     ${c.claudeLe ? `<p style="margin:0">Elle est partie ? Dis-le à Jobolino pour qu'il arrête de te la proposer et prévoie la relance.</p><div class="row"><button type="button" class="small primary" data-act="ap-sent">C'est envoyé</button><button type="button" class="small ghost" data-act="ap-notyet">Pas encore</button></div>` : ""}
     ${c.resume ? `<p style="margin:0"><b>Le poste.</b> ${esc(c.resume)}</p>` : ""}${c.analyse?.resume ? `<p class="muted" style="margin:0;font-size:.875rem">${esc(c.analyse.resume)}</p>` : ""}
     <ol class="apply-steps">
       <li><b>Télécharge ton CV</b> ${ca ? `<span class="muted" style="font-size:.8125rem">Version adaptée à ${esc(c.entreprise || "cette offre")} : titre et profil réécrits pour le poste, le reste est ton CV.</span><div class="row">${dlBtn(ca, "small primary")}<button type="button" class="small" data-doc="${esc(ca.id)}">Voir</button></div>${cv ? `<span class="muted" style="font-size:.8125rem">Ou ton CV d'origine : <button type="button" class="linkish" data-doc="${esc(cv.id)}">${esc(cv.nom)}</button></span>` : ""}`
-        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : `<span class="muted">à choisir</span>`}</li>
+        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : aUnCV() ? `<span class="muted">à choisir</span>` : `<span class="muted" style="font-size:.8125rem">tu n'as pas encore de CV</span><div class="row">${fabriquerCV()}<button type="button" class="small" data-action="new-doc" data-type="cv">L'ajouter</button></div>`}</li>
       <li><b>Ta lettre</b> ${lt ? `<span class="muted" style="font-size:.8125rem">${esc(lt.nom || "Lettre")}</span><span id="ap-lettre-top" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button><button type="button" class="small copy-btn" data-copy="ap-lettre-top">Copier</button></div>` : `<span class="muted" style="font-size:.8125rem">pas encore de lettre pour cette offre</span>`}</li>
       ${liUrl() ? `<li><b>Ton LinkedIn</b> <span class="muted" style="font-size:.8125rem">si le site demande le lien</span><div class="row">${liBtns("a")}</div></li>` : ""}
       ${window.jobelloPortfolioLi ? window.jobelloPortfolioLi(c) : ""}
@@ -6078,7 +6221,7 @@ function applyBoxHTML(c) {
     <details class="sec"${surTelephone() || (c.envoi && c.envoi.statut === "bloquee" && c.envoi.action === "main" && !!window.jobelloSiteProtege && window.jobelloSiteProtege(c.envoi.raison)) ? " open" : ""}><summary>${surTelephone() ? "Postuler depuis ton téléphone" : "Ou postuler toi-même (iPhone, sans Claude)"}</summary><div class="body"><ol class="apply-steps">
       <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>
       ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.8125rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire pour cette offre</button></div></li>` : ""}
-      <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.8125rem">Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :</span>${idChips("ap")}</li>
+      <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.8125rem">${surTelephone() ? "Ouvre l'offre, puis copie chaque info et colle-la dans le formulaire :" : `Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :`}</span>${idChips("ap")}</li>
       <li><b>Envoie</b>${isIndeed(c.lien) ? `<span class="muted" style="font-size:.8125rem" id="ap-go-hint">J'ouvre la recherche Indeed sur ce poste : touche l'offre ${esc(c.groupe || c.entreprise || "")}.</span>
         <ol class="indeed-steps">
           <li>Sur l'annonce, appuie sur <b>« Postuler »</b> et connecte-toi si Indeed le demande.</li>
@@ -6091,14 +6234,14 @@ function applyBoxHTML(c) {
   </div>`;
 }
 async function alertMark(url, keep) {
-  const a = state.alertes || { offres: [], vus: [] }, o = offerByUrl(url);
-  a.vus = [...(a.vus || []), url, ...(o ? [offerKey(o)] : [])].slice(-400); state.alertes = a; renderAlerts(); renderPicks();
+  const a = state.alertes || { offres: [], vus: [] }, o = offerByUrl(url), cles = [url, ...(o ? [offerKey(o)] : [])];
+  a.vus = [...(a.vus || []), ...cles].slice(-400); state.alertes = a; renderAlerts(); renderPicks();
   if (!keep) toast("Offre retirée de ta liste");
   if (keep && o) {
-    const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, canal: "plateforme", source: "Indeed", lien: o.url, salaire: o.salaire && o.salaire !== "N/A" ? o.salaire : "", mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre gardée depuis les alertes du jour" }], ...(o.score != null ? { analyse: { score: o.score, verdict: o.verdict, resume: o.pourquoi, competences: [], date: todayISO(), source: "d'après le titre de l'offre" } } : {}) }));
+    const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, canal: "plateforme", source: o.source || (isIndeed(o.url) ? "Indeed" : ""), lien: o.url, salaire: o.salaire && o.salaire !== "N/A" ? o.salaire : "", mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre gardée depuis les alertes du jour" }], ...(o.score != null ? { analyse: { score: o.score, verdict: o.verdict, resume: o.pourquoi, competences: [], date: todayISO(), source: "d'après le titre de l'offre" } } : {}) }));
     if (id) toast("Ajoutée à tes candidatures, statut « À envoyer »");
   }
-  try { await state.db?.doc("alertes/jour").set(JSON.parse(JSON.stringify(a))); } catch { toast("Enregistrement refusé, réessaie."); }
+  try { if (state.db) await noterVus(cles); } catch { toast("Enregistrement refusé, réessaie."); }
 }
 async function autoAlerts() {
   if (state.alertes?.date === todayISO()) return;
@@ -6172,14 +6315,18 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.dec) { readDossier(); editing.decision = t.dataset.dec; if (t.dataset.dec === "stop") editing.historique.push({ date: todayISO(), texte: "Décision : j'arrête" }); return drawDossier(!editing.id); }
     if (act === "copy-relance") return copyText($("#relance-msg").textContent, $("#relance-msg"), t);
     if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); noterUneFois(editing, "Relance envoyée"); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
-    if (act === "save") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société"); t.disabled = true; if (await saveCand(editing)) { toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
+    if (act === "save" || act === "dup-garder") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société");
+      if (!lienCorrect()) return toast("Le lien de l'offre n'a pas l'air d'une adresse : corrige-le ou efface-le");
+      if (!editing.id && act === "save" && proposerDoublon()) return;
+      t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
+    if (act === "dup-ouvrir") { oublierSaisie(); closeSheet(); return openCand(t.dataset.id); }
     if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer la suppression"; return; } try { await state.db.collection("candidatures").doc(editing.id).delete(); toast("Dossier supprimé"); closeSheet(); } catch (e) { toast(e.copie ? e.message : "Suppression refusée"); } return; }
     if (act === "open-lettre") { const id = $("#f-lettre").value; closeSheet(); return openDoc(id); }
     if (act === "ai-letter") return aiLetter();
     if (act === "ai-fit") return aiFit();
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
     if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); readDossier(); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = "Visio Teams"; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Teams est prêt"); drawDossier(false); $("#overlay").__vals = valeursSheet(); } return; }
-    if (act === "new-contact") { readDossier(); const ent = editing.entreprise; if (editing.id || editing.poste || ent) await saveCand(editing); closeSheet(); return openContact(null, { entreprise: ent }); }
+    if (act === "new-contact") { readDossier(); const ent = editing.entreprise; if (editing.id || editing.poste || ent) await saveCand(editing); oublierSaisie(); closeSheet(); return openContact(null, { entreprise: ent }); }
     if (act === "ai-keep") return keepAiLetter();
     if (act === "ai-copy") return copyText(editing._aiLetter || "", $("#ai-letter-text"));
   }
@@ -6356,7 +6503,11 @@ $("#overlay").addEventListener("click", async (e) => {
       suiteMode = ""; if (await saveCand(c)) { toast(msg); drawCandSum(); } return;
     }
     if (act === "chrome-copy" || act === "chrome-see") { const txt = chromePrompt(editing, $("#ch-stop")?.checked !== false), ta = $("#ch-prompt"); ta.value = txt; if (act === "chrome-see") { ta.hidden = !ta.hidden; return; } markLancee(editing); return copyText(txt, ta, t, "Consigne copiée : colle-la dans Claude, dans Chrome"); }
-    if (act === "ap-sent") { const c = editing; c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }); if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } return; }
+    if (act === "ap-sent") { // 25/12/2026 (4e passe) : un double appui n'écrit qu'une fois
+      const c = editing; if (apEnCours === c.id || (c.statut === "envoyee" && c.dateEnvoi)) return; apEnCours = c.id;
+      const avant = { statut: c.statut, dateEnvoi: c.dateEnvoi, prochaineRelance: c.prochaineRelance, historique: c.historique };
+      c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique = [...c.historique, { date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }];
+      try { if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } else Object.assign(c, avant); } finally { apEnCours = null; } return; }
     if (act === "ap-notyet") { delete editing.claudeLe; if (await saveCand(editing)) { toast("D'accord, elle reste à envoyer."); drawCandSum(); } return; }
     if (act === "soc-ai") return aiSociete(t);
     if (act === "offre-ia") return aiOffre(t);
@@ -6465,6 +6616,8 @@ $("#overlay").addEventListener("change", (e) => {
   if (e.target.dataset.cr != null && editing?.reponseMail?.creneaux) { const x = editing.reponseMail.creneaux[+e.target.dataset.cr]; if (x && x.on !== e.target.checked) { x.on = e.target.checked; replyRefresh(); } }
   if (e.target.dataset.dsp && editing?.reponseMail) rpRuleChange();
 });
+$("#overlay").addEventListener("input", garderSaisie);
+$("#overlay").addEventListener("change", garderSaisie);
 $("#overlay").addEventListener("input", (e) => {
   if (e.target.id === "li-text") updateCounter();
   if (e.target.id === "rp-msg") replyLink();
@@ -6521,7 +6674,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   const pv = e.target.closest("[data-prep-voir]"); if (pv) { e.preventDefault(); const d = (state.demandes?.liste || []).find((x) => x.url === pv.dataset.prepVoir); const et = etatDemande(d); if (et) toast(et.txt); const P = [$("#prep-panel"), $("#prep-panel2")].find((x) => x && !x.hidden && x.offsetParent); if (P) P.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-  const pr = e.target.closest("[data-prep]"); if (pr && !e.target.closest("#overlay")) return prepDossier(pr.dataset.prep, pr);
+  const pr = e.target.closest("[data-prep]"); if (pr && !e.target.closest("#overlay")) return window.jobelloPreparer ? window.jobelloPreparer(pr.dataset.prep, pr) : prepDossier(pr.dataset.prep, pr);
   const ch = e.target.closest("[data-chrome]"); if (ch) {
     const o = offerByUrl(ch.dataset.chrome); if (!o) return;
     const cand = state.cands.find((c) => c.lien === o.url || (norm(c.entreprise) === norm(o.entreprise) && norm(c.poste) === norm(o.titre)));
@@ -6616,7 +6769,7 @@ render();
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
   db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || ""); banner(/abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas : tes candidatures ne se chargent pas. Vérifie ta connexion puis recharge." : "Tes candidatures ne se chargent pas (" + (e?.message || "erreur") + "). Recharge la page."); });
-  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
+  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; renderBientot(); }, () => {});
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
