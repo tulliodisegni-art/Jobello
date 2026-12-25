@@ -1,6 +1,8 @@
 /* Mesure d'audience anonyme (PostHog, serveurs en Europe).
    Sert à voir où les gens décrochent dans l'appli (inscription, premiers pas...).
-   - Rien n'est gardé sur l'appareil (ni cookie ni stockage local) : pas de bandeau de consentement à afficher.
+   - 25/12/2026 4e passe : interrupteur « Mesure anonyme » dans Réglages (activée au départ, mesure d'audience exemptée de
+     consentement : anonyme, sans cookie, pour l'éditeur seul). Décochée : rien n'est chargé ni envoyé. Seul ce refus est
+     gardé sur l'appareil (clé « mesure.refus », qui reste après la déconnexion).
    - Pas d'enregistrement d'écran, pas de nom ni d'e-mail envoyés, pas de suivi entre sites.
    - Le propriétaire de l'appli n'est pas compté.
    - Si l'appli plante chez quelqu'un, l'erreur est envoyée (événement « plantage ») : Tullio reçoit une alerte sur QG.
@@ -11,8 +13,18 @@
   var APP = "jobolino";
   window.mesure = function () {};
   if (!POSTHOG_KEY) return;
+  var CHOIX = "mesure.refus", charge = false; // sans préfixe jb : le refus reste après la déconnexion
+  function accord() { try { return localStorage.getItem(CHOIX) !== "1"; } catch (e) { return false; } }
+  function refusNavigateur() { return navigator.doNotTrack === "1" || window.doNotTrack === "1" || !!navigator.globalPrivacyControl; }
+  window.jobelloMesure = {
+    ok: accord, refusNavigateur: refusNavigateur,
+    set: function (v) { try { if (v) localStorage.removeItem(CHOIX); else localStorage.setItem(CHOIX, "1"); } catch (e) {} if (v) demarrer(); }
+  };
+  demarrer();
+  function demarrer() {
+  if (charge || !accord() || refusNavigateur()) return;
   try { if (window.GATE_CFG && window.GATE_CFG.isOwner && window.GATE_CFG.isOwner()) return; } catch (e) {}
-  if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+  charge = true;
   /* Aucune adresse envoyée ne garde son « # » ni ses paramètres sensibles : le retour de Google ou d'un lien reçu par mail
      porte les jetons de connexion dans l'adresse (#access_token=…&refresh_token=…), et PostHog peut se charger avant leur effacement. */
   var ADRESSE = /^(?:[a-z][a-z0-9+.-]*:\/\/|\/)\S*$/i;
@@ -47,13 +59,13 @@
     mask_all_element_attributes: true,
     person_profiles: "never",
     capture_exceptions: true,
-    before_send: function (ev) { return ev && nettoyer(ev, 0); },
+    before_send: function (ev) { return ev && accord() ? nettoyer(ev, 0) : null; }, // décochée en cours de route : plus rien ne part
     advanced_disable_flags: true, // cet appel (inutilisé ici) enverrait l'adresse de départ sans passer par before_send
     loaded: function (ph) { ph.register({ app: APP }); }
   });
   posthog.register({ app: APP });
   /* Pour marquer une étape importante : mesure("recette_ajoutee") */
-  window.mesure = function (nom, infos) { try { posthog.capture(nom, Object.assign({ app: APP }, infos || {})); } catch (e) {} };
+  window.mesure = function (nom, infos) { if (!accord()) return; try { posthog.capture(nom, Object.assign({ app: APP }, infos || {})); } catch (e) {} };
   /* Plantages : erreurs JavaScript non rattrapées (5 au plus par ouverture de l'appli) */
   var plantages = 0;
   function plantage(message, source, ligne, pile) {
@@ -102,6 +114,7 @@
         if (r.duration > SEUIL && (r.initiatorType === "fetch" || r.initiatorType === "xmlhttprequest") &&
             !/posthog\.com/.test(r.name)) lent("requete", r.duration, r.name);
       });
-    }).observe({ type: "resource", buffered: true });
+    }).observe({ type: "resource" }); // sans « buffered » : rien d'avant l'accord
   } catch (e) {}
+  }
 })();
