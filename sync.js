@@ -592,7 +592,7 @@
           err.className = "err";
           err.textContent = `Attention, export incomplet : ${m.liste ? "la liste de tes fichiers n'a pas pu être lue, tes fichiers (CV, lettres, documents) ne sont pas tous joints" : m.nombre > 1 ? m.nombre + " fichiers n'ont pas pu être joints" : "1 fichier n'a pas pu être joint"}. Le fichier téléchargé contient tes ${n} éléments. Réessaie avec du réseau avant de supprimer quoi que ce soit.`;
         } else err.textContent = `C'est prêt : ${n} éléments et ${Object.keys(data.blobs || {}).length} fichiers.`;
-      } catch (x) { err.className = "err"; err.textContent = "Export impossible : " + (x.message || x); }
+      } catch (x) { err.className = "err"; err.textContent = (!navigator.onLine || /failed to fetch|networkerror|load failed/i.test(String(x && x.message || x))) ? "Pas de connexion : réessaie quand le réseau revient." : "Export impossible : " + (x.message || x); }
     };
   };
   /* ---------- Suppression du compte (RGPD) ----------

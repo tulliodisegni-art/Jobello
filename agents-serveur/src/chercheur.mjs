@@ -343,6 +343,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
           const actuelle = (vue.data && vue.data.data) || ecrits[2].data;
           if (fin && fin.arrete) { await retenirFiche(sb, owner, o, idCand); continue; }
           if (!fin || vue.error || vue.data === null || actuelle.envoi || ["pause", "stop"].includes(actuelle.decision)) continue;
+          if (actuelle.sansEnvoi) { retenues++; continue; } // tour 10 : marquée « dossier seulement » par l'appli pendant les PDF
           if (fin.refusee(o) || fin.sansEnvoi) {
             if (await noterSansEnvoi(sb, owner, o, idCand)) await sb.from("docs").update({ data: { ...actuelle, sansEnvoi: true }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
             retenues++; continue;

@@ -187,7 +187,7 @@
   const parRelais = () => { try { return (!!(window.jobelloParRelais && window.jobelloParRelais()) || cpMoi()) && !chromeAuto(); } catch { return false; } };
   // sans agents (mode relais sans Coach+) : on « garde » l'offre, Claude prépare le dossier et la personne envoie
   const sansAgents = () => parRelais() && !(window.jobelloCoachPlus && window.jobelloCoachPlus());
-  const confiees = (n) => sansAgents() || parRelais() || retenu() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre${retenu() ? ", rien ne part" : ""}` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
+  const confiees = (n) => (window.jobelloIA && !window.jobelloIA.ok()) ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : touche « Préparer » sur l'accueil quand tu veux que Claude prépare CV et lettre` : sansAgents() || parRelais() || retenu() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre${retenu() ? ", rien ne part" : ""}` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
   function openDeck() {
     if (!ready()) return toast("Connecte-toi d'abord");
     const list = aDefiler();
