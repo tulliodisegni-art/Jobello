@@ -78,7 +78,7 @@
       <button id="jb-re">Réessayer</button><button class="ghost" id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-lent");
     $(d, "#jb-re").onclick = () => { d.remove(); reessayer(); };
-    $(d, "#jb-relog").onclick = () => oublierCompte();
+    if (window.JB_FENETRE) $(d, "#jb-relog").remove(); else $(d, "#jb-relog").onclick = () => oublierCompte();
   }
 
   /* ---------- Copie du carnet sur le téléphone ----------
@@ -279,6 +279,7 @@
       // la session d'avant a disparu sans déconnexion (refusée pendant que l'appli tournait) : on nettoie avant de demander la connexion
       let reste = false; try { reste = !!localStorage.getItem(MARQUE); } catch (e) {}
       if (reste) { window.__jbStep = "connexion"; deconnecteMalgreSoi(); return; }
+      if (window.JB_FENETRE) { deconnecteMalgreSoi(); return; }
       window.__jbStep = "connexion"; user = await login(); sessionOk = true;
     }
     ouvrir();
@@ -329,11 +330,11 @@
       let mode = (() => { try { return localStorage.getItem(DEJA) || localStorage.getItem("td.deja") || localStorage.getItem("jobello.auth") ? "in" : "up"; } catch (e) { return "in"; } })();
       function main(msg) {
         const up = mode === "up";
-        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Swipe les offres, Claude écrit ton CV et ta lettre.</p>
+        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Fais glisser les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.875rem;line-height:1.35">
-          <div style="display:flex;justify-content:space-between;gap:8px"><b>Chargé·e de communication</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
+          <div style="display:flex;justify-content:space-between;gap:8px"><b>Vendeur·se en magasin</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
-          <div style="margin-top:6px">👉 Tu la gardes d'un swipe<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
+          <div style="margin-top:6px">👉 Tu la gardes en la faisant glisser<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
         <div id="jb-soc" style="display:grid;gap:10px"></div>
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
@@ -685,7 +686,7 @@
   async function couperNotifs() {
     try { if (window.jbNotifsCouper) await Promise.race([window.jbNotifsCouper(), new Promise((ok) => setTimeout(ok, 4000))]); } catch (e) {}
   }
-  async function deconnecter() { voulu = true; await couperNotifs(); try { await delai(sb.auth.signOut(), 5000); } catch (e) {} await nettoyerAppareil(); location.reload(); }
+  async function deconnecter() { voulu = true; await couperNotifs(); try { await delai(sb.auth.signOut({ scope: "local" }), 5000); } catch (e) {} await nettoyerAppareil(); location.reload(); }
   // Session refusée par le serveur ou « Me reconnecter » : tout ce qui est à l'ancien compte part avant l'écran de connexion
   let oubli = null; // une seule fois, même si le démarrage et l'évènement SIGNED_OUT le demandent ensemble
   function oublierCompte() { voulu = true; return oubli || (oubli = (async () => { await couperNotifs(); await nettoyerAppareil(); location.reload(); })()); }
@@ -694,6 +695,8 @@
     if (voulu || document.querySelector(".jb-ov.jb-deco")) return;
     // une fenêtre modale de l'appli resterait au-dessus du message ; le clavier ne doit pas valider le bouton tout seul
     try { document.querySelectorAll("dialog[open]").forEach((x) => x.close()); document.activeElement && document.activeElement.blur(); } catch (e) {}
+    // 25/12/2026 (4e passe) : fenêtre Partager : on ne se reconnecte pas ici, l'appli le fait ; le lien est gardé à la fermeture
+    if (window.JB_FENETRE) { ov(`<img src="icons/icon-192.png" alt=""><h1>Ouvre Jobolino pour te reconnecter</h1><p>Ferme cette fenêtre : le lien est gardé, Jobolino te le proposera.</p>`).classList.add("jb-deco"); return; }
     const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
       <button id="jb-relog">Me reconnecter</button>`);
     d.classList.add("jb-deco");

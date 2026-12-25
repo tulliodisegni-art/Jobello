@@ -222,6 +222,7 @@
   async function preparerMeilleures(n) {
     const { offres } = lignes(), top = aPreparer(offres).slice(0, n);
     if (!top.length) return toast("Rien à préparer");
+    if (window.JB_NATIVE && window.jobelloPreparerListe) return window.jobelloPreparerListe(top); // 25/12/2026 (4e passe) : pas de file dans l'appli
     for (const o of top) await demanderDossier(o);
     toast(`${top.length} dossier${top.length > 1 ? "s" : ""} demandé${top.length > 1 ? "s" : ""} à Claude : ils arriveront dans Suivi.`);
   }

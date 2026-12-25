@@ -28,6 +28,8 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
     private var web: WKWebView?
     private var lu = false
     private var fini = false
+    // 25/12/2026 (4e passe) : la personne a répondu à la question (ou le lien est déjà gardé)
+    private var repondu = false
 
     private var groupe: String { Bundle.main.object(forInfoDictionaryKey: "AppGroupe") as? String ?? "" }
     private var session: String? {
@@ -111,6 +113,10 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
         super.viewDidAppear(animated)
         if lu { return }
         lu = true
+        // Sans session (déconnecté, compte supprimé) : rien de la page précédente ne reste dans le stockage de l'extension
+        if session == nil {
+            WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: Date.distantPast, completionHandler: {})
+        }
         Task { @MainActor in
             self.texte = await self.lirePartage()
             if self.texte.isEmpty {
@@ -161,8 +167,8 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
         w.load(URLRequest(url: url))
     }
 
-    // Avant tout script de la page : le mode fenêtre et la session de la fenêtre, posée seulement si la page n'en a pas
-    // ou si c'est un autre compte (sinon on garde la sienne, peut-être déjà renouvelée).
+    // Avant tout script de la page : le mode fenêtre et la session de la fenêtre. La page ne garde la sienne que si elle est
+    // du même compte et plus récente (expires_at) : une session d'avant une reconnexion est remplacée par celle du trousseau.
     private func preparation(_ session: String) -> String {
         let js = (try? JSONSerialization.data(withJSONObject: [session], options: [])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
@@ -170,7 +176,7 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
         (function (l) { try {
           var s = l[0], k = "jobello.auth", n = JSON.parse(s), a = null;
           try { a = JSON.parse(localStorage.getItem(k) || "null"); } catch (e) {}
-          if (!a || !a.user || !n.user || a.user.id !== n.user.id || !a.refresh_token) localStorage.setItem(k, s);
+          if (!(a && a.user && n.user && a.user.id === n.user.id && a.refresh_token && a.expires_at > n.expires_at)) localStorage.setItem(k, s);
         } catch (e) {} })(\(js));
         """
     }
@@ -222,7 +228,10 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
             if v.isEmpty { ecrireSession(nil) }
             else if v.utf8.count < 20_000, let d = v.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
                     j["refresh_token"] is String { ecrireSession(d) }
+        case "repondu":
+            repondu = true
         case "fin":
+            repondu = true
             let t = o["message"] as? String ?? ""
             if t.isEmpty { fin() } else { termine(t) }
         default: break
@@ -337,7 +346,19 @@ class ShareViewController: UIViewController, WKScriptMessageHandler, WKUIDelegat
         }
     }
 
+    // Fenêtre fermée sans réponse (« Fermer », glissement, réseau coupé, session refusée) : le lien est gardé pour l'appli.
+    private func garderSiSansReponse() {
+        if repondu || fini || texte.isEmpty { return }
+        repondu = garder(texte) != nil
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if presentedViewController == nil { garderSiSansReponse() }
+    }
+
     private func fin() {
+        garderSiSansReponse()
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "fenetre")
         extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
     }
