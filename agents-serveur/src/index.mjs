@@ -16,7 +16,9 @@ import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
+import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
+import { trouverSiteEmployeur, cacheDocs } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
@@ -185,7 +187,12 @@ async function traiterUne() {
       return r;
     };
     const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
-    res = await envoyerCandidature({ consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
+    // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
+    const chercherEmployeur = async (url) => {
+      const { data: cibles } = await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles");
+      return trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, description: c.description }, { client: new Anthropic(), cibles: (cibles || []).map((x) => x.data || {}), cache: cacheDocs(sb, owner) });
+    };
+    res = await envoyerCandidature({ chercherEmployeur, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
@@ -214,15 +221,28 @@ async function traiterUne() {
     return true;
   }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
+  const parToi = res.action === "toi";   // « à envoyer par toi » : dossier prêt, lien de l'offre d'origine
   const patch = ok
     ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
+    : parToi
+      ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", parToi: true, raison: res.raison, page: res.page, reprise: "" } }
     : res.action === "offre_fermee"
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
-  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : "Ton agent Coach+ s'est arrêté : " + res.raison }];
+  if (patch.envoi && !parToi) patch.envoi.parToi = false;
+  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
+  if (res.employeur) {
+    Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });
+    histo.unshift({ date: d, texte: "Offre retrouvée sur le site de " + res.employeur.societe });
+  }
   const suivi = { resultat: res.erreur ? "erreur" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: res.modele || MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
   const { error: e2 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
   if (e2) console.error(`[${envoi_id}] finir :`, e2.message);
+  if (parToi) {
+    const { error: e8 } = await sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key: "partoi:" + candId, kind: "agents", send_at: maintenant,
+      title: "À envoyer par toi (" + (c.entreprise || "candidature") + ")", body: res.raison, url: "./?ouvrir=" + candId });
+    if (e8) console.error("notification :", e8.message);
+  }
   if (!ok) await dir.ligne("Arrêt : " + res.raison);
   await dir.fin();
   console.log(`[${envoi_id}] ${res.resultat} (${res.action}) en ${res.etapes} étapes, ${res.coutUsd} $`);
