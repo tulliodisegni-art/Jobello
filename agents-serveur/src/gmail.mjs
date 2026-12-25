@@ -397,6 +397,8 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
       try {
         let L = al.offres;
         if (!L.length && iaPermise && sousPlafond()) { const r = await lireAlerteIA(client, TRIEUR, al.site, mail); if (r.usage) compter(TRIEUR, r.usage); L = r.offres; }
+        // lecture générique sans aucune offre lue : le mail repart avec ceux des recruteurs, rien n'est perdu
+        if (!L.length && al.site.generique) { recruteurs.push(mail); continue; }
         offres += await ranger(sb, g.owner, profil, await lireCands(sb, g.owner), al.site.nom, L, today());
       } catch (e) { console.error("alerte :", e.message); }
     }
