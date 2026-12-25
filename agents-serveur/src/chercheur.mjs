@@ -201,6 +201,15 @@ async function noterSansEnvoi(sb, owner, o, candId) {
   return !(r && r.error);
 }
 
+// 25/12/2026 4e passe (tour 9) : arrêt, pause ou accord retiré : la fiche trouvée et pas encore confiée devient
+// « dossier seulement ». À la reprise, l'appli ne la confie pas sans un geste (« Confier à mon agent »).
+async function retenirFiche(sb, owner, o, candId) {
+  const vue = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + candId).maybeSingle();
+  const fiche = vue && vue.data && vue.data.data;
+  if (!fiche || fiche.envoi || fiche.sansEnvoi || !(await noterSansEnvoi(sb, owner, o, candId))) return;
+  await sb.from("docs").update({ data: { ...fiche, sansEnvoi: true }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + candId);
+}
+
 /**
  * Un passage du chercheur pour une personne.
  * @returns {{ notees, gardees, preparees, coutUsd }}
@@ -274,6 +283,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
 
   // 2. Préparer chaque dossier (modèle fort, qualité des lettres de Tullio)
   let preparees = 0, pretes = 0, aValider = 0, retenues = 0;
+  const laissees = []; // fiches écrites sans envoi : retenues si un arrêt est vu avant la fin du passage
   for (const { o, n } of gardees) {
     let d = null, ch = await relireChoix(sb, owner);
     if (!ch || ch.arrete) break;
@@ -316,6 +326,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
     if (ch.sansEnvoi) { retenues++; continue; }
+    laissees.push({ o, idCand });
     // PDF et consigne faits ici : l'agent peut l'envoyer tout de suite, même si la personne n'ouvre pas l'appli.
     // En cas d'échec, rien n'est perdu : l'appli les fera à sa prochaine ouverture (coachplus.js, postuler.js).
     if (appli) {
@@ -330,7 +341,8 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
           const fin = await relireChoix(sb, owner);
           const vue = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + idCand).maybeSingle();
           const actuelle = (vue.data && vue.data.data) || ecrits[2].data;
-          if (!fin || fin.arrete || vue.error || vue.data === null || actuelle.envoi || ["pause", "stop"].includes(actuelle.decision)) continue;
+          if (fin && fin.arrete) { await retenirFiche(sb, owner, o, idCand); continue; }
+          if (!fin || vue.error || vue.data === null || actuelle.envoi || ["pause", "stop"].includes(actuelle.decision)) continue;
           if (fin.refusee(o) || fin.sansEnvoi) {
             if (await noterSansEnvoi(sb, owner, o, idCand)) await sb.from("docs").update({ data: { ...actuelle, sansEnvoi: true }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
             retenues++; continue;
@@ -345,12 +357,18 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     }
   }
 
+  // PDF en échec ou passage coupé : l'arrêt posé entre-temps vaut aussi pour les fiches déjà écrites
+  if (laissees.length) {
+    const fin = await relireChoix(sb, owner);
+    if (fin && fin.arrete) for (const { o, idCand } of laissees) await retenirFiche(sb, owner, o, idCand);
+  }
+
   // Coût du passage : compté dans le budget du pass (ligne « recherche » des envois, sans compter comme une candidature)
   const c = coutUsd();
   if (c > 0) await cp.from("envois").insert({ owner, cand_id: "recherche", fin: new Date().toISOString(), resultat: "recherche", raison: `${notees} offres notées, ${preparees} dossiers`, modele: NOTEUR + "+" + REDACTEUR, jetons: usage, cout_usd: c });
   if (preparees) {
     const fin = (await relireChoix(sb, owner)) || choix, debut = "Ton agent a trouvé des postes où ton CV correspond à 50 % ou plus";
-    const suite = retenues || fin.sansEnvoi ? ", et préparé les dossiers. Rien n'est envoyé : regarde-les quand tu veux."
+    const suite = retenues || fin.sansEnvoi || fin.arrete ? ", et préparé les dossiers. Rien n'est envoyé : regarde-les quand tu veux."
       : aValider || fin.valider ? ", et préparé les dossiers. Rien ne part sans ton OK : ouvre Jobolino."
       : pretes === preparees ? ", préparé les dossiers et commence à les envoyer." : ", et préparé les dossiers. Ouvre Jobolino : il les envoie.";
     await sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key: "trouvees:" + Date.now(), kind: "agents", send_at: new Date().toISOString(),
