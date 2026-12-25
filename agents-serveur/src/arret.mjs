@@ -24,3 +24,11 @@ export async function lireArret(sb, owner) {
   const p = await lireProfil(sb, owner);
   return p === null ? null : agentArrete(p);
 }
+// 25/12/2026 4e passe, tour 7 : ce que l'agent relit pendant qu'il travaille. « fiche » = statut de la candidature
+export async function lireEnvoi(sb, owner, path) {
+  return sb.from("docs").select("statut:data->envoi->>statut, debut:data->envoi->>debut, decision:data->>decision, fiche:data->>statut").eq("owner", owner).eq("path", path).maybeSingle();
+}
+/** Fiche qui n'est plus « À envoyer » (abandonnée, envoyée à la main, entretien…). */
+export const plusAEnvoyer = (x) => !!x?.fiche && x.fiche !== "a_envoyer";
+/** Le travail en cours doit s'arrêter : fiche supprimée, envoi plus « en cours » pour CE travail, pause, ou plus à envoyer. */
+export const travailCoupe = (x, debut = "") => !x || x.statut !== "en_cours" || ["stop", "pause"].includes(x.decision) || plusAEnvoyer(x) || (!!debut && !!x.debut && x.debut !== debut);
