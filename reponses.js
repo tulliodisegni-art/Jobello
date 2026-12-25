@@ -161,6 +161,8 @@
     if (!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') && !lq) { toast("Choisis ou écris au moins une réponse"); return; }
     if (!(await enregistrer(rep, ""))) return;
     const c = cand(boite.dataset.id); if (!c || !c.envoi) return;
+    // agent arrêté : les réponses sont gardées, la candidature ne repart pas (25/12/2026 4e passe)
+    if (window.jobelloRefusArret && window.jobelloRefusArret(c.envoi)) return;
     const A = window.jobelloAgents || {};
     let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
     // une étape de formulaire (Indeed Smart Apply…) ne se rouvre pas hors de l'onglet de l'agent : on repart de l'offre
