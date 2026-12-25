@@ -12,6 +12,7 @@
 
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
+import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
@@ -334,7 +335,7 @@ http.createServer(async (req, res) => {
         if (!owner) { res.writeHead(403, CORS).end(); return; }
         if (chemin === "/gmail/adresse") {   // sans Gmail : juste l'adresse Jobolino où faire suivre ses mails
           const { data: actif } = await cp.rpc("abonne_actif", { p_owner: owner });
-          if (!actif) { res.writeHead(403, CORS).end(); return; }
+          if (!actif && !(await reglagesMails(cp))?.pourTous) { res.writeHead(403, CORS).end(); return; }
           const source = (new URL(req.url, "https://x").searchParams.get("source") || "").toLowerCase();
           res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(await adresseSansGmail(cp, owner, source))); return;
         }
