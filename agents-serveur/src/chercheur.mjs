@@ -11,7 +11,7 @@ import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
 
-const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
+export const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
 const REDACTEUR = process.env.CHERCHEUR_REDACTEUR || "claude-sonnet-5-5";
 const SEUIL = 50;               // correspondance minimum du CV au poste (choix de Tullio, 21/12/2026)
 const MAX_PAR_PASSAGE = 12;     // dossiers préparés au plus par personne et par passage
@@ -29,7 +29,7 @@ const jours = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? null
 // Distance à vol d'oiseau entre deux villes (centre des communes, geo.api.gouv.fr, gratuit et sans clé)
 const centres = new Map();
 async function centre(ville) {
-  const v = String(ville || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{2,5}\b/g, " ").split(/[,;-]/)[0].replace(/\s+/g, " ").trim();
+  const v = (String(ville || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{2,5}\b/g, " ").split(/[,;]|\s[-–]\s/).map((x) => x.trim()).filter(Boolean)[0]?.replace(/\s+/g, " ").trim() || "");
   if (!v) return null;
   if (centres.has(v)) return centres.get(v);
   let c = null;
@@ -166,11 +166,11 @@ export function cvDeBase(docs, profil) {
 
 // Même clé « société|titre » que offerKey de l'appli (index.html) : les offres vues y sont notées par adresse ET par clé
 const bas = (s) => String(s || "").trim().toLowerCase();
-const cleAppli = (o) => (o && o.entreprise && o.titre ? "k:" + bas(o.entreprise).split(/\s+/)[0] + "|" + bas(o.titre).replace(/[^a-z0-9à-ÿ]+/g, " ").trim() : "");
+export const cleAppli = (o) => (o && o.entreprise && o.titre ? "k:" + bas(o.entreprise).split(/\s+/)[0] + "|" + bas(o.titre).replace(/[^a-z0-9à-ÿ]+/g, " ").trim() : "");
 
 // 25/12/2026 4e passe, tour 3 : ce que la personne a choisi, lu dans les mêmes documents que l'appli
 const CHOIX = "path.eq.profil/main,path.eq.alertes/jour,path.eq.demandes/envois,path.eq.demandes/gardees";
-function choixDe(L) {
+export function choixDe(L) {
   const doc = (p) => (L.find((d) => d.path === p) || {}).data || {};
   const profil = doc("profil/main"), envois = doc("demandes/envois"), mode = (profil.recherche || {}).mode;
   // refus : offre passée à gauche (vus), « Annuler l'envoi » (pauses), préparation arrêtée ou « dossier seulement » (gardees).
@@ -208,6 +208,16 @@ async function retenirFiche(sb, owner, o, candId) {
   const fiche = vue && vue.data && vue.data.data;
   if (!fiche || fiche.envoi || fiche.sansEnvoi || !(await noterSansEnvoi(sb, owner, o, candId))) return;
   await sb.from("docs").update({ data: { ...fiche, sansEnvoi: true }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + candId);
+}
+
+/** Note CV contre annonce (petit modèle). Sert au chercheur Coach+ et à la veille (veille.mjs). */
+export async function noterOffre(client, cvBloc, o) {
+  const r = await client.messages.create({
+    model: NOTEUR, max_tokens: 1000, output_config: { effort: "low" },
+    system: SYS_NOTE, tools: [NOTER], tool_choice: { type: "auto" },
+    messages: [{ role: "user", content: [cvBloc, { type: "text", text: `Offre : ${o.titre || ""} chez ${o.entreprise || ""} (${o.ville || ""}, ${o.type || ""})\n"""\n${String(o.description || "").slice(0, 5000)}\n"""` }] }],
+  });
+  return { n: (r.content.find((b) => b.type === "tool_use") || {}).input || null, usage: r.usage || {} };
 }
 
 /**
@@ -266,13 +276,9 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (k && (parSociete[k] || 0) >= MAX_PAR_SOCIETE) continue;
     let n = null;
     try {
-      const r = await client.messages.create({
-        model: NOTEUR, max_tokens: 1000, output_config: { effort: "low" },
-        system: SYS_NOTE, tools: [NOTER], tool_choice: { type: "auto" },
-        messages: [{ role: "user", content: [cvBloc, { type: "text", text: `Offre : ${o.titre || ""} chez ${o.entreprise || ""} (${o.ville || ""}, ${o.type || ""})\n"""\n${String(o.description || "").slice(0, 5000)}\n"""` }] }],
-      });
-      ajoute(NOTEUR, r.usage || {});
-      n = (r.content.find((b) => b.type === "tool_use") || {}).input || null;
+      const r = await noterOffre(client, cvBloc, o);
+      ajoute(NOTEUR, r.usage);
+      n = r.n;
     } catch (e) { console.error("noter :", e.message); continue; }
     notees++;
     await cp.from("vues").upsert({ owner, cle: cle(o), score: n ? n.score : null });

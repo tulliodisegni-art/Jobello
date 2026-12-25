@@ -20,6 +20,7 @@ import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
+import { veilleTous } from "./veille.mjs";
 import { lireArret, lireProfil, veilleDiscrete, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
 import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
@@ -41,7 +42,7 @@ async function pagePublique(fichier) {
   cachePages.set(fichier, { t: Date.now(), h });
   return h;
 }
-let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null;
+let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null, veille = null;
 const iaEnCours = new Set(), dossiersEnCours = new Set();
 let receptions = 0;   // mails transférés en cours de traitement
 
@@ -313,6 +314,13 @@ http.createServer(async (req, res) => {
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
   }
+  // La veille d'offres de tous les comptes (appelée par la base 3 fois par jour, voir supabase/veille-serveur.sql)
+  if (req.method === "POST" && req.url === "/veille") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    if (!veille) { dernierTravail = Date.now(); veille = veilleTous(sb, { actif: () => { dernierTravail = Date.now(); } }).catch((e) => console.error("veille :", e.message)).finally(() => { veille = null; dernierTravail = Date.now(); }); }
+    res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
+    return;
+  }
   // « Connecter mon Gmail » : l'appli demande le lien Google (jeton de la personne), Google revient sur /gmail/retour
   if ((req.url || "").startsWith("/gmail/")) {
     const chemin = (req.url || "").split("?")[0];
@@ -397,4 +405,4 @@ http.createServer(async (req, res) => {
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !veille && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
