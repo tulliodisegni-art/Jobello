@@ -182,6 +182,7 @@
     else { const ap = aboPatch(document.querySelector('input[name="rj-abo"]:checked')?.value || "garder"); if (ap) patch.abonnement = ap; }
     const ok = await saveProfil(patch, m === "active" ? "C'est reparti : Jobolino cherche à fond" : `${MODES[m].t} : c'est noté`);
     if (!ok) return;
+    if (m === "douce" || m === "oeil") await window.jobelloOublierMain?.(); // 25/12/2026 4e passe : la veille retient aussi ces envois
     if (np.candId && m !== "active") { const c = state.cands.find((x) => x.id === np.candId); if (c && !c.accepte) { c.statut = "offre"; c.accepte = today(); c.decision = "continuer"; c.historique = [...(c.historique || []), { date: today(), texte: "Offre acceptée : j'ai trouvé mon job 🎉" }]; await saveCand(c); } }
     if (m === "active") { const n = await remettreCands(); if (n) toast(`${n} candidature${n > 1 ? "s" : ""} remise${n > 1 ? "s" : ""} comme avant`); }
     else {
