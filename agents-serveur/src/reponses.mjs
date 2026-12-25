@@ -190,8 +190,10 @@ export function aRelancer(cands, profil, moi = []) {
   if (["pause", "arret", "oeil", "douce"].includes(rech.mode)) return [];
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe, tour 2 : accord IA retiré = plus aucune relance non plus
   const t = today();
+  // 25/12 : une échéance passée depuis plus de 14 jours (vieille candidature, transfert tout juste réglé) ne part pas toute seule
+  const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
-    && c.prochaineRelance && c.prochaineRelance <= t && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
+    && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
     && !(c.relanceAuto && c.relanceAuto.enCours));
 }
 

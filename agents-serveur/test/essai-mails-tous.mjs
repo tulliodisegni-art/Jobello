@@ -93,7 +93,7 @@ const alerteMail = (id) => ({ ...mail(), id, messageId: "<" + id + ">", adresse:
 function compte(owner, profil = {}) {
   tables.docs = tables.docs.filter((d) => d.owner !== owner);
   tables.docs.push({ owner, path: "profil/main", col: "profil", data: { nom: "Léa", ...profil } });
-  tables.docs.push({ owner, path: "candidatures/c1", col: "candidatures", data: { entreprise: "Acme", poste: "Méthodes", statut: "envoyee", prochaineRelance: "2000-01-01", historique: [] } });
+  tables.docs.push({ owner, path: "candidatures/c1", col: "candidatures", data: { entreprise: "Acme", poste: "Méthodes", statut: "envoyee", prochaineRelance: new Date(Date.now() - 864e5).toISOString().slice(0, 10), historique: [] } });
   if (!tables.gmail.some((g) => g.owner === owner)) tables.gmail.push({ owner, email: "", jeton: "", transfert: {}, traites: [], adresse: owner + "@x" });
 }
 const fiche = (owner) => tables.docs.find((d) => d.owner === owner && d.path === "candidatures/c1").data;
@@ -144,7 +144,7 @@ console.log("✓ Plafond du mois : rangement sans IA, noté pour l'appli");
 // ---------- 5. Limites des relances ----------
 {
   const profil = { nom: "Léa" };
-  const c = (i, extra = {}) => ({ id: "r" + i, entreprise: "E" + i, poste: "P", statut: "envoyee", prochaineRelance: "2000-01-01", recruteur: { email: `a${i}@e${i}.fr` }, historique: [], ...extra });
+  const c = (i, extra = {}) => ({ id: "r" + i, entreprise: "E" + i, poste: "P", statut: "envoyee", prochaineRelance: new Date(Date.now() - 864e5).toISOString().slice(0, 10), recruteur: { email: `a${i}@e${i}.fr` }, historique: [], ...extra });
   const lancer = async (L) => {
     const db = new Map(L.map((x) => [x.id, structuredClone(x)])); const envoyes = [];
     await R.relancer({ sb: null, owner: "o", gm: { chercher: async () => ({}), envoyer: async (m) => envoyes.push(m) }, mime: (m) => m, profil, lireCands: async () => structuredClone([...db.values()]), relire: async (id) => structuredClone(db.get(id)), ecrire: async (x) => db.set(x.id, x), pousser: async () => {} });
