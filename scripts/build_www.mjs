@@ -33,9 +33,11 @@ cut(/<script>if \("serviceWorker" in navigator\) navigator\.serviceWorker\.regis
 const first = html.indexOf("<script");
 if (first < 0 || first > html.indexOf("</head>")) throw new Error("index.html : aucun script dans <head>");
 html = html.slice(0, first) + '<script src="native.js"></script>\n' + html.slice(first);
-// 25/12/2026 4e passe : le zoom n'est plus bloqué (capacitor.config.json « zoomEnabled », pincement rendu). Le zoom automatique
-// sur un champ, qui laissait l'appli zoomée (signalé le 18/12/2026), est évité par des champs d'au moins 16 px (native.js).
-if (/maximum-scale|user-scalable/.test(html)) throw new Error("index.html : la balise viewport bloque le zoom");
+// iPhone : pas de zoom automatique quand on touche un champ (texte < 16 px). Sinon l'appli restait zoomée,
+// car Capacitor bloque le pincement : on ne pouvait plus dézoomer (signalé le 18/12/2026).
+const VIEWPORT = '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">';
+const sansZoom = (h) => { const re = /<meta name="?viewport"? content="[^"]*">/; if (!re.test(h)) throw new Error("index.html : balise viewport introuvable"); return h.replace(re, VIEWPORT); };
+html = sansZoom(html);
 writeFileSync(page, html);
 
 // chaque script et feuille de style appelé par la page doit être dans l'appli
