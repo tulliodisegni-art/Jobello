@@ -144,7 +144,7 @@
       const d = document.createElement("div"); d.id = "jb-ia"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "jb-ia-t");
       d.innerHTML = `<div class="b"><h3 id="jb-ia-t">Utiliser Claude pour t'aider ?</h3>
         <p>Pour écrire tes lettres, adapter ton CV ou préparer tes entretiens, Jobolino envoie à <b>Claude</b> (Anthropic, États-Unis) ce dont il a besoin, ou à Gemini (Google) en secours si Claude ne répond pas :</p>
-        <ul><li>ton CV et ta fiche (métier, compétences, ville) ;</li><li>l'annonce ou les notes concernées ;</li><li>les mails que tu colles et les captures d'écran que tu fais lire.</li></ul>
+        <ul><li>ton CV et ta fiche (nom, coordonnées, parcours, diplômes, permis, pauses éventuelles) ;</li><li>l'offre visée, et tes notes ou contacts qui la concernent ;</li><li>les mails que tu colles et les captures d'écran que tu fais lire.</li></ul>
         <p>Rien ne part sans ton accord. Tu peux le retirer à tout moment dans Réglages › Claude. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p>
         <div class="r"><button type="button" class="no">Pas maintenant</button><button type="button" class="ok">J'accepte</button></div></div>`;
       const fin = (v) => { d.remove(); removeEventListener("keydown", esc); iaEnCours = null; if (v) iaSet(true); else iaNonJusqua = Date.now() + 30000; res(v); };
