@@ -28,7 +28,7 @@
     let info;
     if (dem) info = `Claude écrit ton CV et ta lettre en ${NOMS[dem.traduire]} ⏳ Ils arrivent au prochain passage (toutes les heures à h47), ou avant si tes agents l'envoient.`;
     else if (!aDocs) info = v === "en" ? "Ton dossier sera écrit en anglais." : v === "fr" ? "Ton dossier sera écrit en français." : "Claude choisit d'après l'annonce et le site : en anglais si le site est en anglais.";
-    else info = `Ton CV et ta lettre sont en ${NOMS[dl]}.${v ? "" : (window.jobelloIsOwner && window.jobelloIsOwner()) || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " En Auto, si le site est en anglais, les agents remplissent en anglais et font la version anglaise avant d'envoyer." : " Si le site est en anglais, touche English : Claude refait ton dossier en anglais."}${c.versions && c.versions[dl === "fr" ? "en" : "fr"] ? ` La version ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.` : ""}`;
+    else info = `${c.lettre && c.cvAdapte ? "Ton CV et ta lettre sont" : c.lettre ? "Ta lettre est" : "Ton CV est"} en ${NOMS[dl]}.${v ? "" : (window.jobelloIsOwner && window.jobelloIsOwner()) || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " En Auto, si le site est en anglais, les agents remplissent en anglais et font la version anglaise avant d'envoyer." : " Si le site est en anglais, touche English : Claude refait ton dossier en anglais."}${c.versions && c.versions[dl === "fr" ? "en" : "fr"] ? ` La version ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.` : ""}`;
     return `<span class="lbl" style="font-weight:600">🌐 Postuler en</span>
       <div class="row">${btn("", "Auto")}${btn("fr", "🇫🇷 Français")}${btn("en", "🇬🇧 English")}</div><p>${esc(info)}</p>`;
   }
