@@ -86,7 +86,7 @@
     if (!slot) return;
     const l = cur(), nb = Object.keys(dict).length;
     slot.innerHTML = `<p style="text-align:left;margin:0 0 8px">${l ? `Appli en <b>${l.replace(/[<>&"]/g, "")}</b>. ${nb ? `${nb} textes déjà traduits. ` : ""}Claude traduit les écrans au fur et à mesure (toutes les heures, de 8h47 à 20h47) : ce qui n'est pas encore traduit reste en français.` : "L'appli est en français. Tu peux ajouter la langue que tu veux : tape-la ci-dessous."}</p>
-      <div class="row" style="gap:6px;flex-wrap:wrap"><input id="jb-lang-in" type="text" placeholder="Ajouter une langue (ex. dansk, English, español)" style="flex:1;min-width:180px" data-no-tr><button class="ghost" id="jb-lang-ok" type="button">Ajouter</button>${l ? `<button class="ghost" id="jb-lang-fr" type="button">Revenir au français</button>` : ""}</div>`;
+      <div class="row" style="gap:6px;flex-wrap:wrap"><input id="jb-lang-in" type="text" placeholder="ex. English" aria-label="Ajouter une langue" style="flex:1;min-width:180px" data-no-tr><button class="ghost" id="jb-lang-ok" type="button">Ajouter</button>${l ? `<button class="ghost" id="jb-lang-fr" type="button">Revenir au français</button>` : ""}</div>`;
     slot.setAttribute("data-no-tr", "");
     slot.querySelector("#jb-lang-ok").onclick = () => { const v = slot.querySelector("#jb-lang-in").value; if (norm(v)) choisir(v); };
     const fr = slot.querySelector("#jb-lang-fr"); if (fr) fr.onclick = () => choisir("");

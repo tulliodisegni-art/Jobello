@@ -12,7 +12,7 @@
   .dv-ov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .dv-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
   .dv-top h2{margin:0;font-family:var(--display);font-size:1.125rem;display:flex;align-items:center;gap:8px}
-  .dv-live{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:800;letter-spacing:.06em;color:#fff;background:#d0473a;padding:2px 8px;border-radius:999px}
+  .dv-live{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:800;letter-spacing:.06em;color:#fff;background:#c23b2e;padding:2px 8px;border-radius:999px}
   .dv-live i{width:7px;height:7px;border-radius:50%;background:#fff;animation:dvp 1s ease-in-out infinite}
   .dv-live.off{background:var(--surface-2);color:var(--muted)}.dv-live.off i{animation:none;background:var(--muted)}
   .dv-sub{flex:1;min-width:0;font-size:.8125rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -98,7 +98,7 @@
   .bu-f .btn{align-self:flex-start;margin-top:2px;padding:3px 10px;border-radius:5px;background:#1d4f91;color:#fff;font-weight:700;font-size:9px}
   .bu-f .ok{margin:auto;text-align:center;color:#12a37a;font-weight:800;font-size:13px;padding-top:30px}
   .bu-f .lock{margin:16px auto 0;text-align:center;color:#1b1f24;font-weight:700;font-size:10px;display:flex;flex-direction:column;gap:6px;align-items:center}
-  .bu-f .lock em{font-style:normal;font-weight:600;color:#e0781f;animation:dvp 1.2s infinite}
+  .bu-f .lock em{font-style:normal;font-weight:600;color:#9f4a12}
   .bu-cur{position:absolute;left:10px;top:30px;z-index:3;pointer-events:none;transition:left .45s ease,top .45s ease;display:flex;align-items:flex-start}
   .bu-cur svg{width:15px;height:15px;flex:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
   .bu-cur span{margin:9px 0 0 -2px;padding:1px 6px;border-radius:99px;color:#fff;font:700 8.5px system-ui;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.3)}
@@ -373,7 +373,7 @@
     const nAg = run.reduce((m, x) => { const b = brState(x); return m + (x.c.lettre && !docOf(x.c.lettre) ? 1 : 0) + (x.c.cvAdapte && !docOf(x.c.cvAdapte) ? 1 : 0) + 1 + (b.attente ? 0 : 0); }, 0);
     const durees = ok.map((x) => x.e.debut && x.e.fin ? new Date(x.e.fin) - new Date(x.e.debut) : 0).filter((d) => d > 0 && d < 3 * 3600e3);
     const moy = durees.length ? dureeTxt(durees.reduce((a, b) => a + b, 0) / durees.length) : "";
-    const stats = `<div class="bu-stats"><span><b>${nAg}</b> agent${nAg > 1 ? "s" : ""} au travail</span><span><b>${ok.length}</b> envoyée${ok.length > 1 ? "s" : ""}</span>${moy ? `<span>≈ <b>${moy}</b> par candidature</span>` : ""}${L.some((x) => x.e.attente) ? `<span style="border-color:#e0781f;color:#e0781f"><b>À toi :</b> connecte-toi sur ton ordi</span>` : ""}</div>`;
+    const stats = `<div class="bu-stats"><span><b>${nAg}</b> agent${nAg > 1 ? "s" : ""} au travail</span><span><b>${ok.length}</b> envoyée${ok.length > 1 ? "s" : ""}</span>${moy ? `<span>≈ <b>${moy}</b> par candidature</span>` : ""}${L.some((x) => x.e.attente) ? `<span style="border-color:var(--t-follow);color:var(--t-follow)"><b>À toi :</b> connecte-toi sur ton ordi</span>` : ""}</div>`;
     const rows = L.map((x, i) => {
       const etat = etatOf(x), ag = agentsOf(x, i), t0 = x.e.debut, t1 = etat === "ok" || etat === "ko" ? x.e.fin : null;
       const tm = t0 ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";

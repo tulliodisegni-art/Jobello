@@ -43,7 +43,10 @@ setTimeout(montrer,15000);})();</script>
 <link rel="canonical" href="https://tulliodisegni-art.github.io/Jobello/">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Jobolino", "url": "https://tulliodisegni-art.github.io/Jobello/", "applicationCategory": "BusinessApplication", "operatingSystem": "iOS, Android, Web", "inLanguage": "fr", "description": "Toutes vos candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre de motivation.", "publisher": {"@type": "Organization", "name": "OFFICINA DISEGNI", "url": "https://officinadisegni.fr/"}}</script>
 <style>/* Fenêtre « Partager › Jobolino » de l'iPhone (native.js › JB_FENETRE) : pas d'onglets, la fenêtre a sa barre et son bouton Fermer */
-html.fenetre nav.tabs{display:none!important}</style>
+html.fenetre nav.tabs{display:none!important}
+/* 25/12/2026 4e passe : appli des stores, le pincement est rendu (zoom non bloqué) ; des champs d'au moins 16 px évitent que
+   l'iPhone zoome tout seul quand on les touche */
+html.native input:not([type=checkbox]):not([type=radio]):not([type=range]),html.native select,html.native textarea{font-size:max(1rem,16px)!important}</style>
 </head>
 <body>
 <noscript><p>Jobolino : toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre. <a href="decouvrir.html">Découvrir Jobolino</a>.</p></noscript>
@@ -566,6 +569,7 @@ details.qa { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin-left: auto; flex: none; transition: transform .15s; }
 .fold[open] > summary::after { transform: rotate(-135deg); }
+@media (max-width: 359px) { .fold > summary { flex-wrap: wrap; row-gap: 2px; } .fold > summary .fold-s { order: 3; flex-basis: 100%; } nav.tabs a { letter-spacing: -.02em; } nav.tabs { left: 6px !important; right: 6px !important; gap: 0 !important; } nav.tabs a { padding-left: 0 !important; padding-right: 0 !important; } }
 .fold-t { font-weight: 600; font-size: 1rem; flex-shrink: 0; max-width: 72%; } .fold-s { color: var(--muted); font-size: .875rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fold-b { padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fold.slim { background: transparent; border: none; } .fold.slim > summary { padding: 6px 2px; min-height: 36px; } .fold.slim .fold-t { font-size: .875rem; font-weight: 600; color: var(--muted); } .fold.slim .fold-b { padding: 4px 2px 8px; }
@@ -706,7 +710,7 @@ details.qa { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10
 .kit-site.done strong { color: var(--muted); text-decoration: line-through; }
 .copy-btn.copied, button.copied { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
 .mode-tag { display: inline-block; font-size: .75rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; vertical-align: middle; }
-.mode-tag.m-direct { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.mode-tag.m-direct { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--t-offer); }
 .mode-tag.m-presta { background: var(--warn-bg); color: var(--warn-fg); }
 .ccard .cc-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .stage { border-top: 1px solid var(--line); padding: 4px 0; } .stage:first-child { border-top: 0; }
@@ -1004,7 +1008,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 
   <!-- CANDIDATURES -->
   <section class="view" id="v-candidatures" hidden>
-    <div class="row between"><h2 style="font-size:1.375rem">Mes candidatures</h2><div class="row"><button type="button" class="small" data-action="import-mail"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg> Mail</button><button class="primary small" type="button" data-action="new-cand">+ Ajouter</button></div></div>
+    <div class="row between"><h2 style="font-size:1.375rem">Mes candidatures</h2><div class="row"><button type="button" class="small" data-action="import-mail"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg> Mail</button><button class="primary small" type="button" data-action="new-cand" id="cands-plus">+ Ajouter</button></div></div>
     <input id="q" type="search" placeholder="Rechercher un poste, une société, une ville" aria-label="Rechercher">
     <div class="switch" id="cview" role="group" aria-label="Afficher"></div>
     <div class="stage-tabs" id="stage-tabs" role="group" aria-label="Étape"></div>
@@ -1024,7 +1028,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
   <!-- CONTACTS -->
   <section class="view" id="v-contacts" hidden>
     <div class="row between"><div><h2 style="font-size:1.375rem">Mon réseau</h2><p class="muted" id="net-summary" style="margin-top:2px"></p></div>
-      <div class="row"><button type="button" class="small" data-action="bulk-contacts">+ Liste</button><button class="primary small" type="button" data-action="new-contact">+ Personne</button></div></div>
+      <div class="row" id="reseau-plus"><button type="button" class="small" data-action="bulk-contacts">+ Liste</button><button class="primary small" type="button" data-action="new-contact">+ Personne</button></div></div>
     <input id="cq" type="search" placeholder="Rechercher un nom, une société, un e-mail" aria-label="Rechercher un contact">
     <div class="switch" id="nview" role="group" aria-label="Afficher"></div>
     <details class="fold slim"><summary><span class="fold-t">Trier et filtrer</span></summary>
@@ -1643,7 +1647,14 @@ function chercherAilleurs(q, ici) {
   el.innerHTML = (autres.length ? `<h3 style="margin:14px 0 6px;font-size:1rem">Aussi trouvé ailleurs (historique, autre étape)</h3><div class="items" style="display:grid;gap:8px">${autres.map(itemHTML).join("")}</div>` : "")
     + (gens.length ? `<h3 style="margin:14px 0 6px;font-size:1rem">Dans Mon réseau</h3><div class="row" style="gap:6px;flex-wrap:wrap">${gens.map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc([p.nom, p.entreprise].filter(Boolean).join(" · "))}</button>`).join("")}</div>` : "");
 }
-const candVues = new Map(); // groupe -> nombre de cartes montrées (50, puis « Afficher plus »)
+const candVues = new Map(); // groupe -> nombre de cartes montrées (20, puis « Afficher plus »)
+/* 25/12/2026 4e passe : un groupe replié le reste (rendus suivants, retour dans l'appli). Pendant une recherche, tout est ouvert. */
+const replies = new Set();
+const groupeAttr = (cle, q) => `data-g="${esc(cle)}"${q || !replies.has(cle) ? " open" : ""}`;
+document.addEventListener("click", (e) => {
+  const s = e.target.closest && e.target.closest("details.group[data-g] > summary"); if (!s) return;
+  const d = s.parentNode; if (d.open) replies.add(d.dataset.g); else replies.delete(d.dataset.g); // état avant bascule
+}, true);
 function renderCands() {
   $("#groupby").innerHTML = GROUPS.map(([k, l]) => `<button type="button" data-groupby="${k}" aria-pressed="${state.groupBy === k}">${l}</button>`).join("");
   const every = state.cands, hist = candView === "historique";
@@ -1658,6 +1669,7 @@ function renderCands() {
   $("#stage-tabs").innerHTML = hist ? "" : fl.map(([k, l]) => { const n = all.filter((c) => match(c, k)).length; return (n || k === "tous" || state.filter === k) ? `<button type="button" data-filter="${k}" class="${k === "relance" && n ? "hot" : ""}" aria-pressed="${state.filter === k}">${l}<span>${n}</span></button>` : ""; }).join("");
   const list = all.filter((c) => match(c, state.filter)).filter((c) => !q || trouve(c, q));
   chercherAilleurs(q, all.filter((c) => match(c, state.filter)));
+  $("#cands-plus").hidden = !hist && !all.length; // liste vide : un seul « Ajouter », celui du milieu
   const urg = (c) => { const k = nextOf(c)[1]; return k === "hot" ? 0 : k === "ent" ? 1 : 2; };
   if (!list.length) {
     if (hist) { $("#groups").innerHTML = `<div class="empty">L'historique est vide.<br>Quand tu arrêtes une candidature (« J'arrête », refus ou abandon), elle vient ici et ne te rappelle plus de relance.</div>`; return; }
@@ -1679,9 +1691,9 @@ function renderCands() {
   $("#groups").innerHTML = names.map((g) => {
     const cs = groups.get(g).sort((a, b) => (key === "statut" && g === LABEL.entretien ? entCmp(a, b) : 0) || urg(a) - urg(b) || (b.dateEnvoi || b.createdAt || "").localeCompare(a.dateEnvoi || a.createdAt || ""));
     const nd = cs.filter(isDue).length;
-    return `<details class="group" open><summary>${ICON.chev}<span class="gname">${esc(g)}</span>
+    return `<details class="group" ${groupeAttr("cand|" + key + "|" + hist + "|" + g, q)}><summary>${ICON.chev}<span class="gname">${esc(g)}</span>
       ${nd ? `<span class="flag">${nd} à relancer</span>` : ""}<span class="dots">${key === "statut" ? "" : cs.slice(0, 8).map((c) => `<i class="st-${esc(c.statut)}"></i>`).join("")}</span><span class="gcount">${cs.length}</span></summary>
-      <div class="items">${cs.slice(0, candVues.get(g) || 50).map(itemHTML).join("")}${cs.length > (candVues.get(g) || 50) ? `<button type="button" class="ghost" data-more="${esc(g)}" style="width:100%">Afficher plus (${cs.length - (candVues.get(g) || 50)})</button>` : ""}</div></details>`;
+      <div class="items">${cs.slice(0, candVues.get(g) || 20).map(itemHTML).join("")}${cs.length > (candVues.get(g) || 20) ? `<button type="button" class="ghost" data-more="${esc(g)}" style="width:100%">Afficher plus (${cs.length - (candVues.get(g) || 20)})</button>` : ""}</div></details>`;
   }).join("");
 }
 
@@ -1921,6 +1933,7 @@ function renderContacts() {
   $("#cfilters").innerHTML = fl.map(([k, l]) => { const n = all.filter((p) => match(p, k)).length; return (n || k === "tous" || cfilter === k) ? `<button type="button" data-cfilter="${k}" aria-pressed="${cfilter === k}">${l} <span class="mono">${n}</span></button>` : ""; }).join("");
   const q = sansAccent(cq);
   const list = (hist ? every.filter(archivedC) : all).filter((p) => match(p, cfilter)).filter((p) => !q || sansAccent([p.nom, p.entreprise, p.role, p.type, p.email, p.telephone, p.notes].join(" ")).includes(q));
+  $("#reseau-plus").hidden = !hist && !all.length;
   if (!list.length && hist) { $("#contacts-list").innerHTML = `<div class="empty">L'historique est vide.<br>Quand quelqu'un ne répond jamais, ouvre sa fiche et appuie sur « Ne répondra pas » : il vient ici et disparaît des relances.</div>`; return; }
   if (!list.length) { $("#contacts-list").innerHTML = `<div class="empty">${all.length ? "Personne ne correspond." : "Ton réseau est vide pour l'instant.<br>Ouvre « Sociétés cibles » pour trouver des recruteurs sur LinkedIn, puis ajoute-les ici, un par un ou en liste."}<div class="row"><button type="button" data-action="bulk-contacts">Ajouter une liste</button><button class="primary" type="button" data-action="new-contact">+ Personne</button></div></div>`; return; }
   const groups = new Map();
@@ -1931,7 +1944,7 @@ function renderContacts() {
   $("#contacts-list").innerHTML = names.map((g) => {
     const ps = groups.get(g).sort((a, b) => (contactDue(b) - contactDue(a)) || (PRIO[a.priorite] ?? 1) - (PRIO[b.priorite] ?? 1) || (a.nom || "").localeCompare(b.nom || "", "fr"));
     const nd = ps.filter(contactDue).length;
-    return `<details class="group" open><summary>${ICON.chev}<span class="gname">${esc(cgroup === "etape" && !hist ? ELABEL[g] : g)}</span>${nd ? `<span class="flag">${nd} à faire</span>` : ""}<span class="gcount">${ps.length}</span></summary><div class="items">${ps.map((p) => `<button type="button" class="item contact et-${esc(p.etape || "a_contacter")}" data-contact="${esc(p.id)}">
+    return `<details class="group" ${groupeAttr("contact|" + cgroup + "|" + hist + "|" + g, q)}><summary>${ICON.chev}<span class="gname">${esc(cgroup === "etape" && !hist ? ELABEL[g] : g)}</span>${nd ? `<span class="flag">${nd} à faire</span>` : ""}<span class="gcount">${ps.length}</span></summary><div class="items">${ps.map((p) => `<button type="button" class="item contact et-${esc(p.etape || "a_contacter")}" data-contact="${esc(p.id)}">
       <span class="cavatar">${initials(p.nom)}</span><span style="min-width:0"><span class="t">${esc(p.nom || "Sans nom")}${p.priorite === "haute" ? ' <span class="flag" style="background:var(--accent-soft);color:var(--accent)">prioritaire</span>' : ""}</span><br><span class="s">${esc([p.role, cgroup === "entreprise" ? "" : p.entreprise].filter(Boolean).join(" · "))}</span></span>
       <span class="side">${cgroup === "etape" ? "" : `<span class="pill">${esc(ELABEL[p.etape || "a_contacter"])}</span>`}${contactDue(p) ? `<span class="flag">${esc(p.prochaineAction < today ? "en retard" : "aujourd'hui")}</span>` : p.prochaineAction && !FINAL.includes(p.etape) ? `<span class="muted" style="font-size:.75rem">${fmt(p.prochaineAction)}</span>` : ""}</span></button>`).join("")}</div></details>`;
   }).join("");
@@ -2669,6 +2682,7 @@ function openSheet(html, kind) {
   if (SIGNALABLES.has(kind)) {
     ov.querySelector(".sheet").insertAdjacentHTML("beforeend", lienSignaler(kind));
     ov.querySelector("[data-signaler]").addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); signalerTexte(kind); });
+    guetterTexte(kind, ov.querySelector("[data-signaler]").parentNode);
   }
   if (!meme) { ov.__vals = undefined; setTimeout(() => { if (sheetKind === kind) ov.__vals = valeursSheet(); }, 0); } // fiche neuve : point de départ des changements
   if (garde) {
@@ -2694,6 +2708,19 @@ function fermerSheet() {
 }
 window.fermerSheet = fermerSheet;
 var SIGNALABLES = new Set(["dossier", "doc", "docview", "mail", "limaj"]);
+/* 25/12/2026 4e passe : pas de « Signaler ce texte » sous un formulaire encore vide. Le texte de Claude peut arriver après
+   (écrit dans un champ, sans évènement) : on regarde chaque seconde tant que la fiche est ouverte. */
+function guetterTexte(kind, lien) {
+  const neuf = kind === "dossier" && !editing?.id;
+  const la = () => {
+    const sh = lien.parentNode; if (!sh) return false;
+    if (kind === "docview" || (kind === "dossier" && !neuf)) return true;
+    if (kind === "doc") return [...sh.querySelectorAll("textarea")].some((t) => t.value.trim());
+    const out = sh.querySelector("#m-out, #lm-out"); return !!(out && out.textContent.trim()) || [...(out?.querySelectorAll("textarea") || [])].some((t) => t.value.trim());
+  };
+  const voir = () => { lien.hidden = !la(); };
+  voir(); const t = setInterval(() => { if (!lien.isConnected) return clearInterval(t); voir(); }, 700);
+}
 function lienSignaler(kind) {
   return `<p class="signaler"><a href="#signaler" data-signaler="${esc(kind)}">Signaler ce texte</a></p>`;
 }
@@ -6647,7 +6674,7 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#overlay")) return;
   if (e.target.closest("[data-hist]")) { candView = "historique"; state.filter = "tous"; }
   const t = e.target.closest("[data-alert-keep],[data-alert-skip],[data-open],[data-doc],[data-contact],[data-cible],[data-action],[data-filter],[data-groupby],[data-cfilter],[data-cgroup],[data-nview],[data-cview],[data-suggest],[data-addoffer],[data-more]"); if (!t) return;
-  if (t.dataset.more !== undefined) { candVues.set(t.dataset.more, (candVues.get(t.dataset.more) || 50) + 50); return renderCands(); }
+  if (t.dataset.more !== undefined) { candVues.set(t.dataset.more, (candVues.get(t.dataset.more) || 20) + 20); return renderCands(); }
   if (t.dataset.contact) return openContactSum(t.dataset.contact);
   if (t.dataset.action === "import-mail") return openMail();
   if (t.dataset.action === "li-maj") return openLiMaj();
@@ -6773,7 +6800,7 @@ render();
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
-  db.doc("alertes/jour").onSnapshot((snap) => { if (!alertBusy) { state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); } }, () => {});
+  db.doc("alertes/jour").onSnapshot((snap) => { if (alertBusy) return false; state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); }, () => {});
   db.doc("demandes/dossiers").onSnapshot((snap) => { state.demandes = snap.exists ? snap.data() : null; renderPrep(); renderAlerts(); renderPicks(); try { renderOffers(); } catch {} }, () => {});
   db.doc("demandes/ia").onSnapshot((snap) => { state.ia = snap.exists ? snap.data() : null; iaRafraichir(); iaAuto(); }, () => {});
   db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); }, () => {});
