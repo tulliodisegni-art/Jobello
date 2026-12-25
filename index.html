@@ -2235,6 +2235,14 @@ function renderDocs() {
 }
 
 /* ---------- Rendu : plateformes ---------- */
+// les sites du métier (plateformes.js) pas déjà dans les grands sites ; liste vide si la fonction manque
+function platsMetier() {
+  try {
+    const net = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").replace(/[^a-z0-9]/g, "");
+    const deja = new Set(PLATS.flatMap((p) => [net(p.id), net(p.nom)]));
+    return window.jbPlateformesPour(state.profil).une.filter((p) => !deja.has(net(p.id)) && !deja.has(net(p.nom)));
+  } catch { return []; }
+}
 function renderPlats() {
   const q = $("#s-q").value.trim() || (state.profil?.postes || [])[0] || "";
   const acc = state.profil?.comptes || {};
@@ -2245,7 +2253,10 @@ function renderPlats() {
   const items = [["Prénom", prenomP], ["Nom", nomP.join(" ")], ["E-mail", pr.email], ["Téléphone", pr.telephone], ["Ville", pr.mobilite], ["Titre du profil", reconversion() ? metierIA() : pr.titre], ["Postes recherchés", (pr.postes || []).join(", ")], ["Salaire souhaité", pr.salaire], ["LinkedIn", pr.linkedin ? "https://www." + pr.linkedin.replace(/^https?:\/\/(www\.)?/, "") : ""], ["Résumé / à propos", pr.pitch]].filter(([, v]) => v);
   $("#copy-grid").innerHTML = items.map(([k, v], i) => `<div class="copy-item"><span><b>${esc(k)}</b><span id="cp-${i}">${esc(v)}</span></span><button type="button" class="small" data-copy="cp-${i}">Copier</button></div>`).join("") + (cv ? `<div class="copy-item"><span><b>CV à déposer</b>Télécharge-le, puis ajoute-le sur le site</span><a class="btn small" href="/_blob/${esc(cv.assetId)}" target="_blank" rel="noopener">Ouvrir</a></div>` : "");
   renderCareers(q);
-  $("#plat-grid").innerHTML = PLATS.filter((p) => p.id !== "linkedin").map((p) => `<div class="plat ${acc[p.id] ? "done" : ""}"><span class="mono-tile">${initials(p.nom)}</span><strong>${esc(p.nom)}</strong><small>${esc(p.desc)}</small>
+  const siennes = platsMetier();
+  const titre = (t) => `<h3 style="grid-column:1/-1;margin:0;font-size:1rem">${t}</h3>`;
+  $("#plat-grid").innerHTML = (siennes.length ? titre("Pour ton métier") + siennes.map((p) => `<div class="plat"><span class="mono-tile">${initials(p.nom)}</span><strong>${esc(p.nom)}</strong>
+    <div class="links"><a href="${esc(p.alerte_url)}" target="_blank" rel="noopener">Ouvrir le site</a></div></div>`).join("") + titre("Grands sites généralistes") : "") + PLATS.filter((p) => p.id !== "linkedin").map((p) => `<div class="plat ${acc[p.id] ? "done" : ""}"><span class="mono-tile">${initials(p.nom)}</span><strong>${esc(p.nom)}</strong><small>${esc(p.desc)}</small>
     ${p.nocompte ? `<small>Pas de compte à créer : ton compte Google suffit.</small>` : `<label class="acc"><input type="checkbox" data-acc="${p.id}" ${acc[p.id] ? "checked" : ""}> ${acc[p.id] ? "Compte créé" : "Compte à créer"}</label>`}
     <div class="links">${!p.nocompte && !acc[p.id] ? `<a href="${esc(p.signup || p.home)}" target="_blank" rel="noopener" style="background:var(--accent-soft);color:var(--accent)">Créer mon compte</a>` : ""}${p.search && q ? `<a href="${esc(p.search(q, $("#s-loc").value.trim()))}" target="_blank" rel="noopener">Chercher « ${esc(q.length > 18 ? q.slice(0, 17) + "…" : q)} »</a>` : ""}
     ${p.mine ? `<a href="${esc(p.mine)}" target="_blank" rel="noopener">Mes candidatures</a>` : ""}<a href="${esc(p.home)}" target="_blank" rel="noopener">Ouvrir le site</a></div></div>`).join("");
@@ -2586,15 +2597,17 @@ function renderKit() {
   const ord = (a, b) => (a.categorie === "pme") - (b.categorie === "pme") || a.nom.localeCompare(b.nom, "fr");
   const dir = state.cibles.filter((c) => c.mode !== "prestataire").sort(ord), pre = state.cibles.filter((c) => c.mode === "prestataire").sort(ord);
   const cnt = (keys) => keys.filter((x) => acc[x]).length;
-  const kp = plats.map((p) => p.id), kd = dir.map((c) => "c-" + c.id), kx = pre.map((c) => "c-" + c.id);
+  const kp = plats.map((p) => p.id), km = platsMetier().map((p) => "m-" + p.id), kd = dir.map((c) => "c-" + c.id), kx = pre.map((c) => "c-" + c.id);
   const site = (c) => row("c-" + c.id, c.nom, [c.categorie === "pme" ? "PME / ETI" : "Grand groupe", c.domaine].filter(Boolean).join(" · "), c.inscription || c.carriere || `https://www.google.com/search?q=${enc(c.nom + " carrières créer un compte candidat")}`, c.inscription ? "S'inscrire" : "Ouvrir le site");
+  const siennes = platsMetier();
   const sites = `<div class="kit-step">2. Les sites, dans l'ordre</div>
-    <details class="sec" open><summary>Plateformes <small>${cnt(kp)} / ${kp.length} inscrit</small></summary><div class="body">${plats.map((p) => row(p.id, p.nom, p.desc, p.signup || p.home, p.signup ? "S'inscrire" : "Ouvrir le site")).join("")}</div></details>
+    ${siennes.length ? `<details class="sec" open><summary>Pour ton métier <small>${cnt(siennes.map((p) => "m-" + p.id))} / ${siennes.length} inscrit</small></summary><div class="body">${siennes.map((p) => row("m-" + p.id, p.nom, "", p.alerte_url, "Ouvrir le site")).join("")}</div></details>` : ""}
+    <details class="sec" open><summary>Grands sites généralistes <small>${cnt(kp)} / ${kp.length} inscrit</small></summary><div class="body">${plats.map((p) => row(p.id, p.nom, p.desc, p.signup || p.home, p.signup ? "S'inscrire" : "Ouvrir le site")).join("")}</div></details>
     <details class="sec"><summary>Sites carrières en direct <small>${cnt(kd)} / ${kd.length} inscrit</small></summary><div class="body">
       <p class="muted" style="margin:0;font-size:.875rem">Sur chaque site, cherche « Créer un compte », « Mon espace candidat » ou « Rejoindre notre vivier ». Dépose ton CV, colle ton résumé, puis crée une alerte « ${esc(((state.profil || {}).postes || [])[0] || metierProfil() || "ton métier")} » autour de ${esc(villeProfil() || "chez toi")}. Certains sites n'ont pas de compte : on postule alors offre par offre.</p>
       ${dir.map(site).join("")}</div></details>
     ${pre.length ? `<details class="sec"><summary>Prestataires, 2e choix <small>${cnt(kx)} / ${kx.length} inscrit</small></summary><div class="body">${pre.map(site).join("")}</div></details>` : ""}`;
-  $("#kit-count").textContent = `${cnt(kp.concat(kd, kx))} / ${kp.length + kd.length + kx.length} sites`;
+  $("#kit-count").textContent = `${cnt(kp.concat(km, kd, kx))} / ${kp.length + km.length + kd.length + kx.length} sites`;
   el.innerHTML = `<p class="archive-note" style="margin:0">Je ne peux pas créer les comptes à ta place (mot de passe, code reçu par mail, conditions à accepter). Ouvre chaque site, colle les textes ci-dessous, puis coche « Inscrit ».</p>${texts}${surTelephone() ? "" : `<div class="kit-step">Remplir les formulaires en un geste</div>${favBoxHTML()}`}${sites}`;
 }
 /* Sites carrières adaptés au métier de chacun (22/12/2026, demande de Tullio) : sa liste à lui est faite pour un ingénieur.
@@ -3227,7 +3240,7 @@ function noterVus(cles) {
   });
 }
 // une offre est déjà suivie : même lien, ou même société et même poste (les deux connus : un lien partagé n'a souvent ni l'un ni l'autre)
-const dejaSuivie = (o) => state.cands.find((c) => c.lien === o.url || (o.entreprise && o.titre && offerKey(c) === offerKey(o)));
+const dejaSuivie = (o) => state.cands.find((c) => c.lien === o.url || (o.entreprise && o.titre && offerKey(c) === offerKey(o) && memeVille(c.ville, o.ville)));
 const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
   : navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed/i.test(String(e && e.message)) ? "Pas de connexion : réessaie quand le réseau revient."
   : "Enregistrement refusé, réessaie.");
@@ -5791,7 +5804,7 @@ async function runAlerts() {
     const vus = new Set((state.alertes?.vus || []).concat((state.alertes?.offres || []).flatMap((o) => [o.url, offerKey(o)])));
     const recent = (o) => !tooOld(o);
     offres.forEach((o) => { o.mode = guessMode(o.entreprise, o.titre) || "direct"; });
-    let fresh = offres.filter((o) => recent(o) && !horsMetier(o) && !vus.has(o.url) && !vus.has(offerKey(o)) && !(state.sites?.offres || []).some((x) => offerKey(x) === offerKey(o)) && !state.cands.some((c) => c.lien === o.url || offerKey(c) === offerKey(o))).slice(0, 20);
+    let fresh = offres.filter((o) => recent(o) && !horsMetier(o) && !vus.has(o.url) && !vus.has(offerKey(o)) && !(state.sites?.offres || []).some((x) => offerKey(x) === offerKey(o)) && !state.cands.some((c) => c.lien === o.url || (offerKey(c) === offerKey(o) && memeVille(c.ville, o.ville)))).slice(0, 20);
     if (fresh.length && state.sample?.json) {
       try {
         const sc = await state.sample.json(`Note chaque offre pour ce candidat. Réponds uniquement en JSON : [{"i":0,"score":75,"verdict":"fonce|tente|bof","employeur":"direct|prestataire","pourquoi":"1 phrase en tutoiement"}]
@@ -5836,6 +5849,9 @@ function horsMetierRe() {
   return re;
 }
 const horsMetier = (o) => { const re = horsMetierRe(); return !!re && re.test(`${o.titre || o.poste || ""}`); };
+// même poste chez le même employeur : deux offres si les deux villes sont connues et différentes
+const villeCle = (v) => norm(v).replace(/\(.*?\)/g, " ").split(",")[0].replace(/cedex|arrondissement|\d+ ?(eme|er|e)?\b/g, " ").replace(/[^a-zà-ÿ]+/g, " ").trim().replace(/^st /, "saint ");
+const memeVille = (a, b) => { const x = villeCle(a), y = villeCle(b); return !x || !y || x === y || x.startsWith(y + " ") || y.startsWith(x + " "); };
 const offerKey = (o) => "k:" + norm(o.entreprise || o.groupe).split(/\s+/)[0] + "|" + norm(o.titre || o.poste).replace(/[^a-z0-9à-ÿ]+/g, " ").trim();
 /* Fraîcheur : au-delà de 14 jours, une offre est sûrement trop avancée, on ne la propose plus */
 const MAX_AGE = 14;
@@ -5953,12 +5969,13 @@ document.addEventListener("click", async (e) => {
 const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
 function openOffers(avecPresta) {
   if (veilleArretee()) return []; // veille arrêtée : plus aucune offre proposée (15/12/2026)
-  const vus = new Set(state.alertes?.vus || []), seen = new Set(), mine = new Set(state.cands.map(offerKey));
+  const vus = new Set(state.alertes?.vus || []), seen = new Set();
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
     if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
     if (!avecPresta && sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
-    if (vus.has(o.url) || vus.has(k) || seen.has(k) || mine.has(k) || state.cands.some((c) => c.lien === o.url)) return false;
-    seen.add(k); return true;
+    const kv = k + "|" + villeCle(o.ville);
+    if (vus.has(o.url) || vus.has(k) || seen.has(kv) || state.cands.some((c) => c.lien === o.url || (offerKey(c) === k && memeVille(c.ville, o.ville)))) return false;
+    seen.add(kv); return true;
   });
   return limiteGroupe(list);
 }

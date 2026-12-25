@@ -7,14 +7,29 @@ const titreNet = (s) => plat(s)
   .replace(/(^|[^a-z])[hfm] ?[\/-] ?[hfm]( ?[\/-] ?[xdn])?(?![a-z])/g, "$1")
   .replace(/[^a-z0-9+#]+/g, " ").trim();
 
-/** Clé « société | intitulé » sans forme juridique, H/F, accents ni casse ("" si l'un des deux manque). */
-export function cleOffre(societe, titre) {
+/** La ville seule, sans code postal, arrondissement ni région ("" si inconnue). */
+const villeNette = (v) => {
+  const x = plat(v).replace(/\(.*?\)/g, " ").split(",")[0].replace(/\bcedex\b|\barrondissement\b|\d+ ?(eme|er|e)?\b/g, " ")
+    .replace(/[^a-z]+/g, " ").trim().replace(/^st /, "saint ");
+  return /^(france|ile de france|teletravail|remote|hybride)?$/.test(x) ? "" : x;
+};
+/** Clé « société | intitulé | ville » sans forme juridique, H/F, accents ni casse ("" si société ou intitulé manque). */
+export function cleOffre(societe, titre, ville) {
   const s = motsSociete(societe).join(""), t = titreNet(titre);
-  return s && t ? s + "|" + t : "";
+  return s && t ? s + "|" + t + "|" + villeNette(ville) : "";
+}
+/** Même offre : même société et même intitulé, et la même ville quand les deux sont connues. */
+export function memeCle(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const i = a.lastIndexOf("|"), j = b.lastIndexOf("|");
+  if (i < 0 || j < 0 || a.slice(0, i) !== b.slice(0, j)) return false;
+  const x = a.slice(i + 1), y = b.slice(j + 1);
+  return !x || !y || x.startsWith(y + " ") || y.startsWith(x + " ");
 }
 
-/** La même adresse, sans ancre, pistage ni « / » final. */
-export const lienNet = (u) => String(u || "").trim().replace(/#(?![\/!]).*$/, "").replace(/([?&])utm_[^&#]*&?/g, "$1").replace(/[?&]$/, "").replace(/\/+$/, "");
+/** La même adresse, sans ancre, pistage ni « / » final. Une ancre qui désigne l'offre (chiffre ou « = ») est gardée. */
+export const lienNet = (u) => String(u || "").trim().replace(/#(?![\/!])(?![^#]*[0-9=]).*$/, "").replace(/([?&])utm_[^&#]*&?/g, "$1").replace(/[?&]$/, "").replace(/\/+$/, "");
 /** Toutes les adresses d'une offre ou d'une candidature. */
 export const liensDe = (x) => [x?.url, x?.lien, x?.lienPostuler, x?.lienOrigine, x?.envoi?.lienOffre].map(lienNet).filter(Boolean);
 

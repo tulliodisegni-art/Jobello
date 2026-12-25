@@ -433,13 +433,15 @@
   // réponses des recruteurs dans le Gmail de la personne, range chaque mail dans la bonne fiche et prépare la réponse ;
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
+  // même condition que litSesMails côté serveur (gmail.mjs) : sans les réponses des recruteurs, aucune relance ne part
+  const litMails = () => !!(gmail && ((gmail.transfert && gmail.transfert.dernier) || gmail.lecture === true));
   // ce que je fais des relances, en une phrase (même règle que aRelancer côté serveur)
   function ditRelances() {
     const m = ((state.profil && state.profil.recherche) || {}).mode;
     if (arretAgent()) return ". Ton agent est arrêté : je ne relance personne.";
     if (m === "douce" || m === "oeil") return ". En veille douce ou « œil », je ne relance personne.";
     if (!relancesOn()) return ". Les relances automatiques sont coupées.";
-    return ` et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus)${transfertOk() || (etat && etat.actif) ? "" : ", dès que ton transfert marche"}.`;
+    return ` et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus)${litMails() ? "" : ", dès que ton transfert marche"}.`;
   }
   const plafondAtteint = () => (gmail && gmail.transfert && gmail.transfert.plafond === todayISO().slice(0, 7)
     ? `<div class="cp-avert" style="margin-top:8px">La limite de lecture par Claude est atteinte ce mois-ci : je range les mails que je reconnais sans les analyser, à toi de les lire. Je reprends le 1er du mois prochain.</div>` : "");
@@ -534,9 +536,9 @@
     let etapesHtml = "";
     if (!src) etapesHtml = "";
     else if (src === "gmail") etapesHtml = carte(g1, 1, `<b>Connecter mon Gmail</b>${g1 ? ` · <span class="muted">${E(gmail.email)}</span>` : ""}
-        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées et tes relances partiront de ton Gmail.</p>` : `<p style="margin:4px 0 0">Tes réponses aux recruteurs et tes relances partiront de ton adresse, comme si tu les écrivais toi-même.</p>${connecter(false)}`}`) + suivre(2, !g1);
+        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées partiront de ton Gmail${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que ton transfert marche"}.</p>` : `<p style="margin:4px 0 0">Tes réponses aux recruteurs et tes relances partiront de ton adresse, comme si tu les écrivais toi-même.</p>${connecter(false)}`}`) + suivre(2, !g1);
     else etapesHtml = suivre(1, false) + carte(g1, 2, `<b>Envoyer pour moi <span class="muted" style="font-weight:400">(facultatif)</span></b>
-        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées et tes relances partent de ${E(gmail.email)}. Pense à faire suivre aussi les mails de ce Gmail à ton adresse Jobolino (mêmes gestes, dans Gmail).</p>`
+        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées partent de ${E(gmail.email)}${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que ton transfert marche"}. Pense à faire suivre aussi les mails de ce Gmail à ton adresse Jobolino (mêmes gestes, dans Gmail).</p>`
         : `<p style="margin:4px 0 0">Sans rien de plus, tes réponses t'attendent sur chaque fiche et tu les envoies d'un geste depuis ton téléphone. Pour que je les envoie moi-même et que tes relances partent toutes seules, il faut un Gmail : ${E(NOMS[src] && src !== "autre" ? NOMS[src] : "ta boîte")} ne me laisse pas envoyer à ta place.</p>${connecter(true)}`}`);
     const fini = mailsFaits();
     return `<h2 style="font-size:1.375rem">📩 Branche tes mails</h2>
@@ -581,7 +583,7 @@
   // « Relancer tout seul » (25/12/2026) : allumé par défaut. Réglage : profil.coachplus.relancesAuto.
   const relancesOn = () => !(state && state.profil && state.profil.coachplus && state.profil.coachplus.relancesAuto === false);
   function caseRelances() {
-    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-rel="1" ${relancesOn() ? "checked" : ""} style="margin-top:3px"><span><b>Relancer tout seul</b><br><span class="muted" style="font-size:.875rem">${relancesOn() ? "Activé : après 7 jours sans réponse, depuis ton Gmail, 2 relances au plus par candidature et 20 par jour." : "Désactivé : aucune relance ne part toute seule."}</span></span></label>`;
+    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-rel="1" ${relancesOn() ? "checked" : ""} style="margin-top:3px"><span><b>Relancer tout seul</b><br><span class="muted" style="font-size:.875rem">${relancesOn() ? (litMails() ? "Activé" : "Activé, mais rien ne part tant que ton transfert ne marche pas. Ensuite") + " : après 7 jours sans réponse, depuis ton Gmail, 2 relances au plus par candidature et 20 par jour." : "Désactivé : aucune relance ne part toute seule."}</span></span></label>`;
   }
   async function basculerRelances(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), relancesAuto: !!on };
