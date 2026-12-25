@@ -380,6 +380,8 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
   if (mails.length) {
     const { data: prof, error: eProf } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
     const profil = prof?.data || {};
+    // relecture 25/12 : base muette = on s'arrête AVANT de marquer les mails « traités » (lireBoite / reception les reliront)
+    if (eProf) throw new Error("profil illisible : " + eProf.message);
     // 25/12/2026 4e passe : accord IA retiré = aucun mail n'est envoyé à Claude (ils restent dans la boîte de la personne)
     const iaPermise = !eProf && agentArrete(profil) !== "accord" && (abonne || profil.accordIA?.ok === true);
     const dejaDepense = iaPermise ? await coutMailsMois(cp, g.owner) : 0;
@@ -400,8 +402,9 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
     }
 
     // 2. Mails de recruteurs
-    let aLire = iaPermise ? recruteurs : [];
-    if (aLire.length && !sousPlafond()) {
+    // sans accord Claude ou au-delà du plafond : rangés sans IA (rattachés aux candidatures connues), jamais perdus
+    let aLire = recruteurs;
+    if (aLire.length && (!iaPermise || !sousPlafond())) {
       const cands = await lireCands(sb, g.owner);
       for (const mail of aLire) { try { if (await rangerSansIA(sb, g, cands, mail)) rangés++; } catch (e) { console.error("gmail sans IA :", e.message); } }
       aLire = [];
