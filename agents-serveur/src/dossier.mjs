@@ -15,6 +15,7 @@ import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today, okMail, relais } from "./reponses.mjs";
 import { adresseInterne, siteInterdit } from "./navigateur.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
+import { agentArrete } from "./arret.mjs";
 
 const RAPIDE = process.env.IA_RAPIDE || "claude-haiku-5-5";
 const FORT = process.env.IA_FORT || "claude-sonnet-5-5";
@@ -98,6 +99,7 @@ export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic
     .filter((c) => { const d = c.dossierCompetences; if (!d || !A_TRAITER.includes(d.statut)) return false; return d.statut !== "en_cours" || maintenant - Date.parse(d.enCoursLe || 0) > EN_COURS_MAX_MS; });
   if (!cands.length) return [];
   const profil = (L.find((x) => x.path === "profil/main") || {}).data || {};
+  if (agentArrete(profil)) return [];   // 25/12/2026 4e passe : agent arrêté ou accord IA retiré
   const docs = L.filter((x) => x.col === "documents");
   const cv = cvDeBase(docs, profil);
   const usage = {}, bilan = [];

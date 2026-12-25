@@ -7,6 +7,7 @@ import { cout } from "./agent.mjs";
 import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today } from "./reponses.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
+import { agentArrete } from "./arret.mjs";
 
 const FORT = process.env.IA_FORT || "claude-sonnet-5-5";
 const RAPIDE = process.env.IA_RAPIDE || "claude-haiku-5-5";
@@ -57,6 +58,7 @@ export async function iaPour(sb, cp, owner, client = new Anthropic()) {
   const attente = (doc?.liste || []).filter((d) => d.statut === "en_attente" && ["prepa", "questions", "societe"].includes(d.type)).slice(0, MAX_PAR_PASSAGE);
   if (!attente.length) return { faites: 0 };
   const profil = (L.find((d) => d.path === "profil/main") || {}).data || {};
+  if (agentArrete(profil) === "accord") return { faites: 0 };   // 25/12/2026 4e passe : accord IA retiré
   const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
   const usage = {}; let faites = 0;
   const compter = (m, u) => { const x = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); x.e += u.input_tokens || 0; x.s += u.output_tokens || 0; x.cl += u.cache_read_input_tokens || 0; x.ce += u.cache_creation_input_tokens || 0; };
