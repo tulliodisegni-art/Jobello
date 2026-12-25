@@ -10,7 +10,7 @@
 //
 // Le Gmail de Tullio n'est jamais branché ici (ses propres tâches Claude gardent sa règle : rien sans validation sauf les relances).
 
-import { agentArrete } from "./arret.mjs";
+import { agentArrete, veilleDiscrete, candidatureFermee } from "./arret.mjs";
 
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 export const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -107,7 +107,8 @@ export function texteReponse(c, profil, { sansIA = false } = {}) {
 export function validerSeul(c, profil, cands, avant = null) {
   const R = c.reponseMail;
   if (!(profil.coachplus && profil.coachplus.reponsesAuto) || !R || R.valide || R.envoye || !String(R.texte || "").trim()) return false;
-  if (agentArrete(profil)) return false;
+  // 25/12/2026 4e passe, tour 4 : agent arrêté, veille, ou fiche close (avant ou après ce mail) : la réponse reste à valider
+  if (agentArrete(profil) || veilleDiscrete(profil) || candidatureFermee(c) || candidatureFermee(avant)) return false;
   // 25/12/2026 4e passe : un entretien seulement, d'un expéditeur que la candidature connaissait AVANT ce mail
   if (R.type !== "entretien" || !okMail(R.a) || relais(R.a) || !expediteurConnu(R.a, avant)) return false;
   // Jamais d'envoi tout seul vers une adresse qui n'est pas l'expéditeur réel du mail (adresse lue dans le texte, ou ancienne réponse)

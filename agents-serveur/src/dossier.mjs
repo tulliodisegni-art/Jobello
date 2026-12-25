@@ -15,7 +15,7 @@ import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today, okMail, relais } from "./reponses.mjs";
 import { adresseInterne, siteInterdit } from "./navigateur.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { agentArrete } from "./arret.mjs";
+import { agentArrete, lireArret, candidatureFermee } from "./arret.mjs";
 
 const RAPIDE = process.env.IA_RAPIDE || "claude-haiku-5-5";
 const FORT = process.env.IA_FORT || "claude-sonnet-5-5";
@@ -87,6 +87,15 @@ Nom : ${profil.nom || ""} · Téléphone : ${profil.telephone || ""}` }] });
   return r.content.find((b) => b.type === "tool_use")?.input || null;
 }
 
+// 25/12/2026 4e passe, tour 4 : « Annuler », ou fiche mise en pause, abandonnée ou refusée depuis le début du travail
+const coupe = (c) => !c || c.dossierCompetences?.statut === "annule" || candidatureFermee(c);
+/** Relu pendant que l'agent remplit : vrai = il s'arrête (agent arrêté, ou ce dossier ne doit plus avancer). */
+export async function dossierCoupe(sb, owner, candId) {
+  if (await lireArret(sb, owner)) return true;
+  const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + candId).maybeSingle();
+  return error ? false : coupe(data?.data);
+}
+
 /**
  * Traite les dossiers de compétences d'une personne.
  * outils : { lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) → { res, journal }, fichierCv(c, candId, profil, docs) → {nom, buffer}|null, pousser(key, title, body, url) }
@@ -96,7 +105,7 @@ export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic
   const { data: L } = await sb.from("docs").select("path, col, data").eq("owner", owner).or("path.eq.profil/main,col.eq.documents,col.eq.candidatures");
   const maintenant = Date.now();
   const cands = (L || []).filter((x) => x.col === "candidatures").map((x) => ({ ...x.data, id: x.path.split("/")[1] }))
-    .filter((c) => { const d = c.dossierCompetences; if (!d || !A_TRAITER.includes(d.statut)) return false; return d.statut !== "en_cours" || maintenant - Date.parse(d.enCoursLe || 0) > EN_COURS_MAX_MS; });
+    .filter((c) => { const d = c.dossierCompetences; if (!d || candidatureFermee(c) || !A_TRAITER.includes(d.statut)) return false; return d.statut !== "en_cours" || maintenant - Date.parse(d.enCoursLe || 0) > EN_COURS_MAX_MS; });
   if (!cands.length) return [];
   const profil = (L.find((x) => x.path === "profil/main") || {}).data || {};
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe : agent arrêté ou accord IA retiré
@@ -143,6 +152,7 @@ export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic
       }
       // 2. Remplir et enregistrer
       if (d.statut !== "a_repondre") {
+        const avantAgent = await relire(c.id); if (coupe(avantAgent)) continue;
         const x = await ecrire(c, { statut: "en_cours", enCoursLe: new Date().toISOString() }); if (!x) continue; c = x;
         const consigne = `Société : ${ent(c)} · Poste ou mission : ${c.poste || ""}
 Ce que la société demande de mettre en avant : ${d.aMettreEnAvant || "(non précisé : d'après le poste)"}
@@ -157,6 +167,11 @@ ${cv ? cv.texte : "(pas de CV)"}`;
         const fichiers = {}; try { const f = await outils.fichierCv(c, c.id, profil, docs); if (f) fichiers.cv = f; } catch (e) { console.error("dossier cv :", e.message); }
         const { res, journal } = await outils.lancerAgent({ c, candId: c.id, lien: d.lien, plateforme: d.plateforme, consigne, fichiers });
         for (const [m, j] of Object.entries(res.jetons?.parModele || {})) { const x2 = (usage[m] ||= { e: 0, s: 0, cl: 0, ce: 0 }); x2.e += j.e; x2.s += j.s; x2.cl += j.cl; x2.ce += j.ce; }
+        const apres = await relire(c.id);
+        if (coupe(apres)) {   // ni « il t'attend », ni réponse préparée ; une fiche remise en route reprendra le dossier
+          await ecrire(c, res.resultat === "envoyee" ? { statut: "a_repondre", rempliLe: new Date().toISOString() } : { statut: "a_remplir" });
+          bilan.push(c.id + ":coupe"); continue;
+        }
         if (res.resultat !== "envoyee") {
           await ecrire(c, { statut: "bloque", raison: res.raison || "Je n'ai pas pu finir le dossier", pageAFinir: res.page || d.lien });
           await outils.pousser("dossier-bloque:" + c.id + ":" + Date.now(), `Ton dossier ${ent(c)} t'attend`, (res.raison || "Je n'ai pas pu le finir") + ". Tout le reste est rempli.", "./?ouvrir=" + c.id);

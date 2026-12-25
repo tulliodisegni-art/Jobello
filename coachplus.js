@@ -117,6 +117,7 @@
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
         const ok = !!(reglages.valider || (window.jobelloAgentsValider && window.jobelloAgentsValider()));
         c.envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
+        if (c.id === aLaMain) c.envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
         if (!c.cv && !c.cvAdapte) c.cv = cvBase.id;
         c.historique = [...(c.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }];
         await saveCand(c);

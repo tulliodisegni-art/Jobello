@@ -96,6 +96,21 @@ ANALYSE : score 0 à 100 honnête, verdict fonce (70+), tente (50-69), bof ; ana
 
 Réponds seulement avec l'outil « dossier ».`;
 
+// 25/12/2026 4e passe, tour 4 : temps partiel, stages et jobs, interruption de parcours (fiche de l'appli)
+export function consignesPerso(p) {
+  const f = p?.fiche || {}, net = (x) => String(x || "").replace(/\s+/g, " ").replace(/"{3,}/g, '"').trim().slice(0, 600);
+  const jobs = (Array.isArray(f.jobs) ? f.jobs : []).map((j) => [j?.quoi, j?.ou, j?.quand].map(net).filter(Boolean).join(" · ")).filter(Boolean).join(" ; ");
+  return [
+    f.tempsPartiel === true ? "Rythme de travail : cherche un temps partiel." : "",
+    jobs ? `Stages et jobs (dire honnêtement, ne rien inventer) : ${jobs}` : "",
+    net(f.interruption) ? `Interruption dans le parcours (dire honnêtement, ne rien inventer) : ${net(f.interruption)}` : "",
+  ].filter(Boolean).join("\n");
+}
+const PLEIN = /temps\s+(plein|complet)|full[\s-]?time|\b35\s?(h(?![a-zà-ÿ])|heures\b)/i;
+const PARTIEL = /temps\s+partiel|mi[\s-]temps|part[\s-]?time|temps\s+(choisi|aménagé)/i;
+/** Offre clairement à temps plein : elle le dit et ne parle nulle part de temps partiel. */
+export const tempsPleinSeul = (o) => { const t = [o.titre, o.type, o.description].join(" "); return PLEIN.test(t) && !PARTIEL.test(t); };
+
 export function texteProfil(p) {
   const f = p.fiche || {};
   return [
@@ -104,7 +119,8 @@ export function texteProfil(p) {
     `Expérience : ${f.experience || ""}`, `Études : ${f.etudes || ""}`, `Secteurs : ${(f.secteurs || []).join?.(", ") || f.secteurs || ""}`,
     `Compétences : ${JSON.stringify(p.competencesDetail || f.competences || "")}`, `Logiciels : ${JSON.stringify(f.logiciels || "")}`,
     `Langues : ${JSON.stringify(f.langues || "")}`, `Contrats : ${(f.contrats || []).join?.(", ") || ""}`,
-  ].join("\n");
+    consignesPerso(p),
+  ].filter(Boolean).join("\n");
 }
 
 export function cvDeBase(docs, profil) {
@@ -183,6 +199,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     .filter((o) => o && o.url && !liens.has(o.url) && !vues.has(cle(o)) && !choix.refusee(o))
     .filter((o) => { const j = jours(o.date || o.publieLe); return j == null || j <= FRAICHEUR_JOURS; })
     .filter((o) => !(sansPresta && o.mode === "prestataire"))
+    .filter((o) => !(profil.fiche?.tempsPartiel === true && tempsPleinSeul(o)))
     .sort((a, b) => (b.score || 0) - (a.score || 0))
     .slice(0, MAX_NOTES * 2);
   // Distance maximum choisie par la personne (profil.conditions.rayonKm ; 0 = toute la France) : on écarte ce qui est trop loin
