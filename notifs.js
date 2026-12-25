@@ -307,6 +307,7 @@
   async function majCloche() { const d = document.querySelector(".nt-bell .nt-dot"); if (d) d.hidden = (await etat()).k === "on" || ls.get("notifVu", false); }
   addEventListener("DOMContentLoaded", ajouterCloche); if (document.readyState !== "loading") ajouterCloche();
   function ajouterCloche() {
+    if (window.JB_NATIVE && !window.JBPush) return; // Android : pas encore de notifications, pas de cloche
     const a = document.querySelector(".home-head .home-acts"); if (!a || a.querySelector(".nt-bell")) return;
     const b = document.createElement("button"); b.type = "button"; b.className = "icon-btn nt-bell"; b.setAttribute("aria-label", "Notifications"); b.title = "Notifications";
     b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="nt-dot" hidden></span>';

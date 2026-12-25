@@ -21,7 +21,12 @@
 <li>Votre profil et vos CV, lettres, candidatures, contacts, entretiens et relances.</li>
 <li>Vos documents et pièces jointes, vos réglages et vos préparations d'entretien.</li>
 <li>Les appareils enregistrés pour les notifications.</li>
-<li>Coach+ : l'accès à votre Gmail, s'il était connecté, est coupé chez Google.</li>
+<li>Coach+ : l'accès à votre Gmail, s'il était connecté, est coupé chez Google. Un pass en cours est perdu.</li>
+</ul>
+<h2>Ce qu'il vous reste à faire</h2>
+<ul>
+<li>Si vous aviez réglé un transfert de vos mails vers votre adresse Jobolino, supprimez-le dans votre messagerie.</li>
+<li>Compte créé avec Apple et supprimé sur cette page : sur votre iPhone, Réglages › votre nom › Se connecter avec Apple › Jobolino, puis arrêtez d'utiliser votre identifiant Apple avec Jobolino. L'appli, elle, le fait pour vous.</li>
 </ul>
 <h2>Ce qui est gardé</h2>
 <p>Si vous avez acheté Coach+ ou demandé une rétractation, la trace de l'achat (date, produit, prix, store) et votre demande de rétractation (nom, e-mail, accusé de réception) sont gardées après la suppression du compte, le temps exigé par la loi pour prouver la vente et le remboursement.</p>
@@ -119,10 +124,11 @@
       if (su && !relie) gmailCoupe = true;
       say("Suppression du compte…", true);
       const { error: de } = await sb.rpc("delete_my_account");
-      if (de) throw new Error("Vos fichiers sont effacés, mais le compte n'a pas pu être supprimé. Réessayez, ou écrivez-nous à contact@officinadisegni.fr.");
+      // 25/12/2026 4e passe : réponse perdue ? on vérifie si le compte existe encore avant d'annoncer un échec
+      if (de) { const { error: ue } = await sb.auth.getUser().catch(() => ({ error: {} })); if (!(ue && (ue.code === "user_not_found" || /user from sub claim|user not found/i.test(ue.message || "")))) throw new Error("Vos fichiers sont effacés, mais le compte n'a pas pu être supprimé. Réessayez, ou écrivez-nous à contact@officinadisegni.fr."); }
       await sb.auth.signOut({ scope: "local" }).catch(() => {});
       $("del").reset(); $("code-l").style.display = "none";
-      say("Votre compte et ses données ont été supprimés." + (gmailCoupe || !relie ? "" : " Nous n'avons pas pu confirmer que l'accès à votre Gmail est coupé : retirez « Jobolino » sur myaccount.google.com/permissions."), true);
+      say("Compte supprimé. Si vous aviez réglé un transfert de vos mails vers Jobolino, retirez-le dans votre messagerie." + (gmailCoupe || !relie ? "" : " Nous n'avons pas pu confirmer que l'accès à votre Gmail est coupé : retirez « Jobolino » sur myaccount.google.com/permissions."), true);
     } catch (x) { say(x.message || "Erreur, réessayez."); $("go").disabled = false; }
   });
 })();
