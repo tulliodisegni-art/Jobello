@@ -287,7 +287,9 @@ ${text.slice(0, 12000)}`, { cache: false });
       ${reste.length ? `<div class="fi-chips fi-sug"><small>Suggestions :</small>${reste.map((s) => `<button type="button" data-fi-sug="${key}" data-v="${esc(s)}">+ ${esc(s)}</button>`).join("")}</div>` : ""}`;
   }
   const toggles = (key, list) => `<div class="fi-chips" role="group">${list.map((x) => `<button type="button" data-fi-tog="${key}" data-v="${esc(x)}" aria-pressed="${F[key].includes(x)}">${esc(x)}</button>`).join("")}</div>`;
-  const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}></div>`;
+  // 25/12/2026 4e passe : numéro français à 10 chiffres ; sinon on le dit, sans bloquer (un +indicatif passe)
+  const telDouteux = (v) => { const t = String(v || "").trim(), n = t.replace(/\D/g, ""); return !!t && !/^(\+|00)/.test(t) && !(n.length === 10 && n[0] === "0"); };
+  const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}>${k === "telephone" ? `<p class="fi-note" id="fi-tel-note" role="status"${telDouteux(F[k]) ? "" : " hidden"}>Vérifie ce numéro : un numéro français a 10 chiffres.</p>` : ""}</div>`;
   const choix = (k, label, list) => `<div class="field"><label for="fi-${k}">${label}</label><select id="fi-${k}" data-fi="${k}">${opts(list, F[k])}</select></div>`;
   /* 25/12/2026 4e passe : expériences, jobs, bénévolat (quoi, où, quand), recopiés tels quels par « Refaire mon CV » */
   const lignesJobs = (l) => (l || []).filter((j) => j && (String(j.quoi || "").trim() || String(j.ou || "").trim())).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · "));
@@ -368,6 +370,8 @@ ${text.slice(0, 12000)}`, { cache: false });
   function ouvrir(etape) {
     if (ovEl) return;
     F = depart(); found = ""; busy = false; plusOuvert = null;
+    // 25/12/2026 4e passe : sans e-mail dans la fiche, celui du compte (pas l'adresse masquée d'Apple)
+    const mc = window.jobelloSupa?.()?.user?.email || ""; if (!F.email && mc && !/@privaterelay\.appleid\.com$/i.test(mc)) F.email = mc;
     PAGES = [[0], [1, 2], [4, 3], ...(claudeOk() ? [] : [[I_CLAUDE]]), [8]];
     const e0 = etape || 0, i0 = PAGES.findIndex((pg) => pg.includes(e0));
     if (i0 >= 0) step = i0; else { PAGES = [[e0], [8]]; step = 0; } // « Tes comptes » ou « Portfolio » ouverts seuls
@@ -383,6 +387,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (t.id === "fi-file" && e.type === "change") return ajouterCV(t.files[0]);
     if (t.id === "fi-photo-in" && e.type === "change") return photo(t.files[0]);
     if (t.dataset?.fi) { F[t.dataset.fi] = t.value; if (e.type === "change") garder(); }
+    if (t.dataset?.fi === "telephone") { const n = ovEl.querySelector("#fi-tel-note"); if (n && (e.type === "change" || !telDouteux(t.value))) n.hidden = !telDouteux(t.value); }
     if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); }
     if (t.dataset?.fiJob) { const [i, k] = t.dataset.fiJob.split(":"), L = [0, 1, 2].map((n) => ({ ...(F.jobs || [])[n] })); L[+i][k] = t.value; F.jobs = L; if (e.type === "change") garder(); }
   }
@@ -494,6 +499,8 @@ ${text.slice(0, 12000)}`, { cache: false });
      inventés : une rubrique sans contenu est omise. Les anciens exemples « à trous » sont retirés s'ils traînent dans un CV. */
   const TROUS = /^(Poste · Entreprise · 2020 - 2024|Stage, projet d'école ou job · Entreprise ou école · 2025|\(ce que tu as fait\))$/;
   const cvBase = () => { const f = fiche() || {}; return state.docs.find((d) => d.id === f.cvDocId) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu); };
+  // le niveau d'études, écrit comme une ligne (« CAP / BEP » seul, en majuscules, faisait un titre de rubrique vide)
+  const niveau = (v) => !v || v === "Sans diplôme" ? v || "" : "Diplôme : " + v;
   function cvPropre() {
     const p = state.profil || {}, f = p.fiche || {}, base = cvBase();
     const sec = base && base.contenu ? sections(base.contenu.replace(/\*\*|^_|_$/gm, "")) : {};
@@ -505,7 +512,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const exp = bloc("experience"), experiences = [exp, ...lignesJobs(f.jobs).filter((l) => !exp.includes(l))].filter(Boolean).join("\n");
     const tete = [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || ""];
     if (PE() && PE().etudiant()) { // CV étudiant : la formation d'abord, puis les projets et les stages, sur une page
-      const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || f.etudes || "";
+      const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || niveau(f.etudes);
       const etudiante = typeof prenomFeminin === "function" && prenomFeminin(String(p.nom || "").split(" ")[0]) ? "Étudiante en " : "Étudiant en ";
       const profil = bloc("profil") || [f.diplome ? etudiante + f.diplome : p.titre, f.ecole].filter(Boolean).join(", ");
       return [...tete, PE().ligneCV(), contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("FORMATION", forma),
@@ -513,7 +520,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     }
     const profil = bloc("profil") || [p.titre, f.experience ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ");
     return [...tete, contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("EXPÉRIENCE PROFESSIONNELLE", experiences),
-      ...rub("FORMATION", bloc("formation") || f.etudes || ""), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      ...rub("FORMATION", bloc("formation") || niveau(f.etudes)), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
   let cvDem = null;
   async function demandeCV() { try { const sn = await state.db.doc("demandes/cv").get(); cvDem = sn.exists ? sn.data() : null; } catch {} return cvDem; }

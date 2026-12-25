@@ -1233,6 +1233,21 @@ document.addEventListener("change", async (e) => {
 const safeUrl = (u) => { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u; };
 const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
+/* Message avec « Annuler » (6 s), à part : un autre message ne l'efface pas */
+function toastAnnuler(t, annuler) {
+  document.getElementById("toast-annuler")?.remove();
+  const el = document.createElement("div"); el.id = "toast-annuler"; el.className = "toast"; el.setAttribute("role", "status");
+  el.style.cssText = "display:flex;align-items:center;gap:12px;width:max-content;z-index:10000;padding:4px 6px 4px 15px";
+  el.innerHTML = `<span></span><button type="button" class="small" style="min-height:44px">Annuler</button>`;
+  el.firstChild.textContent = t;
+  let fin = setTimeout(() => el.remove(), 6000);
+  el.lastChild.onclick = async (e) => {
+    e.stopPropagation(); clearTimeout(fin); el.lastChild.disabled = true;
+    try { await annuler(); el.remove(); }
+    catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); el.lastChild.disabled = false; fin = setTimeout(() => el.remove(), 6000); }
+  };
+  document.body.appendChild(el);
+}
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
 /* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
    ou un formulaire ouvert (la saisie était effacée) : un bandeau « Ouvrir » à la place, la personne choisit. */
@@ -1258,6 +1273,7 @@ function ouvrirSansEcraserBandeau(ouvrir, titre) {
   document.getElementById("jb-dispo")?.remove();
   const b = document.createElement("div"); b.id = "jb-dispo"; b.setAttribute("role", "status");
   b.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top,0px));z-index:9990;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--surface);color:var(--fg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:.875rem";
+  b.dataset.titre = titre;
   b.innerHTML = `<span style="flex:1;min-width:0">${esc(titre)}</span><button type="button" class="small primary">Ouvrir</button><button type="button" class="small ghost" aria-label="Fermer ce message">✕</button>`;
   const [o, x] = b.querySelectorAll("button");
   o.onclick = (e) => { e.stopPropagation(); if (ouvrirDemande(ouvrir)) b.remove(); };
@@ -3215,13 +3231,31 @@ async function ecrireCand(c, o) {
   } catch (e) { if (!o.silencieux) toast(refusEcriture(e)); return null; }
 }
 
+/* 25/12/2026 4e passe : la suppression est faite tout de suite (rien ne dépend de l'appli restée ouverte) ; « Annuler »,
+   pendant 6 s, réécrit la fiche telle qu'elle était, sous le même identifiant. Ses CV et lettres ne sont pas supprimés. */
+async function supprimerCand(id) {
+  await enFile("candidatures/" + id, async () => {
+    const ref = state.db.collection("candidatures").doc(id), s = await relire(ref);
+    const data = s.exists ? structuredClone(s.data()) : null;
+    await ref.delete();
+    if (!data) return toast("Candidature supprimée");
+    delete data.id;
+    toastAnnuler("Candidature supprimée", () => enFile("candidatures/" + id, async () => {
+      await ref.set(data);
+      if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat(versFiche("candidatures", id, data));
+      render(); toast("Candidature remise");
+    }));
+  });
+}
 /* 25/12/2026 4e passe : un CV = du texte ou un fichier */
 const aUnCV = () => state.docs.some((d) => d.type === "cv" && !d.adapte && (String(d.contenu || "").trim() || d.assetId));
 const fabriquerCV = () => state.profil?.fiche ? `<button type="button" class="small primary" data-fi-cv>Le fabriquer depuis ma fiche</button>` : `<button type="button" class="small primary" data-fi-open>Remplir ma fiche</button>`;
 /* Document (CV / lettre) */
 function editDoc(id, type) {
   const d = id ? state.docs.find((x) => x.id === id) : null;
-  editing = d ? structuredClone(d) : { id: null, type: type || "cv", nom: "", domaine: "", contenu: "" };
+  // 25/12/2026 4e passe : nouveau CV demandé depuis une candidature : il y sera joint à l'enregistrement
+  const pourCand = !d && type === "cv" ? (sheetKind === "candsum" ? editing?.id : sheetKind === "doc" ? editing?.pourCand : "") : "";
+  editing = d ? structuredClone(d) : { id: null, type: type || "cv", nom: "", domaine: "", contenu: "", ...(pourCand ? { pourCand } : {}) };
   const used = d ? state.cands.filter((c) => c.cv === d.id || c.lettre === d.id) : [];
   const tLabel = editing.type === "cv" ? "CV" : "Lettre de motivation";
   openSheet(`
@@ -3262,7 +3296,7 @@ async function saveDoc(dup) {
     const val = (k) => (!relu || !depart || form[k] !== depart[k] ? form[k] : cur[k] || "");
     const data = { ...cur, type: val("type"), domaine: val("domaine").trim(), contenu: val("contenu"), updatedAt: new Date().toISOString() };
     data.nom = val("nom").trim() || (data.type === "cv" ? "CV" : "Lettre");
-    delete data.id;
+    delete data.id; delete data.pourCand;
     if (file) { if (!state.assets) throw { code: "no_assets" }; const up = await state.assets.upload(file); data.assetId = up.id; data.fichier = file.name; data.pdfGenere = false; data.pdfAJour = true; delete data.original; }
     else if (data.contenu.trim() && (data.contenu !== (cur.contenu || "") || !isPdf(cur))) {
       try { const f = await makePdfFor(data); if (data.assetId && !data.pdfGenere && !data.original) data.original = { assetId: data.assetId, fichier: data.fichier || "" }; Object.assign(data, f, { pdfGenere: true, pdfAJour: true, pdfDate: data.updatedAt }); }
@@ -3270,10 +3304,22 @@ async function saveDoc(dup) {
     }
     if (dup) { data.nom = data.nom + " (copie)"; delete data.ordre; }
     if (doc.id && !dup) await state.db.collection("documents").doc(doc.id).set({ ...data, createdAt: data.createdAt || doc.createdAt || data.updatedAt });
-    else { const ref = state.db.collection("documents").doc(); await ref.set({ ...data, createdAt: data.updatedAt }); if (dup) { toast("Copie créée"); closeSheet(); openDoc(ref.id); return; } }
+    else { const ref = state.db.collection("documents").doc(); await ref.set({ ...data, createdAt: data.updatedAt }); if (dup) { toast("Copie créée"); closeSheet(); openDoc(ref.id); return; }
+      if (doc.pourCand && data.type === "cv") {
+        state.docs = state.docs.filter((x) => x.id !== ref.id).concat({ id: ref.id, ...data, createdAt: data.updatedAt });
+        if (await joindreCV(doc.pourCand, ref.id)) return;
+      } }
     toast(data.pdfAJour === false ? "Texte enregistré. Le PDF n'a pas pu être refait." : "Document enregistré");
     const id = doc.id; closeSheet(); if (id && !dup) viewDoc({ ...data, id, createdAt: data.createdAt || doc.createdAt });
   } catch (e) { toast(e.code === "no_assets" ? "L'envoi de fichiers n'est pas disponible ici. Colle plutôt le texte." : refusEcriture(e)); btns.forEach((b) => b.disabled = false); }
+}
+
+/* 25/12/2026 4e passe : joint un CV à une candidature qui n'en a pas, puis la rouvre */
+async function joindreCV(candId, docId) {
+  const c0 = state.cands.find((x) => x.id === candId); if (!c0 || (c0.cv && state.docs.some((d) => d.id === c0.cv))) return false;
+  const c = structuredClone(c0); noterBase(c); c.cv = docId;
+  if (!(await saveCand(c))) return false;
+  closeSheet(); openCand(candId, null, c); toast("CV joint à cette candidature"); return true;
 }
 
 /* Profil */
@@ -3322,11 +3368,12 @@ const tempsPartiel = () => state.profil?.fiche?.tempsPartiel === true;
 function situationIA() {
   const f = state.profil?.fiche || {}, L = [];
   const jobs = (f.jobs || []).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · ")).filter(Boolean);
-  const pause = String(f.interruption || "").trim();
+  const pause = String(f.interruption || "").trim(), permis = String(f.permis || "").trim();
+  if (permis) L.push("Permis et CACES : " + permis);
   if (tempsPartiel()) L.push("Je cherche un temps partiel.");
   if (jobs.length) L.push("Expériences, jobs, bénévolat : " + jobs.join(" ; "));
   if (pause) L.push("Pause dans le parcours : " + pause);
-  if (jobs.length || pause) L.push("Ces informations sont vraies même si le CV ne les dit pas : en parler honnêtement, sans s'excuser, ne rien inventer.");
+  if (jobs.length || pause || permis) L.push("Ces informations sont vraies même si le CV ne les dit pas : en parler honnêtement, sans s'excuser, ne rien inventer.");
   return L.length ? "\n\nCE QUE LA PERSONNE PRÉCISE (à prendre en compte) :\n- " + L.join("\n- ") : "";
 }
 function profileText() {
@@ -3374,7 +3421,9 @@ function cvAuFormat(text) {
   });
   return out.join("\n");
 }
-const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim() === l.trim().toUpperCase();
+/* 25/12/2026 4e passe : « CAP / BEP », « BTS CPRP »… sont des diplômes en majuscules, jamais des titres de rubrique */
+const CV_DIPLOME = /^(CAP|BEP|BTS|BUT|DUT|BAC|BACCALAUR[ÉE]AT|BP|MC|CQP|DEUST|LICENCE|MASTER|DOCTORAT|TITRE PRO(FESSIONNEL)?)(?![A-ZÀ-Ý])/;
+const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim() === l.trim().toUpperCase() && !CV_DIPLOME.test(l.trim());
 function tailorCV(text, titre, profil, poste, ville) {
   const L = cvAuFormat(text).split("\n");
   if (titre && L.length > 1) L[1] = titre;
@@ -3406,7 +3455,7 @@ function genreIA() {
 function fichePourIA() {
   const p = state.profil || {}, f = p.fiche || {};
   const txt = (v) => Array.isArray(v) ? v.map((x) => typeof x === "string" ? x : [x && (x.nom || x.langue), x && x.niveau].filter(Boolean).join(" ")).filter(Boolean).join(", ") : String(v || "");
-  const L = [["Métier", p.titre], ["Postes visés", txt(p.postes)], ["Présentation", p.presentation], ["Expérience", f.experience], ["Expériences, jobs, bénévolat", txt((f.jobs || []).map((j) => [j.quoi, j.ou, j.quand].filter(Boolean).join(" · ")))], ["Études", f.etudes], ["Secteurs", txt(f.secteurs)], ["Compétences", txt(f.competences)], ["Logiciels", txt(f.logiciels)], ["Langues", txt(f.langues)]]
+  const L = [["Métier", p.titre], ["Postes visés", txt(p.postes)], ["Présentation", p.presentation], ["Expérience", f.experience], ["Expériences, jobs, bénévolat", txt((f.jobs || []).map((j) => [j.quoi, j.ou, j.quand].filter(Boolean).join(" · ")))], ["Études", f.etudes], ["Secteurs", txt(f.secteurs)], ["Compétences", txt(f.competences)], ["Logiciels", txt(f.logiciels)], ["Langues", txt(f.langues)], ["Permis et CACES", txt(f.permis)]]
     .filter(([, v]) => v).map(([k, v]) => `${k} : ${v}`);
   const comp = compText();
   return `(aucun CV enregistré : appuie-toi UNIQUEMENT sur cette fiche, n'invente aucune expérience ni compétence, et fais court s'il y a peu à dire ; "cv" reste vide)\n${L.join("\n") || "(fiche vide)"}${comp ? "\n" + comp : ""}`;
@@ -3416,11 +3465,12 @@ function letterRules(c) {
   return `RÈGLES DE LA LETTRE :${genreIA()}
 - Pas d'en-tête : ni coordonnées, ni date, ni destinataire, ni objet. La mise en page les ajoute.
 - Commence par « Madame, Monsieur, » (ou « Madame X, » / « Monsieur X, » si le recruteur est nommé).
-- 3 ou 4 paragraphes de longueurs différentes, séparés par une ligne vide, 220 à 300 mots en tout. Dans l'ordre, sans le signaler : un premier paragraphe qui parle de la société elle-même (ce qu'elle fait, ses produits cités par leur nom quand l'offre ou ce que tu sais de la société les donne, ce qui la rend belle ou admirable), avec sobriété et sans flatterie appuyée, et qui dit simplement qu'il est passionné par ce domaine ou par ce qu'ils construisent (une seule fois, sans en faire trop) et pourquoi ce poste l'attire ; puis ce qu'il a fait de plus proche (missions et outils réels du CV), une autre force utile au poste si elle existe, puis une ou deux phrases sincères sur sa personnalité : curieux, il aime découvrir et développer de nouvelles compétences et de nouveaux métiers (en le reliant si possible à ce que le poste lui ferait apprendre), puis ${dispo() ? `sa disponibilité (${dispo()}) et ` : ""}la proposition d'en parler de vive voix.${dispo() ? "" : "\n- Ne dis rien de sa disponibilité ni d'un préavis : rien n'est indiqué."}
+- 3 ou 4 paragraphes de longueurs différentes, séparés par une ligne vide, 220 à 300 mots en tout. Dans l'ordre, sans le signaler : un premier paragraphe qui parle de la société elle-même (ce qu'elle fait, ses produits cités par leur nom quand l'offre ou ce que tu sais de la société les donne, ce qui la rend belle ou admirable), avec sobriété et sans flatterie appuyée, et qui dit simplement, à partir de son parcours, pourquoi ce poste l'intéresse ; puis ce qu'il a fait de plus proche (missions et outils réels du CV), une autre force utile au poste si le CV ou la fiche la montrent, puis ${dispo() ? `sa disponibilité (${dispo()}) et ` : ""}la proposition d'en parler de vive voix.${dispo() ? "" : "\n- Ne dis rien de sa disponibilité ni d'un préavis : rien n'est indiqué."}
 - Puis une seule ligne de formule de politesse classique, puis le nom du candidat seul. Pas de téléphone ni d'e-mail.
 - Mots-clés de l'offre à placer naturellement quand le CV les justifie : ${kw.length ? kw.join(", ") : KW_FALLBACK}.
 - Vouvoiement. N'invente aucune expérience, diplôme, chiffre ou compétence absente du profil.
-- Compétence exigée par l'offre mais à 0 ou 1 chez le candidat (voir COMPÉTENCES) : ne la cite pas et ne prétends jamais qu'il la maîtrise. Ne mentionne aucun manque ni aucune lacune : ce sujet sera traité en entretien. Si utile, glisse une seule fois un trait positif général (adaptabilité, prise en main rapide de nouveaux outils), appuyé sur un fait réel du CV.
+- Ne lui prête aucun trait de caractère, passion, goût ou envie qu'il n'a pas écrit lui-même (ni « passionné », ni « curieux », ni « motivé » ajoutés de ta part).
+- Compétence exigée par l'offre mais à 0 ou 1 chez le candidat (voir COMPÉTENCES) : ne la cite pas et ne prétends jamais qu'il la maîtrise. Ne mentionne aucun manque ni aucune lacune : ce sujet sera traité en entretien.
 ${humanStyle()}`;
 }
 /* Modèle de message : celui que l'utilisateur a validé (profil/main.modeleMessage), jamais un texte écrit dans le code */
@@ -3551,7 +3601,7 @@ function docBlocks(text, type) {
     const last = out[out.length - 1];
     if (!out.length) return out.push({ k: "name", t: l });
     if (head && out.length === 1) return out.push({ k: "title", t: l });
-    if (l.length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l === l.toUpperCase()) { head = false; sec = l; afterRole = false; return out.push({ k: "h", t: l }); }
+    if (isHead(l)) { head = false; sec = l; afterRole = false; return out.push({ k: "h", t: l }); }
     if (head) return out.push({ k: "contact", t: l });
     const exp = /EXP[ÉE]RIENCE|PARCOURS/.test(sec);
     if (exp && / · | - | – /.test(l) && /(19|20)\d{2}|aujourd|present/i.test(l) && l.length < 110) { afterRole = true; return out.push({ k: "role", t: l }); }
@@ -3701,6 +3751,18 @@ function cvTheme(d) {
     return { ...base, head: "diag", band: NUIT, band2: VERT, photoSide: "right", round: true, ring: WHITE, pw: 28, top: 8, name: WHITE, nameRest: "bold", title: MENTHE, cText: WHITE, cLab: MENTHE, hStyle: "tab", hText: WHITE, line: VERT, acc: BLEU, tabBg: VERT, bullet: VERT, chips: [223, 243, 234], chipText: SAPIN }; }
   return { ...base, head: "band", band: NAVY, photoSide: "left", name: WHITE, nameRest: "normal", title: LIGHT, cText: WHITE, cLab: LIGHT, hStyle: "square", hText: INK, line: NAVY, acc: BLUE, bullet: BLUE };
 }
+/* 25/12/2026 4e passe : les CV fabriqués par l'appli qui suivent « Mon modèle » sont refaits avec le nouveau.
+   Un PDF importé par la personne (pdfGenere faux) n'est jamais touché. pdfAJour: false d'abord : si l'appli se ferme ou si la
+   fabrication échoue, l'ancien PDF n'est pas servi à la place du nouveau. */
+async function refaireAuModele() {
+  const ids = state.docs.filter((d) => d.type === "cv" && !d.modele && d.pdfGenere && d.assetId && String(d.contenu || "").trim()).map((d) => d.id);
+  const maj = async (id, patch) => { await state.db.collection("documents").doc(id).update(patch); const d = state.docs.find((x) => x.id === id); if (d) Object.assign(d, patch); };
+  for (const id of ids) { try { await maj(id, { pdfAJour: false }); } catch {} }
+  for (const id of ids) {
+    const d = state.docs.find((x) => x.id === id); if (!d) continue;
+    try { await maj(id, { ...(await makePdfFor({ ...d })), pdfAJour: true, pdfDate: new Date().toISOString() }); } catch {}
+  }
+}
 /* Choix du modèle de CV : bloc dans « Ma photo de CV », fenêtre des 5 modèles, et choix pour un seul CV dans sa fiche */
 const cvModeleDe = (id) => CV_MODELES.find((m) => m.id === id) || CV_MODELES[0];
 const cvModeleBloc = () => { const m = cvModeleDe(state.profil?.cvModele);
@@ -3722,7 +3784,7 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-cvm]"); if (!b) return;
   if (b.dataset.cvm === "open") return openCvModeles();
   if (b.dataset.cvm === "pick") { b.disabled = true; const m = cvModeleDe(b.dataset.id);
-    if (await saveProfil({ cvModele: m.id }, `Modèle « ${m.nom} » choisi pour tes CV`)) { renderDocs(); openCvModeles(); } else b.disabled = false; }
+    if (await saveProfil({ cvModele: m.id }, `Modèle « ${m.nom} » choisi pour tes CV`)) { renderDocs(); openCvModeles(); enFile("modele-cv", refaireAuModele); } else b.disabled = false; }
 });
 document.addEventListener("change", async (e) => {
   const s = e.target.closest("#doc-modele"); if (!s || sheetKind !== "docview" || !state.db) return;
@@ -4015,7 +4077,7 @@ function viewDoc(d) {
     <div class="row">${(d.contenu || "").trim() || pdfOk ? dlBtn(d, "primary") : ""}<button type="button"${(d.contenu || "").trim() || pdfOk ? "" : ' class="primary"'} data-act="edit-doc">Modifier</button>
       ${pdfOk ? `<a class="btn" href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">Ouvrir le PDF</a>` : `<button type="button" data-act="make-pdf">Enregistrer en PDF</button>`}
       <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button></div>
-    ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.875rem">Tu as modifié le texte, mais le PDF n'a pas encore été refait. Appuie sur « Créer le PDF ».</p>` : ""}
+    ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.875rem">Le PDF n'a pas encore été refait : appuie sur « Enregistrer en PDF ».</p>` : ""}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.875rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
     ${d.type === "cv" && state.db ? `<div class="field" style="margin:0"><label for="doc-modele">Modèle de ce CV</label><select id="doc-modele"><option value="">Mon modèle (${esc(cvModeleDe(state.profil?.cvModele).nom)})</option>${CV_MODELES.map((m) => `<option value="${m.id}"${d.modele === m.id ? " selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></div>` : ""}
     <div class="doc-view" id="doc-view">${pdfOk || (d.contenu || "").trim() ? `<p class="muted">Ouverture du PDF…</p>` : paperHTML(d)}</div>
@@ -4738,6 +4800,9 @@ function openCand(id, task, obj) {
 }
 function drawCandSum() {
   const c = editing, hist = c.historique.slice().reverse();
+  // 25/12/2026 4e passe : le dossier est ouvert : plus de bandeau « Dossier prêt » par-dessus
+  if (live?.state === "done" && live.candId === c.id) { live = null; drawLive(); }
+  const dispoB = document.getElementById("jb-dispo"); if (dispoB?.dataset.titre === `Dossier prêt · ${c.entreprise || c.poste}`) dispoB.remove();
   const canRel = !archivedCand(c) && c.statut !== "a_envoyer" && c.statut !== "offre";
   const routes = canRel ? relanceRoutes(c) : [], rt = routes[sumRoute] || routes[0];
   const pc = viaContact(c);
@@ -6131,7 +6196,9 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     toast(aUnCV() ? "Dossier prêt" : "Lettre prête. Il te manque un CV : fabrique-le depuis la fiche."); prepBusy = false; renderPicks(); renderAlerts();
     liveEnd("done", `Prêt en ${secs} s`, id); if (live) { live.min = true; drawLive(); }
     const voir = () => openCand(id, null, { ...(state.cands.find((x) => x.id === id) || c), id });
-    if (opt.sansOuvrir) ouvrirSansEcraserBandeau(voir, `Dossier prêt · ${c.entreprise || c.poste}`); else ouvrirSansEcraser(voir, `Dossier prêt · ${c.entreprise || c.poste}`);
+    // ce dossier est déjà à l'écran : pas de bandeau par-dessus
+    if (!$("#overlay").hidden && editing?.id === id && (sheetKind === "candsum" || sheetKind === "dossier")) { live = null; drawLive(); }
+    else if (opt.sansOuvrir) ouvrirSansEcraserBandeau(voir, `Dossier prêt · ${c.entreprise || c.poste}`); else ouvrirSansEcraser(voir, `Dossier prêt · ${c.entreprise || c.poste}`);
     return "ok";
   } catch (e) {
     prepBusy = false; btn.disabled = false; btn.textContent = lbl;
@@ -6263,7 +6330,7 @@ function applyBoxHTML(c) {
     ${c.resume ? `<p style="margin:0"><b>Le poste.</b> ${esc(c.resume)}</p>` : ""}${c.analyse?.resume ? `<p class="muted" style="margin:0;font-size:.875rem">${esc(c.analyse.resume)}</p>` : ""}
     <ol class="apply-steps">
       <li><b>Télécharge ton CV</b> ${ca ? `<span class="muted" style="font-size:.8125rem">Version adaptée à ${esc(c.entreprise || "cette offre")} : titre et profil réécrits pour le poste, le reste est ton CV.</span><div class="row">${dlBtn(ca, "small primary")}<button type="button" class="small" data-doc="${esc(ca.id)}">Voir</button></div>${cv ? `<span class="muted" style="font-size:.8125rem">Ou ton CV d'origine : <button type="button" class="linkish" data-doc="${esc(cv.id)}">${esc(cv.nom)}</button></span>` : ""}`
-        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : aUnCV() ? `<span class="muted">à choisir</span>` : `<span class="muted" style="font-size:.8125rem">tu n'as pas encore de CV</span><div class="row">${fabriquerCV()}<button type="button" class="small" data-action="new-doc" data-type="cv">L'ajouter</button></div>`}</li>
+        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : aUnCV() ? `<div class="row"><button type="button" class="small primary" data-act="cv-choisir">Choisir mon CV</button></div><div class="row" id="cv-choix" hidden>${state.docs.filter((d) => d.type === "cv" && !d.adapte && (String(d.contenu || "").trim() || d.assetId)).map((d) => `<button type="button" class="small" data-act="cv-prendre" data-id="${esc(d.id)}">${esc(d.nom || "CV")}</button>`).join("")}</div>` : `<span class="muted" style="font-size:.8125rem">tu n'as pas encore de CV</span><div class="row">${fabriquerCV()}<button type="button" class="small" data-action="new-doc" data-type="cv">L'ajouter</button></div>`}</li>
       <li><b>Ta lettre</b> ${lt ? `<span class="muted" style="font-size:.8125rem">${esc(lt.nom || "Lettre")}</span><span id="ap-lettre-top" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button><button type="button" class="small copy-btn" data-copy="ap-lettre-top">Copier</button></div>` : `<span class="muted" style="font-size:.8125rem">pas encore de lettre pour cette offre</span>`}</li>
       ${liUrl() ? `<li><b>Ton LinkedIn</b> <span class="muted" style="font-size:.8125rem">si le site demande le lien</span><div class="row">${liBtns("a")}</div></li>` : ""}
       ${window.jobelloPortfolioLi ? window.jobelloPortfolioLi(c) : ""}
@@ -6374,7 +6441,9 @@ $("#overlay").addEventListener("click", async (e) => {
       if (!editing.id && act === "save" && proposerDoublon()) return;
       t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
     if (act === "dup-ouvrir") { oublierSaisie(); closeSheet(); return openCand(t.dataset.id); }
-    if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer la suppression"; return; } try { await state.db.collection("candidatures").doc(editing.id).delete(); toast("Dossier supprimé"); closeSheet(); } catch (e) { toast(e.copie ? e.message : "Suppression refusée"); } return; }
+    if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.dataset.quand = Date.now(); t.textContent = "Confirmer la suppression"; return; }
+      if (Date.now() - t.dataset.quand < 600 || t.disabled) return; // 25/12/2026 4e passe : un double appui ne supprime pas
+      t.disabled = true; try { await supprimerCand(editing.id); closeSheet(); } catch (e) { t.disabled = false; toast(e.copie ? e.message : "Suppression refusée"); } return; }
     if (act === "open-lettre") { const id = $("#f-lettre").value; closeSheet(); return openDoc(id); }
     if (act === "ai-letter") return aiLetter();
     if (act === "ai-fit") return aiFit();
@@ -6567,6 +6636,8 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "soc-ai") return aiSociete(t);
     if (act === "offre-ia") return aiOffre(t);
     if (act === "cv-adapt") return adaptCV(t);
+    if (act === "cv-choisir") { const box = $("#cv-choix"), l = box.querySelectorAll("button"); if (l.length === 1) return joindreCV(editing.id, l[0].dataset.id); box.hidden = false; t.hidden = true; return; }
+    if (act === "cv-prendre") return joindreCV(editing.id, t.dataset.id);
     if (act === "rl-ai") return relanceAI(t);
     if (act === "rl-lang") {
       const c = editing; c.langueRelance = t.dataset.v;

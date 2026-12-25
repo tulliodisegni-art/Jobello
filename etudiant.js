@@ -77,7 +77,7 @@
   function regle() {
     if (!etudiant()) return "";
     const f = state.profil?.fiche || {}, obj = objectif(), ph = phrase();
-    return `- Le candidat est étudiant et cherche ${obj === "stage" ? "un stage" : "une alternance"}${f.diplome ? ", dans le cadre de son " + f.diplome : ""}${f.ecole ? " (" + f.ecole + ")" : ""}. Écris avec le ton d'un étudiant motivé et curieux, jamais celui d'un professionnel expérimenté : appuie-toi sur sa formation, ses projets d'école, ses stages et ses jobs. Jamais de préavis ni de prétentions salariales.${ph ? ` Dis la période recherchée en recopiant exactement, mot pour mot, ce passage : « ${ph} ».` : ""}`;
+    return `- Le candidat est étudiant et cherche ${obj === "stage" ? "un stage" : "une alternance"}${f.diplome ? ", dans le cadre de son " + f.diplome : ""}${f.ecole ? " (" + f.ecole + ")" : ""}. Écris avec le ton simple d'un étudiant, sans lui prêter de qualité qu'il n'a pas écrite, jamais celui d'un professionnel expérimenté : appuie-toi sur sa formation, ses projets d'école, ses stages et ses jobs. Jamais de préavis ni de prétentions salariales.${ph ? ` Dis la période recherchée en recopiant exactement, mot pour mot, ce passage : « ${ph} ».` : ""}`;
   }
 
   /* ---------- Mise à jour des CV et lettres quand les périodes changent ---------- */
