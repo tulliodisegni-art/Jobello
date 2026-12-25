@@ -107,7 +107,7 @@
     const agent = !!window.jobelloCoachPlus();
     // 25/12/2026 4e passe (tour 8) : au retrait comme au retour de l'accord, les offres gardées restent « dossier seulement »
     if (ok) await window.jobelloRetenirGardees?.().catch(() => {});
-    if (!(await saveProfil({ accordIA: { ok, le: new Date().toISOString() } }, ok ? "Accord enregistré" : agent ? "Accord retiré : ton agent Coach+ est arrêté, rien de nouveau ne part" : "Accord retiré"))) return;
+    if (!(await saveProfil({ accordIA: { ...(ok ? state.profil?.accordIA : null), ok, le: new Date().toISOString() } }, ok ? "Accord enregistré" : agent ? "Accord retiré : ton agent Coach+ est arrêté, rien de nouveau ne part" : "Accord retiré"))) return;
     if (!ok) { await annulerEnAttente("accord pour Claude retiré"); await window.jobelloRetenirGardees?.().catch(() => {}); }
     try { render(); } catch {}
   });
@@ -391,7 +391,7 @@
   }
   // Accord coché à l'activation : il remplace un ancien retrait
   async function noterAccord() {
-    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
+    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
   }
 
   function panneau() {
@@ -549,7 +549,7 @@
       if (e.target.closest("[data-cpg=accord]")) {
         e.preventDefault();
         if (!guideOuvert.ov.querySelector("#cp-mails-ia").checked) return toast("Coche la case pour continuer");
-        const accordIA = { ok: true, le: new Date().toISOString() };
+        const accordIA = { ...state.profil?.accordIA, ok: true, le: new Date().toISOString() };
         if (typeof saveProfil !== "function" || !(await saveProfil({ accordIA }, "Accord enregistré"))) return;
         state.profil = { ...(state.profil || {}), accordIA }; if (window.jobelloIA) window.jobelloIA.set(true);
         return majGuide();
