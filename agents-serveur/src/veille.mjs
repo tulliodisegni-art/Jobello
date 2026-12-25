@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
+import { gardeSesTaches, reglagesMails } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, hoteInterdit } from "./veille-sources.mjs";
 
@@ -343,10 +344,17 @@ async function tousLesProfils(sb) {
     if ((data || []).length < 1000) return out;
   }
 }
-/** Note du jour réparties entre les passages restants (7 h, 12 h, 17 h, heure de Paris). */
+/** Note du jour réparties entre les passages restants (7 h 30, 12 h 30, 17 h 30, heure de Paris). */
 export function quotaPassage(dejaNotees, maintenant = new Date(), max = MAX_NOTES_JOUR) {
   const h = +maintenant.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", hourCycle: "h23" }).slice(0, 2);
   return Math.ceil(Math.max(0, max - dejaNotees) / (h < 12 ? 3 : h < 17 ? 2 : 1));
+}
+
+// Le compte de Tullio reste à sa veille Claude tant que coachplus.config.proprio_par_appli n'est pas vrai ; base muette : on saute
+const TULLIO = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2";
+async function veilleOuverte(cp, owner) {
+  if ((await gardeSesTaches(cp, owner)) !== false) return false;
+  return owner !== TULLIO || (await reglagesMails(cp))?.proprioParAppli === true;
 }
 
 export async function veilleTous(sb, { client = new Anthropic(), lire = creerLecteur(), maintenant = () => new Date(), actif = () => {}, distance } = {}) {
@@ -381,8 +389,9 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
   const signaler = () => { if (!signale && budget.depense >= budget.max) { signale = true; console.log(`Veille : budget Claude du jour atteint (${budget.depense.toFixed(2)} / ${budget.max} USD), notes par mots-clés seulement`); } };
   signaler();
   const out = [];
-  for (const { owner } of personnes.slice(0, LOT)) {
-    if (Date.now() - debut > MINUTES * 60e3) break;
+  for (const { owner } of personnes) {
+    if (out.length >= LOT || Date.now() - debut > MINUTES * 60e3) break;
+    if (!(await veilleOuverte(cp, owner))) continue;
     actif();
     const avant = duJour.get(owner), depenseAvant = budget.depense;
     let r;

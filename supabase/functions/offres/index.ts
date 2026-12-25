@@ -90,10 +90,76 @@ async function hoteInterne(url: string): Promise<boolean> {
   }
   return false;
 }
-// Lecture gardée : chaque redirection est vérifiée avant d'être suivie (5 au plus)
+/* Sites dont les CGU ou le robots.txt refusent la lecture automatique : jamais lus, même si la personne en colle l'adresse
+   (même règle que dans agents-serveur/src/veille-sources.mjs). */
+const INTERDITS = /(^|\.)(indeed|linkedin|glassdoor)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(monster|apec|cadremploi|hellowork|jobteaser|meteojob|monjob|talent|jobijoba|keljob|welcometothejungle|smartrecruiters|recruitee|facebook|instagram|twitter|youtube|x)\.(com|fr|co|io|net)$|^candidat\.francetravail\.fr$/i;
+function hoteInterdit(url: string): boolean {
+  try { let h = new URL(url).hostname.toLowerCase(); while (h.endsWith(".")) h = h.slice(0, -1); return INTERDITS.test(h); } catch { return true; }
+}
+/* robots.txt de l'hôte, avant de lire une page carrière (mêmes règles que veille-sources.mjs : sans regex construite) */
+type Regle = { oui: boolean; motif: string };
+const ROBOTS_MAX = 64 * 1024, REGLES_MAX = 500;
+function lireRobots(txt: string): Regle[] {
+  const groupes: { agents: string[]; regles: Regle[] }[] = []; let g: { agents: string[]; regles: Regle[] } | null = null, ouvert = false;
+  for (const brut of txt.slice(0, ROBOTS_MAX).split("\n")) {
+    const ligne = brut.split("#")[0], i = ligne.indexOf(":"); if (i < 0) continue;
+    const k = ligne.slice(0, i).trim().toLowerCase(), v = ligne.slice(i + 1).trim();
+    if (k === "user-agent") { if (!ouvert || !g) { g = { agents: [], regles: [] }; groupes.push(g); ouvert = true; } g.agents.push(v.toLowerCase()); continue; }
+    if (!g) continue;
+    if (k === "allow" || k === "disallow") { ouvert = false; if (v) g.regles.push({ oui: k === "allow", motif: v }); }
+    else if (k === "crawl-delay") ouvert = false;
+  }
+  const nous = groupes.filter((x) => x.agents.some((a) => a.includes("jobolinobot")));
+  return (nous.length ? nous : groupes.filter((x) => x.agents.includes("*"))).flatMap((x) => x.regles).slice(0, REGLES_MAX);
+}
+function correspondMotif(motif: string, chemin: string): boolean {
+  const fin = motif.endsWith("$"), bouts = (fin ? motif.slice(0, -1) : motif).split("*");
+  if (!chemin.startsWith(bouts[0])) return false;
+  let pos = bouts[0].length;
+  if (bouts.length === 1) return !fin || chemin.length === pos;
+  for (let i = 1; i < bouts.length; i++) {
+    if (fin && i === bouts.length - 1) return chemin.length - bouts[i].length >= pos && chemin.endsWith(bouts[i]);
+    const j = chemin.indexOf(bouts[i], pos); if (j < 0) return false;
+    pos = j + bouts[i].length;
+  }
+  return true;
+}
+function permis(regles: Regle[], chemin: string): boolean {
+  let meilleur: Regle | null = null;
+  for (const r of regles) {
+    if (correspondMotif(r.motif, chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.oui))) meilleur = r;
+  }
+  return !meilleur || meilleur.oui;
+}
+async function debut(r: Response, max: number): Promise<string> {
+  const lecteur = r.body?.getReader(); if (!lecteur) return "";
+  const decodeur = new TextDecoder(); let txt = "", octets = 0;
+  while (octets < max) {
+    const { done, value } = await lecteur.read(); if (done) break;
+    octets += value.byteLength; txt += decodeur.decode(value, { stream: true });
+  }
+  await lecteur.cancel().catch(() => {});
+  return txt;
+}
+async function robotsPermet(url: string): Promise<boolean> {
+  const u = new URL(url), ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    let cible = new URL("/robots.txt", u).href;
+    for (let i = 0; i < 4; i++) {
+      if (hoteInterdit(cible) || await hoteInterne(cible)) return false;
+      const r = await fetch(cible, { signal: ctrl.signal, redirect: "manual", headers: { "User-Agent": UA } });
+      const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
+      if (loc) { cible = new URL(loc, cible).href; continue; }
+      if (r.status === 200) return permis(lireRobots(await debut(r, ROBOTS_MAX)), u.pathname + u.search);
+      return r.status >= 400 && r.status < 500 && r.status !== 429; // pas de robots.txt ; sinon, dans le doute, on ne lit pas
+    }
+    return false;
+  } catch { return false; } finally { clearTimeout(t); }
+}
+// Lecture gardée : chaque adresse, redirections comprises (5 au plus), est vérifiée avant d'être lue
 async function fetchPublic(url: string, init: RequestInit): Promise<Response | null> {
   for (let i = 0; i < 6; i++) {
-    if (await hoteInterne(url)) return null;
+    if (hoteInterdit(url) || await hoteInterne(url) || !(await robotsPermet(url))) return null;
     const r = await fetch(url, { ...init, redirect: "manual" });
     const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
     if (!loc) return r;
@@ -325,7 +391,7 @@ function dateWorkday(s: string): string | null { // « Posted 3 Days Ago », « 
 }
 async function chercherSiteCarriere(nom: string, lien: string, postes: string[]): Promise<(Brute & { q: string })[]> {
   let u: URL; try { u = new URL(lien); } catch { return []; }
-  if (await hoteInterne(u.href)) return [];
+  if (hoteInterdit(u.href) || await hoteInterne(u.href)) return [];
   const out: (Brute & { q: string })[] = [];
   const garder = (titre: string, url: string, ville = "", date: string | null = null, description = "") => {
     const q = correspond(titre, postes); if (!q || !url || out.some((o) => o.url === url)) return;
@@ -368,7 +434,7 @@ async function chercherSiteCarriere(nom: string, lien: string, postes: string[])
   const html = pg.html.replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, " ");
   for (const m of html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
     let url = ""; try { url = new URL(decoder(m[1]), pg.url).href; } catch { continue; }
-    if (!/^https?:/i.test(url) || /linkedin|facebook|twitter|instagram|youtube|\.pdf$/i.test(url)) continue;
+    if (!/^https?:/i.test(url) || hoteInterdit(url) || /linkedin|facebook|twitter|instagram|youtube|\.pdf$/i.test(url)) continue;
     const h = m[2].match(/<h[1-4][^>]*>([\s\S]*?)<\/h[1-4]>/i);
     const titre = sansBalises(h ? h[1] : m[2]);
     if (titre.length < 6 || titre.split(" ").length > 16) continue;

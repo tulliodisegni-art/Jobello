@@ -50,6 +50,34 @@ const lecteur = () => creerLecteur({ fetch: faux, interne: async (u) => /localho
   assert.ok(appels.every((a) => a.init.headers["User-Agent"] === UA));
 }
 
+// ---------- robots.txt sans retour en arrière, interdits, mémoire bornée ----------
+{
+  const rb = lireRobots("User-agent: *\nDisallow: /*a*a*a*a*a*a*b\n");
+  const t0 = performance.now();
+  assert.equal(permis(rb, "/" + "a".repeat(2000)), true);
+  assert.ok(performance.now() - t0 < 50, "pas de ReDoS");
+  assert.equal(permis(rb, "/aaaaaab"), false);
+  const fin = lireRobots("User-agent: *\nDisallow: /*.pdf$\nDisallow: /exact$\nDisallow: /ab*ab$\n");
+  assert.deepEqual(["/x/a.pdf", "/a.pdf?x", "/exact", "/exactement", "/ab", "/abab"].map((c) => permis(fin, c)), [false, true, false, true, true, false]);
+  assert.equal(lireRobots("User-agent: *\n" + "Disallow: /x\n".repeat(900)).regles.length, 500);
+  assert.equal(permis(lireRobots("User-agent: *\n#" + "-".repeat(70000) + "\nDisallow: /\n"), "/x"), true, "au-delà de 64 Ko : ignoré");
+  for (const u of ["https://fr.indeed.com./x", "https://DE.Indeed.de/x", "https://uk.indeed.co.uk/x", "https://br.indeed.com.br/", "https://www.linkedin.cn/x", "https://www.glassdoor.be/x", "https://www.apec.fr./x"]) assert.ok(hoteInterdit(u), u);
+  for (const u of ["https://indeed.exemple.fr/", "https://monindeed.com/"]) assert.ok(!hoteInterdit(u), u);
+  const source = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8").split("\n").find((l) => l.startsWith("const INTERDITS = "));
+  assert.equal(source("../../supabase/functions/offres/index.ts"), source("../src/veille-sources.mjs"), "même liste d'interdits dans la fonction offres");
+
+  let lus = 0, coupe = false;
+  const gros = async (url) => url.endsWith("/robots.txt") ? { status: 404, text: async () => "", headers: { get: () => null } }
+    : { status: 200, headers: { get: () => null }, body: { getReader: () => ({ read: async () => { lus++; return { done: false, value: new Uint8Array(1000) }; }, cancel: async () => { coupe = true; } }) } };
+  await assert.rejects(creerLecteur({ fetch: gros, interne: async () => false, attendre: async () => {}, corpsMax: 5000 })("https://gros.exemple.fr/"), /trop lourde/);
+  assert.ok(coupe && lus === 6, "lecture coupée en route");
+
+  const vus = [];
+  const lire = creerLecteur({ fetch: async (u) => { vus.push(u); return { status: 200, text: async () => "ok", headers: { get: () => null } }; }, interne: async () => false, attendre: async () => {}, memoMax: 2 });
+  for (const p of ["a", "b", "c", "c", "a"]) await lire("https://m.exemple.fr/" + p, { api: true });
+  assert.deepEqual(vus.map((u) => u.split("/").pop()), ["a", "b", "c", "a"], "cache borné : la plus ancienne sort");
+}
+
 // ---------- un adaptateur par logiciel ----------
 {
   const lire = lecteur(), postes = ["ingénieur mécanique"];
@@ -124,7 +152,7 @@ assert.deepEqual(["France, ECHIROLLES", "94 - Vincennes", "Saint-Denis, France",
 
 // ---------- un passage complet, fausse base et faux Claude ----------
 function fausseBase(docs, journal = []) {
-  const tables = { docs, veille_vues: [], veille_journal: journal, veille_quota: [] };
+  const tables = { docs, veille_vues: [], veille_journal: journal, veille_quota: [], abonnes: [], config: [{ id: 1 }] };
   const from = (t) => {
     const f = [], q = {
       select: () => q, order: () => q, range: () => q, or: () => q, gte: () => q,
@@ -184,6 +212,17 @@ function fausseBase(docs, journal = []) {
   assert.equal((await passage()).length, 1);
   assert.ok(sb.tables.veille_journal[0].notees > 0 && sb.tables.veille_journal[0].data.passages[0].sources.length);
   assert.equal((await passage()).length, 0, "pas deux passages rapprochés");
+
+  // le compte de Tullio : seulement avec proprio_par_appli ; base muette : sauté
+  const sien = () => docs().map((d) => ({ ...d, owner: "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2" }));
+  for (const abonnes of [[], [{ owner: sien()[0].owner, source: "manuel", jusqu_au: null }]]) {
+    b = fausseBase(sien()); b.tables.abonnes.push(...abonnes);
+    assert.equal((await tous(b)).length, 0, "interrupteur éteint");
+    b.tables.config[0].proprio_par_appli = true;
+    assert.equal((await tous(b)).length, 1, "interrupteur allumé");
+  }
+  b = fausseBase(docs()); delete b.tables.abonnes;
+  assert.equal((await tous(b)).length, 0, "base muette : sauté");
 }
 for (const f of ["veille.mjs", "veille-sources.mjs"]) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8")), "pas de lookbehind");
 console.log(`Veille : adaptateurs, robots.txt, tri, 3 par groupe, quota Jooble, passage complet (catalogue : ${CATALOGUE.length} employeurs)`);

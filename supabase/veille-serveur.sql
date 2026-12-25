@@ -41,6 +41,7 @@ end $$;
 revoke all on function coachplus.veille() from public, anon, authenticated;
 grant execute on function coachplus.veille() to service_role;
 
--- 3 passages par jour : 6, 11 et 16 h UTC = 7 h, 12 h et 17 h à Paris en hiver (une heure plus tard en été)
+-- 3 passages par jour : 6 h 30, 11 h 30 et 16 h 30 UTC = 7 h 30, 12 h 30 et 17 h 30 à Paris en hiver (une heure plus tard en été).
+-- À la demie : la fonction « offres » tourne vers 6 h 05 UTC et écrit aussi dans alertes/jour.
 select cron.unschedule('veille-serveur') where exists (select 1 from cron.job where jobname = 'veille-serveur');
-select cron.schedule('veille-serveur', '0 6,11,16 * * *', $$ select coachplus.veille() $$);
+select cron.schedule('veille-serveur', '30 6,11,16 * * *', $$ select coachplus.veille() $$);

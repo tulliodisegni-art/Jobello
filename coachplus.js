@@ -391,7 +391,7 @@
   }
   // Accord coché à l'activation : il remplace un ancien retrait
   async function noterAccord() {
-    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
+    if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
   }
 
   function panneau() {
@@ -549,7 +549,7 @@
       if (e.target.closest("[data-cpg=accord]")) {
         e.preventDefault();
         if (!guideOuvert.ov.querySelector("#cp-mails-ia").checked) return toast("Coche la case pour continuer");
-        const accordIA = { ok: true, le: new Date().toISOString() };
+        const accordIA = { ...state.profil?.accordIA, ok: true, le: new Date().toISOString() };
         if (typeof saveProfil !== "function" || !(await saveProfil({ accordIA }, "Accord enregistré"))) return;
         state.profil = { ...(state.profil || {}), accordIA }; if (window.jobelloIA) window.jobelloIA.set(true);
         return majGuide();

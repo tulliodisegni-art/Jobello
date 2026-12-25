@@ -7,17 +7,20 @@ import { hoteInterne } from "./navigateur.mjs";
 export const UA = "JobolinoBot/1.0 (+https://officinadisegni.fr)";
 // Sites dont les conditions d'utilisation ou le robots.txt refusent la lecture automatique : jamais lus,
 // même si la personne en colle l'adresse dans une société cible.
-const INTERDITS = /(^|\.)(linkedin|indeed|glassdoor|monster|apec|cadremploi|hellowork|jobteaser|meteojob|monjob|talent|jobijoba|keljob|welcometothejungle|smartrecruiters|recruitee|facebook|instagram|twitter|youtube|x)\.(com|fr|co|io|net)$|^candidat\.francetravail\.fr$/i;
-export const hoteInterdit = (url) => { try { return INTERDITS.test(new URL(url).hostname); } catch { return true; } };
+// (même règle dans supabase/functions/offres/index.ts)
+const INTERDITS = /(^|\.)(indeed|linkedin|glassdoor)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(monster|apec|cadremploi|hellowork|jobteaser|meteojob|monjob|talent|jobijoba|keljob|welcometothejungle|smartrecruiters|recruitee|facebook|instagram|twitter|youtube|x)\.(com|fr|co|io|net)$|^candidat\.francetravail\.fr$/i;
+const hoteNet = (h) => { let x = String(h).toLowerCase(); while (x.endsWith(".")) x = x.slice(0, -1); return x; };
+export const hoteInterdit = (url) => { try { return INTERDITS.test(hoteNet(new URL(url).hostname)); } catch { return true; } };
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- robots.txt ---------- */
+const ROBOTS_MAX = 64 * 1024, REGLES_MAX = 500;
 export function lireRobots(texte) {
   const groupes = []; let g = null, ouvert = false;
-  for (const brut of String(texte || "").split(/\r?\n/)) {
-    const m = brut.replace(/#.*/, "").match(/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i); if (!m) continue;
-    const k = m[1].toLowerCase(), v = m[2];
+  for (const brut of String(texte || "").slice(0, ROBOTS_MAX).split(/\r?\n/)) {
+    const m = brut.replace(/#.*/, "").trim().match(/^([a-z-]+)\s*:(.*)$/i); if (!m) continue;
+    const k = m[1].toLowerCase(), v = m[2].trim();
     if (k === "user-agent") { if (!ouvert) { g = { agents: [], regles: [], delai: 0 }; groupes.push(g); ouvert = true; } g.agents.push(v.toLowerCase()); continue; }
     if (!g) continue;
     if (k === "allow" || k === "disallow") { ouvert = false; if (v) g.regles.push({ oui: k === "allow", motif: v }); }
@@ -25,20 +28,46 @@ export function lireRobots(texte) {
   }
   const nous = groupes.filter((x) => x.agents.some((a) => a.includes("jobolinobot")));
   const choisis = nous.length ? nous : groupes.filter((x) => x.agents.includes("*"));
-  return { regles: choisis.flatMap((x) => x.regles), delai: Math.max(0, ...choisis.map((x) => x.delai)) };
+  return { regles: choisis.flatMap((x) => x.regles).slice(0, REGLES_MAX), delai: Math.max(0, ...choisis.map((x) => x.delai)) };
+}
+// Sans regex construite depuis robots.txt (retour en arrière sans fin possible) : les morceaux entre « * » sont cherchés l'un après l'autre
+function correspondMotif(motif, chemin) {
+  const fin = motif.endsWith("$"), bouts = (fin ? motif.slice(0, -1) : motif).split("*");
+  if (!chemin.startsWith(bouts[0])) return false;
+  let pos = bouts[0].length;
+  if (bouts.length === 1) return !fin || chemin.length === pos;
+  for (let i = 1; i < bouts.length; i++) {
+    if (fin && i === bouts.length - 1) return chemin.length - bouts[i].length >= pos && chemin.endsWith(bouts[i]);
+    const j = chemin.indexOf(bouts[i], pos); if (j < 0) return false;
+    pos = j + bouts[i].length;
+  }
+  return true;
 }
 export function permis(robots, chemin) {
   let meilleur = null;
   for (const r of robots.regles) {
-    const fin = r.motif.endsWith("$"), corps = fin ? r.motif.slice(0, -1) : r.motif;
-    const re = new RegExp("^" + corps.split("*").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + (fin ? "$" : ""));
-    if (re.test(chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.oui))) meilleur = r;
+    if (correspondMotif(r.motif, chemin) && (!meilleur || r.motif.length > meilleur.motif.length || (r.motif.length === meilleur.motif.length && r.oui))) meilleur = r;
   }
   return !meilleur || meilleur.oui;
 }
 
 /* ---------- La lecture polie ---------- */
-export function creerLecteur({ fetch: f = fetch, attendre = pause, interne = hoteInterne, intervalle = 1000, maintenant = Date.now } = {}) {
+const CORPS_MAX = 12e6;
+// lu en flux : on coupe dès que la limite est dépassée, sans tout charger en mémoire
+async function lireCorps(r, max) {
+  if (!r.body?.getReader) { const t = await r.text(); if (t.length > max) throw new Error("réponse trop lourde"); return t; }
+  const lecteur = r.body.getReader(), decodeur = new TextDecoder();
+  let texte = "", octets = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) return texte + decodeur.decode();
+    octets += value.byteLength;
+    if (octets > max) { await lecteur.cancel().catch(() => {}); throw new Error("réponse trop lourde"); }
+    texte += decodeur.decode(value, { stream: true });
+  }
+}
+
+export function creerLecteur({ fetch: f = fetch, attendre = pause, interne = hoteInterne, intervalle = 1000, maintenant = Date.now, memoMax = 200, corpsMax = CORPS_MAX } = {}) {
   const files = new Map(), dernier = new Map(), robotsDe = new Map(), memo = new Map(), fermes = new Set();
   // une file par site : au plus une requête par seconde (davantage d'écart si robots.txt le demande)
   function enFile(hote, delai, fn) {
@@ -57,8 +86,7 @@ export function creerLecteur({ fetch: f = fetch, attendre = pause, interne = hot
       try {
         const r = await f(u.href, { ...init, signal: ctrl.signal, redirect: "manual", headers: { "User-Agent": UA, "Accept-Language": "fr-FR,fr;q=0.9", ...(init.headers || {}) } });
         const loc = r.status >= 300 && r.status < 400 ? r.headers.get("location") : null;
-        const texte = loc ? "" : await r.text();
-        if (texte.length > 12e6) throw new Error("réponse trop lourde");
+        const texte = loc ? "" : await lireCorps(r, corpsMax);
         return { status: r.status, texte, loc };
       } finally { clearTimeout(t); }
     });
@@ -107,6 +135,7 @@ export function creerLecteur({ fetch: f = fetch, attendre = pause, interne = hot
       throw new Error("trop de redirections");
     })();
     memo.set(cle, p);
+    if (memo.size > memoMax) memo.delete(memo.keys().next().value); // les plus anciennes sortent
     return p;
   }
   lire.json = async (url, o = {}) => { const r = await lire(url, { ...o, headers: { Accept: "application/json", ...(o.headers || {}) } }); return r.texte ? JSON.parse(r.texte) : null; };
