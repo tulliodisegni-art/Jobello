@@ -119,7 +119,7 @@
     let tri; try { const s = await state.db.doc("demandes/gardees").get(); tri = window.jobelloTriGardees(s.exists ? s.data().liste : []); } catch { return; }
     // « Me demander un dernier OK » relu dans la base : coché sur un autre appareil, il compte aussi
     let reglages; try { const s = await state.db.doc("demandes/envois").get(); reglages = s.exists ? s.data() : {}; } catch { return; }
-    if (arrete(profil) || enCours) return;
+    if (arrete(profil) || enCours || !window.jobelloSurFiche) return; // pas encore chargé (ancien postuler.js en cache) : plus tard
     window.jobelloCoachPlusOublie(tri.non);
     const G = new Set([...gardes(), ...tri.oui]);
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
