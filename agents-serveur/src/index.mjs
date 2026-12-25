@@ -19,9 +19,9 @@ import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
-import { chercherTous } from "./chercheur.mjs";
-import { lireArret } from "./arret.mjs";
-import { dossiersTous, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
+import { chercherTous, consignesPerso } from "./chercheur.mjs";
+import { lireArret, lireProfil, veilleDiscrete } from "./arret.mjs";
+import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
 
@@ -103,6 +103,13 @@ async function decisionDe(owner, path) {
   return decisionBloque(data?.decision) ? data.decision : "";
 }
 
+// 25/12/2026 4e passe, tour 4 : réglages du moment (veille, « dernier OK ») ; null = illisibles, rien ne part
+async function reglagesEnvoi(owner) {
+  const profil = await lireProfil(sb, owner);
+  const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "demandes/envois").maybeSingle();
+  return profil === null || error ? null : { profil, valider: !!data?.data?.valider };
+}
+
 // La personne a touché « Annuler l'envoi » (envoi.statut = pause), l'a reprise, ou a supprimé la candidature : l'agent s'arrête.
 // Lecture limitée à une toutes les 3 secondes, sauf juste avant un clic. En cas d'erreur de lecture, on continue (on ne bloque pas un envoi pour rien).
 const lecturesAnnul = new Map();
@@ -136,19 +143,31 @@ async function traiterUne() {
   }
   // 25/12/2026 4e passe : profil relu juste avant d'envoyer (pause, arrêt, accord IA retiré) ; illisible = rien ne part
   const arret = await lireArret(sb, owner);
-  if (arret !== "") {
-    const le = new Date().toISOString();
-    const patch = arret === null
+  const reglages = arret === "" ? await reglagesEnvoi(owner) : null;
+  if (arret !== "" || !reglages) {
+    const le = new Date().toISOString(), inconnu = arret === null || arret === "";
+    const patch = inconnu
       ? { envoi: { statut: "bloquee", fin: le, action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }
       : { envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant: "valide" } };
-    const texte = arret === null ? [] : [{ date: today(), texte: arret === "accord" ? "Rien n'est parti : tu as retiré ton accord pour Claude" : "Rien n'est parti : ton agent Coach+ est arrêté" }];
-    const { error: e5 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: texte, p_suivi: { resultat: arret === null ? "erreur" : "annulee", action: "", raison: arret === null ? "profil illisible" : "agent arrêté : " + arret, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    const texte = inconnu ? [] : [{ date: today(), texte: arret === "accord" ? "Rien n'est parti : tu as retiré ton accord pour Claude" : "Rien n'est parti : ton agent Coach+ est arrêté" }];
+    const { error: e5 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: texte, p_suivi: { resultat: inconnu ? "erreur" : "annulee", action: "", raison: inconnu ? "profil illisible" : "agent arrêté : " + arret, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e5) console.error(`[${envoi_id}] finir (arrêt) :`, e5.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (decisionBloque(c.decision)) {
     const { error: e6 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: misEnPause(new Date().toISOString(), "valide"), p_histo: [{ date: today(), texte: texteDecision(c.decision) }], p_suivi: { resultat: "annulee", action: "", raison: "candidature : " + c.decision, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e6) console.error(`[${envoi_id}] finir (pause) :`, e6.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
+  // 25/12/2026 4e passe, tour 4 : « valide » depuis avant la veille ou le « dernier OK » : ne part que si demandé à la main
+  // (envoi.parMain : « Confier », « Envoyer », « Réessayer », « Reprendre » ; relanceLe : relancé par la personne)
+  const aLaMain = !!(c.envoi.parMain || c.envoi.relanceLe);
+  const retenue = aLaMain ? "" : veilleDiscrete(reglages.profil) ? "veille" : reglages.valider ? "ok" : "";
+  if (retenue) {
+    const patch = retenue === "veille" ? misEnPause(new Date().toISOString(), "valide") : { envoi: { statut: "a_valider" } };
+    const texte = retenue === "veille" ? "Rien n'est parti : ta recherche est en veille" : "Rien n'est parti : ton agent Coach+ attend ton OK pour l'envoyer";
+    const { error: e7 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: [{ date: today(), texte }], p_suivi: { resultat: "annulee", action: "", raison: retenue === "veille" ? "recherche en veille" : "dernier OK demandé", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
@@ -166,7 +185,8 @@ async function traiterUne() {
       if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
       return r;
     };
-    res = await envoyerCandidature({ consigne: c.envoi.consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
+    const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
+    res = await envoyerCandidature({ consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
@@ -235,8 +255,8 @@ function outilsDossier(owner) {
           if (r.ok) await garderSession(cp, owner, nav.context);
           return r;
         };
-        // 25/12/2026 4e passe, tour 2 : « Arrêter mon agent » ou accord IA retiré : le dossier s'arrête à sa prochaine étape
-        res = await envoyerCandidature({ systeme: SYSTEME_DOSSIER, consigne, lien, entreprise: c.entreprise, poste: "Dossier de compétences " + (plateforme || ""), fichiers, main, annule: async () => !!(await lireArret(sb, owner)) }, nav, ligne);
+        // 25/12/2026 4e passe : agent arrêté, « Annuler », fiche en pause ou close : le dossier s'arrête à sa prochaine étape
+        res = await envoyerCandidature({ systeme: SYSTEME_DOSSIER, consigne, lien, entreprise: c.entreprise, poste: "Dossier de compétences " + (plateforme || ""), fichiers, main, annule: () => dossierCoupe(sb, owner, candId) }, nav, ligne);
         await garderSession(cp, owner, nav.context);
         if (res.resultat === "envoyee") await ligne("Dossier enregistré ✓ Je prépare ta réponse, tu la valides");
       } catch (e) {

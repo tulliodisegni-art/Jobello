@@ -8,11 +8,19 @@ export function agentArrete(profil) {
   if (m === "pause" || m === "arret") return m;
   return profil?.accordIA?.ok === false ? "accord" : "";
 }
-/** Profil relu dans la base ; null = on ne sait pas (la base ne répond pas) : l'appelant ne fait rien partir. */
-export async function lireArret(sb, owner) {
+// 25/12/2026 4e passe, tour 4 : veille douce ou « je garde un œil » : rien ne part tout seul
+export const veilleDiscrete = (profil) => ["douce", "oeil"].includes(profil?.recherche?.mode);
+/** Candidature en pause, « J'arrête », abandonnée, refusée ou archivée : l'agent n'y touche plus de lui-même. */
+export const candidatureFermee = (c) => ["stop", "pause"].includes(c?.decision) || ["abandon", "refus"].includes(c?.statut) || !!c?.archive;
+/** Profil relu dans la base ; null = on ne sait pas. */
+export async function lireProfil(sb, owner) {
   try {
     const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "profil/main").maybeSingle();
-    if (error) return null;
-    return agentArrete(data?.data);
+    return error ? null : data?.data || {};
   } catch { return null; }
+}
+/** Profil relu dans la base ; null = on ne sait pas (la base ne répond pas) : l'appelant ne fait rien partir. */
+export async function lireArret(sb, owner) {
+  const p = await lireProfil(sb, owner);
+  return p === null ? null : agentArrete(p);
 }

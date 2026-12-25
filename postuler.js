@@ -679,6 +679,8 @@
     if (a === "ok") c.envoi = { ...c.envoi, statut: "valide", valideLe: new Date().toISOString() };
     // Réessayer : on GARDE la page où l'agent s'est arrêté (reprise) : l'agent repart de là, pas de l'annonce.
     if (a === "retry") c.envoi = { ...c.envoi, statut: "valide", reprise: c.envoi.page || c.envoi.reprise || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
+    // 25/12/2026 4e passe : demandé à la main (le serveur ne le retient ni en veille ni pour le « dernier OK »)
+    if (["ok", "retry", "reprendre"].includes(a) && c.envoi) c.envoi.parMain = true;
     if (a === "fait") {
       const d = todayISO(); c.statut = "envoyee"; c.dateEnvoi = d; c.prochaineRelance = addDays(d, 7);
       c.historique = [...(c.historique || []), { date: d, texte: "Candidature envoyée par toi" + (c.envoi.page ? " sur " + new URL(c.envoi.page).hostname.replace(/^www\./, "") : "") }];

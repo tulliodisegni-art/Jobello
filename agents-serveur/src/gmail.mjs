@@ -13,7 +13,7 @@ import { lienFichierAutorise } from "./navigateur.mjs";
 import { validerSeul, relancer } from "./reponses.mjs";
 import { estDemo } from "./demo.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { agentArrete, lireArret } from "./arret.mjs";
+import { agentArrete, lireArret, lireProfil, veilleDiscrete, candidatureFermee } from "./arret.mjs";
 
 const TRIEUR = process.env.MAILS_TRIEUR || "claude-haiku-5-5";
 const LECTEUR = process.env.MAILS_LECTEUR || "claude-sonnet-5-5";
@@ -414,11 +414,17 @@ export async function envoyerValides(sb, cp, g, gm) {
     // Ce que la personne a validé elle-même continue de partir. (L'appli pose « auto » aussi sur une validation à la main.)
     const R = c.reponseMail;
     const seule = !!(R && R.envoyeAuto && (!R.seulLe || R.seulLe === R.valideLe));
-    const bloque = seule && R.valide === true && !R.envoye ? await lireArret(sb, g.owner) : "";
+    // 25/12/2026 4e passe, tour 4 : ni en veille, ni sur une fiche en pause ou close (null = profil illisible : on attend)
+    let bloque = "";
+    if (seule && R.valide === true && !R.envoye) {
+      const p = await lireProfil(sb, g.owner);
+      bloque = p === null ? null : agentArrete(p) ? "ton agent est arrêté" : veilleDiscrete(p) ? "ta recherche est en veille"
+        : candidatureFermee(c) ? "cette candidature est en pause ou close" : "";
+    }
     if (bloque) {
       const { envoyeAuto, auto, seulLe, enCours, erreur, ...reste } = R;
       c.reponseMail = { ...reste, valide: false };
-      histo("Réponse automatique pas envoyée : ton agent est arrêté. Elle attend que tu la valides"); await ecrireCand(sb, g.owner, c);
+      histo(`Réponse automatique pas envoyée : ${bloque}. Elle attend que tu la valides`); await ecrireCand(sb, g.owner, c);
     }
     if (bloque === "" && R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
       try {
