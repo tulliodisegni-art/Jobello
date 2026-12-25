@@ -95,7 +95,7 @@
   .en-more>summary::before{content:"▸ ";}.en-more[open]>summary::before{content:"▾ ";}.en-more p{margin:6px 0 0;font-size:.875rem;line-height:1.5;color:var(--muted)}
   .en-c{margin:0;padding:6px 10px;border-radius:8px;background:var(--surface-2, rgba(0,0,0,.03));line-height:1.45;font-size:.875rem}
   .en-c b{margin-right:6px}
-  .en-c.cg,.en-c.co{color:var(--fg);font-weight:400}
+  .en-c.cg,.en-c.co,.en-c.cr{color:var(--fg);font-weight:400}
   .en-data{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.875rem}.en-data span{white-space:nowrap}.en-data small{color:var(--muted);font-weight:400;margin-left:2px}
   .en-data span.cg,.en-data span.co{font-weight:600}
   .en-glisse{display:none}
@@ -105,10 +105,10 @@
   .en-paper.pl{max-width:820px}.en-paper.gd{max-width:520px}.en-paper.ch{max-width:700px}
   .en-c.cb{border-color:#3b7dd8;background:rgba(59,125,216,.1)}.en-c.cb b{color:#2a62b0}
   .en-c.co{border-color:#e8782f;background:rgba(232,120,47,.12)}.en-c.co b{color:var(--t-follow)}
-  .en-c.cg{border-color:#17a06b;background:rgba(23,160,107,.12)}.en-c.cg b{color:#0e7a5a}
+  .en-c.cg{border-color:#17a06b;background:rgba(23,160,107,.12)}.en-c.cg b{color:#0e7a5a}.en-c.cr b{color:var(--t-refused)}
   .en-c.cy{border-color:#d9a400;background:var(--warn-bg);color:var(--warn-fg)}
   .en-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted)}.en-leg i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:4px;vertical-align:-1px}
-  .cg{color:#0e7a5a;font-weight:800}.co{color:#c2591a;font-weight:800}.cr{color:#d9433a;font-weight:800}
+  .cg{color:#0e7a5a;font-weight:800}.co{color:var(--t-follow);font-weight:800}.cr{color:var(--t-refused);font-weight:800}
   [data-theme="dark"] :is(span,b).cg,[data-theme="dark"] .en-c.cg b{color:#3fcf9b}[data-theme="dark"] :is(span,b).co,[data-theme="dark"] .en-c.co b{color:#ffa25c}[data-theme="dark"] .en-c.cb b{color:#86aef0}
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(span,b).cg,:root:not([data-theme="light"]) .en-c.cg b{color:#3fcf9b}:root:not([data-theme="light"]) :is(span,b).co,:root:not([data-theme="light"]) .en-c.co b{color:#ffa25c}:root:not([data-theme="light"]) .en-c.cb b{color:#86aef0}}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) :is(span,b).cr,:root:not([data-theme=light]) .en-c.cr b{color:#ff8a80}}[data-theme=dark] :is(span,b).cr,[data-theme=dark] .en-c.cr b{color:#ff8a80}

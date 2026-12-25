@@ -84,7 +84,7 @@
   .co-ov .en-card h3{margin:0;font-size:1rem}
   .co-ov .tabs{display:flex;gap:6px;flex-wrap:wrap}.co-ov .tabs button{font-size:.8125rem;padding:4px 10px;min-height:0;border-radius:999px}
   .co-ov .tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-  .co-ov .en-c.cr{border-color:#d9433a;background:rgba(217,67,58,.1)}.co-ov .en-c.cr b{color:#d9433a}
+  .co-ov .en-c.cr{border-color:#d9433a;background:rgba(217,67,58,.1)}.co-ov .en-c.cr b{color:var(--t-refused)}
   .co-btn{font-size:.8125rem}`;
   document.head.appendChild(st);
 
