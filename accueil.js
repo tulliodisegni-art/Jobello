@@ -716,7 +716,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
       const b = e.target.closest("[data-vi]"); if (!b) return;
       const v = b.dataset.vi;
       if (v === "mails") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); window.jobelloGuideMails && window.jobelloGuideMails(); return; }
-      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); setTimeout(() => (ordiAuto() || guideClaude()), 400); if (v === "go") location.hash = "#plateformes"; return; }
+      if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); const suite = () => ordiAuto() || guideClaude(); setTimeout(() => { if (!(window.jobelloEtapeAlertes && window.jobelloEtapeAlertes(suite))) suite(); }, 400); if (v === "go") location.hash = "#plateformes"; return; }
       viStep = Math.max(0, Math.min(viSlides.length - 1, viStep + Number(v))); viDraw();
     });
   }
