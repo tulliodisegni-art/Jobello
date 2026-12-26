@@ -36,7 +36,7 @@ begin
   delete from coachplus.veille_vues where le < now() - interval '60 days';
   delete from coachplus.veille_journal where jour < current_date - 90;
   if u is null or k is null then return; end if;
-  perform net.http_post(url := u || '/veille', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
+  perform net.http_post(url := u || '/veille', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 60000);
 end $$;
 revoke all on function coachplus.veille() from public, anon, authenticated;
 grant execute on function coachplus.veille() to service_role;

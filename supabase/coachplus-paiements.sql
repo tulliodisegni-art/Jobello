@@ -280,7 +280,7 @@ begin
   select decrypted_secret into u from vault.decrypted_secrets where name = 'coachplus_url';
   select decrypted_secret into k from vault.decrypted_secrets where name = 'coachplus_cle';
   if u is null or k is null or not exists (select 1 from coachplus.a_chercher() where reste > 0) then return; end if;
-  perform net.http_post(url := u || '/chercher', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
+  perform net.http_post(url := u || '/chercher', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 60000);
 end $$;
 -- Cinq passages par jour (22/12/2026, Tullio), à 7 h 10, 10 h 10, 13 h 10, 16 h 10 et 19 h 10 (heure de Paris en hiver),
 -- 10 minutes après chaque recherche des offres (fonction « offres »). Le quota et le budget du pass ne changent pas.
