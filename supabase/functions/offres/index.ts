@@ -616,7 +616,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       if (n.mode === "prestataire" && sansPresta) continue;
       if (n.mode === "prestataire" && fiche.typeEntreprise === "direct" && n.score < 50) continue;
       nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: ct, salaire: o.salaire, source: o.source, date: o.date || "",
-        description: o.description, recherche: q, auto: true, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...n });
+        description: o.description, recherche: q, auto: true, aVerifier: true, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...n });
     }
   }
   // sites carrières collés par la personne : même tri que le reste (au plus 15 sites, 3 à la fois)

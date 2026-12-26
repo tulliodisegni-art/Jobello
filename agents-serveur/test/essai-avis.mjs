@@ -120,8 +120,8 @@ assert.equal(psd("Vendeur\nDecathlon · Nantes").entreprise, "Decathlon");
 assert.deepEqual(psd("Alternance - Comptable - Lyon"), { poste: "Alternance - Comptable", entreprise: "" });
 
 // titre partagé en morceaux « - »
-const outilsSoc = new Function("normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "function posteSocieteDuTexte") + "return { pasSociete, nomEmployeur, DOMAINE };")(normTxt, state, {});
-const lirePartage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outilsSoc.pasSociete, outilsSoc.nomEmployeur, outilsSoc.DOMAINE, normTxt);
+const outilsSoc = new Function("normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "function posteSocieteDuTexte") + "return { pasSociete, nomEmployeur, DOMAINE, employeurConnu, employeurDevine };")(normTxt, state, {});
+const lirePartage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", "employeurConnu", "employeurDevine", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outilsSoc.pasSociete, outilsSoc.nomEmployeur, outilsSoc.DOMAINE, normTxt, outilsSoc.employeurConnu, outilsSoc.employeurDevine);
 for (const [t, titre, entreprise] of [["Alternance - Comptable - Lyon (69)", "Alternance - Comptable", ""], ["SPIE - Electricien en alternance - Grenoble (38)", "Electricien en alternance", "SPIE"],
   ["Electricien en alternance - SPIE - Grenoble (38)", "Electricien en alternance", "SPIE"], ["Stage - Communication", "Stage - Communication", ""], ["Marketing digital - Chargé de communication", "Marketing digital - Chargé de communication", ""],
   ["Comptable - Mazars", "Comptable", "Mazars"]]) { const r = lirePartage(t); assert.deepEqual([r.titre, r.entreprise], [titre, entreprise], t); }
@@ -139,9 +139,9 @@ console.log("✓ revérification 18");
 
 /* 26/12/2026, revérification 19 : société dans le doute vide, vrais employeurs gardés, régions, gabarits */
 const villesAccueil = bloc(lire("accueil.js"), "const VILLES = \"", "\".split").slice("const VILLES = \"".length).split(",");
-const outils = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "const nonLueBox") + "return { posteSocieteDuTexte, pasSociete, nomEmployeur, DOMAINE };")(CV_METIERS, normTxt, state, { jbVilles: villesAccueil });
+const outils = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "const nonLueBox") + "return { posteSocieteDuTexte, pasSociete, nomEmployeur, DOMAINE, employeurConnu, employeurDevine };")(CV_METIERS, normTxt, state, { jbVilles: villesAccueil });
 state.profil = {};
-const partage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outils.pasSociete, outils.nomEmployeur, outils.DOMAINE, normTxt);
+const partage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", "employeurConnu", "employeurDevine", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outils.pasSociete, outils.nomEmployeur, outils.DOMAINE, normTxt, outils.employeurConnu, outils.employeurDevine);
 for (const t of ["Développeur web - Occitanie", "Comptable - Lot-et-Garonne", "Comptable - La Défense", "Vendeur - Saint-Herblain", "Comptable - Nanterre - 92000 Nanterre", "Comptable - job post", "Comptable - job offer", "NUIT - Infirmier", "Intérim - Infirmier",
   "Comptable - Paris 8e", "Comptable - 59000", "Comptable - Bordeaux et Lyon", "Comptable - Mi-temps", "Marketing digital - Chargé de communication", "Ressources Humaines - Assistante"]) assert.equal(partage(t).entreprise, "", t);
 for (const [t, entreprise, titre] of [["Carrefour - Vendeur", "Carrefour", "Vendeur"], ["Saint Jean Hôpital - Infirmier", "Saint Jean Hôpital", "Infirmier"], ["SPIE - Electricien", "SPIE", "Electricien"], ["Comptable - Mazars", "Mazars", "Comptable"]])
@@ -156,3 +156,17 @@ for (const [t, v] of [["en Bretagne", []], ["dans le Nord", []], ["Toute la Fran
 for (const t of ["[montant]", "[lien]", "[dates]", "[horaires]", "[Signature]"]) assert.ok(TROU.test(t), t);
 for (const t of ["[H/F]", "[PDF]"]) assert.ok(!TROU.test(t), t);
 console.log("✓ revérification 19");
+
+/* 26/12/2026, revérification 20 : « A - B » : société seulement à côté d'un métier, et jamais un service, un niveau ou un mot d'annonce */
+for (const t of ["Comptable - Bruz", "Comptable - Cesson-Sévigné", "Developer - Full Stack", "Marketing Manager - United Kingdom", "Manager - Retail", "Store Manager - Greater London", "Nurse - Night Shift", "Waiter - Summer Job",
+  "Infirmier - Urgences", "Infirmier - Pédiatrie", "Technicien - Maintenance Industrielle", "Développeur - Java", "Ingénieur - Junior", "Ingénieur - Senior", "Comptable - Expérimenté", "Serveur - Extra", "Comptable - Fixe + Primes",
+  "Chauffeur - Poids Lourd", "Comptable - Grand Ouest", "Urgences - Infirmier"]) {
+  assert.equal(partage(t).entreprise, "", t);
+  assert.equal(outils.posteSocieteDuTexte(t).entreprise, "", t);
+}
+for (const [t, entreprise, titre] of [["Lidl - Équipier polyvalent", "Lidl", "Équipier polyvalent"], ["La Poste - Facteur", "La Poste", "Facteur"], ["E.Leclerc - Caissier", "E.Leclerc", "Caissier"], ["O2 - Aide ménagère", "O2", "Aide ménagère"],
+  ["3M - Technicien", "3M", "Technicien"], ["Auchan - Hôte de caisse", "Auchan", "Hôte de caisse"], ["Software Engineer - Google", "Google", "Software Engineer"], ["Comptable - KPMG - Rennes", "KPMG", "Comptable"], ["Infirmier - CHU de Rennes", "CHU de Rennes", "Infirmier"]]) {
+  const r = partage(t); assert.deepEqual([r.entreprise, r.titre], [entreprise, titre], t);
+  const x = outils.posteSocieteDuTexte(t); if (!t.endsWith("Rennes")) assert.deepEqual([x.entreprise, x.poste], [entreprise, titre], "collé : " + t);
+}
+console.log("✓ revérification 20");
