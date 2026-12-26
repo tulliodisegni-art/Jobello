@@ -3935,6 +3935,60 @@ function tailorCV(text, titre, profil) {
   if (ajout.length && corps.length && corps[0].trim()) ajout.push("");
   return [...tete, ...ajout, ...corps].join("\n");
 }
+/* 26/12/2026 (Tullio : « il doit vraiment adapter le CV ») : le CV est réécrit en entier pour chaque offre, pas seulement
+   le titre et le profil. Claude garde tous les faits du CV choisi et les reformule avec les mots de l'offre.
+   Garde-fou : tout chiffre, e-mail, lien ou nom propre du CV réécrit doit déjà être dans le CV d'origine (ou dans la fiche).
+   Sinon, rien d'inventé ne part : on revient au CV d'origine avec seulement le titre et le profil adaptés. */
+const CV_COMPLET_REGLES = `- "cvAdapte" : le CV choisi, RÉÉCRIT EN ENTIER pour cette offre (même langue que cvTitre et cvProfil). Mêmes rubriques et même mise en forme que le CV d'origine (rubriques en MAJUSCULES, **gras**, lignes _…_ en italique, une information par ligne). En haut : l'en-tête d'origine (nom, coordonnées) sans rien y changer, puis le titre adapté, puis la rubrique PROFIL avec le profil adapté. Ensuite chaque expérience, formation et compétence du CV d'origine, avec ses intitulés, sociétés, lieux et dates exacts. Ce qui change : l'ordre des lignes dans chaque expérience (ce qui sert ce poste d'abord), les phrases des missions reformulées avec les mots de l'offre quand c'est le même travail, les compétences utiles à ce poste placées en premier. Tu peux raccourcir une ligne sans rapport avec le poste, jamais la supprimer si c'est une expérience, un diplôme ou une date.
+- INTERDIT dans "cvAdapte" : toute expérience, mission, outil, logiciel, norme, langue, diplôme, chiffre ou résultat qui n'est pas écrit dans le CV d'origine, même s'il est demandé par l'offre. Jamais le nom de la société qui recrute. Jamais l'âge, la naissance ni la situation familiale. Pas de tiret long.`;
+const CV_MOTS_LIBRES = /^(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre|janv|f[ée]vr?|sept|oct|nov|d[ée]c|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|dec|aujourd'hui|pr[ée]sent|present|today|now|actuel|actuellement|t[ée]l|e-?mail|mail|lieu|linkedin|phone|location|profil|profile|summary)$/i;
+/* sigles traduits en anglais : l'équivalent français doit être dans le CV */
+const CV_SIGLES_EN = { FMEA: "amdec", CAD: "cao", CAM: "fao", HR: "rh", QA: "qualite" };
+function cvComplet(base, texte, offre, titre, profil, en) {
+  const t = String(texte || "").replace(/\r/g, "").replace(/\u2014|\u2013/g, "-").trim();
+  const src = String(base || ""), p = state.profil || {};
+  const connu = [src, p.nom, p.email, p.telephone, p.linkedin, p.ville].filter(Boolean).join("\n");
+  const n = normTxt(connu), nPlat = n.replace(/ /g, ""), nums = new Set(connu.match(/\d+/g) || []), suite = connu.replace(/\D+/g, "");
+  const chiffreConnu = (x) => nums.has(x) || nums.has(x.replace(/^0+(?=\d)/, "")) || (x.length >= 6 && suite.includes(x));
+  const etranger = [];
+  // rien ne doit disparaître : chaque année et chaque rubrique du CV d'origine restent
+  const annees = (x) => new Set(String(x).match(/\b(19|20)\d\d\b/g) || []), aT = annees(t);
+  const nRub = (x) => String(x).split("\n").filter((l) => cvRubrique(l) || isHead(l)).length;
+  if (t.length < src.trim().length * 0.55 || [...annees(src)].some((y) => !aT.has(y)) || nRub(t) < Math.min(nRub(src), 3)) etranger.push("(trop court)");
+  const lignes = t.split("\n").map((l) => l.trim());
+  const titreN = normTxt(titre), profilN = normTxt(profil);
+  for (const l of lignes) {
+    if (!l || isHead(l) || cvRubrique(l)) continue;
+    const ln = normTxt(l);
+    // le titre et le profil sont déjà relus à part : seuls les nombres et les noms propres y sont contrôlés plus bas
+    for (const m of l.match(/\d[\d\s.,/%]*\d|\d/g) || []) { const d = m.replace(/\D+/g, " ").trim().split(" "); if (d.some((x) => x && !chiffreConnu(x))) etranger.push(m); }
+    for (const m of l.match(/[\w.+-]+@[\w-]+\.[\w.]+|https?:\/\/\S+|www\.\S+/gi) || []) if (!nPlat.includes(normTxt(m).replace(/ /g, ""))) etranger.push(m);
+    if (ln === titreN) continue;
+    // noms propres, sigles et logiciels au milieu d'une phrase (SolidWorks, ISO, Excel, Paris) : ils doivent venir du CV
+    const mots = l.replace(/\*\*|_/g, " ").split(/[\s,;:()·•|/]+/).filter(Boolean);
+    mots.forEach((w, i) => {
+      const brut = w.replace(/^[^\p{L}\d]+|[^\p{L}\d+#]+$/gu, ""); if (brut.length < 2) return;
+      const debut = i === 0 || /[.!?]$/.test(mots[i - 1]);
+      // en anglais, chaque mot d'un intitulé prend une majuscule : on n'y contrôle que les sigles et les logiciels
+      const sigle = /^\p{Lu}[\p{Lu}\d+#&-]+$/u.test(brut), camel = /\p{Ll}\p{Lu}/u.test(brut), propre = !en && /^\p{Lu}/u.test(brut) && !debut;
+      if (!(sigle || camel || propre) || CV_MOTS_LIBRES.test(brut)) return;
+      const bn = normTxt(brut); if (!bn) return;
+      // « CAO » / « CAD » ne disent rien de neuf quand le CV cite déjà un logiciel de CAO
+      if (/^(CAO|CAD|DAO)$/i.test(brut) && /\b(solidworks|catia|creo|autocad|inventor|nx|fusion 360|cao|cad|dao)\b/.test(n)) return;
+      if (en && CV_SIGLES_EN[brut.toUpperCase()] && (" " + n + " ").includes(" " + CV_SIGLES_EN[brut.toUpperCase()] + " ")) return;
+      if (!(" " + n + " ").includes(" " + bn + " ") && !nPlat.includes(bn.replace(/ /g, "")) && !(profilN && ln === profilN && titreN.includes(bn))) etranger.push(brut);
+    });
+  }
+  const nom = normTxt(offre?.entreprise || "").split(" ").filter((w) => w.length > 2);
+  if (nom.length && !nom.every((w) => (" " + n + " ").includes(" " + w + " ")) && (" " + normTxt(t) + " ").includes(" " + nom.join(" ") + " ")) etranger.push(offre.entreprise);
+  if (etranger.length) return { contenu: tailorCV(src, titre, profil), complet: false, court: etranger[0] === "(trop court)", refus: [...new Set(etranger)].filter((x) => x !== "(trop court)").slice(0, 5) };
+  const L = cvAuFormat(t).split("\n");
+  let fin = L.findIndex((l) => cvRubrique(l)); if (fin < 0) fin = Math.min(4, L.length);
+  const propre = sansPerso(L, fin);
+  const avant = new Set(src.split("\n").map((l) => normTxt(l)).filter(Boolean));
+  const changees = propre.filter((l) => l.trim() && !isHead(l) && !cvRubrique(l) && !avant.has(normTxt(l))).length;
+  return { contenu: propre.join("\n").replace(/\n{3,}/g, "\n\n"), complet: true, changees };
+}
 /* Ce qu'on sait de la société et de la personne : sert à personnaliser chaque texte */
 function socText(c) {
   const s = societeOf(c), ppl = contactsOf(c.entreprise).filter((p) => !archivedC(p));
@@ -7157,10 +7211,10 @@ async function demanderDossier(o) {
 /* Déroulé en direct de « Préparer mon dossier » */
 const LIVE_STEPS = [["read", "Lire l'offre", "Je lis l'offre"], ["poste", "Analyser le poste", "J'analyse le poste", ["resume", "motsCles"]],
   ["fit", "Évaluer ton adéquation", "J'évalue ton adéquation", ["ville", "contrat", "salaire", "domaine", "employeur", "score", "verdict", "adequation", "competences"]],
-  ["cv", "Choisir le CV", "Je choisis ton CV", ["cv", "pourquoiCV"]], ["lettre", "Écrire la lettre", "J'écris la lettre", ["lettre"]],
+  ["cv", "Adapter ton CV à l'offre", "J'adapte ton CV à l'offre", ["cv", "pourquoiCV", "cvTitre", "cvProfil", "cvAdapte"]], ["lettre", "Écrire la lettre", "J'écris la lettre", ["lettre"]],
   ["msg", "Écrire le message au recruteur", "J'écris le message au recruteur", ["message"]], ["inv", "Écrire l'invitation LinkedIn", "J'écris l'invitation LinkedIn", ["invitation"]],
   ["save", "Enregistrer le dossier", "J'enregistre ton dossier"]];
-const LIVE_DONE = { read: "Offre lue", poste: "Poste analysé", fit: "Adéquation évaluée", cv: "CV choisi", lettre: "Lettre écrite", msg: "Message écrit", inv: "Invitation écrite", save: "Dossier enregistré" };
+const LIVE_DONE = { read: "Offre lue", poste: "Poste analysé", fit: "Adéquation évaluée", cv: "CV adapté à l'offre", lettre: "Lettre écrite", msg: "Message écrit", inv: "Invitation écrite", save: "Dossier enregistré" };
 let live = null;
 const liveMin = () => { try { return localStorage.getItem("liveMin") === "1"; } catch { return false; } };
 function liveStart(o, ctl) {
@@ -7210,7 +7264,7 @@ document.addEventListener("click", (e) => {
 });
 // Lit le JSON pendant qu'il s'écrit : dernière clé commencée et valeurs déjà lisibles
 function partialJSON(txt) {
-  const keys = ["resume", "motsCles", "ville", "contrat", "salaire", "domaine", "employeur", "score", "verdict", "adequation", "competences", "cv", "pourquoiCV", "lettre", "message", "invitation", "cvTitre", "cvProfil"];
+  const keys = ["resume", "motsCles", "ville", "contrat", "salaire", "domaine", "employeur", "score", "verdict", "adequation", "competences", "cv", "pourquoiCV", "cvTitre", "cvProfil", "cvAdapte", "lettre", "message", "invitation"];
   let last = null, lastPos = -1; const v = {};
   for (const k of keys) {
     const m = new RegExp(`"${k}"\\s*:\\s*`).exec(txt); if (!m) continue;
@@ -7230,7 +7284,8 @@ function liveFromStream(txt, cvs) {
   const det = live.det;
   if (v.resume || v.motsCles) det.poste = { html: `${esc(v.resume || "")}${(v.motsCles || []).length ? `<div class="kws">${v.motsCles.map((k) => `<i>${esc(k)}</i>`).join("")}</div>` : ""}` };
   if (v.score != null || v.adequation) det.fit = { text: [v.score != null ? `Score ${v.score}/100${v.verdict ? " · " + ({ fonce: "fonce", tente: "à tenter", bof: "bof" }[v.verdict] || v.verdict) : ""}${v.employeur === "prestataire" ? " · prestataire (2e choix)" : v.employeur === "direct" ? " · employeur direct" : ""}` : "", v.adequation || "", v.competences ? `${v.competences} exigence${v.competences > 1 ? "s" : ""} de l'offre comparée${v.competences > 1 ? "s" : ""} à ton CV` : ""].filter(Boolean).join("\n") };
-  if (v.cv) { const d = cvs.find((x) => x.id === v.cv); det.cv = { text: [d ? d.nom : v.cv, v.pourquoiCV || ""].filter(Boolean).join("\n") }; }
+  // le CV se réécrit sous les yeux : on voit ce qui change vraiment, pas seulement le nom du CV de départ
+  if (v.cv) { const d = cvs.find((x) => x.id === v.cv); det.cv = { stream: !!v.cvAdapte, text: [`Je pars de : ${d ? d.nom : v.cv}`, v.pourquoiCV || "", v.cvAdapte ? "\n" + noMk(v.cvAdapte) + (v.cvAdapte_done ? "" : " ▍") : v.cvTitre ? "Je réécris ton CV avec les mots de l'offre…" : ""].filter(Boolean).join("\n") }; }
   if (v.lettre) det.lettre = { stream: true, text: v.lettre + (v.lettre_done ? "" : " ▍") };
   if (v.message) det.msg = { stream: true, text: v.message };
   if (v.invitation) det.inv = { stream: true, text: v.invitation };
@@ -7273,8 +7328,8 @@ async function prepDossier(url, btn, opt = {}) {
     // langue choisie au swipe (ou notée avec la demande) : elle prime sur celle devinée d'après l'annonce
     const lg = opt.langue || (state.demandes?.liste || []).find((d) => d.url === url)?.langue || "";
     const enO = lg ? lg === "en" : annonceEn({ description: desc });
-    const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? ` (sauf lettre, message, invitation, cvTitre et cvProfil : en anglais, ${lg ? "le candidat postule en anglais" : "l'annonce est en anglais"})` : lg === "fr" ? " (tout en français, lettre et message compris, même si l'annonce est dans une autre langue)" : ""}. Réponds uniquement en JSON :
-{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"${!o.titre || !o.entreprise ? `,"poste":"intitulé du poste s'il est écrit dans l'offre, sinon vide","entreprise":"nom de la société s'il est écrit dans l'offre, sinon vide"` : ""}}
+    const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? ` (sauf lettre, message, invitation, cvTitre, cvProfil et cvAdapte : en anglais, ${lg ? "le candidat postule en anglais" : "l'annonce est en anglais"})` : lg === "fr" ? " (tout en français, lettre et message compris, même si l'annonce est dans une autre langue)" : ""}. Réponds uniquement en JSON :
+{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV de départ le plus adapté","pourquoiCV":"1 phrase","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste","cvAdapte":"le CV complet réécrit pour cette offre","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn"${!o.titre || !o.entreprise ? `,"poste":"intitulé du poste s'il est écrit dans l'offre, sinon vide","entreprise":"nom de la société s'il est écrit dans l'offre, sinon vide"` : ""}}
 Règles :
 - N'invente aucune expérience, diplôme ou compétence absente du CV.
 - "employeur" : "prestataire" si c'est ${estTechnique() ? "une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients" : "une société (intérim, agence, prestataire de services) qui place ses salariés en mission chez des clients"} ; sinon "direct".${proprio() || prefereDirect() ? " Le candidat préfère le direct : retire 15 points au score d'un prestataire." : ""}
@@ -7284,10 +7339,11 @@ ${letterRules({ motsCles: [], description: desc, langue: lg }).replace(KW_FALLBA
 ${messageRules({ motsCles: [], description: desc, langue: lg }).replace("les mots-clés techniques de l'offre", "ceux que tu listes dans \"motsCles\"")}
 - "invitation" : 280 caractères maximum, pour une invitation LinkedIn à la personne qui recrute pour ce poste : poste visé, 1 atout, proposition d'échange.
 - "cvTitre" et "cvProfil" : adaptent le CV choisi à cette offre. Titre sur une ligne qui reprend l'intitulé du poste quand le parcours le justifie. Profil en 2 ou 3 phrases sobres, sans sujet comme sur un CV, uniquement avec des faits du CV choisi, en mettant en avant ce qui sert ce poste. Aucune phrase qui se vante ou juge ses propres qualités. Jamais l'âge, la naissance ni la situation familiale. Pas de tiret long, pas de liste.
+${CV_COMPLET_REGLES}
 - "competences" : 6 à 10 exigences de l'offre ; juge "niveau" d'après les compétences déclarées ci-dessous quand elles existent.
 ${compText()}${situationIA()}
 CV DISPONIBLES :
-${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n") : fichePourIA()}
+${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 6000)}`).join("\n\n") : fichePourIA()}
 
 ${socText({ entreprise: o.entreprise })}
 
@@ -7295,7 +7351,7 @@ OFFRE : ${o.titre} · ${o.entreprise} · ${o.ville || ""} · ${o.type || ""} · 
 ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le titre et les exigences habituelles, et dis-le dans l'adéquation)"}`, { cache: false, modelTier: "complex", signal: ctl.signal, onText: ({ text }) => liveFromStream(text, cvs) }).catch((e) => {
       /* Réponse coupée ou JSON mal formé : on récupère ce qui a été écrit si la lettre est complète */
       const v = e?.code === "invalid_json" && e.text ? partialJSON(e.text).v : null;
-      if (v?.lettre && v.lettre_done) return { ...v, competences: [] };
+      if (v?.lettre && v.lettre_done) return { ...v, competences: [], ...(v.cvAdapte_done ? {} : { cvAdapte: "" }) };
       throw e;
     });
     if (!r?.lettre) throw { code: "invalid_json" };
@@ -7307,11 +7363,14 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     // CV en colonnes : le texte lu n'est pas sûr, c'est le PDF d'origine qui part
-    if (cv?.contenu && !cvEnColonnes(cv) && (r.cvProfil || r.cvTitre)) {
+    if (cv?.contenu && !cvEnColonnes(cv) && (r.cvAdapte || r.cvProfil || r.cvTitre)) {
       const cref = state.db.collection("documents").doc();
-      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || "")), createdAt: now, updatedAt: now };
+      const fait = cvComplet(cv.contenu, r.cvAdapte, o, String(r.cvTitre || ""), String(r.cvProfil || ""), enO);
+      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
-    }
+      if (live) live.det.cv = { text: fait.complet ? `CV réécrit pour ce poste à partir de « ${cv.nom} » : ${fait.changees} ligne${fait.changees > 1 ? "s" : ""} reformulée${fait.changees > 1 ? "s" : ""} ou remise${fait.changees > 1 ? "s" : ""} en avant, rien d'ajouté.` : `Seuls le titre et le profil de « ${cv.nom} » sont adaptés : la version réécrite ${fait.court ? "était incomplète" : `contenait un élément absent de ton CV (${fait.refus.join(", ")})`}, je ne l'ai pas gardée.` };
+      window.mesure && mesure(fait.complet ? "cv_complet" : "cv_complet_refuse");
+    } else if (live && cv) live.det.cv = { text: cvEnColonnes(cv) ? `Ton CV « ${cv.nom} » est en colonnes : c'est ton PDF d'origine qui part, sans adaptation.` : `CV choisi : ${cv.nom}` };
     const plat = siteEmploi(o);
     const c = Object.assign(blankCand(), {
       // inconnu = vide : « Offre partagée » ne doit jamais se retrouver dans un message
@@ -7385,9 +7444,10 @@ async function adaptCV(btn) {
   btn.disabled = true; btn.textContent = "Claude adapte ton CV…"; window.mesure && mesure("cv_adapte");
   try {
     const en = enCandidature(c);
-    const r = await state.sample.json(`Adapte le haut de ce CV à l'offre ci-dessous, en ${en ? "anglais (la candidature est en anglais : titre et profil EN ANGLAIS)" : "français"}. Réponds uniquement en JSON : {"cvTitre":"","cvProfil":""}
+    const r = await state.sample.json(`Adapte ce CV à l'offre ci-dessous, en ${en ? "anglais (la candidature est en anglais : titre, profil et CV EN ANGLAIS)" : "français"}. Réponds uniquement en JSON : {"cvTitre":"","cvProfil":"","cvAdapte":""}
 - "cvTitre" : titre du CV sur une ligne, qui reprend l'intitulé du poste quand le parcours le justifie.
 - "cvProfil" : le paragraphe PROFIL réécrit pour ce poste, 2 ou 3 phrases sobres, uniquement avec des faits de ce CV, en mettant en avant ce qui sert ce poste. Aucune phrase qui se vante ou juge ses propres qualités. Jamais l'âge, la naissance ni la situation familiale. Pas de tiret long, pas de liste, pas de formule creuse.
+${CV_COMPLET_REGLES}
 ${compText()}${situationIA()}
 
 OFFRE : ${c.poste || ""} chez ${c.entreprise || ""}, ${c.ville || ""}.
@@ -7396,11 +7456,12 @@ ${(c.description || "").slice(0, 4000)}
 
 CV :
 ${cv.contenu.slice(0, 6000)}`, { cache: false, modelTier: "complex" });
-    if (!r?.cvProfil && !r?.cvTitre) throw { code: "invalid_json" };
+    if (!r?.cvProfil && !r?.cvTitre && !r?.cvAdapte) throw { code: "invalid_json" };
+    const fait = cvComplet(cv.contenu, r.cvAdapte, { entreprise: c.entreprise }, String(r.cvTitre || ""), String(r.cvProfil || ""), en);
     const now = new Date().toISOString(), ref = state.db.collection("documents").doc();
-    const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || "")), createdAt: now, updatedAt: now };
+    const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", createdAt: now, updatedAt: now };
     await ref.set(doc); state.docs = state.docs.concat({ id: ref.id, ...doc });
-    c.cvAdapte = ref.id; noterLangue(c, en); if (c.id && await saveCand(c)) toast("CV adapté à l'offre"); drawCandSum();
+    c.cvAdapte = ref.id; noterLangue(c, en); if (c.id && await saveCand(c)) toast(fait.complet ? "CV réécrit pour cette offre" : (fait.court ? "Titre et profil adaptés (la version complète était incomplète)" : "Titre et profil adaptés (la version complète ajoutait un élément absent de ton CV)")); drawCandSum();
   } catch (e) { toast(e?.code === "invalid_json" ? "Ça n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "L'adapter à cette offre"; }
 }
 async function apMsgAI(btn) {
