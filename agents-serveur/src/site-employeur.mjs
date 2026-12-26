@@ -18,7 +18,8 @@ const net = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u03
 
 /* ---------- Société ---------- */
 export function motsSociete(s) {
-  const m = net(s).split(" ").filter((w) => w && !/^(sas|sasu|sa|sarl|se|group|groupe)$/.test(w));
+  // une précision entre parenthèses n'est pas le nom : « Safran (moteurs, Moissy-Cramayel) » = « Safran »
+  const m = net(String(s || "").replace(/\([^()]*\)/g, " ")).split(" ").filter((w) => w && !/^(sas|sasu|sa|sarl|se|group|groupe)$/.test(w));
   if (m.length > 1 && m.at(-1) === "france" && m.slice(0, -1).join("").length >= 4) m.pop();
   return m;
 }
