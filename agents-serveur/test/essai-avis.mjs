@@ -113,14 +113,15 @@ assert.doesNotMatch(msg.candMessage(offre), /en comptabilité/);
 assert.equal(msg.letterObjet(offre), "Candidature au poste d'Alternance - Marketing digital H/F");
 
 // société lue dans un texte d'annonce collé
-const psd = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "function posteSocieteDuTexte", "const nonLueBox") + "return posteSocieteDuTexte;")(CV_METIERS, normTxt, state, { jbVilles: "Nantes,Lyon,Boulogne-Billancourt" });
+const psd = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "const nonLueBox") + "return posteSocieteDuTexte;")(CV_METIERS, normTxt, state, { jbVilles: "Nantes,Lyon,Boulogne-Billancourt,Saint-Herblain" });
 for (const l of ["Nantes", "Vendeur / Nantes", "Boulogne-Billancourt, Île-de-France", "Mission d'intérim", "Intérim", "CDI", "CDD", "Alternance", "Profil recherché", "Missions", "CACES 1 3 5", "Gironde", "Saint-Herblain"])
   assert.equal(psd("Vendeur\n" + l).entreprise, "", l);
 assert.equal(psd("Vendeur\nDecathlon · Nantes").entreprise, "Decathlon");
 assert.deepEqual(psd("Alternance - Comptable - Lyon"), { poste: "Alternance - Comptable", entreprise: "" });
 
 // titre partagé en morceaux « - »
-const lirePartage = new Function("CV_METIERS", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS);
+const outilsSoc = new Function("normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "function posteSocieteDuTexte") + "return { pasSociete, nomEmployeur, DOMAINE };")(normTxt, state, {});
+const lirePartage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outilsSoc.pasSociete, outilsSoc.nomEmployeur, outilsSoc.DOMAINE, normTxt);
 for (const [t, titre, entreprise] of [["Alternance - Comptable - Lyon (69)", "Alternance - Comptable", ""], ["SPIE - Electricien en alternance - Grenoble (38)", "Electricien en alternance", "SPIE"],
   ["Electricien en alternance - SPIE - Grenoble (38)", "Electricien en alternance", "SPIE"], ["Stage - Communication", "Stage - Communication", ""], ["Marketing digital - Chargé de communication", "Marketing digital - Chargé de communication", ""],
   ["Comptable - Mazars", "Comptable", "Mazars"]]) { const r = lirePartage(t); assert.deepEqual([r.titre, r.entreprise], [titre, entreprise], t); }
@@ -135,3 +136,23 @@ const { texteRelance } = await import("../src/reponses.mjs");
 for (const c of [{ poste: "Comptable" }, { poste: "Comptable", historique: [{ texte: "Relance" }] }, { poste: "Accountant", langue: "en" }])
   assert.doesNotMatch(texteRelance(c, { nom: "Inès" }), /chez|votre société|your company| at /);
 console.log("✓ revérification 18");
+
+/* 26/12/2026, revérification 19 : société dans le doute vide, vrais employeurs gardés, régions, gabarits */
+const villesAccueil = bloc(lire("accueil.js"), "const VILLES = \"", "\".split").slice("const VILLES = \"".length).split(",");
+const outils = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "/* société : dans le doute, vide", "const nonLueBox") + "return { posteSocieteDuTexte, pasSociete, nomEmployeur, DOMAINE };")(CV_METIERS, normTxt, state, { jbVilles: villesAccueil });
+state.profil = {};
+const partage = new Function("CV_METIERS", "pasSociete", "nomEmployeur", "DOMAINE", "normTxt", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS, outils.pasSociete, outils.nomEmployeur, outils.DOMAINE, normTxt);
+for (const t of ["Développeur web - Occitanie", "Comptable - Lot-et-Garonne", "Comptable - La Défense", "Vendeur - Saint-Herblain", "Comptable - Nanterre - 92000 Nanterre", "Comptable - job post", "Comptable - job offer", "NUIT - Infirmier", "Intérim - Infirmier",
+  "Comptable - Paris 8e", "Comptable - 59000", "Comptable - Bordeaux et Lyon", "Comptable - Mi-temps", "Marketing digital - Chargé de communication", "Ressources Humaines - Assistante"]) assert.equal(partage(t).entreprise, "", t);
+for (const [t, entreprise, titre] of [["Carrefour - Vendeur", "Carrefour", "Vendeur"], ["Saint Jean Hôpital - Infirmier", "Saint Jean Hôpital", "Infirmier"], ["SPIE - Electricien", "SPIE", "Electricien"], ["Comptable - Mazars", "Mazars", "Comptable"]])
+  assert.deepEqual([partage(t).entreprise, partage(t).titre], [entreprise, titre], t);
+for (const l of ["Bordeaux et Lyon", "La Défense", "Paris 8e", "Villefontaine", "Mi-temps", "Travail temporaire", "Anglais courant", "Bac +2", "Petite enfance", "Débutant accepté", "Prise de poste immédiate", "Postulez maintenant", "Pôle Emploi", "France Travail", "Saint-Herblain", "Occitanie"])
+  assert.equal(outils.posteSocieteDuTexte("Vendeur\n" + l).entreprise, "", l);
+for (const l of ["Saint-Maclou", "Saint Maclou", "Saint-Germain Primeurs", "Notre Dame Hôpital", "Temps des Cerises", "Marks & Spencer"])
+  assert.equal(outils.posteSocieteDuTexte("Vendeur\n" + l).entreprise, l, l);
+assert.deepEqual(outils.posteSocieteDuTexte("Carrefour - Vendeur"), { poste: "Vendeur", entreprise: "Carrefour" });
+assert.deepEqual(outils.posteSocieteDuTexte("Saint Jean Hôpital - Infirmier"), { poste: "Infirmier", entreprise: "Saint Jean Hôpital" });
+for (const [t, v] of [["en Bretagne", []], ["dans le Nord", []], ["Toute la France", []], ["partout en France", []], ["sa région", []], ["Lyon et sa région", ["Lyon"]], ["Le Mans", ["Le Mans"]], ["La Rochelle", ["La Rochelle"]]]) assert.deepEqual(villesEcrites(t).villes, v, t);
+for (const t of ["[montant]", "[lien]", "[dates]", "[horaires]", "[Signature]"]) assert.ok(TROU.test(t), t);
+for (const t of ["[H/F]", "[PDF]"]) assert.ok(!TROU.test(t), t);
+console.log("✓ revérification 19");

@@ -44,8 +44,10 @@ function villesEcrites(texte) {
     const v = villeNette(brut)
       .replace(/^((à|a|aux|dans|les|la|en) )*(autour|pr[èe]s|proche|alentours|environs|banlieue|p[ée]riph[ée]rie|r[ée]gion) (de |d['’]|du )/i, "")
       .replace(/ +(et )?((ses|les|aux) )?(alentours|environs)$/i, "").trim();
-    if (v.length < 2 || /^(et|aux|les|ses|((et|aux|les|ses) )*(alentours|environs|p[ée]riph[ée]rie|banlieue))$/i.test(v)) return;
-    (estZone(v) ? zones : villes).push(v);
+    if (v.length < 2 || /^(et|aux|les|ses|((et|aux|les|ses|sa|la|toute) )*(alentours|environs|p[ée]riph[ée]rie|banlieue|r[ée]gion))$/i.test(v)) return;
+    // « en Bretagne », « dans le Nord », « Toute la France » : la zone sans ses petits mots (« Le Mans » reste une ville)
+    const nu = v.replace(/^((partout|toutes?|tout|dans|en|sur|la|le|les) +|l['’])+/i, "");
+    if (estZone(v)) zones.push(v); else if (estZone(nu)) zones.push(nu); else villes.push(v);
   });
   return { villes: villes.slice(0, 3), zones };
 }

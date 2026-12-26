@@ -494,11 +494,13 @@ export function envoyerValides(sb, cp, g, gm, qui = {}) {
   FILES.set(g.owner, suite);
   return suite.finally(() => { if (FILES.get(g.owner) === suite) FILES.delete(g.owner); });
 }
+/* Un refus qui n'est pas parti : la fiche reprend le statut qu'elle avait avant « Je décline » */
+const rendreStatut = (c) => { const R = c.reponseMail; if (R?.mode === "decliner" && R.statutAvant && c.statut === "abandon") c.statut = R.statutAvant; };
 /* Entreprise exclue : tout mail en attente est retiré, avec la raison sur la fiche. Vrai = la fiche a changé. */
 function retenirExclue(c, nom) {
   const raison = RAISON_EXCLUE(nom); let change = false;
   const R = c.reponseMail, M = c.mailAuto, C = c.mailCandidature, D = c.dossierCompetences;
-  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; change = true; }
+  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; rendreStatut(c); change = true; }
   if (M?.valide === true && M.statut === "a_envoyer") { c.mailAuto = { ...M, statut: "annule", valide: false, raison }; change = true; }
   if (C?.valide === true && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison }; change = true; }
   if (D?.valide === true && D.statut === "reponse_validee") { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison }; change = true; }
@@ -522,7 +524,7 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     const exclue = societeExclue(profilExclus, c);
     if (exclue) { if (retenirExclue(c, exclue)) await ecrireCand(sb, g.owner, c); continue; }
     const aVerifier = async (quoi, patch) => {
-      Object.assign(c, patch); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
+      Object.assign(c, patch); if (patch.reponseMail) rendreStatut(c); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
       await pousser(sb, g.owner, "a-verifier:" + id + ":" + today(), `À vérifier : ${c.entreprise || "une candidature"}`, A_VERIFIER, "./?ouvrir=" + id);
     };
     const enCours = c.reponseMail;
@@ -560,13 +562,15 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         tente = true; await gm.envoyer(brut, R.gmailThread || undefined);
         parti = true;
         c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
+        delete c.reponseMail.erreur;
+        if (c.reponseMail.mode === "decliner") c.statut = "abandon"; // refus parti à un nouvel essai
         histo(R.envoyeAuto ? `Réponse automatique envoyée à ${R.a} depuis ton Gmail` : `Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
         await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, R.envoyeAuto ? `Réponse automatique envoyée à ${R.a}. Tu peux la relire sur la fiche.` : `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
       } catch (e) {
         console.error("gmail réponse :", e.message); c = await relire();
         // tour 12 : coupure, délai ou erreur de Gmail après l'appel : le mail a pu partir, on ne le renvoie jamais
         if (c && tente && !parti && !pasParti(e)) await aVerifier("Réponse au recruteur", { reponseMail: { ...c.reponseMail, valide: false, enCours: null, erreur: A_VERIFIER } });
-        else if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); }
+        else if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; if (!parti) rendreStatut(c); await ecrireCand(sb, g.owner, c); }
       }
       c = await relire(); if (!c) continue;
     }

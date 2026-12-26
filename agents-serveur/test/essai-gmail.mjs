@@ -45,6 +45,7 @@ const OWNER = "11111111-2222-3333-4444-555555555555";
 
 // ---------- faux Google ----------
 const envoyes = [];
+let panneEnvoi = 0; // code HTTP rendu par Gmail à l'envoi
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
 const MAILS = {
   m1: { id: "m1", threadId: "t1", payload: { headers: [{ name: "From", value: "Julie Martin <julie.martin@acme-industrie.fr>" }, { name: "Subject", value: "Votre candidature Ingénieur conception" }, { name: "Date", value: "Mon, 21 Dec 2026 10:00:00 +0100" }, { name: "Message-ID", value: "<abc@acme>" }],
@@ -59,6 +60,7 @@ globalThis.fetch = async (url, opt = {}) => {
     return rep({ access_token: "acc2" });
   }
   if (u.includes("/users/me/profile")) return rep({ emailAddress: "testeur@gmail.com" });
+  if (u.includes("/users/me/messages/send") && panneEnvoi) return rep({ error: { message: "panne" } }, panneEnvoi);
   if (u.includes("/users/me/messages/send")) { envoyes.push(JSON.parse(opt.body)); return rep({ id: "s" + envoyes.length }); }
   if (u.includes("/users/me/messages?")) return rep(new URL(u).searchParams.get("q").startsWith("in:sent") ? {} : { messages: [{ id: "m1" }, { id: "m2" }] });
   if (u.includes("/users/me/messages/m")) return rep(MAILS[u.match(/messages\/(m\d)/)[1]]);
@@ -169,6 +171,21 @@ for (const [champ, valeur, annulation] of CAS) {
   tables.docs.splice(tables.docs.indexOf(ligne()), 1);
 }
 console.log("✓ Annulation à la dernière seconde : jamais écrasée, rien ne part");
+
+// 4 ter. « Je décline » validé mais l'envoi échoue : la fiche reprend son statut ; parti à un nouvel essai : abandonnée
+for (const [code, retente] of [[500, false], [400, true]]) {
+  const path = "candidatures/x-refus";
+  tables.docs.push({ owner: OWNER, path, col: "candidatures", data: { entreprise: "Gamma", poste: "Technicien", statut: "abandon", historique: [], reponseMail: { mode: "decliner", statutAvant: "entretien", draft: "Je décline.", a: "rh@gamma.fr", valide: true, valideLe: "y" } } });
+  const ligne = () => tables.docs.find((d) => d.path === path);
+  panneEnvoi = code; await G.courrierTous(sb, cp, client);
+  assert.equal(ligne().data.statut, "entretien", "statut rendu après un envoi raté " + code);
+  assert.ok(ligne().data.reponseMail.erreur, "l'erreur est notée");
+  assert.equal(ligne().data.reponseMail.valide, retente);
+  panneEnvoi = 0;
+  if (retente) { await G.courrierTous(sb, cp, client); assert.ok(ligne().data.reponseMail.envoye); assert.equal(ligne().data.statut, "abandon"); }
+  tables.docs.splice(tables.docs.indexOf(ligne()), 1);
+}
+console.log("✓ Refus pas parti : statut rendu");
 
 // 5. Déconnexion : jeton retiré chez Google et effacé
 await G.deconnecter(cp, OWNER);

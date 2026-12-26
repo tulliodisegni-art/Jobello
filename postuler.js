@@ -1233,10 +1233,11 @@
         const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
         // un contrat en premier n'est pas le poste à lui seul : « Alternance - Comptable », sans société
         if (/^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|mission d['’]int[ée]rim|freelance|job|emploi)( [ée]tudiant| saisonnier| \d+ mois)?( h\s?\/\s?f)?$/i.test(p[0])) return { titre: p[0] + " - " + p[1], entreprise: "", ...fin };
-        // un métier n'est pas une société ; « SPIE - Electricien » : la société devant, seulement si c'est clairement un nom
-        if (metier.test(p[1])) return !metier.test(p[0]) && !LIEU.test(p[0]) && /^[A-Z0-9&.' ]{2,20}$/.test(p[0]) && !/^(URGENT|OFFRE|POSTE|JOB|EMPLOI|RH|IT|BTP|QHSE|HSE|SAV|BTS|BUT|BAC)$/.test(p[0])
+        // un métier n'est pas une société ; « Carrefour - Vendeur » : la société devant, seulement si c'est clairement un nom
+        if (metier.test(p[1])) return !metier.test(p[0]) && !LIEU.test(p[0]) && nomEmployeur(p[0])
           ? { titre: p[1], entreprise: p[0], ...fin } : { titre: p.slice(0, 2).join(" - "), entreprise: "", ...fin };
-        if (!LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1], ...fin };
+        // ville, zone, contrat, horaire, « job post » ou domaine après le titre : pas de société (le titre reste entier)
+        if (!LIEU.test(p[1]) && p[1].length <= 40 && !pasSociete(p[1]) && !normTxt(p[1]).split(" ").every((w) => DOMAINE.test(w))) return { titre: p[0], entreprise: p[1], ...fin };
       }
       return { titre: l.slice(0, 140), entreprise: "" };
     }
