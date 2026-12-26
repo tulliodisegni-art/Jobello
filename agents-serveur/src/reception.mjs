@@ -50,7 +50,7 @@ async function confirmer(lien) {
     const r2 = await fetch(action, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: champs });
     if (!r2.ok) return false;
     const fin = await r2.text();
-    return /(a bien été confirmé|has been confirmed|a été validé|has been verified)/i.test(fin) && !/<form/i.test(fin);
+    return /(peut maintenant transférer|can now forward|a bien été confirmé|has been confirmed)/i.test(fin) && !/<form/i.test(fin);
   } catch (e) { console.error("transfert confirmation :", e.message); return false; }
 }
 
