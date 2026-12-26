@@ -1255,25 +1255,33 @@ document.addEventListener("change", async (e) => {
 const safeUrl = (u) => { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u; };
 const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
-/* Message avec « Annuler » (20 s, 25/12/2026 4e passe), à part : un autre message ne l'efface pas. Doigt ou focus dessus : il reste. */
+/* Message avec « Annuler », à part : un autre message ne l'efface pas. 26/12/2026 (Tullio) : il restait 20 s et cachait ce qu'il y a
+   dessous. Maintenant : 6 s ; seul le bouton capte le doigt (le reste du message laisse passer le toucher) ; et il s'en va dès qu'on
+   touche ailleurs. Doigt ou focus sur « Annuler » : il reste le temps du geste. */
 function toastAnnuler(t, annuler) {
-  document.getElementById("toast-annuler")?.remove();
+  document.getElementById("toast-annuler")?.__fermer?.();
   const el = document.createElement("div"); el.id = "toast-annuler"; el.className = "toast"; el.setAttribute("role", "status");
-  el.style.cssText = "display:flex;align-items:center;gap:12px;width:max-content;z-index:10000;padding:4px 6px 4px 15px";
-  el.innerHTML = `<span></span><button type="button" class="small" style="min-height:44px">Annuler</button>`;
+  el.style.cssText = "display:flex;align-items:center;gap:12px;width:max-content;z-index:10000;padding:4px 6px 4px 15px;pointer-events:none";
+  el.innerHTML = `<span></span><button type="button" class="small" style="min-height:44px;pointer-events:auto">Annuler</button>`;
   el.firstChild.textContent = t;
+  const btn = el.lastChild;
   let fin;
+  const ailleurs = (e) => { if (!el.contains(e.target)) fermer(); };
+  const fermer = () => { clearTimeout(fin); document.removeEventListener("pointerdown", ailleurs, true); el.remove(); };
+  el.__fermer = fermer;
   const attendre = () => { clearTimeout(fin); };
-  const compter = () => { clearTimeout(fin); if (!el.lastChild.disabled) fin = setTimeout(() => el.remove(), 20000); };
-  ["pointerdown", "focusin"].forEach((n) => el.addEventListener(n, attendre));
-  ["pointerup", "pointercancel", "focusout"].forEach((n) => el.addEventListener(n, compter));
+  const compter = () => { clearTimeout(fin); if (!btn.disabled) fin = setTimeout(fermer, 6000); };
+  ["pointerdown", "focusin"].forEach((n) => btn.addEventListener(n, attendre));
+  ["pointerup", "pointercancel", "focusout"].forEach((n) => btn.addEventListener(n, compter));
   compter();
-  el.lastChild.onclick = async (e) => {
-    e.stopPropagation(); clearTimeout(fin); el.lastChild.disabled = true;
-    try { await annuler(); el.remove(); }
-    catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); el.lastChild.disabled = false; compter(); }
+  btn.onclick = async (e) => {
+    e.stopPropagation(); clearTimeout(fin); btn.disabled = true;
+    try { await annuler(); fermer(); }
+    catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); btn.disabled = false; compter(); }
   };
   document.body.appendChild(el);
+  // Le toucher qui a lancé la suppression est déjà passé : on n'écoute les suivants qu'après
+  setTimeout(() => { if (el.isConnected) document.addEventListener("pointerdown", ailleurs, true); }, 0);
 }
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
 /* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
@@ -3294,7 +3302,7 @@ async function saveSiPasParti(c, champ) {
 }
 
 /* 25/12/2026 4e passe : la suppression est faite tout de suite (rien ne dépend de l'appli restée ouverte) ; « Annuler »,
-   pendant 20 s, réécrit la fiche telle qu'elle était, sous le même identifiant. Ses CV et lettres ne sont pas supprimés. */
+   pendant 6 s, réécrit la fiche telle qu'elle était, sous le même identifiant. Ses CV et lettres ne sont pas supprimés. */
 async function supprimerCand(id) {
   // 25/12/2026 (audit externe) : son rendez-vous resterait dans le calendrier, alarme comprise ; demandé avant tout (le geste ouvre le calendrier)
   const c0 = state.cands.find((x) => x.id === id);
