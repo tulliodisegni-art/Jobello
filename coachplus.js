@@ -1123,9 +1123,13 @@
       const s = supa(); if (!s || !s.sb || b.disabled) return;
       b.disabled = true; msg.textContent = "J'active ton essai…";
       try {
-        const { data, error } = await s.sb.rpc("coachplus_beta");
+        // appli : empreinte du téléphone, un seul essai par téléphone. Sur le site elle est nulle, et on n'envoie rien :
+        // le serveur prend alors null par défaut (la base du site n'a pas besoin de la nouvelle fonction).
+        let tel = null;
+        try { tel = window.Appareil ? await window.Appareil.empreinte() : null; } catch {}
+        const { data, error } = await s.sb.rpc("coachplus_beta", tel ? { p_empreinte: tel } : {});
         if (error) throw error;
-        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: "Tu as déjà profité de l'essai offert sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de l'essai offert sont prises." };
+        const txt = { ok: "C'est parti ! Ton agent commence à chercher et à postuler pour toi.", deja: tel ? "Essai offert déjà utilisé sur ce téléphone ou sur ce compte." : "Tu as déjà profité de l'essai offert sur ce compte.", actif: "Coach+ est déjà actif sur ton compte.", complet: "Désolé, toutes les places de l'essai offert sont prises." };
         msg.textContent = txt[data] || "Réessaie dans un instant.";
         if (data === "ok") await noterAccord();
         await lire(); panneau();
