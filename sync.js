@@ -367,7 +367,7 @@
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
-        ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8125rem">En créant un compte, tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>${AIDE}`;
+        ${up ? `<button id="jb-up">Créer mon compte</button><button type="button" class="jb-link" id="jb-sw">J'ai déjà un compte</button>` : `<button id="jb-in">Se connecter</button><button type="button" class="jb-link" id="jb-otp">Me connecter sans mot de passe</button><button type="button" class="jb-link" id="jb-fg">Mot de passe oublié</button><button type="button" class="jb-link" id="jb-sw">Créer un compte</button>`}<p style="font-size:.8125rem">En créant un compte, tu confirmes avoir au moins 15 ans (ou l'accord d'un parent) et tu acceptes les <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">conditions d'utilisation</a> et la <a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">politique de confidentialité</a>.</p>${AIDE}`;
         const say = sayer();
         if (msg) say(msg);
         const go = (up) => occupe($(d, up ? "#jb-up" : "#jb-in"), () => envoyer(up));
@@ -578,8 +578,12 @@
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>${AIDE}
+      ${window.JB_NATIVE && user ? `<button class="ghost" id="jb-abo" style="display:none">Gérer ou arrêter mon abonnement</button>` : ""}
       ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-out-all">Se déconnecter de tous mes appareils</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
+    // abonné Coach seulement (appli des stores) : la résiliation se fait chez Apple ou Google
+    if ($(d, "#jb-abo") && window.jobolinoCoach) window.jobolinoCoach.lire(true).then((e) => { if (e && e.abonne) $(d, "#jb-abo").style.display = ""; });
+    if ($(d, "#jb-abo")) $(d, "#jb-abo").onclick = () => window.open(window.Capacitor?.getPlatform?.() === "android" ? "https://play.google.com/store/account/subscriptions" : "https://apps.apple.com/account/subscriptions", "_blank");
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
     const fiche = (n) => () => { d.remove(); window.jobelloFiche && window.jobelloFiche(n); };

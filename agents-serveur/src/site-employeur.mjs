@@ -4,7 +4,7 @@
 // par Claude Haiku (outil web_search, 3 recherches au plus), puis lecture par les adaptateurs de la veille (robots.txt).
 // Aucune devinette : société, intitulé et lieu doivent concorder, une seule offre possible ; sinon la personne envoie.
 import fs from "node:fs";
-import { siteSansRobot, DOMAINES_SANS_ROBOT } from "./navigateur.mjs";
+import { siteSansRobot, siteACompte, DOMAINES_SANS_ROBOT } from "./navigateur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, sansBalises, decoder } from "./veille-sources.mjs";
 
 export const MODELE_SITE = process.env.SITE_EMPLOYEUR_MODELE || "claude-haiku-5-5";
@@ -122,6 +122,19 @@ export function adresseDeLEmployeur(url, societe) {
   return nom.test(domaine);
 }
 
+/* ---------- France Travail : où envoyer la personne, et à quel lien l'agent peut se fier ---------- */
+const pagesConnues = (societe, cibles, catalogue) => [...cibles, ...catalogue]
+  .filter((e) => /^https?:\/\//.test(e.carriere || "") && !siteSansRobot(e.carriere) && !siteACompte(e.carriere) && memeSociete(e.nom, societe)).map((e) => e.carriere);
+const hote = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/** Le lien à donner à l'agent. Offre France Travail : son « lien pour postuler » peut être un partenaire (site tiers) ;
+ *  on ne le suit que s'il est chez l'employeur, ou retrouvé par nous ou collé par la personne (lienOrigine). Sinon on repart de l'offre. */
+export function lienSansPartenaire(c, cibles = [], catalogue = CATALOGUE) {
+  const lien = c.lienPostuler || c.envoi?.lienOffre || c.lien;
+  if (!siteACompte(c.lien) || c.lienOrigine || siteACompte(lien)) return lien;
+  const chez = adresseDeLEmployeur(lien, c.entreprise) || pagesConnues(c.entreprise, cibles, catalogue).some((u) => hote(u) === hote(lien));
+  return chez ? lien : c.lien;
+}
+
 /* ---------- La recherche web (Claude Haiku) ---------- */
 const PAGE = { name: "page_carriere", description: "L'adresse trouvée sur le site carrière de l'employeur.", strict: true,
   input_schema: { type: "object", additionalProperties: false, required: ["url"], properties: { url: { type: "string", description: "Adresse recopiée d'un résultat de recherche ; vide si rien de sûr" } } } };
@@ -234,11 +247,13 @@ export const pourToi = (raison) => `${MESSAGES[raison] || MESSAGES.introuvable}.
 
 /**
  * @param {{url, titre, entreprise, ville, description?, reference?}} offre
- * @returns {Promise<{trouve, url?, societe?, raison?, usage, recherches}>} ne lève jamais d'erreur
+ * @returns {Promise<{trouve, url?, societe?, raison?, carriere?, usage, recherches}>} ne lève jamais d'erreur
  */
 export async function trouverSiteEmployeur(offre, { client, lire = creerLecteur(), cibles = [], catalogue = CATALOGUE, cache = cacheMemoire, departement = departementDe, maintenant = new Date(), journal = console.log } = {}) {
   const compte = { usage: { e: 0, s: 0, cl: 0, ce: 0 }, recherches: 0 };
+  let carrierePage = pagesConnues(offre.entreprise, cibles, catalogue)[0] || "";   // à ouvrir par la personne si l'offre reste introuvable
   const rendre = (r) => {
+    if (!r.trouve && carrierePage) r.carriere = carrierePage;
     journal(`Site employeur : ${String(offre.entreprise || "?").slice(0, 60)} → ${r.trouve ? "trouvé" : r.raison} (${compte.usage.e} jetons entrée, ${compte.usage.s} sortie, ${compte.recherches} recherches web)`);
     return { ...r, ...compte };
   };
@@ -266,6 +281,7 @@ export async function trouverSiteEmployeur(offre, { client, lire = creerLecteur(
       await cache.ecrire(k, { le: maintenant.getTime(), carriere });
     }
     if (carriere && adresseDeLEmployeur(carriere, offre.entreprise)) {
+      carrierePage ||= carriere;
       const r = await comparer(lire, { nom: offre.entreprise, carriere }, offre, ref, outils);
       if (r.offre) return trouve(r.offre);
       if (r.ambigu) return rendre({ trouve: false, raison: "ambigu" });

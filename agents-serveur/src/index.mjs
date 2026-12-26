@@ -21,7 +21,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { dejaPartie, RAISON_DOUBLON } from "./doublon.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
-import { trouverSiteEmployeur, cacheDocs } from "./site-employeur.mjs";
+import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
@@ -81,10 +81,12 @@ async function telecharger(f, owner) {
 function directeur(owner, candId, c) {
   const path = "direct/" + candId, journal = [];
   const base = { entreprise: c.entreprise || "", poste: c.poste || "", agent: "coachplus" };
-  let n = 0, chaine = Promise.resolve(), main = null;
-  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
+  let n = 0, chaine = Promise.resolve(), main = null, url = "";
+  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, url, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
   return {
     ligne: (t) => { journal.push({ le: new Date().toISOString(), qui: "postuleur", n: ++n, t: String(t).slice(0, 120) }); return ecrire(); },
+    // la page où est l'agent : l'appli peut ouvrir la même. Écrite seulement quand elle change.
+    adresse: (u) => (u === url ? chaine : ((url = u), ecrire())),
     // « Prends la main » : { id, serveur, action, raison, jusqua } tant que la personne doit agir, sinon null
     main: (m) => { main = m; return ecrire(); },
     fin: () => { main = null; return ecrire({ fin: new Date().toISOString() }); },
@@ -209,13 +211,11 @@ async function traiterUne() {
     };
     const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
     // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
-    const chercherEmployeur = async (url) => {
-      const { data: cibles } = await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles");
-      return trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: (cibles || []).map((x) => x.data || {}), cache: cacheDocs(sb, owner) });
-    };
+    const lireCibles = async () => ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
+    const chercherEmployeur = async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCibles(), cache: cacheDocs(sb, owner) });
     const dejaEnvoyee = async (url) => (await dejaPartie(sb, owner, candId, [url])) !== false;
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
