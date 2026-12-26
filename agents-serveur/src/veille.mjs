@@ -271,7 +271,8 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   if (!mode) return { ignore: "veille arrêtée, en pause, ou pas son jour" };
   if (deja && mode !== "active") return { ignore: "veille " + mode + " : déjà passée aujourd'hui" };
   const postes = postesDe(profil, mode);
-  if (!profil.fiche?.faite || !postes.length) return { ignore: "fiche incomplète" };
+  // 26/12/2026 : un profil d'avant la fiche guidée (aucune fiche du tout) mais avec ses postes est cherché aussi ; une fiche commencée doit être finie
+  if ((!profil.fiche?.faite && profil.fiche) || !postes.length) return { ignore: "fiche incomplète" };
   const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
   // budget du jour atteint : pas de Claude, note par mots-clés
   const ia = !!client && profil.accordIA?.ok === true && profil.accordIA?.veille === true && !!cv && cv.texte.length >= 200 && budget.depense < budget.max;
@@ -396,7 +397,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
     if (l.jour === auj) duJour.set(l.owner, l);
   }
   const personnes = (await tousLesProfils(sb))
-    .filter((p) => p.data?.fiche?.faite && (p.data.postes || []).length && p.data.veille?.active !== false && modeDe(p.data, maintenant()))
+    .filter((p) => (p.data?.fiche?.faite || (p.data && !p.data.fiche)) && (p.data.postes || []).length && p.data.veille?.active !== false && modeDe(p.data, maintenant()))
     .filter((p) => maintenant().getTime() - (dernier.get(p.owner) || 0) >= ECART_H * 3600e3)
     .sort((a, b) => (dernier.get(a.owner) || 0) - (dernier.get(b.owner) || 0));
   // ce qui a déjà été dépensé aujourd'hui chez Claude, tous comptes confondus, puis tenu à jour pendant le passage

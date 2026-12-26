@@ -468,7 +468,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const profil = test ? { postes: test.postes, fiche: { faite: "test", ville: test.ville, contrats: ["CDI"] } } : (await getDoc(owner, "profil/main")) || {};
   const fiche = profil.fiche || {};
   const postes: string[] = [...new Set(((profil.postes || []) as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 5); // 5 postes visés (3 avant le 22/12)
-  if (!fiche.faite || !postes.length) return { owner, ignore: "fiche incomplète" };
+  if (!postes.length || (!fiche.faite && profil.fiche)) return { owner, ignore: "fiche incomplète" }; // profil d'avant la fiche guidée (aucune fiche) : ses postes suffisent
   if (!test && profil.veille?.active === false) return { owner, ignore: "veille arrêtée" }; // bouton « Arrêter la veille » (15/12/2026)
   // « J'ai trouvé un job » (recherche.js, 13/12/2026) : pause / arrêt = rien ; veille douce ou « un œil sur l'évolution » = le lundi seulement (le bouton « Chercher maintenant » marche toujours)
   const rech = profil.recherche || {};
@@ -524,15 +524,25 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   }
   // sites carrières collés par la personne : même tri que le reste (au plus 15 sites, 3 à la fois)
   if (!test) {
-    const cibs = ((await rest(`docs?owner=eq.${owner}&col=eq.cibles&select=data`)) || []).map((r: Record<string, any>) => r.data || {})
-      .filter((c: Record<string, any>) => c.carriere && /^https?:\/\//.test(c.carriere)).slice(0, 15);
+    const cibs: Record<string, any>[] = ((await rest(`docs?owner=eq.${owner}&col=eq.cibles&select=data`)) || []).map((r: Record<string, any>) => r.data || {})
+      .filter((c: Record<string, any>) => c.carriere && /^https?:\/\//.test(c.carriere))
+      .sort((a: Record<string, any>, b: Record<string, any>) => String(a.nom || "").localeCompare(String(b.nom || "")));
+    // 26/12/2026 : au-delà de 15 sites, on tourne (15 différents à chaque passage, 5 passages par jour) au lieu de toujours lire les mêmes
+    const tour = cibs.length > 15 ? (Math.floor(Date.now() / 3600e3) * 15) % cibs.length : 0;
+    cibs.splice(0, cibs.length, ...cibs.slice(tour).concat(cibs.slice(0, tour)).slice(0, 15));
     for (let i = 0; i < cibs.length; i += 3) {
       const lots = await Promise.all(cibs.slice(i, i + 3).map((c: Record<string, any>) => chercherSiteCarriere(String(c.nom || ""), String(c.carriere), postes.map(motEtu)).catch(() => [])));
       for (const o of lots.flat()) {
         stats["Site carrière"] = (stats["Site carrière"] || 0) + 1;
         if (vus.has(o.url)) continue;
         if (o.date && o.date < limite) continue;
-        const k = norm(o.entreprise + " " + o.titre); if (vuesCles.has(k)) continue; vuesCles.add(k);
+        const k = norm(o.entreprise + " " + o.titre);
+        if (vuesCles.has(k)) { // 26/12/2026 : même offre déjà vue ailleurs (France Travail…) : on garde celle de l'employeur
+          const j = nouvelles.findIndex((x) => !x.siteCarriere && norm(x.entreprise + " " + x.titre) === k);
+          if (j < 0) continue;
+          nouvelles.splice(j, 1);
+        }
+        vuesCles.add(k);
         if (eviter.some((e) => contient(norm(o.titre), e))) continue;
         const n = noter(o, fiche, o.q);
         nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: "", salaire: "", source: "Site carrière", date: o.date || "", description: "", recherche: o.q, auto: true, siteCarriere: true, ...n, mode: "direct" });
@@ -562,8 +572,9 @@ Deno.serve(async (req) => {
       if (!s || s.cron_secret !== cron) return json({ erreur: "refusé" }, 401);
       const corps = await req.json().catch(() => ({}));
       essai = !!corps.essai; // essai : cherche sans rien écrire
-      const rows = (await rest("docs?path=eq.profil/main&select=owner,faite:data->fiche->>faite")) || [];
-      cibles = rows.filter((r: Record<string, string>) => r.faite && r.owner !== PROPRIO).map((r: Record<string, string>) => r.owner);
+      // 26/12/2026 : un profil d'avant la fiche guidée (pas de fiche.faite) mais avec des postes visés est cherché aussi (le compte de Tullio était sauté)
+      const rows = (await rest("docs?path=eq.profil/main&select=owner,faite:data->fiche->>faite,fiche:data->fiche,postes:data->postes")) || [];
+      cibles = rows.filter((r: Record<string, any>) => (r.faite || (!r.fiche && Array.isArray(r.postes) && r.postes.length)) && r.owner !== PROPRIO).map((r: Record<string, string>) => r.owner);
       // 5 passages par jour (22/12/2026, demande de Tullio) : on commence par ceux qui attendent depuis le plus longtemps,
       // on saute ceux cherchés il y a moins de 2 h, et on s'arrête avant la limite de temps : le passage suivant reprend la suite.
       const der = new Map<string, number>(((await rest("docs?path=eq.alertes/jour&select=owner,le:data->auto->>le")) || [])
