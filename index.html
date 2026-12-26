@@ -1515,7 +1515,7 @@ function homeTasks() {
     if (entretienAVenir(c) && c.dateEntretien > today) return; // entretien des jours suivants : bloc « À venir », pas une action
     if (entretienAVenir(c) && c.dateEntretien <= addDays(today, 14)) {
       const d = c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric" });
-      return T.push({ ...base, p: 0, k: "ent", t: `Entretien chez ${ent}`, s: [c.typeEntretien, c.poste].filter(Boolean).join(" · "), w: d + (c.heureEntretien ? " · " + c.heureEntretien.replace(":", " h ") : ""), hot: c.dateEntretien <= addDays(today, 1) });
+      return T.push({ ...base, p: 0, k: "ent", t: `Entretien chez ${ent}`, s: [c.typeEntretien, c.poste].filter(Boolean).join(" · "), w: d + (c.heureEntretien ? " · " + hFr(c.heureEntretien) : ""), hot: c.dateEntretien <= addDays(today, 1) });
     }
     if (needThanks(c)) return T.push({ ...base, p: 1, k: "merci", t: `Remercier ${ent} après l'entretien` });
     if (afterInterview(c) && (!c.prochaineRelance || relanceAncienne(c))) return T.push({ ...base, p: 1, k: "suite", t: `Ton entretien chez ${ent} : et ensuite ?`, s: c.notesEntretien ? "Tes notes sont là : dis-moi juste la suite" : "Note comment ça s'est passé et ce qui suit" });
@@ -1524,6 +1524,8 @@ function homeTasks() {
     if (refusProposeDu(c)) return T.push({ ...base, p: 2, k: "sn", t: `${ent} : toujours rien, on continue ?`, s: "Pas de nouvelles depuis 3 semaines : j'attends, refus ou j'abandonne", w: `${sansNouvellesJ(c)} j sans nouvelles` });
     if (isDue(c)) { const n = late(c.prochaineRelance); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n }); }
     if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
+    // agent bloqué : il attend la personne, c'est une chose à faire (jamais « Tout est à jour »)
+    if (c.statut === "a_envoyer" && c.decision !== "stop" && c.decision !== "pause" && c.envoi && c.envoi.auto !== false && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && c.envoi.attente))) return T.push({ ...base, p: 1, k: "send", t: `À toi de jouer : ${ent}`, s: String(c.envoi.raison || (c.envoi.attente ? "Il attend une connexion de ta part" : "L'agent n'a pas pu terminer")).replace(/[.\s]+$/, ""), w: "ton agent attend", hot: true });
     if (c.statut === "a_envoyer" && c.envoi && c.envoi.auto !== false && ["a_valider", "valide", "en_cours", "bloquee", "pause"].includes(c.envoi.statut)) return; // les agents s'en occupent (ou elle est en pause) : suivie dans « Mes agents » (postuler.js)
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: `Candidature ${ent} : elle est partie ?`, s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
     if (c.statut === "a_envoyer" && sansPresta() && modeOf(c) === "prestataire") return; // offres de prestataires refusées dans le profil : on ne les propose plus
@@ -1585,7 +1587,7 @@ function renderHome() {
   const withPj = all.filter((c) => (piecesOf(c).length || lieuOf(c)) && entretienAVenir(c) && c.dateEntretien <= today).sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || "")));
   $("#hero-join").hidden = !joinable.length && !withPj.length;
   $("#hero-join").innerHTML = joinable.map((c) => joinHTML(c, `Rejoindre ${c.entreprise} · ${c.dateEntretien === today ? "aujourd'hui" : "demain"}${c.heureEntretien ? " " + c.heureEntretien : ""}`)).join("")
-    + withPj.map((c) => `<div class="pj-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien ${esc(c.entreprise || "")} · ${esc(c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }))}${c.heureEntretien ? " à " + esc(c.heureEntretien.replace(":", " h ")) : ""}</button>${adresseHTML(c, true)}${piecesHTML(c, true)}</div>`).join("");
+    + withPj.map((c) => `<div class="pj-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien ${esc(c.entreprise || "")} · ${esc(c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }))}${c.heureEntretien ? " à " + esc(hFr(c.heureEntretien)) : ""}</button>${adresseHTML(c, true)}${piecesHTML(c, true)}</div>`).join("");
 
   const [first, ...rest] = [null, ...T], tag = (x) => x.w ? `<span class="task-w${x.hot ? " hot" : ""}">${esc(x.w)}</span>` : "";
   const row = (x) => `<${x.href ? "a" : "button type=\"button\""} class="task st-${TASK_ST[x.k]}${x.c && x.c.entreprise && window.jbLogo ? " jl-row" : ""}" ${taskAttrs(x)}>${x.c && x.c.entreprise && window.jbLogo ? `<span class="jl-st">${jbLogo(x.c.entreprise, { lien: x.c.lien, taille: 34 })}</span>` : `<span class="task-dot"></span>`}<span class="task-txt"><b>${esc(x.t)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}</span>${tag(x)}${ICON.chev}</${x.href ? "a" : "button"}>`;
@@ -1593,7 +1595,7 @@ function renderHome() {
     <${first.href ? "a" : "button type=\"button\""} class="btn primary focus-go" ${taskAttrs(first)}>${TASK_BTN[first.k]}</${first.href ? "a" : "button"}></div>`;
   const U = homeUpcoming(), jourFr = (d) => d === addDays(today, 1) ? "demain" : fmt(d, { weekday: "long", day: "numeric", month: "long" });
   $("#venir-panel").hidden = !U.length;
-  $("#venir").innerHTML = U.map((c) => `<div class="pj-card venir-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien chez ${esc(c.entreprise || "")} · ${esc(jourFr(c.dateEntretien))}${c.heureEntretien ? " à " + esc(c.heureEntretien.replace(":", " h ")) : ""}</button>${[c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).length ? `<span class="venir-s">${esc([c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).join(" · "))}</span>` : ""}${c.dateEntretien <= addDays(today, 7) ? venirInfos(c) + piecesHTML(c, true) : ""}</div>`).join("");
+  $("#venir").innerHTML = U.map((c) => `<div class="pj-card venir-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien chez ${esc(c.entreprise || "")} · ${esc(jourFr(c.dateEntretien))}${c.heureEntretien ? " à " + esc(hFr(c.heureEntretien)) : ""}</button>${[c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).length ? `<span class="venir-s">${esc([c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).join(" · "))}</span>` : ""}${c.dateEntretien <= addDays(today, 7) ? venirInfos(c) + piecesHTML(c, true) : ""}</div>`).join("");
   const shown = rest.slice(0, 6), more = rest.slice(6);
   $("#todo-n").textContent = rest.length ? `${rest.length} action${rest.length > 1 ? "s" : ""}` : "";
   $("#todo-panel").hidden = false;
@@ -1681,7 +1683,7 @@ const STEP_L = ["Prête", "Envoyée", "Relancée", "Entretien", "Offre"];
 function nextOf(c) {
   const today = todayISO();
   if (c.reponseMail && !c.reponseMail.envoye) return ["Réponse à envoyer", "hot"];
-  if (c.statut === "entretien" && entretienAVenir(c)) return [`Entretien ${c.dateEntretien === today ? "aujourd'hui" : "le " + fmt(c.dateEntretien)}${c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : ""}`, "ent"];
+  if (c.statut === "entretien" && entretienAVenir(c)) return [`Entretien ${c.dateEntretien === today ? "aujourd'hui" : "le " + fmt(c.dateEntretien)}${c.heureEntretien ? " à " + hFr(c.heureEntretien) : ""}`, "ent"];
   if (c.statut === "entretien" && !c.dateEntretien) return ["Date d'entretien à fixer", ""];
   if (afterInterview(c) && (!c.prochaineRelance || relanceAncienne(c))) return c.notesEntretien ? ["Et ensuite ? Dis-moi la suite", "hot"] : ["Dire comment ça s'est passé", "hot"];
   if (c.statut === "a_envoyer") return ["À envoyer", ""];
@@ -1780,7 +1782,7 @@ const evKey = (k) => String(k).replace(/[^\w-]/g, "_");
 function renderAgenda() {
   const today = todayISO(), ev = agendaEvents(), wk0 = plWeek || (plWeek = mondayOf(today)), days = [...Array(7)].map((_, i) => addDays(wk0, i)), wkEnd = days[6];
   const isCur = wk0 === mondayOf(today), tomorrow = addDays(today, 1);
-  const hm = (h) => h ? h.replace(":", " h ") : "";
+  const hm = (h) => h ? hFr(h) : "";
   const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`, cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const late = ev.filter((e) => e.date < today && e.st !== "entretien");
   // ce qui est déjà fait, tiré des historiques (semaine affichée + aujourd'hui)
@@ -3056,7 +3058,7 @@ const langBtns = (L, act) => `<div class="row lang-row" style="gap:6px;align-ite
 function visioBox(c) {
   const isVisio = /visio/i.test(c.typeEntretien || "") || !!c.lienVisio;
   if (!c.dateEntretien || entretienAnnule(c)) return "";
-  const when = c.dateEntretien ? fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "date à préciser";
+  const when = c.dateEntretien ? fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) + (c.heureEntretien ? " à " + hFr(c.heureEntretien) : "") : "date à préciser";
   return `<div class="visio-box"><div><span class="label">Entretien${(c.entretiens || []).length ? " n° " + ((c.entretiens || []).length + 1) : ""}</span><strong style="display:block">${esc(when)}${c.typeEntretien ? " · " + esc(c.typeEntretien) : ""}</strong>${c.avecQui ? `<span class="muted" style="font-size:.875rem;display:block">Avec ${esc(c.avecQui)}</span>` : ""}</div>
     ${adresseHTML(c)}
     ${piecesHTML(c, true, true)}
@@ -3850,7 +3852,11 @@ const pdfSafe = (s) => String(s).replace(/[→⇒➜]/g, "›").replace(/≤/g, 
   .replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, pdfLettre).replace(/[^\x00-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/g, (ch) => { if (/\p{L}/u.test(ch)) pdfSafe.perdu = true; return ""; });
 const SALUT_RE = /^(madame|monsieur|mesdames|messieurs|cher|chère|bonjour|dear|hello|to whom)\b/i;
 /* Candidatures en anglais (sites en anglais) : le document porte langue "en", sinon on le reconnaît à son texte */
-const cvEnglish = (d) => d.langue ? d.langue === "en" : /^(PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|EDUCATION|KEY SKILLS|SKILLS)\b/m.test(d.contenu || "");
+// vraiment en anglais : des titres anglais sans équivoque, ou assez de mots anglais (« EDUCATION » seul s'écrit aussi en français)
+const texteEn = (s) => { const t = " " + String(s || "").toLowerCase().replace(/[^a-zà-ÿ']+/g, "  ") + " ";
+  const en = (t.match(/ (the|and|with|of|for|from|in|to|my|our|using) /g) || []).length, fr = (t.match(/ (le|la|les|des|et|de|du|en|au|aux|avec|pour|une|un) /g) || []).length;
+  return en >= 5 && en > fr * 2; };
+const cvEnglish = (d) => d.langue ? d.langue === "en" : /^(PROFESSIONAL EXPERIENCE|WORK EXPERIENCE|KEY SKILLS|SKILLS)\b/m.test(d.contenu || "") || texteEn(d.contenu);
 const letterEnglish = (d) => d.langue ? d.langue === "en" : /^(dear|hello|to whom)\b/im.test(d.contenu || "");
 function letterParts(d) {
   const p = state.profil || {}, raw = String(d.contenu || "").replace(/\r/g, "").split("\n").map((l) => l.trim());
@@ -4493,7 +4499,7 @@ function mailChanges(c, r) {
   if (r.type === "entretien") {
     set("statut", "entretien", "Statut : Entretien");
     set("dateEntretien", r.dateEntretien, "Entretien le " + (r.dateEntretien ? fmt(r.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) : ""));
-    set("heureEntretien", r.heureEntretien, "à " + (r.heureEntretien || "").replace(":", " h "));
+    set("heureEntretien", r.heureEntretien, "à " + hFr(r.heureEntretien));
     set("typeEntretien", r.typeEntretien, r.typeEntretien);
     set("lienVisio", r.lienVisio, "Lien de la réunion enregistré (bouton Rejoindre)");
     set("lieuEntretien", r.lieu, "Lieu : " + r.lieu);
@@ -5050,14 +5056,14 @@ function drawCandSum() {
   const I_PAUSE = ico('<circle cx="12" cy="12" r="10"/><path d="M10 15V9"/><path d="M14 15V9"/>'), I_EDIT = ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>');
   // Où j'en suis : une phrase
   const jours = (d) => d ? Math.max(0, Math.round((Date.parse(today) - Date.parse(String(d).slice(0, 10))) / 864e5)) : 0;
-  const quand = (d, h) => fmt(d, { weekday: "long", day: "numeric", month: "long" }) + (h ? " à " + String(h).replace(":", " h ") : "");
+  const quand = (d, h) => fmt(d, { weekday: "long", day: "numeric", month: "long" }) + (h ? " à " + hFr(h) : "");
   const nEnt = (c.entretiens || []).length + (c.dateEntretien ? 1 : 0);
   let ouTitre = LABEL[c.statut] || "Candidature";
   const agentEnvoie = window.jobelloAgentEnvoie ? window.jobelloAgentEnvoie(c) : "";
   if (agentEnvoie) ouTitre = agentEnvoie === "en_cours" ? "Ton agent l'envoie en ce moment : ne l'envoie pas toi-même" : "Ton agent va l'envoyer : rien à faire de ton côté";
   else if (c.statut === "a_envoyer") ouTitre = c.dossierPret && (c.cv || c.cvAdapte || aUnCV()) ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
-  else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
+  else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + hFr(c.heureEntretien) : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
     : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
   else if (c.statut === "offre") ouTitre = "Offre reçue : à toi de répondre";
   else if (c.statut === "refus") ouTitre = `Refus reçu${c.dateReponse ? " le " + fmt(c.dateReponse) : ""}`;
@@ -5506,7 +5512,7 @@ function fitSummaryHTML(c) {
 function prepaHTML(c) {
   if (!hasInterview(c)) return "";
   const p = c.prepa, qa = (a) => (a || []).map((x) => `<details class="qa"><summary>${esc(x.q)}</summary><p>${esc(x.r)}</p></details>`).join("");
-  const when = c.dateEntretien ? fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "";
+  const when = c.dateEntretien ? fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) + (c.heureEntretien ? " à " + hFr(c.heureEntretien) : "") : "";
   return `<details class="sec prepa-sec" id="sec-prepa" ${entretienAVenir(c) && c.dateEntretien <= addDays(todayISO(), 7) ? "open" : ""}><summary>Préparer l'entretien <small>${esc(when)}</small></summary><div class="body">
     ${p ? `${p.pitch ? `<span class="lbl">Ta présentation (1 minute)</span><p class="pitch">${esc(p.pitch)}</p>` : ""}
       ${p.techniques?.length ? `<span class="lbl">Questions techniques probables</span>${qa(p.techniques)}` : ""}
@@ -6278,7 +6284,7 @@ async function demanderDossier(o) {
       const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
       const d = (cur.liste || []).find((x) => x.url === o.url || x.cle === offerKey(o));
       if (d && d.statut !== "erreur") { deja = true; state.demandes = cur; return; }
-      const liste = (cur.liste || []).filter((x) => !(x.url === o.url && x.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", demandeLe: new Date().toISOString() }).slice(-50);
+      const liste = (cur.liste || []).filter((x) => !(x.url === o.url && x.statut === "erreur")).concat({ url: o.url, cle: offerKey(o), offre, statut: "en_attente", ...(o.langue ? { langue: o.langue } : {}), demandeLe: new Date().toISOString() }).slice(-50);
       await state.db.doc("demandes/dossiers").set({ ...cur, liste }); state.demandes = { ...cur, liste };
     });
   } catch { toast("La demande n'a pas pu être envoyée. Réessaie."); return false; }
@@ -6400,16 +6406,18 @@ async function prepDossier(url, btn, opt = {}) {
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
     liveStep("poste", { text: cvs.length ? `Claude lit l'offre et ${cvs.length > 1 ? `tes ${cvs.length} CV` : "ton CV"}…` : "Claude lit l'offre…" });
-    const enO = annonceEn({ description: desc });
-    const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? " (sauf lettre, message, invitation, cvTitre et cvProfil : en anglais, l'annonce est en anglais)" : ""}. Réponds uniquement en JSON :
-{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"Dispositifs médicaux|Automobile et industrie|Défense, aéronautique et spatial|Énergie|Autre","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
+    // langue choisie au swipe (ou notée avec la demande) : elle prime sur celle devinée d'après l'annonce
+    const lg = opt.langue || (state.demandes?.liste || []).find((d) => d.url === url)?.langue || "";
+    const enO = lg ? lg === "en" : annonceEn({ description: desc });
+    const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? ` (sauf lettre, message, invitation, cvTitre et cvProfil : en anglais, ${lg ? "le candidat postule en anglais" : "l'annonce est en anglais"})` : lg === "fr" ? " (tout en français, lettre et message compris, même si l'annonce est dans une autre langue)" : ""}. Réponds uniquement en JSON :
+{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
 Règles :
 - N'invente aucune expérience, diplôme ou compétence absente du CV.
-- "employeur" : "prestataire" si c'est une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients ; sinon "direct". Le candidat préfère le direct : retire 15 points au score d'un prestataire.
+- "employeur" : "prestataire" si c'est ${estTechnique() ? "une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients" : "une société (intérim, agence, prestataire de services) qui place ses salariés en mission chez des clients"} ; sinon "direct".${proprio() || prefereDirect() ? " Le candidat préfère le direct : retire 15 points au score d'un prestataire." : ""}
 - "lettre" : s'appuie sur des faits réels du CV choisi et reprend les mots-clés que tu mets dans "motsCles". Sépare les paragraphes par \\n\\n.
-${letterRules({ motsCles: [], description: desc }).replace(KW_FALLBACK, "les mots-clés que tu listes dans \"motsCles\"")}
+${letterRules({ motsCles: [], description: desc, langue: lg }).replace(KW_FALLBACK, "les mots-clés que tu listes dans \"motsCles\"")}
 - "message" : sépare les lignes par \\n.
-${messageRules({ motsCles: [], description: desc }).replace("les mots-clés techniques de l'offre", "ceux que tu listes dans \"motsCles\"")}
+${messageRules({ motsCles: [], description: desc, langue: lg }).replace("les mots-clés techniques de l'offre", "ceux que tu listes dans \"motsCles\"")}
 - "invitation" : 280 caractères maximum, pour une invitation LinkedIn à la personne qui recrute pour ce poste : poste visé, 1 atout, proposition d'échange.
 - "cvTitre" et "cvProfil" : adaptent le CV choisi à cette offre. Titre sur une ligne qui reprend l'intitulé du poste quand le parcours le justifie. Profil en 2 ou 3 phrases sobres, sans sujet comme sur un CV, uniquement avec des faits du CV choisi, en mettant en avant ce qui sert ce poste. Aucune phrase qui se vante ou juge ses propres qualités. Pas de tiret long, pas de liste.
 - "competences" : 6 à 10 exigences de l'offre ; juge "niveau" d'après les compétences déclarées ci-dessous quand elles existent.
@@ -6431,7 +6439,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
     const lref = state.db.collection("documents").doc();
-    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "", description: desc }), createdAt: now, updatedAt: now };
+    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "", description: desc, langue: lg, langueDocs: enO ? "en" : lg ? "fr" : "" }), createdAt: now, updatedAt: now };
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     if (cv?.contenu && (r.cvProfil || r.cvTitre)) {
@@ -6445,7 +6453,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: String(r.resume || ""), motsCles: (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       analyse: { score: Math.round(+r.score || 0), verdict: ["fonce", "tente", "bof"].includes(r.verdict) ? r.verdict : "tente", resume: String(r.adequation || ""), competences: (r.competences || []).slice(0, 12).map((x) => ({ nom: String(x.nom || ""), niveau: ["oui", "partiel", "non"].includes(x.niveau) ? x.niveau : "non", preuve: String(x.preuve || "") })), date: todayISO(), source: desc ? "d'après l'offre" : "d'après le titre de l'offre" },
-      cv: cv?.id || "", cvAdapte, lettre: lref.id, choixCV: String(r.pourquoiCV || ""), messageCandidature: String(r.message || ""), inviteRecruteur: String(r.invitation || ""), dossierPret: todayISO(), ...(enO ? { langueDocs: "en" } : {}),
+      cv: cv?.id || "", cvAdapte, lettre: lref.id, choixCV: String(r.pourquoiCV || ""), messageCandidature: String(r.message || ""), inviteRecruteur: String(r.invitation || ""), dossierPret: todayISO(), ...(lg ? { langue: lg } : {}), ...(enO ? { langueDocs: "en" } : lg ? { langueDocs: "fr" } : {}),
       historique: [{ date: todayISO(), texte: cv ? "Dossier préparé par Claude : résumé, CV, lettre et message" : "Dossier préparé par Claude : résumé, lettre et message (pas encore de CV)" }]
     });
     liveStep("save", { text: "Lettre enregistrée. Je crée la candidature « À envoyer »…" });

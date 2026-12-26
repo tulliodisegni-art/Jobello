@@ -49,7 +49,7 @@
   .sw-card .inf{font-size:.875rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
   .sw-card .why{font-size:.875rem;padding:8px 10px;border-radius:12px;background:var(--accent-soft)}
   .sw-card>*{flex:none}
-  .sw-card>.sw-scroll{flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+  .sw-card>.sw-scroll{flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;touch-action:none;-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
   .sw-scroll>*{flex:none}.sw-scroll.defile{touch-action:pan-y;padding-bottom:28px}
   .sw-card .desc{font-size:.875rem;color:var(--muted);white-space:pre-line}
   .sw-card .lnk{font-size:.875rem}
@@ -126,7 +126,7 @@
   const passFini = () => !!(window.jobelloCoachPlusFini && window.jobelloCoachPlusFini());
   // pass en cours mais toutes ses candidatures utilisées (reste absent ou inconnu : on ne dit rien)
   const quotaVide = () => { const r = window.jobelloCoachPlus?.()?.reste; return typeof r === "number" && r <= 0; };
-  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK (il attend ton OK)" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
+  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK (il attend ton OK)" : retenu() && !e.parMain && !e.relanceLe ? "quand tu ne seras plus en veille" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
@@ -214,7 +214,7 @@
   }
   /* Prépare un par un les dossiers des offres gardées, avec le Claude de la personne */
   async function preparerGardees() {
-    const liste = deck ? deck.garde.slice() : []; closeDeck();
+    const liste = deck ? deck.garde.map((o) => (deck.langue[o.url] ? { ...o, langue: deck.langue[o.url] } : o)) : []; closeDeck();
     // Coach+ : ces offres, une fois leur dossier prêt, partent chez l'agent sur serveur (coachplus.js)
     // 25/12/2026 4e passe : agent arrêté ou veille douce / « œil » : dossier seulement, rien ne partira tout seul ensuite
     const seulement = !!retenu();
@@ -254,7 +254,7 @@
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
   // enTri (25/12/2026, 4e passe) : noté pendant le tri ; « pris » par cet appareil, les autres attendent la fin du tri
-  const noterGardees = (liste, sansEnvoi, enTri) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } });
+  const noterGardees = (liste, sansEnvoi, enTri) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } });
   // « ↶ » ou « Plus tard » : l'offre notée pendant le tri est retirée, elle reviendra dans les offres
   const oublierGardees = (liste) => ecrireGardees((L) => { for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && aFaire(g)); if (i >= 0) L.splice(i, 1); enPrep.delete(o.url); } });
   /* 25/12/2026 4e passe (tour 8) : agent arrêté, « Tout arrêter », pause ou accord retiré : toute offre gardée pas encore
@@ -373,7 +373,7 @@
         const reste = L.filter(aFaire).length;
         if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
         const direct = partira(g);
-        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1, direct })) || "erreur"; } catch {}
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1, direct, langue: g.langue })) || "erreur"; } catch {}
         const c = state.cands.find((x) => x.lien === g.url);
         if (c) {
           finies.set(g.url, Date.now());
@@ -402,7 +402,7 @@
       if (g && g.prend && g.prend.qui !== appareil && Date.now() - new Date(g.prend.le).getTime() < PRISE) { toast("Ce dossier se prépare déjà sur un autre appareil."); return "attente"; }
       try { await majGardee(url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; }); } catch {}
       const direct = partira(g);
-      try { r = (await prepDossier(url, btn, { direct })) || "erreur"; } catch {}
+      try { r = (await prepDossier(url, btn, { direct, langue: g?.langue })) || "erreur"; } catch {}
       const o = offerByUrl(url), c = state.cands.find((x) => x.lien === url) || (o && dejaSuivie(o));
       if (c) r = "ok";
       if (c && direct) versDirect = url;
@@ -441,7 +441,7 @@
   function cardHTML(o, back) {
     const sal = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
     return `<div class="sw-card${back ? " back" : ""}">
-      ${back ? "" : `<span class="sw-stamp yes">POSTULER</span><span class="sw-stamp no">NON</span><span class="sw-stamp tard">PLUS TARD</span>`}
+      ${back ? "" : `<span class="sw-stamp yes">${sansAgents() ? "GARDER" : "POSTULER"}</span><span class="sw-stamp no">NON</span><span class="sw-stamp tard">PLUS TARD</span>`}
       <span class="inf">${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % pour toi</span>` : ""}${ageTag(o)}</span>
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société ?")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
@@ -466,7 +466,7 @@
   function drawDeck() {
     const ov = document.getElementById("sw-ov"); if (!ov || !deck) return;
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
-    const head = `<div class="sw-top"><div><h2>${retenu() ? "Fais glisser" : "Fais glisser, ça part"}</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} gardée${deck.oui > 1 ? "s" : ""}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+    const head = `<div class="sw-top"><div><h2>${sansAgents() ? "Fais glisser tes offres" : retenu() ? "Fais glisser" : "Fais glisser, ça part"}</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} gardée${deck.oui > 1 ? "s" : ""}` : ""}</span></div><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length;
@@ -490,7 +490,7 @@
       return;
     }
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
-      <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="Postuler">✓</button></div>
+      <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="${sansAgents() ? "Garder" : "Postuler"}">✓</button></div>
       <p class="sw-help">${parRelais() ? (retenu() ? `À droite : je la garde et Claude prépare CV et lettre. ${pourquoiRetenu()}.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? `À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ ${cfg.valider ? "attend ton OK" : "l'envoie"}. À gauche : pas pour moi.` : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
     // le milieu de la carte ne garde le geste vertical que s'il y a vraiment de quoi faire défiler
     ov.querySelectorAll(".sw-scroll").forEach((z) => z.classList.toggle("defile", z.scrollHeight > z.clientHeight + 8));
@@ -535,7 +535,7 @@
     try { navigator.vibrate && navigator.vibrate(oui ? 18 : 8); } catch {}
     deck.hist.push({ o, oui }); if (oui) deck.oui++;
     // 25/12/2026 4e passe : noté dans la base à chaque « oui » (appli rechargée ou fermée : rien n'est perdu)
-    if (oui && parRelais()) { deck.garde.push(o); noterGardees([o], !!retenu(), true).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
+    if (oui && parRelais()) { deck.garde.push(o); noterGardees([{ ...o, langue: deck.langue[o.url] || "" }], !!retenu(), true).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
     else (oui ? postuler(o, deck.langue[o.url] || "") : marquerVu(o)).catch(() => toast("Pas enregistré : vérifie ta connexion"));
     setTimeout(() => { if (!deck) return; deck.i++; drawDeck(); }, 210);
   }
@@ -568,7 +568,7 @@
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Partie ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: "Envoi annulé : touche pour la reprendre ou la supprimer" });
       if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "Une réponse à donner, une seule fois" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (e.page ? " · touche pour ouvrir la page à finir" : "") });
-      if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
+      if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
       if (e.statut === "en_cours" && e.debut && now - new Date(e.debut).getTime() > 90 * 60e3) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: "Agent arrêté", d: "Plus rien ne bouge depuis longtemps : touche « Réessayer ⚡ » sur la fiche ou finis-la toi-même" });
       if (e.statut === "en_cours") return L.push({ k: "run", id: c.id, t: c.entreprise, s: c.poste, st: "Agent au travail", d: e.etape || "Remplit le formulaire sur le site", at: e.debut });
       if (e.statut === "a_valider") return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "À valider", d: "Touche pour relire et lancer l'envoi" });
@@ -581,7 +581,7 @@
     // Une candidature partie sort de la liste : elle est déjà suivie plus bas (À faire, suivi). Il ne reste qu'un résumé « N envoyées ».
     const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
     const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
-    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
+    const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() || sansAgents() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const stop = !!(window.jobelloAgentArrete && window.jobelloAgentArrete()), ng = sansAccord() || stop ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>${stop ? "Ton agent est arrêté : " : ""}Claude prépare CV et lettre seulement quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
     const caseOk = sansAgents() ? "" : `<label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
@@ -755,7 +755,15 @@
       const apres = go ? " Sur la page Claude qui s'ouvre, touche « Exécuter maintenant »." : "";
       /* 24/12/2026 (Tullio) : l'agent essaie toujours ; si le site le bloque (anti-robot, accès refusé…), on le dit et c'est la personne qui finit, en copiant-collant. */
       const protege = window.jobelloSiteProtege(raison);
-      const bloque = {
+      /* 26/12/2026 : agent Coach+ (sur le serveur) : ni ordinateur, ni Chrome, ni favori. Page gardée ouverte : « Faire l'étape » */
+      const laMain = cpCand(e) && window.jobelloMainOuverte && window.jobelloMainOuverte(c.id);
+      const quoi = e.action === "compte" || e.attente?.action === "compte" ? "de créer ton compte" : e.action === "connexion" || e.attente ? "de te connecter" : "une étape de ta part";
+      const bloqueCp = laMain ? `Le site ${site} demande ${quoi} : ton agent garde sa page ouverte. Touche « Faire l'étape », fais-le depuis ton téléphone : il continue ensuite.`
+        : `Le site ${site} demande ${quoi}. Touche « Réessayer », ou termine-la toi-même : « Ouvrir la page à finir », envoie, puis « Je l'ai envoyée moi-même ».`;
+      const etape = laMain ? `<button type="button" class="small primary" data-cpm="${cid}">Faire l'étape</button>` : "";
+      const bloque = cpCand(e) && (e.action === "compte" || e.action === "connexion") ? bloqueCp
+        : cpCand(e) && e.action === "main" && !protege ? `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « C'est envoyé ✓ ».`
+        : {
         compte: `Le site ${site} demande de créer ton compte. L'agent a déjà rempli tes informations (nom, e-mail, téléphone, adresse…) dans l'onglet resté ouvert dans Chrome sur ton ordi. Toi, tu écris seulement ton mot de passe, tu coches les conditions et tu cliques sur « Créer un compte » (coche « Rester connecté » si on te le propose). Si l'onglet n'est plus là, touche « Ouvrir la page à finir » sur ton ordi, puis le favori « Remplir avec Jobolino ». Ensuite, touche « Réessayer » : l'agent reprend sur cette page, connecté, et envoie ta candidature.${apres}`,
         connexion: `Le site ${site} demande de te reconnecter. Sur ton ordi, touche « Ouvrir la page à finir », connecte-toi en cochant « Rester connecté », puis touche « Réessayer » : l'agent reprend sur cette page.${apres}`,
         mail: `Cette offre se postule uniquement par e-mail. Ton mail de candidature est prêt juste en dessous : relis-le et touche « ${window.jobelloIsOwner?.() || window.jobelloGmailEtat?.() !== "non" ? "Valider et envoyer" : "Ouvrir le mail prêt"} ». Rien ne part sans ton accord.`,
@@ -771,8 +779,8 @@
       const plein = quotaVide() && ["a_valider", "valide", "preparation"].includes(e.statut) && (cpCand(e) || e.statut === "preparation")
         ? "Tu as utilisé toutes les candidatures de ton pass : ton agent ne peut pas envoyer celle-ci. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : "";
       const t = fini || plein || retenue || { a_valider: "Les agents attendent ton OK pour envoyer cette candidature.",
-        valide: (e.etape && /ordinateur|ordi\b/i.test(e.etape) && !cpCand(e) ? `Au dernier passage, ton ordinateur ne répondait pas. Laisse-le allumé avec Chrome ouvert : prochain essai vers ${nextSlot()}${lancerMode() && !occupe() ? ", ou touche « Lancer maintenant »" : ""}.` : (e.reprise ? "L'agent va reprendre sur la page où il s'était arrêté. " : "") + (attendOk(e) ? "Prête : ton agent Coach+ attend ton OK avant de l'envoyer." : cpCand(e) ? "Prête : ton agent Coach+ l'envoie depuis le serveur, tout de suite. Ton ordinateur peut rester éteint." : relie() ? "Prête : un agent l'envoie tout de suite si ton ordinateur est allumé avec Chrome ouvert." : occupe() ? "Prête : tes agents sont au travail sur ton ordi et la prennent pendant ce passage." : go ? `Prête : touche « Lancer maintenant » pour que tes agents l'envoient tout de suite, sinon elle partira au prochain passage (vers ${nextSlot()}).` : `Prête : un agent l'enverra au prochain passage (vers ${nextSlot()}).`)),
-        en_cours: e.attente ? `Ton agent attend que tu ${e.attente.action === "compte" ? "crées ton compte" : "te connectes"} sur ${e.attente.site || site}. Sur ton ordi, l'onglet est ouvert dans Chrome${e.attente.action === "compte" ? " avec tout rempli sauf le mot de passe" : " (Chrome remplit tes codes, coche « Rester connecté »)"}. Dès que c'est fait, il continue tout seul jusqu'à l'envoi : rien d'autre à toucher.` : e.reprise ? "Un agent reprend la candidature sur la page où il s'était arrêté." : "Un agent est en train de remplir le formulaire sur le site.",
+        valide: (e.etape && /ordinateur|ordi\b/i.test(e.etape) && !cpCand(e) ? `Au dernier passage, ton ordinateur ne répondait pas. Laisse-le allumé avec Chrome ouvert : prochain essai vers ${nextSlot()}${lancerMode() && !occupe() ? ", ou touche « Lancer maintenant »" : ""}.` : (e.reprise ? "L'agent va reprendre sur la page où il s'était arrêté. " : "") + (attendOk(e) ? "Prête : ton agent Coach+ attend ton OK avant de l'envoyer." : cpCand(e) && retenu() && !e.parMain && !e.relanceLe ? "Prête, mais tu es en veille : rien ne part tout seul. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : cpCand(e) ? "Prête : ton agent Coach+ l'envoie depuis le serveur, tout de suite. Ton ordinateur peut rester éteint." : relie() ? "Prête : un agent l'envoie tout de suite si ton ordinateur est allumé avec Chrome ouvert." : occupe() ? "Prête : tes agents sont au travail sur ton ordi et la prennent pendant ce passage." : go ? `Prête : touche « Lancer maintenant » pour que tes agents l'envoient tout de suite, sinon elle partira au prochain passage (vers ${nextSlot()}).` : `Prête : un agent l'enverra au prochain passage (vers ${nextSlot()}).`)),
+        en_cours: e.attente && cpCand(e) ? (laMain ? bloqueCp : `Le site ${site} demande ${quoi} : ton agent est arrêté à cette étape. Pour la finir toi-même : « Annuler l'envoi », puis « Postuler » plus bas.`) : e.attente ? `Ton agent attend que tu ${e.attente.action === "compte" ? "crées ton compte" : "te connectes"} sur ${e.attente.site || site}. Sur ton ordi, l'onglet est ouvert dans Chrome${e.attente.action === "compte" ? " avec tout rempli sauf le mot de passe" : " (Chrome remplit tes codes, coche « Rester connecté »)"}. Dès que c'est fait, il continue tout seul jusqu'à l'envoi : rien d'autre à toucher.` : e.reprise ? "Un agent reprend la candidature sur la page où il s'était arrêté." : "Un agent est en train de remplir le formulaire sur le site.",
         envoyee: `Envoyée${e.via === "toi" ? " par toi" : " par un agent"}${e.fin ? " le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) : ""}${e.via && e.via !== "toi" ? " via " + e.via : ""}.`,
         bloquee: e.parToi ? raison + ". Joins ton CV et ta lettre sur la page de l'offre, envoie, puis touche « C'est envoyé ✓ »." : bloque,
         preparation: c.dossierPret && !c.cv && !c.cvAdapte && !aUnCV() ? "Il me manque ton CV : dès qu'il est enregistré, ton agent enverra la candidature." : "Ton dossier se prépare, puis ton agent enverra la candidature.",
@@ -781,9 +789,9 @@
         ? `${ouvrir.replace("à finir", "de l'offre")}${pj}<button type="button" class="small primary" data-ag="fait" data-id="${cid}">C'est envoyé ✓</button>`
         : e.action === "main"
         ? `${ouvrir}${pj}<button type="button" class="small primary" data-ag="fait" data-id="${cid}">C'est envoyé ✓</button>${retry("Réessayer quand même ⚡")}`
-        : `${ouvrir}${retry("Réessayer ⚡")}<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
+        : `${etape}${laMain ? ouvrir.replace(" primary", "") + retry("Réessayer ⚡").replace(" primary", "") : ouvrir + retry("Réessayer ⚡")}<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
       box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>
-        <div class="row">${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : ""}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>`;
+        <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : ""}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>`;
       sh.after(box);
     } catch (err) {}
     return r;

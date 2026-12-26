@@ -432,6 +432,7 @@
   const court = (t) => String(t || "").replace(/[.\s]+$/, "");
   function raisonOf(x) {
     const m = mainOf(x); if (m) return court(m.raison || "Il faut une action de ta part sur le site") + ".";
+    if (x.e.attente && x.e.agent === "coachplus") return `${x.e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi"} sur ${x.e.attente.site || brState(x).site} : ouvre la fiche pour faire l'étape ou la finir toi-même.`;
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
@@ -450,7 +451,9 @@
     if (tape) return;
     try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname)) return; } catch { return; }
     // page de confirmation (« merci ») : y renvoyer l'agent referait un envoi déjà fait à la main
-    if (/(^|[\/_\-=?&.])(confirmation|merci|thank[-_]?you|thanks|success)([\/_\-=?&.#]|$)/i.test(u.replace(/^https?:\/\/[^\/?#]*/i, ""))) return;
+    const chemin = u.replace(/^https?:\/\/[^\/?#]*/i, "").replace(/customer[-_]success/gi, "");
+    // « success » seul ou en fin (« …/apply-success ») : pas « customer-success-manager » ni « responsable-success-client »
+    if (/(^|[\/_\-=?&.])(confirmation|merci|thank[-_]?you|thanks)([\/_\-=?&.#]|$)/i.test(chemin) || /(^|[\/_\-=?&.])success([\/?#&=]|\.[a-z]+([?#]|$)|$)/i.test(chemin)) return;
     collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
   };
   const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };

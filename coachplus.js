@@ -235,7 +235,7 @@
     if (!L.length || ouverte) { if (b) b.remove(); return; }
     const [cid, d] = L[0];
     if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); document.body.appendChild(b); }
-    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(d.main.raison || "")} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button>`;
+    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(String(d.main.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button>`;
   }
 
   async function ouvrirMain(cid) {
@@ -276,7 +276,7 @@
     const faire = async (a) => {
       if (fini) return;
       try { const r = await appel("/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) }); const j = await r.json().catch(() => ({})); if (j && j.ok === false && j.message) toast(j.message); return j; }
-      catch { return null; } finally { setTimeout(rafraichir, 350); }
+      catch { if (!fini) toast("Pas de connexion : rien n'est parti"); return null; } finally { setTimeout(rafraichir, 350); }
     };
     img.addEventListener("click", (e) => {
       const r = img.getBoundingClientRect(); if (!r.width) return;
@@ -286,24 +286,26 @@
       action({ type: "toucher", x, y });
       setTimeout(() => txt.focus({ preventScroll: true }), 50);
     });
-    const ecrire = () => { const v = txt.value; if (!v) return; txt.value = ""; return action({ type: "taper", texte: v }); };
+    // sans réseau, le texte tapé (un code…) revient dans le champ ; false : rien n'est parti
+    const ecrire = async () => { const v = txt.value; if (!v) return true; txt.value = ""; const j = await action({ type: "taper", texte: v }); if (j !== null) return true; if (!txt.value) txt.value = v; return false; };
     txt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ecrire(); } });
     ov.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-cpa]"); if (!b) return;
       const a = b.dataset.cpa;
       if (a === "ecrire") return ecrire();
       if (a === "cache") { const c = txt.type === "text"; txt.type = c ? "password" : "text"; b.textContent = c ? "Afficher" : "Masquer"; return; }
-      if (a === "Enter" || a === "Tab") { ecrire(); return action({ type: "touche", touche: a }); }
+      if (a === "Enter" || a === "Tab") { if (!(await ecrire())) return; return action({ type: "touche", touche: a }); }
       if (a === "effacer") return action({ type: "effacer" });
       if (a === "haut" || a === "bas") return action({ type: "defiler", dy: a === "haut" ? -500 : 500 });
       if (a === "retour") return action({ type: "retour" });
       if (a === "plustard") return fermer(`Ton agent t'attend jusqu'à ${new Date(m.jusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`);
-      if (a === "fini") { ecrire(); const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « En direct »."); return; }
-      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; await action({ type: "abandon" }); fermer("D'accord, ton agent passe à la suivante."); }
+      if (a === "fini") { if (!(await ecrire())) return; const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « En direct »."); return; }
+      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; if (!(await action({ type: "abandon" }))) return; fermer("D'accord, ton agent passe à la suivante."); }
     });
     rafraichir();
   }
   // appelé aussi par la fenêtre « À toi » de « Mes agents » (direct.js), qui passe la main qu'elle a lue
+  window.jobelloMainOuverte = (cid) => enAttente().some(([k]) => k === cid);
   window.jobelloPrendsLaMain = (cid, info) => { if (info && info.main && info.main.id && !(mains[cid] && mains[cid].main && mains[cid].main.id)) mains[cid] = info; return ouvrirMain(cid); };
 
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cpm]"); if (b) { e.preventDefault(); ouvrirMain(b.dataset.cpm); } }, true);

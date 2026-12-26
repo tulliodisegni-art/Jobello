@@ -85,6 +85,7 @@
   const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
   const fiche = () => state.profil?.fiche || null;
   const PE = () => window.jobelloPeriodes || null; // etudiant.js
+  let cdiDOffice = false; // le « CDI » précoché n'a pas été choisi par la personne
   const etu = () => !!F && F.objectif && F.objectif !== "emploi";
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
@@ -94,6 +95,7 @@
     const p = state.profil || {}, f = p.fiche || {}, c = p.conditions || {};
     const comp = (p.competencesDetail || []).filter((x) => x && x.nom && x.niveau !== 0); // jamais une compétence notée « jamais fait »
     const brouillon = ls.get("fiche.brouillon", null);
+    cdiDOffice = !f.contrats && !brouillon?.contrats;
     const base = {
       nom: p.nom || "", email: p.email || "", telephone: p.telephone || "", linkedin: p.linkedin || "", ville: f.ville || p.mobilite || "",
       titre: p.titre || "", postes: [...(p.postes || [])], experience: f.experience || "", etudes: f.etudes || "", secteurs: [...(f.secteurs || [])],
@@ -197,9 +199,14 @@
     if (ans.length) { const a = new Date().getFullYear() - Math.min(...ans); r.experience = a < 1 ? EXP[1] : a <= 2 ? EXP[2] : a <= 5 ? EXP[3] : a <= 10 ? EXP[4] : EXP[5]; }
     // étudiant, alternance ou stage (haut du CV et profil) : ni années d'expérience déduites des dates, ni Bac+5 « fini »
     const tete = nt([...(Object.keys(sec).length > 1 ? sec._haut : lignes.slice(0, 8)), ...(sec.profil || [])].join(" "));
-    const alt = /\b(alternance|apprentissage|alternante?|apprentie?)\b/.test(tete), stage = /\b(recherche|cherche) (d un |un |de )?stage\b|\bstage de fin d etudes\b/.test(tete);
-    if (etu() || alt || stage || /\betudiante?\b/.test(tete)) { delete r.experience; if (r.etudes === ETUDES[6]) r.etudes = ""; }
-    if (alt || stage) r.contrat = alt ? "Alternance" : "Stage";
+    // seulement si la personne en cherche une ou y est aujourd'hui : « un BTS en alternance » passé ou « encadre des apprentis » ne comptent pas
+    const alt = /\b(recherch\w*|cherch\w*|souhaite|en quete)\b(?:(?!\b(?:diplome\w*|titulaire|apres|obtenu\w*|cdi)\b).){0,50}?\b(alternance|apprentissage(?! automatique)|contrat (d apprentissage|de professionnalisation))\b|\b(alternante?|apprentie?) (en|chez)\b|\b(je suis|actuellement) (en alternance|en apprentissage|alternante?|apprentie?)\b|\b(etudiante?) en alternance\b/.test(tete), stage = /\b(recherche|cherche) (d un |un |de )?stage\b|\bstage de fin d etudes\b/.test(tete);
+    const etudie = /\betudiante? (en|a|au|chez|de)\b|\b(actuellement|je suis) (etudiante?|en (\w+ annee (de |d )?)?(master|licence|bts|but|bachelor|dut))\b|\ben (1re|1ere|2e|2eme|3e|3eme|premiere|deuxieme|troisieme|derniere) annee (de |d )(master|licence|bts|but|bachelor|dut)\b/.test(tete)
+      || (Object.keys(sec).length > 1 ? [...sec._haut, ...(sec.profil || [])] : lignes.slice(0, 8)).some((l) => /^ (etudiante?|en (master|licence|bts|bachelor))\b/.test(nt(l)));
+    if (etu() || alt || stage || etudie) { delete r.experience; if (r.etudes === ETUDES[6]) r.etudes = ""; }
+    // apprentie qui cherche un CDI pour la suite : c'est le CDI qu'elle vise
+    const viseCdi = /\b(recherch\w*|cherch\w*) (\w+ ){0,3}?cdi\b/.test(tete);
+    if ((alt && !viseCdi) || stage) r.contrat = alt && !viseCdi ? "Alternance" : "Stage";
     return r;
   }
   async function lireIA(text) {
@@ -467,7 +474,11 @@ ${text.slice(0, 12000)}`, { cache: false });
       garder(); return draw();
     }
     if ("fiConnect" in d) { return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then(() => { if (ovEl) draw(); panneaux(); }); }
-    if (d.fiTog) { const k = d.fiTog; F[k] = F[k].includes(d.v) ? F[k].filter((x) => x !== d.v) : [...F[k], d.v]; garder(); return draw(); }
+    if (d.fiTog) { const k = d.fiTog;
+      // « CDI » coché d'office : en touchant un autre contrat, il s'en va (personne ne l'avait choisi)
+      if (k === "contrats" && cdiDOffice && d.v !== "CDI" && !F[k].includes(d.v) && F[k].join() === "CDI") F[k] = [];
+      if (k === "contrats") cdiDOffice = false;
+      F[k] = F[k].includes(d.v) ? F[k].filter((x) => x !== d.v) : [...F[k], d.v]; garder(); return draw(); }
     if (d.fiAdd) return ajout(d.fiAdd);
     if ("fiPaste" in d) return collerTexte(ovEl.querySelector("#fi-paste")?.value);
   }
@@ -544,7 +555,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   const TROUS = /^(Poste · Entreprise · 2020 - 2024|Stage, projet d'école ou job · Entreprise ou école · 2025|\(ce que tu as fait\))$/;
   const cvBase = () => { const f = fiche() || {}; return state.docs.find((d) => d.id === f.cvDocId) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu); };
   // le niveau d'études, écrit comme une ligne (« CAP / BEP » seul, en majuscules, faisait un titre de rubrique vide)
-  const niveau = (v) => !v || v === "Sans diplôme" ? v || "" : "Diplôme : " + v;
+  const niveau = (v) => !v || v === "Sans diplôme" ? v || "" : "Niveau : " + v;
   function cvPropre() {
     const p = state.profil || {}, f = p.fiche || {}, base = cvBase();
     const sec = base && base.contenu ? sections(base.contenu.replace(/\*\*|^_|_$/gm, "")) : {};
