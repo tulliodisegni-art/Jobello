@@ -19,12 +19,13 @@ function base(docs) {
     const faire = () => {
       const T = t[nom];
       if (act === "insert") T.push(...clone([].concat(val)));
-      if (act === "update") T.filter(garde).forEach((r) => Object.assign(r, clone(val)));
+      let touchees = null;
+      if (act === "update") { const L = T.filter(garde); L.forEach((r) => Object.assign(r, clone(val))); touchees = L.map((r) => ({ path: r.path })); }
       if (act === "upsert") for (const v of clone([].concat(val))) { const i = T.findIndex((r) => cles[nom].every((k) => r[k] === v[k])); if (i < 0) T.push(v); else T[i] = { ...T[i], ...v }; }
-      return { data: act === "select" ? clone(T.filter(garde)) : null, error: null };
+      return { data: act === "select" ? clone(T.filter(garde)) : touchees, error: null };
     };
     const b = {
-      select: () => b, eq: (k, v) => (f.push((r) => chemin(r, k) === v), b),
+      select: () => b, eq: (k, v) => { f.push((r) => { const x = chemin(r, k); return (k.includes("->>") && x != null ? String(x) : x) === v; }); return b; }, is: (k, v) => (f.push((r) => (chemin(r, k) ?? null) === v), b),
       // or() : seulement les formes « path.eq.x » et « col.eq.y » sont filtrées
       or: (s) => { const p = s.split(","); if (p.every((x) => /^(path|col)\.eq\./.test(x))) f.push((r) => p.some((x) => { const [k, , ...v] = x.split("."); return r[k] === v.join("."); })); return b; },
       insert: (v) => ((act = "insert"), (val = v), b), update: (v) => ((act = "update"), (val = v), b), upsert: (v) => ((act = "upsert"), (val = v), b),

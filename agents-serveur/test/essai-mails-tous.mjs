@@ -63,7 +63,7 @@ function q(nom) {
   const garde = (r) => filtres.every((f) => f(r));
   const champ = (r, k) => k.split("->").reduce((o, x) => (o == null ? o : o[x.replace(/^>/, "")]), r);
   const b = {
-    select() { return b; }, eq(k, v) { filtres.push((r) => champ(r, k) === v); return b; }, is(k, v) { filtres.push((r) => (r[k] ?? null) === v); return b; }, or() { return b; },
+    select() { return b; }, eq(k, v) { filtres.push((r) => { const x = champ(r, k); return (k.includes("->>") && x != null ? String(x) : x) === v; }); return b; }, is(k, v) { filtres.push((r) => (champ(r, k) ?? null) === v); return b; }, or() { return b; },
     gte(k, v) { filtres.push((r) => Date.parse(r[k] || r.fin) >= Date.parse(v)); return b; },
     upsert(v, o = {}) { action = "upsert"; val = v; opts = o; return b; }, update(v) { action = "update"; val = v; return b; }, insert(v) { action = "insert"; val = v; return b; },
     maybeSingle() { return Promise.resolve({ data: structuredClone(t.filter(garde)[0] || null), error: null }); },
@@ -71,7 +71,7 @@ function q(nom) {
       let data = null;
       if (action === "select") data = structuredClone(t.filter(garde));
       if (action === "insert") t.push(...[].concat(val));
-      if (action === "update") t.filter(garde).forEach((r) => Object.assign(r, val));
+      if (action === "update") { const L = t.filter(garde); L.forEach((r) => Object.assign(r, structuredClone(val))); data = L.map((r) => ({ path: r.path })); }
       if (action === "upsert") for (const v of [].concat(val)) { const i = t.findIndex((r) => cles[nom].every((k) => r[k] === v[k])); if (i < 0) t.push({ ...v }); else if (!opts.ignoreDuplicates) t[i] = { ...t[i], ...v }; }
       return Promise.resolve({ data, error: null }).then(ok, ko);
     },
