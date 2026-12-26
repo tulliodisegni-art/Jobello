@@ -192,6 +192,9 @@ export function texteRelance(c, profil) {
 export function aRelancer(cands, profil, moi = []) {
   const miennes = [...moi, profil.email];
   if (profil.coachplus?.relancesAuto === false) return [];   // interrupteur « Relancer tout seul » (allumé par défaut)
+  // sans lecture des mails, on relancerait quelqu'un qui a peut-être répondu ; les fiches d'avant une coupure restent à la main
+  if (profil.coachplus?.lectureMails === false) return [];
+  const repris = String(profil.coachplus?.lectureMailsRepriseLe || "").slice(0, 10);
   const rech = profil.recherche || {};
   if (["pause", "arret", "oeil", "douce"].includes(rech.mode)) return [];
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe, tour 2 : accord IA retiré = plus aucune relance non plus
@@ -200,7 +203,7 @@ export function aRelancer(cands, profil, moi = []) {
   const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
     && !societeExclue(profil, c) && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
-    && !(c.relanceAuto && c.relanceAuto.enCours));
+    && !(c.relanceAuto && c.relanceAuto.enCours) && (!repris || String(c.dateEnvoi || "") > repris));
 }
 
 /** Envoie les relances du jour depuis le Gmail de la personne. */

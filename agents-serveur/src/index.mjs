@@ -179,7 +179,7 @@ async function traiterUne() {
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
   if (patch.envoi && !parToi) patch.envoi.parToi = false;
   // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
-  const auNavigateur = !ok && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
+  const auNavigateur = !ok && reglages.profil.coachplus?.chrome !== false && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
   if (auNavigateur) patch.envoi = { ...auNavigateur, fin: maintenant, page: res.page, reprise: res.page };
   const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
   if (res.employeur) {

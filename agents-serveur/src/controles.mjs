@@ -90,11 +90,13 @@ export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, di
   // 25/12/2026 4e passe, tour 4 : « valide » depuis avant la veille ou le « dernier OK » : ne part que si demandé à la main
   // (envoi.parMain : « Confier », « Envoyer », « Réessayer », « Reprendre » ; relanceLe : relancé par la personne)
   const aLaMain = !!(c.envoi.parMain || c.envoi.relanceLe);
-  const retenue = aLaMain ? "" : veilleDiscrete(reglages.profil) ? "veille" : reglages.valider ? "ok" : "";
+  // « Mes automatismes » : envois de l'agent coupés (coachplus.envoisAuto) : la fiche passe en pause, « Reprendre » la fait partir
+  const retenue = aLaMain ? "" : veilleDiscrete(reglages.profil) ? "veille" : reglages.profil.coachplus?.envoisAuto === false ? "coupe" : reglages.valider ? "ok" : "";
   if (retenue) {
-    const patch = retenue === "veille" ? misEnPause(new Date().toISOString(), "valide") : { envoi: { statut: "a_valider" } };
-    const texte = retenue === "veille" ? "Rien n'est parti : ta recherche est en veille" : "Rien n'est parti : ton agent Coach+ attend ton OK pour l'envoyer";
-    const { error: e7 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: [{ date: today(), texte }], p_suivi: { resultat: "annulee", action: "", raison: retenue === "veille" ? "recherche en veille" : "dernier OK demandé", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    const [patch, texte, raison] = retenue === "veille" ? [misEnPause(new Date().toISOString(), "valide"), "Rien n'est parti : ta recherche est en veille", "recherche en veille"]
+      : retenue === "coupe" ? [{ envoi: { ...misEnPause(new Date().toISOString(), "valide").envoi, parArret: true } }, "Rien n'est parti : tu as coupé les envois de ton agent", "envois coupés"]
+      : [{ envoi: { statut: "a_valider" } }, "Rien n'est parti : ton agent Coach+ attend ton OK pour l'envoyer", "dernier OK demandé"];
+    const { error: e7 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: [{ date: today(), texte }], p_suivi: { resultat: "annulee", action: "", raison, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
     await dir.fin(); return null;
   }

@@ -13,7 +13,7 @@ import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrire
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
 import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
-import { lireArret, lireEnvoi, travailCoupe } from "./arret.mjs";
+import { lireArret, lireProfil, lireEnvoi, travailCoupe } from "./arret.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { consignesPerso } from "./chercheur.mjs";
 import { lienSansPartenaire, pagesConnues } from "./site-employeur.mjs";
@@ -107,6 +107,9 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
   async function prendre(owner) {
     perimer();
     if ([...sessions.values()].some((s) => s.owner === owner && Date.now() - s.vu < 2 * 60e3)) return { rien: true };
+    // « Mes automatismes » : agent dans Chrome éteint (ou profil illisible) : on ne prend rien
+    const profil = await lireProfil(sb, owner);
+    if (profil === null || profil.coachplus?.chrome === false) return { rien: true };
     const { data: job, error } = await cp.rpc("prendre_chrome", { p_owner: owner });
     if (error) throw new Error("prendre_chrome : " + error.message);
     if (!job) return { rien: true };
