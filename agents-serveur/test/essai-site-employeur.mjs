@@ -16,6 +16,10 @@ for (const u of ["https://ag.wd3.myworkdayjobs.com/Airbus", "https://monindeed.c
 assert.equal(similarite("Ingénieur conception mécanique H/F", "Ingénieur(e) Conception Mécanique (f/h) - Toulouse", "Toulouse"), 1);
 assert.ok(similarite("Ingénieur conception mécanique", "Stage ingénieur conception mécanique") < 0.8);
 assert.ok(!memeSociete("Airbus", "Airbus Defence and Space")); assert.ok(memeSociete("Airbus", "AIRBUS SAS")); assert.ok(!memeSociete("Air France", "Air Liquide"));
+assert.ok(memeSociete("Safran (moteurs, Moissy-Cramayel)", "Safran"));
+assert.ok(!memeSociete("Airbus (Toulouse)", "Airbus Defence and Space")); assert.ok(!memeSociete("Orange (Paris)", "orangebleue")); assert.ok(!memeSociete("Sage (éditeur)", "Sagemcom"));
+assert.ok(!memeSociete("(confidentiel)", "(anonyme)"));
+assert.ok(adresseDeLEmployeur("https://www.safran-group.com/fr/offres", "Safran (moteurs, Moissy-Cramayel)"));
 assert.ok(await memeLieu("Toulouse (31)", "Blagnac, France", async (v) => (v === "blagnac" ? "31" : "")));
 assert.ok(!(await memeLieu("Toulouse", "Hambourg", async (v) => (v === "toulouse" ? "31" : ""))));
 assert.ok(!(await memeLieu("Saint-Denis (93)", "Saint-Denis 97400", async () => "")), "homonymes de départements différents");
@@ -132,6 +136,20 @@ assert.ok(sb.docs.get("cache/sitesEmployeur"), "cache gardé entre deux passages
 assert.ok(await cacheDocs(sb, "u1").lire("airbus|conception ingenieur mecanique"));
 console.log("✓ chercheur : lien employeur, sinon à envoyer par toi");
 
+// offre France Travail : lien de l'employeur si trouvé ; sinon la fiche reste comme avant (jamais « à envoyer par toi »)
+const FT = "https://candidat.francetravail.fr/offres/recherche/detail/0055534";
+for (const [ville, trouvee] of [["Toulouse (31)", true], ["Nantes", false]]) {
+  const base = fausseBase([...depart.slice(0, 2), { path: "alertes/jour", col: "alertes", data: { offres: [{ ...indeed, url: FT, ville, score: 90 }] } }]);
+  const b = await chercherPour(base, "u1", { reste: 40, joursRestants: 2 }, claude(), null, { lire: lire(), catalogue: [], departement, journal: () => {} });
+  assert.equal(b.preparees, 1);
+  const c = [...base.docs.values()].find((d) => d.col === "candidatures").data;
+  assert.equal(c.lien, FT); assert.equal(c.envoi, undefined);
+  assert.equal(c.lienPostuler, trouvee ? EMPLOYEUR : "");
+  assert.equal(c.lienOrigine, trouvee ? FT : undefined);
+  assert.match(base.envois[0].raison, /2 recherches web/);
+}
+console.log("✓ chercheur : France Travail, lien employeur sinon inchangé");
+
 /* ---------- L'agent ---------- */
 const interdit = { beta: { messages: { create: async () => { throw new Error("ne doit pas appeler Claude"); } } } };
 const direct = async () => {};
@@ -165,6 +183,23 @@ assert.equal(await nav.page.inputValue("#p"), "");
 res = await envoyerCandidature({ consigne: "x", lien: indeed.url, fichiers: {}, chercherEmployeur: async () => ({ trouve: true, url: `http://127.0.0.1:${srv.address().port}/offre`, societe: "Airbus", usage: { e: 0, s: 0, cl: 0, ce: 0 }, recherches: 0 }) }, nav, direct,
   { beta: { messages: { create: async (req) => { assert.match(req.messages[0].content[0].text, /127\.0\.0\.1/); return { usage: {}, content: [{ type: "tool_use", id: "t", name: "terminer", input: { resultat: "envoyee", action: "aucune", raison: "ok", journal: "x" } }] }; } } } });
 assert.equal(res.resultat, "envoyee"); assert.equal(res.employeur.lienOrigine, indeed.url); assert.match(res.employeur.lienPostuler, /\/offre$/);
+// France Travail : retrouvée chez l'employeur, l'agent y postule sans ouvrir France Travail
+let ouvertesFT = 0;
+await nav.context.route("https://candidat.francetravail.fr/**", (route) => { ouvertesFT++; route.fulfill({ status: 200, contentType: "text/html", body: form }); });
+const usage = { e: 1000, s: 10, cl: 0, ce: 0 };
+const chezEux = async () => ({ trouve: true, url: `http://127.0.0.1:${srv.address().port}/offre`, societe: "Safran", usage, recherches: 1 });
+const introuvable = async () => ({ trouve: false, raison: "introuvable", usage, recherches: 1 });
+const fini = { beta: { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", id: "t", name: "terminer", input: { resultat: "envoyee", action: "aucune", raison: "ok", journal: "x" } }] }) } } };
+res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: chezEux }, nav, direct, fini);
+assert.equal(res.resultat, "envoyee"); assert.equal(res.employeur.lienOrigine, FT); assert.match(res.employeur.lienPostuler, /\/offre$/); assert.match(res.page, /\/offre$/); assert.equal(ouvertesFT, 0);
+// déjà partie par ce lien employeur : pas de second envoi
+res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: chezEux, dejaEnvoyee: async () => true }, nav, direct, interdit);
+assert.equal(res.action, "doublon");
+// introuvable : comme avant (action « connexion », ou France Travail ouvert avec « Prends la main »)
+res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: introuvable }, nav, direct, interdit);
+assert.equal(res.action, "connexion"); assert.match(res.raison, /France Travail/); assert.ok(res.coutUsd >= 0.01); assert.equal(res.employeur, undefined); assert.equal(ouvertesFT, 0);
+res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: introuvable, main: async () => ({ ok: false }) }, nav, direct, fini);
+assert.equal(res.page, FT); assert.equal(ouvertesFT, 1); assert.equal(res.employeur, undefined);
 await nav.browser.close();
 
 // la garde réseau : aucune page n'est demandée au site interdit

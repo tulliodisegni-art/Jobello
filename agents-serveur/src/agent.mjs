@@ -80,7 +80,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  * @param {object} nav  { page, context }
- *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un site qui interdit les robots
+ *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un site qui interdit les robots ou France Travail
  * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
  */
@@ -96,15 +96,20 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
 
   if (!t.lien) return fin("bloquee", "site", "L'offre n'a pas de lien.");
   // Site qui interdit les robots : jamais ouvert. La même offre chez l'employeur, sinon la personne envoie (action « toi »)
-  if (siteSansRobot(lien)) {
+  // France Travail (26/12) : d'abord la même offre chez l'employeur aussi ; introuvable, la suite ne change pas
+  const interdit = siteSansRobot(lien);
+  if (interdit || siteACompte(lien)) {
     let r = null;
     if (t.chercherEmployeur) { await direct("Je cherche l'offre sur le site de l'employeur"); r = await t.chercherEmployeur(lien); }
     if (r?.usage) { const j = (parModele[MODELE_SITE] ||= { e: 0, s: 0, cl: 0, ce: 0 }); for (const k of ["e", "s", "cl", "ce"]) j[k] += r.usage[k]; recherches += r.recherches; }
-    if (!r?.trouve || siteSansRobot(r.url)) return fin("bloquee", "toi", pourToi(r?.raison), lien);
-    employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
-    lien = r.url;
-    if (t.dejaEnvoyee && await t.dejaEnvoyee(r.url)) return fin("bloquee", "doublon", RAISON_DOUBLON, lien);
-    await direct("Offre retrouvée sur le site de " + r.societe);
+    const trouve = !!r?.trouve && !siteSansRobot(r.url) && !siteACompte(r.url);
+    if (!trouve && interdit) return fin("bloquee", "toi", pourToi(r?.raison), lien);
+    if (trouve) {
+      employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
+      lien = r.url;
+      if (t.dejaEnvoyee && await t.dejaEnvoyee(r.url)) return fin("bloquee", "doublon", RAISON_DOUBLON, lien);
+      await direct("Offre retrouvée sur le site de " + r.societe);
+    }
   }
   if (siteACompte(lien) && !t.main) return fin("bloquee", "connexion", "Ce site (France Travail) exige ton compte : la candidature se termine chez toi.");
   // « Prends la main » : la personne fait l'étape (connexion, compte, captcha, question) sur son téléphone, puis l'agent reprend

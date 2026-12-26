@@ -11,7 +11,7 @@ import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
 import { cleOffre, memeCle, liensDe, lienNet } from "./doublon.mjs";
-import { siteSansRobot } from "./navigateur.mjs";
+import { siteSansRobot, siteACompte } from "./navigateur.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
 export const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
@@ -318,16 +318,17 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (!ch || ch.arrete) break;
     if (ch.refusee(o)) continue;
     // Offre sur un site qui interdit les robots : la même chez l'employeur avant de la confier, sinon c'est la personne
+    // France Travail : cherchée chez l'employeur aussi ; introuvable, la fiche reste comme avant
     let site = null;
     const lienEnvoi = o.lienPostuler || o.url;
-    if (!ch.sansEnvoi && siteSansRobot(lienEnvoi)) {
+    if (!ch.sansEnvoi && (siteSansRobot(lienEnvoi) || siteACompte(lienEnvoi))) {
       site = await trouverSiteEmployeur({ url: lienEnvoi, titre: o.titre, entreprise: o.entreprise, ville: o.ville, contrat: o.type, description: o.description },
         { client, cibles: L.filter((x) => x.col === "cibles").map((x) => x.data || {}), cache: cacheDocs(sb, owner), ...outilsSite });
       ajoute(NOTEUR, { input_tokens: site.usage.e, output_tokens: site.usage.s, cache_read_input_tokens: site.usage.cl, cache_creation_input_tokens: site.usage.ce });
       recherches += site.recherches;
     }
     if (site?.trouve && liens.has(lienNet(site.url))) continue;   // la même page employeur est déjà dans une fiche
-    const retrouvee = !!site?.trouve, raisonToi = site && !retrouvee ? pourToi(site.raison) : "";
+    const retrouvee = !!site?.trouve && !siteACompte(site.url), raisonToi = site && !retrouvee && siteSansRobot(lienEnvoi) ? pourToi(site.raison) : "";
     const maintenant = new Date().toISOString(), jour = maintenant.slice(0, 10);
     const idL = id(), idC = id(), idCand = id();
     const plateforme = /indeed|hellowork|francetravail|pole-emploi/i.test(o.url) ? "plateforme" : "site";
