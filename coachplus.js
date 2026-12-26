@@ -446,6 +446,7 @@
     panneau();
   }
   window.jobelloRelancerAgent = () => relancerAgent(); // bouton de « Mes agents » (direct.js)
+  window.jobelloArreterAgent = () => arreterAgent(); // « Arrêter mon agent » dans « Mes agents » : même action, même question
   async function relancerAgent() {
     if (arretAgent() === "accord") {
       if (!confirm("Relancer ton agent ? Il enverra à nouveau ta fiche, ton CV et les offres à Claude (Anthropic), et tes candidatures aux employeurs. Tu acceptes ?")) return;
@@ -454,9 +455,10 @@
     }
     if (window.jobelloRecherche && window.jobelloRecherche.reprendre) window.jobelloRecherche.reprendre();
   }
-  // Accord coché à l'activation : il remplace un ancien retrait
+  // Accord coché à l'activation : il remplace un ancien retrait, et la question n'est pas reposée au premier tri
   async function noterAccord() {
     if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
+    if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
   }
 
   function panneau() {
@@ -712,7 +714,10 @@
   // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
   window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
+  let gmailEnCours = false; // double appui : un seul onglet Google
   async function gmailOn() {
+    if (gmailEnCours || window.jbTropTot?.("gmail", 2000)) return;
+    gmailEnCours = true;
     try {
       const r = await fetch(SERVEUR + "/gmail/lien", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
       const j = await r.json().catch(() => ({}));
@@ -720,6 +725,7 @@
       if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { window.open(j.url, "_blank"); toast("Termine dans ton navigateur, puis reviens ici"); }
       else location.href = j.url;
     } catch { toast("Pas de réseau, réessaie"); }
+    finally { gmailEnCours = false; }
   }
   // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
   // renvoie true si l'accès Gmail est coupé (ou n'existait pas), false si le serveur ou Google n'a pas répondu
@@ -775,6 +781,7 @@
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
     document.body.appendChild(ov); try { lockScroll(); } catch {}
+    window.jbVerrouiller?.(); // le 2e toucher d'un double appui n'y coche ni ne ferme rien
     const fermer = () => { ov.remove(); try { unlockScroll(); } catch {} };
     ov.addEventListener("click", (e) => { if (e.target.closest("[data-cpx=fermer]")) fermer(); });
     return { ov, fermer, $: (s) => ov.querySelector(s) };
@@ -875,7 +882,12 @@
     if (quoi === "beta" || (!quoi && beta)) return offreBeta(true);
     return offre(true);
   }
+  let offreEnCours = false; // double appui : une seule feuille
   async function offre(apercuSeul) {
+    if (offreEnCours) return; offreEnCours = true;
+    try { await offreOuvrir(apercuSeul); } finally { offreEnCours = false; }
+  }
+  async function offreOuvrir(apercuSeul) {
     if (!apercuSeul) await lire();
     if (!apercuSeul && betaLibre()) return offreBeta();
     // 25/12/2026 4e passe : essai en cours = écran court de l'essai, pas celui du pass à acheter
@@ -1068,7 +1080,7 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-cpp]"); if (!b) return;
     e.preventDefault();
-    if (b.dataset.cpp === "offre") offre();
+    if (b.dataset.cpp === "offre" && !window.jbTropTot?.("offre", 800)) offre();
     if (b.dataset.cpp === "choix-arret") choisirArret();
     if (b.dataset.cpp === "relancer") relancerAgent();
     if (b.dataset.cpp === "couts") couts();

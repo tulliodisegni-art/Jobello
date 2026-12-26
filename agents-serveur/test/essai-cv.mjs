@@ -66,11 +66,16 @@ for (const l of ["Graphiste, Nantes", "Vendeuse à Nantes", "Vendeuse, Permis B"
   assert.ok(r.split("\n").includes(l), l + "\n" + r);
   assert.ok(r.includes(T), l);
 }
-for (const l of ["Infirmière", "Assistante de direction", "Office assistant"]) assert.ok(!tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).split("\n").includes(l), l);
+// 26/12/2026 : un intitulé suivi d'un mot de plus (ville, permis) n'est jamais remplacé
+for (const l of ["Vendeuse Nantes", "Comptable Saint-Nazaire", "Chauffeur VL et PL", "Cariste Rouen", "Vendeuse confirmée"]) {
+  const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
+  assert.ok(r.split("\n").includes(l), l + "\n" + r); assert.ok(r.includes(T), l);
+}
+for (const l of ["Aide-soignante", "Aide à domicile", "Chargée de communication", "Élève ingénieur", "Assistante sociale", "Infirmière", "Assistante de direction", "Office assistant"]) assert.ok(!tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).split("\n").includes(l), l);
 /* Majuscules : sigles gardés, un seul mot non touché */
 const casseTitre = new Function("state", bloc("const CV_SIGLES", "/* Qui je suis, en une") + "return casseTitre;")(state);
 for (const [a, b] of [["CHU DE NICE", "CHU de Nice"], ["CHARGÉE DE COMMUNICATION", "Chargée de communication"], ["AGENT SNCF", "Agent SNCF"], ["AIDE-SOIGNANTE EN EHPAD", "Aide-soignante en EHPAD"],
-  ["DÉVELOPPEUR PHP", "Développeur PHP"], ["CHARGÉ DE MISSION RSE", "Chargé de mission RSE"], ["PDG", "PDG"], ["AESH", "AESH"], ["McDonald équipier", "McDonald équipier"]]) assert.equal(casseTitre(a), b, a);
+  ["DÉVELOPPEUR PHP", "Développeur PHP"], ["CHARGÉ DE MISSION RSE", "Chargé de mission RSE"], ["PDG", "PDG"], ["INFIRMIÈRE", "Infirmière"], ["COMPTABLE", "Comptable"], ["BAC PRO ASSP", "BAC pro ASSP"], ["ASSP", "ASSP"], ["SNCF", "SNCF"], ["EHPAD", "EHPAD"], ["AESH", "AESH"], ["McDonald équipier", "McDonald équipier"]]) assert.equal(casseTitre(a), b, a);
 // PDF : la première réalisation n'est pas prise pour la société
 const { docBlocks } = new Function("normTxt", "state", bloc("const CV_RUB1", "/* Ce qu'on sait de la société") + bloc("const CV_ACTION", "function paperHTML(") + "return { docBlocks };")(normTxt, state);
 const styles = (role, l1) => docBlocks("Clara\nMétier\nEXPÉRIENCE PROFESSIONNELLE\n" + role + "\n" + l1 + "\nSuivi du budget", "cv").slice(-2).map((b) => b.k);

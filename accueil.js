@@ -436,6 +436,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       ${etu() && PE() ? `<div class="field"><span class="lbl">${F.objectif === "stage" ? "Ton stage" : "Ton alternance"} : quand, combien de temps, à quel rythme</span><p class="fi-note">Tes CV et tes lettres le diront tout seuls, et se mettront à jour si tu changes les dates.</p>${PE().html(F.periodes, () => { garder(); draw(); }, F.objectif)}</div>` : ""}
       <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", F.trajetMax === "40 min à 1 h" ? ["", F.trajetMax, ...TRAJET.slice(1)] : TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 1 900 € net par mois")}</div>
+      ${etu() ? "" : `<p class="fi-note" id="fi-salaire-dit" role="status">${esc(window.jbSalaireDit?.(F.salaire) || "")}</p>`}
       ${champ("eviter", "Ce que tu ne veux pas (métiers, secteurs, mots dans les annonces)", "ex. travail de nuit, démarchage")}
       <div class="field"><label for="fi-jamaisContacter">Entreprises à ne jamais contacter</label><textarea id="fi-jamaisContacter" data-fi="jamaisContacter" rows="2" placeholder="ex. une société à éviter">${esc(F.jamaisContacter)}</textarea><p class="fi-note">Une par ligne, ou séparées par des virgules. Leurs offres ne te seront pas proposées, et ton agent ne leur enverra rien. Ton employeur actuel n'est pas exclu tout seul : ajoute-le ici si tu veux.</p></div>`;
     if (st === I_COMPTES) return `<p class="fi-lead">${appliMobile() ? "Coche les sites où tu as déjà un compte : Jobolino s'en sert pour te proposer les bonnes offres et te rappeler où postuler. Il ne te demande jamais tes mots de passe." : "Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur."}</p>
@@ -505,6 +506,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (t.id === "fi-photo-in" && e.type === "change") return photo(t.files[0]);
     if (t.dataset?.fi === "email" && e.type === "change") t.value = t.value.trim().toLowerCase();
     if (t.dataset?.fi) { F[t.dataset.fi] = t.dataset.fi === "voiture" ? (t.value === "oui" ? true : t.value === "non" ? false : null) : t.value; if (e.type === "change") { garder(); if (["titre", "metierActuel"].includes(t.dataset.fi)) verifierMetier(t.value); majProps(); } }
+    if (t.dataset?.fi === "salaire") { const n = ovEl.querySelector("#fi-salaire-dit"); if (n) n.textContent = window.jbSalaireDit?.(t.value) || ""; }
     if (t.dataset?.fi === "telephone") { const n = ovEl.querySelector("#fi-tel-note"); if (n && (e.type === "change" || !telDouteux(t.value))) n.hidden = !telDouteux(t.value); }
     if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); if (t.dataset.fiCoche === "reconversion" && e.type === "change") { reconvertir(t.checked); garder(); draw(); } if (t.dataset.fiCoche === "tempsPartiel" && e.type === "change") draw(); }
     if (e.type === "input" && (t.dataset?.fi || t.dataset?.fiJob)) garderBientot();
@@ -528,6 +530,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     const d = t.dataset;
     if (d.fiProp) return repondreProp(d);
     if (d.fiGo) {
+      // 26/12/2026 : le 2e appui d'un double appui ne saute pas l'étape suivante (ni n'enregistre sans la voir)
+      if (d.fiGo !== "fermer" && window.jbTropTot?.("fiche")) return;
       if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(!window.JB_NATIVE && innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
       if (d.fiGo === "enregistrer") return enregistrer(t);
       ovEl.querySelectorAll("[data-fi-new]").forEach((i) => { if (i.value.trim()) ajout(i.dataset.fiNew); });

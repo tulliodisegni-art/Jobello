@@ -226,13 +226,14 @@
       <ul class="rj-recap">
         ${li("🔎", depuis ? `<b>La veille</b> reprend et ${depuis === min15 ? "revérifie les 15 derniers jours" : `rattrape les offres manquées depuis le ${esc(dayFr(depuis))}`}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
         ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
-        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(remise(c))).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
+        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(remise(c))).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : ${n > 1 ? "touche « Tout reprendre » dans « Mes agents », ou reprends-les un par un depuis leur fiche." : "touche « Reprendre » dans « Mes agents » pour le faire partir."}`) : ""; })()}
         ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
         ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
         ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}
       </ul>
       ${a.etat === "arrete" && a.avant ? `<label class="rj-opt" style="margin-top:10px"><input type="checkbox" id="rj-reabo"><div><b>💳 Me réabonner à ${esc(nomFormule(a.avant))}</b><span>Tu avais arrêté ton abonnement. Sans cette case, tu restes en Gratuit.</span></div></label>` : ""}
       <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-rj="go">▶ C'est reparti</button><button type="button" class="ghost" data-act="close">Pas maintenant</button></div></div>`, "recherche");
+    window.jbVerrouiller?.(); // double appui sur « Relancer mon agent » : la feuille reste ouverte
   }
   async function reprendre() {
     const patch = { recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
