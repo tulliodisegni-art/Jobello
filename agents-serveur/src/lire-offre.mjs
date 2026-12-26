@@ -1,0 +1,25 @@
+// 26/12/2026 (Tullio, offre Sodern) : quand la personne prépare un dossier pour une offre proposée sans aucun texte,
+// l'appli demande ici sa description avant d'écrire le CV et la lettre (sinon Claude n'a que le titre du poste).
+// Seulement une offre de SA liste (alertes/jour) : ce n'est pas un lecteur de pages ouvert à tous.
+// Les règles de la veille s'appliquent (robots.txt, sites exclus, adresses internes refusées) : voir veille-sources.mjs.
+import { completer, creerLecteur } from "./veille-sources.mjs";
+
+export const MAX_PAR_HEURE = 30;
+const essais = new Map(); // owner -> instants des dernières demandes
+let lecteurPartage = null;
+
+export async function lireOffrePour(sb, owner, url, { lire, maintenant = Date.now } = {}) {
+  url = String(url || "");
+  if (!owner || url.length > 2000 || !/^https?:\/\//i.test(url)) return { ok: false, raison: "adresse" };
+  const t = maintenant(), recents = (essais.get(owner) || []).filter((x) => t - x < 3600e3);
+  if (recents.length >= MAX_PAR_HEURE) return { ok: false, raison: "trop" };
+  essais.set(owner, [...recents, t]);
+  if (essais.size > 5000) essais.delete(essais.keys().next().value);
+  const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "alertes/jour").maybeSingle();
+  if (error) throw new Error("alertes : " + error.message);
+  const o = (data?.data?.offres || []).find((x) => x && x.url === url);
+  if (!o) return { ok: false, raison: "inconnue" };
+  if (o.description) return { ok: true, description: String(o.description) };
+  const c = await completer(lire || (lecteurPartage ||= creerLecteur({ corpsMax: 3e6 })), { ...o, detail: undefined });
+  return c.description ? { ok: true, description: c.description, ville: c.ville || "" } : { ok: false, raison: "illisible" };
+}

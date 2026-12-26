@@ -7262,11 +7262,18 @@ async function prepDossier(url, btn, opt = {}) {
   try {
     btn.textContent = "Je lis l'offre…";
     liveStep("read", { text: o.jobId ? "J'ouvre l'offre complète sur Indeed…" : "Je reprends la description de l'offre…" });
-    const full = await jobText(o), desc = full || o.description || "";
+    const full = await jobText(o);
+    // 26/12/2026 (Sodern) : offre sans aucun texte : on va lire sa page avant d'écrire, et la carte la garde
+    if (!full && !o.description && !o.partage && window.jobelloLireOffre) {
+      liveStep("read", { text: "J'ouvre la page de l'offre pour lire son texte…" });
+      const lu = await window.jobelloLireOffre(o.url, ctl.signal);
+      if (lu) { o.description = lu.description; if (!o.ville && lu.ville) o.ville = lu.ville; }
+    }
+    const desc = full || o.description || "";
     const words = desc.split(/\s+/).filter(Boolean).length, nMots = words + (words > 1 ? " mots" : " mot");
     // lien ou PDF partagé dont l'appli n'a que quelques mots : l'annonce n'a pas été lue, on le dit (26/12/2026)
     const nonLue = !!o.partage && !full && words < 50;
-    liveStep("read", { text: nonLue ? "Je n'ai pas pu lire l'annonce." : full ? `Offre complète lue sur Indeed : ${nMots}.` : desc ? `Description enregistrée utilisée : ${nMots}.` : "Texte complet indisponible : je me base sur le titre du poste." });
+    liveStep("read", { text: nonLue ? "Je n'ai pas pu lire l'annonce." : full ? `Offre complète lue sur Indeed : ${nMots}.` : desc ? `Description de l'offre lue : ${nMots}.` : "Je n'ai pas pu lire le texte de l'offre (site illisible pour moi) : je me base sur le titre du poste. Ouvre « Voir l'annonce » pour vérifier." });
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
     liveStep("poste", { text: cvs.length ? `Claude lit l'offre et ${cvs.length > 1 ? `tes ${cvs.length} CV` : "ton CV"}…` : "Claude lit l'offre…" });

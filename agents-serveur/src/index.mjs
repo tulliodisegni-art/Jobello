@@ -30,6 +30,7 @@ import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
 import { veilleTous } from "./veille.mjs";
+import { lireOffrePour } from "./lire-offre.mjs";
 import { lireArret, lireProfil, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
 import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
@@ -363,6 +364,19 @@ http.createServer(async (req, res) => {
       if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
       res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
     } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
+  // Offre proposée sans texte : l'appli demande sa description avant de préparer le dossier (voir lire-offre.mjs)
+  if ((req.url || "").split("?")[0] === "/lire-offre") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const owner = await proprietaire(sb, req);
+      if (!owner) { res.writeHead(403, CORS).end(); return; }
+      dernierTravail = Date.now();
+      const r = await lireOffrePour(sb, owner, (await lireCorps(req, 4000)).url);
+      res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(r));
+    } catch (e) { console.error("lire-offre :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
   // « Créer le dossier de compétences » : l'appli prévient dès que la personne a touché le bouton (ou collé le lien)
