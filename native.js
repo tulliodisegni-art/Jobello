@@ -98,6 +98,25 @@
     return realOpen(url, target, features) || factice();
   };
 
+  // page d'un site d'emploi ouverte par-dessus l'appli (navigateur intégré) : on ferme et on revient dans Jobolino
+  /* 26/12/2026 : vue web intégrée (@capacitor/inappbrowser) qui signale chaque page atteinte : l'adresse où la personne
+     s'arrête remonte toute seule (siPage). Builds sans ce module : vue Safari (Browser), sans adresse. */
+  const VUE = { showToolbar: true, showURL: true, clearCache: false, clearSessionCache: false, mediaPlaybackRequiresUserAction: false,
+    closeButtonText: "Fermer", toolbarPosition: 0, showNavigationButtons: true, leftToRight: false, customWebViewUserAgent: null,
+    android: { allowZoom: true, hardwareBack: true, pauseMedia: true, isIsolated: true, successUrlPatterns: [] },
+    iOS: { allowOverScroll: true, enableViewportScale: true, allowInLineMediaPlayback: false, surpressIncrementalRendering: false, viewStyle: 2, animationEffect: 2, allowsBackForwardNavigationGestures: true } };
+  const viaSafari = (url) => { const B = plugin("Browser"); if (B && B.open) B.open({ url }).catch(() => realOpen(url, "_blank")); else realOpen(url, "_blank"); };
+  window.jobelloOuvrirPage = async (url, siPage) => {
+    const I = (Cap.isPluginAvailable && Cap.isPluginAvailable("InAppBrowser")) ? plugin("InAppBrowser") : null;
+    if (!I || !I.openInWebView) return viaSafari(url);
+    try {
+      try { await I.removeAllListeners(); } catch {}
+      if (siPage) await I.addListener("browserPageNavigationCompleted", (d) => { try { if (d && /^https?:\/\//i.test(d.url || "")) siPage(d.url); } catch {} });
+      await I.addListener("browserClosed", () => { try { I.removeAllListeners(); } catch {} });
+      await I.openInWebView({ url, options: VUE });
+    } catch { viaSafari(url); }
+  };
+
   /* ---------- liens touchés ---------- */
   document.addEventListener("click", (ev) => {
     const a = ev.target && ev.target.closest && ev.target.closest("a[href]");
