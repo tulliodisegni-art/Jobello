@@ -442,7 +442,13 @@
   const doublon = (x) => /déjà une candidature envoyée/i.test(x.e.raison || "");
   // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
   let tape = false;
-  const notee = (u) => { if (tape) return; collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u; };
+  // pages qu'on ne garde pas : sites qui refusent les robots (même liste que postuler.js) et pages de connexion
+  const PAS_ICI = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
+  const notee = (u) => {
+    if (tape) return;
+    try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname)) return; } catch { return; }
+    collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
+  };
   const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };
   let collee = ""; // adresse collée, gardée si la fenêtre se redessine
   function stopHTML(x, nom) {
