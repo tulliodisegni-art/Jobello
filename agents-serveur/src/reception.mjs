@@ -50,7 +50,7 @@ async function confirmer(lien) {
     const r2 = await fetch(action, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: champs });
     if (!r2.ok) return false;
     const fin = await r2.text();
-    return /(confirm|vérifi|verifi|validé|réussi|success)/i.test(fin) && !/(connexion|sign in|se connecter)/i.test(fin);
+    return /(a bien été confirmé|has been confirmed|a été validé|has been verified)/i.test(fin) && !/<form/i.test(fin);
   } catch (e) { console.error("transfert confirmation :", e.message); return false; }
 }
 
@@ -111,7 +111,7 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
             if (conf) {
               const ok = conf.lien ? await confirmer(conf.lien) : false;
               const { data: g } = await cp.from("gmail").select("transfert").eq("owner", owner).maybeSingle();
-              await cp.from("gmail").update({ transfert: { ...(g?.transfert || {}), code: conf.code, lien: ok ? "" : conf.lien, codeLe: new Date().toISOString(), confirmeAuto: ok }, maj: new Date().toISOString() }).eq("owner", owner);
+              await cp.from("gmail").update({ transfert: { ...(g?.transfert || {}), code: conf.code, lien: conf.lien, codeLe: new Date().toISOString(), confirmeAuto: ok }, maj: new Date().toISOString() }).eq("owner", owner);
               console.log("transfert", owner.slice(0, 8), ": confirmation Gmail reçue", ok ? "(confirmée)" : "(code gardé)");
               continue;
             }
