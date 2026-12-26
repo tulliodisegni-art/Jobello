@@ -110,5 +110,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AppleConnexionPlugin())
         bridge?.registerPluginInstance(ConnexionWebPlugin()) // « Continuer avec Google »
         bridge?.registerPluginInstance(WidgetPlugin()) // widgets de l'écran d'accueil (WidgetPont.swift)
+        bridge?.registerPluginInstance(AgentPagePlugin()) // candidature faite par le téléphone (AgentPage.swift)
     }
 }

@@ -1,8 +1,10 @@
 // La candidature faite par le Chrome de la personne, sans réseau ni clé : faux Claude, fausse base.
 // 1) le serveur dit qu'il est refusé (403) ; 2) /chrome/prendre et /chrome/pas (verrou, mauvais propriétaire, garde-fous) ;
-// 3) le code de l'extension (page.js, agent.js) sur le faux site, jusqu'à la page de confirmation. Aucun envoi réel.
+// 3) le code de l'extension (page.js, agent.js) sur le faux site, jusqu'à la page de confirmation ;
+// 4) le même avec le code du téléphone (telephone.js et le script qu'il injecte). Aucun envoi réel.
 process.env.AGENTS_ESSAI_LOCAL = "1";
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
@@ -102,7 +104,7 @@ async function serveur(lien, claude) {
     const r = await fetch(url + route, { method: "POST", headers: { authorization: "Bearer " + jeton, "content-type": "application/json", ...entetes }, body: JSON.stringify(corps) });
     return { statut: r.status, cors: r.headers.get("access-control-allow-origin"), ...(await r.json().catch(() => ({}))) };
   };
-  return { ...B, appel, fermer: () => srv.close() };
+  return { ...B, appel, url: url.replace(/\/chrome\/$/, ""), fermer: () => srv.close() };
 }
 const page = (url, texte = "", elements = []) => ({ url, titre: "Offre", cadres: [{ url, titres: [], texte, elements }] });
 const bouton = [{ ref: "e1", tag: "button", texte: "Envoyer ma candidature" }];
@@ -131,6 +133,44 @@ const rien = { captcha: false, champsSensibles: {} };
   S.fermer();
   console.log("✓ 2. prendre : verrou, mauvais propriétaire refusé");
 }
+
+// ---------- 2 bis. le téléphone : origines de l'appli, client « telephone », prise en main, arrêt ----------
+for (const origin of ["capacitor://localhost", "https://localhost"]) {
+  const S = await serveur("https://employeur.fr/offre", jamais_());
+  for (const faux of ["http://localhost", "https://localhost.pirate.example", "capacitor://pirate", "null"]) assert.equal((await S.appel("prendre", {}, "moi", { origin: faux })).statut, 403, faux);
+  assert.equal((await S.appel("prendre", { client: "telephone" }, "pirate", { origin })).statut, 403, "le jeton reste exigé");
+  const p = await S.appel("prendre", { client: "telephone" }, "moi", { origin });
+  assert.deepEqual([p.statut, p.cors, !!p.envoiId], [200, origin, true], origin);
+  assert.match(S.docs.find((d) => d.path === "direct/c1").data.journal[0].t, /sur ton téléphone/);
+  const r = await S.appel("pas", { envoiId: p.envoiId, client: "telephone", abandon: true }, "moi", { origin });
+  assert.equal(r.fin.resultat, "annulee");
+  assert.deepEqual([S.fiche().envoi.statut, S.fiche().envoi.action], ["bloquee", "navigateur"], "appli quittée : elle attend toujours");
+  S.fermer();
+}
+function jamais_() { return fauxClaude(() => { throw new Error("Claude ne doit pas être appelé"); }); }
+{ const S = await serveur("https://employeur.fr/offre", jamais_());
+  const { envoiId } = await S.appel("prendre", { client: "telephone" });
+  const r = await S.appel("pas", { envoiId, main: true });
+  assert.equal(r.fin.resultat, "bloquee");
+  assert.deepEqual([S.fiche().envoi.statut, S.fiche().envoi.action], ["bloquee", "main"], "prise en main : jamais reprise d'office");
+  assert.equal((await S.appel("prendre", {})).rien, true);
+  S.fermer();
+}
+for (const [quoi, action] of [["abandon", "navigateur"], ["main", "main"]]) { // arrêt pendant que Claude réfléchit : aucun clic
+  let repondre, appele; const attend = new Promise((ok) => (appele = ok));
+  const S = await serveur("https://employeur.fr/offre", fauxClaude(() => new Promise((ok) => { repondre = ok; appele(); })));
+  const { envoiId } = await S.appel("prendre", { client: "telephone" });
+  const enVol = S.appel("pas", { envoiId, page: { url: "https://employeur.fr/offre", cadres: [{ url: "https://employeur.fr/offre", elements: [{ ref: "e1", tag: "button", texte: "Envoyer ma candidature" }] }] }, signaux: {} });
+  await attend;
+  assert.equal((await S.appel("pas", { envoiId, [quoi]: true })).ok, true);
+  repondre(rep(tu("cliquer", { ref: "e1" })));
+  const r = await enVol;
+  assert.ok(r.fin && !r.actions, quoi);
+  assert.equal(S.fiche().envoi.clic, undefined, "aucun clic noté");
+  assert.equal(S.fiche().envoi.action, action);
+  S.fermer();
+}
+console.log("✓ 2 bis. appli acceptée, client telephone, prise en main et arrêt");
 
 // ---------- 3. /chrome/pas : garde-fous ----------
 const jamais = fauxClaude(() => { throw new Error("Claude ne doit pas être appelé"); });
@@ -296,6 +336,65 @@ console.log("✓ 3 ter. autre domaine : arrêt sans appeler Claude");
   assert.match(recu[0], /Marie/); assert.match(recu[0], /filename="CV Marie\.pdf"/, "PDF joint"); assert.match(recu[0], /%PDF-1\.4/);
   assert.match(recu[0], /name="rgpd"/); assert.doesNotMatch(recu[0], /name="news"/, "newsletter refusée par le code");
   assert.equal(S.fiche().statut, "envoyee"); assert.ok(fermes >= 1, "onglet fermé");
-  S.fermer(); await browser.close();
+  S.fermer();
   console.log("✓ 4. l'extension va jusqu'à la page de confirmation (faux site, aucun envoi réel)");
+
+  // ---------- 5. le téléphone : telephone.js et SON script injecté ; le module natif est remplacé par Playwright ----------
+  const T = await serveur(SITE + "/offre", claude);
+  let tel, cadresTel = new Map(), ouvert = 0, ferme = 0, dernierScript = "";
+  const messages = [], ecoute = {};
+  const P = {
+    possible: async () => ({ ok: true }),
+    addListener: (nom, f) => (ecoute[nom] = f),
+    async open({ url, script }) {
+      ouvert++; dernierScript = script;
+      tel = await context.newPage();
+      await tel.exposeBinding("jbBonjour", ({ frame }, m) => { if (frame === tel.mainFrame()) cadresTel.clear(); cadresTel.set(m.bonjour, frame); });
+      await tel.addInitScript(`window.webkit={messageHandlers:{jbAgent:{postMessage:(m)=>window.jbBonjour(m)}}};\n${script}`);
+      await tel.goto(url);
+    },
+    async etat() {
+      await tel.waitForLoadState("load");
+      return { url: tel.url(), titre: await tel.title(), charge: true, cadres: [...cadresTel].filter(([, f]) => !f.isDetached()).map(([id, f]) => ({ id, principal: f === tel.mainFrame() })) };
+    },
+    async appel({ cadre, fonction, args }) { return { valeur: await cadresTel.get(cadre).evaluate(([f, a]) => window.jbAppel(f, a), [fonction, args]) }; },
+    async close() { ferme++; await tel?.close(); },
+  };
+  const surFond = {};
+  globalThis.window = { JB_AGENT_PAGE: P, JB_SERVEUR: T.url, JB_MODULES: new URL("../../extension-chrome/", import.meta.url).href,
+    jobelloSupa: () => ({ sb: { auth: { getSession: async () => ({ data: { session: { access_token: "moi" } } }) } } }) };
+  globalThis.document = { visibilityState: "visible", addEventListener: (n, f) => (surFond[n] = f) };
+  globalThis.toast = (t) => messages.push(t);
+  new Function(readFileSync(new URL("../../telephone.js", import.meta.url), "utf8"))();
+  const avant = recu.length;
+  await window.jobelloTelephone.lancer();
+  assert.equal(messages.at(-1), "Candidature envoyée ✓", messages.join(" | "));
+  assert.equal(recu.length, avant + 1, "une seule fois");
+  assert.match(recu.at(-1), /filename="CV Marie\.pdf"/); assert.doesNotMatch(recu.at(-1), /name="news"/);
+  assert.deepEqual([T.fiche().statut, T.fiche().envoi.via], ["envoyee", "Agent Coach+ (ton téléphone)"]);
+  assert.deepEqual([ouvert, ferme], [1, 1]);
+  assert.match(dernierScript, /function jbLire[\s\S]*function jbSignaux[\s\S]*function jbAgir/, "le script de l'extension, tel quel");
+  T.fermer();
+
+  // appli quittée, puis « Prendre la main » : arrêt, rien d'envoyé
+  for (const [quoi, action] of [["fond", "navigateur"], ["prise", "main"]]) {
+    cadresTel = new Map();
+    const U2 = await serveur(SITE + "/offre", fauxClaude(() => {
+      if (quoi === "fond") { document.visibilityState = "hidden"; surFond.visibilitychange(); } else ecoute.prise();
+      return rep(tu("cliquer", { ref: "e1" }));
+    }));
+    window.jobelloSupa = () => ({ sb: { auth: { getSession: async () => ({ data: { session: { access_token: "moi" } } }) } } });
+    window.JB_SERVEUR = U2.url;
+    new Function(readFileSync(new URL("../../telephone.js", import.meta.url), "utf8"))();
+    const n = recu.length, fermees = ferme;
+    await window.jobelloTelephone.lancer();
+    await new Promise((ok) => setTimeout(ok, 300));
+    assert.equal(recu.length, n, quoi);
+    assert.deepEqual([U2.fiche().statut, U2.fiche().envoi.statut, U2.fiche().envoi.action, U2.fiche().envoi.clic], ["a_envoyer", "bloquee", action, undefined], quoi);
+    assert.equal(ferme > fermees, quoi === "fond", "prise en main : la page reste ouverte");
+    document.visibilityState = "visible";
+    U2.fermer();
+  }
+  await browser.close();
+  console.log("✓ 5. le téléphone envoie avec le même script, s'arrête quand on quitte ou qu'on prend la main");
 }

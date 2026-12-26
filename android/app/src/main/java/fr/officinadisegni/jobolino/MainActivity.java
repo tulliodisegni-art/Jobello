@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         convertirPartage(getIntent());
         registerPlugin(WidgetPlugin.class); // widget de l'écran d'accueil
+        registerPlugin(AgentPagePlugin.class); // candidature faite par le téléphone
         super.onCreate(savedInstanceState);
     }
 

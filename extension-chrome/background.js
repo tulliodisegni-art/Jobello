@@ -6,7 +6,8 @@ import { jbLire, jbSignaux, jbAgir, SANS_ROBOT, CADRES_IGNORES } from "./page.js
 import { faireCandidature } from "./agent.js";
 
 const ALARME = "jobolino-agent";
-const PRESENCE_MS = 6 * 3600e3;
+// toutes les 5 minutes : l'appli du téléphone ne propose de faire la candidature que si cet ordinateur ne donne plus signe de vie
+const PRESENCE_MS = 5 * 60e3;
 const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function regler() {
