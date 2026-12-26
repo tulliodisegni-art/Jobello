@@ -1258,8 +1258,8 @@ const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 /* Message avec « Annuler », à part : un autre message ne l'efface pas. 26/12/2026 (Tullio) : il restait 20 s et cachait ce qu'il y a
    dessous. Maintenant : 6 s ; seul le bouton capte le doigt (le reste du message laisse passer le toucher) ; et il s'en va dès qu'on
-   touche ailleurs. Lecteur d'écran : il est écrit dans une zone « status » déjà présente, le focus va sur « Annuler », et les 6 s ne
-   comptent qu'une fois le focus parti (un toucher ou un défilement ailleurs le fait partir). */
+   touche ailleurs. Lecteur d'écran : il est écrit dans une zone « status » déjà présente, il est annoncé ; si le lecteur d'écran se pose sur « Annuler »,
+   les 6 s ne comptent qu'une fois le focus parti. Pas de focus d'office : sinon le message resterait affiché sans fin. */
 function toastAnnuler(t, annuler) {
   document.getElementById("toast-annuler")?.__fermer?.();
   const el = document.createElement("div"); el.id = "toast-annuler"; el.className = "toast";
@@ -1284,7 +1284,6 @@ function toastAnnuler(t, annuler) {
     catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); btn.disabled = false; compter(); }
   };
   ($("#zone-annuler") || document.body).appendChild(el);
-  setTimeout(() => { if (el.isConnected) btn.focus({ preventScroll: true }); }, 100); // le temps que le message soit annoncé
   // Le toucher qui a lancé la suppression est déjà passé : on n'écoute les suivants qu'après.
   // « click » et pas « pointerdown » : faire défiler la liste du doigt ne doit pas faire partir « Annuler »
   setTimeout(() => { if (el.isConnected) { document.addEventListener("click", ailleurs, true); GESTES.forEach((n) => document.addEventListener(n, lacher, { capture: true, passive: true })); } }, 0);
