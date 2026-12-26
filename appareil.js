@@ -20,7 +20,8 @@
     }
     if (p === "ios") {
       const S = plugin("SecureStorage");
-      const r = await S.internalGetItem({ prefixedKey: CLE });
+      let r = null;
+      try { r = await S.internalGetItem({ prefixedKey: CLE }); } catch (e) { r = null; }   // clé absente : on la crée
       if (r && r.data) return r.data;
       // iOS 15.0 à 15.3 : pas de crypto.randomUUID
       const v = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
