@@ -292,6 +292,27 @@
   // 25/12/2026 4e passe : « Arrêter mon agent » / « Tout arrêter » (ou pause) : plus de reprise toute seule, seulement à la main
   const arretee = async () => { const p = (await reread("profil/main")) || state.profil; return ["pause", "arret"].includes(p && p.recherche && p.recherche.mode); };
   const enTri = (url) => !!deck && deck.garde.some((o) => o.url === url); // encore dans le tri (↶ possible) : pas préparée
+  /* 26/12/2026 (Tullio) : quand Coach+ va envoyer le dossier, pas de fiche après la préparation : on arrive sur « Mes agents ».
+     « Dossier seulement », agent arrêté ou veille : la fiche s'ouvre comme avant. */
+  const partira = (g) => !!(g && !g.sansEnvoi && window.jobelloCoachPlus && window.jobelloCoachPlus() && !retenu() && !(window.jobelloAgentArrete && window.jobelloAgentArrete()));
+  let versDirect = ""; // lien du dernier dossier prêt à montrer en direct
+  async function voirAgents() {
+    const url = versDirect; if (!url) return;
+    const cur = await reread(GK);
+    // encore des dossiers à préparer ici : on attend le dernier
+    if (fraiches(cur && cur.liste).some((x) => aFaire(x) && !enPause(x.url) && !enTri(x.url) && !(x.prend && x.prend.qui !== appareil && Date.now() - new Date(x.prend.le).getTime() < PRISE))) return;
+    if (versDirect !== url) return; versDirect = "";
+    try { render(); } catch {}
+    // « Mes agents » ne montre la candidature qu'une fois confiée (coachplus.js, une seconde ou deux après) : on attend un peu
+    let c = null;
+    for (let i = 0; i < 30; i++) { c = state.cands.find((x) => x.lien === url); if (c && c.envoi && c.envoi.statut) break; await new Promise((ok) => setTimeout(ok, 300)); }
+    const dv = document.getElementById("dv-ov");
+    if (!c || (dv && !dv.hidden)) return;
+    const titre = `Dossier prêt · ${c.entreprise || c.poste}`;
+    // pas confiée (pas de CV, doublon…) : la fiche, comme avant, pour voir pourquoi
+    if (c.envoi && c.envoi.statut && window.jobelloDirect) ouvrirSansEcraser(() => window.jobelloDirect(), titre);
+    else ouvrirSansEcraser(() => openCand(c.id), titre);
+  }
   async function reprendreGardees(manuel) {
     if (reprend || !ready() || document.hidden || typeof prepDossier !== "function") return;
     if (typeof sansCle === "function" && sansCle()) { // sans clé : la file demandes/dossiers s'en charge
@@ -321,9 +342,10 @@
         if (!offerByUrl(g.url) && g.offre) { try { lastOffers.push({ ...g.offre }); } catch {} }
         const reste = L.filter(aFaire).length;
         if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
-        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1 })) || "erreur"; } catch {}
+        const direct = partira(g);
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1, direct })) || "erreur"; } catch {}
         const c = state.cands.find((x) => x.lien === g.url);
-        if (c) { await majGardee(g.url, (x) => { x.cand = c.id; delete x.prend; }); continue; }
+        if (c) { if (direct && r === "ok") versDirect = g.url; await majGardee(g.url, (x) => { x.cand = c.id; delete x.prend; }); continue; }
         if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
         if (r === "annule") { // « Arrêter » : celle-ci et les suivantes reviennent dans le tri, comme avant
           await ecrireGardees((L2) => L2.forEach((x) => { if (aFaire(x)) { x.abandon = "arret"; delete x.prend; enPrep.delete(x.url); } }));
@@ -332,7 +354,7 @@
         await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
         break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
       }
-    } catch {} finally { reprend = false; if (manuel === true) drawPanel(); }
+    } catch {} finally { reprend = false; if (manuel === true) drawPanel(); voirAgents().catch(() => {}); }
   }
   window.jobelloReprendreGardees = reprendreGardees;
   /* 25/12/2026 (4e passe) : une offre notée dans demandes/gardees, préparée tout de suite (« Préparer mon dossier », Partager).
@@ -344,9 +366,11 @@
       const g = fraiches(gardDoc && gardDoc.liste).find((x) => x.url === url && aFaire(x));
       if (g && g.prend && g.prend.qui !== appareil && Date.now() - new Date(g.prend.le).getTime() < PRISE) { toast("Ce dossier se prépare déjà sur un autre appareil."); return "attente"; }
       try { await majGardee(url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; }); } catch {}
-      try { r = (await prepDossier(url, btn)) || "erreur"; } catch {}
+      const direct = partira(g);
+      try { r = (await prepDossier(url, btn, { direct })) || "erreur"; } catch {}
       const o = offerByUrl(url), c = state.cands.find((x) => x.lien === url) || (o && dejaSuivie(o));
       if (c) r = "ok";
+      if (c && direct) versDirect = url;
       try {
         await majGardee(url, (x) => {
           delete x.prend;
@@ -355,7 +379,7 @@
       } catch {}
       if (c || r === "annule") enPrep.delete(url);
       return r;
-    } finally { reprend = false; if (r === "ok") setTimeout(reprendreGardees, 1500); }
+    } finally { reprend = false; if (r === "ok") setTimeout(reprendreGardees, 1500); voirAgents().catch(() => {}); }
   }
   const trouverOffre = (url) => { if (offerByUrl(url)) return offerByUrl(url); const d = (state.demandes?.liste || []).find((x) => x.url === url); if (d && d.offre) lastOffers.push({ ...d.offre, url }); return offerByUrl(url); };
   // Bouton « Préparer mon dossier » (Offres, accueil) : noté avant, pour reprendre si l'appli est fermée pendant que Claude écrit
@@ -721,7 +745,7 @@
     return r;
   };
   // lance = « Réessayer ⚡ » : la page de la tâche Claude s'ouvre en même temps (lien), la fiche repasse en « valide »
-  async function agAction(a, id, lance, btn) {
+  async function agAction(a, id, lance, btn, adresse) {
     const c = cand(id); if (!c) return;
     if (a === "confier") {
       if (!confirm(`Confier cette candidature à ton agent Coach+ ? ${cfg.valider ? "Il attendra ton OK avant de l'envoyer" : "Il l'enverra"}${c.entreprise ? " à " + c.entreprise : ""}, avec ton CV et ta lettre.`)) return;
@@ -742,6 +766,13 @@
     // 25/12/2026 (audit externe) : si l'enregistrement échoue (coupure), la fiche reprend son état d'avant au lieu d'afficher « envoyée »
     const copie = structuredClone(c), remettre = () => { Object.keys(c).forEach((k) => delete c[k]); Object.assign(c, copie); try { render(); } catch {} };
     if (["ok", "retry", "reprendre"].includes(a)) c.decision = "continuer"; // 25/12/2026 4e passe : relancée à la main
+    // 26/12/2026 : adresse collée par la personne : l'agent repartira de cette page (l'ancienne est gardée)
+    if (a === "retry" && adresse) {
+      c.lienOrigine = c.lienOrigine || c.lienPostuler || c.lien || "";
+      c.lienPostuler = adresse;
+      c.envoi = { ...c.envoi, page: adresse, reprise: adresse, parToi: false };
+      c.historique = [...(c.historique || []), { date: todayISO(), texte: "Agent relancé à partir de " + new URL(adresse).hostname.replace(/^www\./, "") }];
+    }
     // Annuler l'envoi : la candidature passe en pause (l'agent du serveur s'arrête à sa prochaine étape s'il travaillait dessus)
     if (a === "pause") {
       const le = new Date().toISOString(); // annuleLe : date que la garde de synchro Coach+ compare (synchro-coachplus-garde.sql)
@@ -784,6 +815,30 @@
       if (lancerMode() && !lance && !["stop", "fait", "pause"].includes(a)) setTimeout(() => { try { drawPanel(); document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); } catch {} }, 300);
     } else remettre();
   }
+
+  /* 26/12/2026 : boutons de la fenêtre « À toi » (direct.js) quand l'agent est bloqué : "fait" (envoyée par la personne)
+     ou "retry" (relancer). Renvoie vrai si c'est enregistré. Un seul clic, et la fiche est relue avant : rien ne part deux fois. */
+  // même liste que le serveur (agents-serveur/src/navigateur.mjs)
+  const SANS_ROBOT = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
+  const enBouton = new Set();
+  window.jobelloApresBlocage = async (a, id, saisie) => {
+    if (enBouton.has(id) || !cand(id)) return false;
+    enBouton.add(id);
+    try {
+      let adresse = String((a === "retry" && saisie) || "").trim();
+      if (adresse) {
+        let u = null; try { u = /^https?:\/\/\S+$/i.test(adresse) ? new URL(adresse) : null; } catch {}
+        if (!u) { toast("Cette adresse n'est pas valable : elle doit commencer par https://"); return false; }
+        if (SANS_ROBOT.test(u.hostname.replace(/\.+$/, ""))) { toast("Ce site n'accepte pas les robots : colle l'adresse du site de l'employeur, ou laisse vide."); return false; }
+        adresse = u.href;
+      }
+      let d = null; try { const s = await relire(state.db.collection("candidatures").doc(id)); d = s.exists ? s.data() : null; } catch { toast("Pas enregistré : vérifie ta connexion"); return false; }
+      if (!d || d.statut !== "a_envoyer" || !d.envoi || d.envoi.statut !== "bloquee") { toast("Cette candidature a changé entre-temps : regarde sa fiche."); return false; }
+      await agAction(a, id, false, null, adresse);
+      const c = cand(id);
+      return !!c && (a === "fait" ? c.statut === "envoyee" : !c.envoi || c.envoi.statut !== "bloquee");
+    } finally { enBouton.delete(id); }
+  };
 
   /* ---------- Branchements ---------- */
   document.addEventListener("click", (e) => {

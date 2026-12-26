@@ -7,7 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
-import { gardeSesTaches, reglagesMails } from "./proprio.mjs";
+import { gardeSesTaches } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
@@ -271,7 +271,8 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   if (!mode) return { ignore: "veille arrêtée, en pause, ou pas son jour" };
   if (deja && mode !== "active") return { ignore: "veille " + mode + " : déjà passée aujourd'hui" };
   const postes = postesDe(profil, mode);
-  if (!profil.fiche?.faite || !postes.length) return { ignore: "fiche incomplète" };
+  // 26/12/2026 : un profil d'avant la fiche guidée (aucune fiche du tout) mais avec ses postes est cherché aussi ; une fiche commencée doit être finie
+  if ((!profil.fiche?.faite && profil.fiche) || !postes.length) return { ignore: "fiche incomplète" };
   const cv = cvDeBase(L.filter((d) => d.col === "documents"), profil);
   // budget du jour atteint : pas de Claude, note par mots-clés
   const ia = !!client && profil.accordIA?.ok === true && profil.accordIA?.veille === true && !!cv && cv.texte.length >= 200 && budget.depense < budget.max;
@@ -366,11 +367,12 @@ export function quotaPassage(dejaNotees, maintenant = new Date(), max = MAX_NOTE
   return Math.ceil(Math.max(0, max - dejaNotees) / (h < 12 ? 3 : h < 17 ? 2 : 1));
 }
 
-// Le compte de Tullio reste à sa veille Claude tant que coachplus.config.proprio_par_appli n'est pas vrai ; base muette : on saute
-const TULLIO = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2";
+/* 26/12/2026 (Tullio : « toutes les offres sont sur France Travail, alors que j'avais du Safran ») : la veille ne fait que
+   proposer des offres (rien n'est envoyé) : elle tourne aussi pour son compte, à côté de sa veille Claude. Ses mails, réponses
+   et relances restent à ses tâches Claude tant que coachplus.config.proprio_par_appli est faux (accesMails, proprio.mjs).
+   Base muette (réglage illisible) : on saute, comme avant. */
 async function veilleOuverte(cp, owner) {
-  if ((await gardeSesTaches(cp, owner)) !== false) return false;
-  return owner !== TULLIO || (await reglagesMails(cp))?.proprioParAppli === true;
+  return (await gardeSesTaches(cp, owner)) !== null;
 }
 
 export async function veilleTous(sb, { client = new Anthropic(), lire = creerLecteur(), maintenant = () => new Date(), actif = () => {}, distance } = {}) {
@@ -396,7 +398,7 @@ export async function veilleTous(sb, { client = new Anthropic(), lire = creerLec
     if (l.jour === auj) duJour.set(l.owner, l);
   }
   const personnes = (await tousLesProfils(sb))
-    .filter((p) => p.data?.fiche?.faite && (p.data.postes || []).length && p.data.veille?.active !== false && modeDe(p.data, maintenant()))
+    .filter((p) => (p.data?.fiche?.faite || (p.data && !p.data.fiche)) && (p.data.postes || []).length && p.data.veille?.active !== false && modeDe(p.data, maintenant()))
     .filter((p) => maintenant().getTime() - (dernier.get(p.owner) || 0) >= ECART_H * 3600e3)
     .sort((a, b) => (dernier.get(a.owner) || 0) - (dernier.get(b.owner) || 0));
   // ce qui a déjà été dépensé aujourd'hui chez Claude, tous comptes confondus, puis tenu à jour pendant le passage

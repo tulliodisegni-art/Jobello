@@ -6320,6 +6320,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     const voir = () => openCand(id, null, { ...(state.cands.find((x) => x.id === id) || c), id });
     // ce dossier est déjà à l'écran : pas de bandeau par-dessus
     if (!$("#overlay").hidden && editing?.id === id && (sheetKind === "candsum" || sheetKind === "dossier")) { live = null; drawLive(); }
+    else if (opt.direct) {} // Coach+ : pas de fiche, postuler.js ouvre « Mes agents »
     else if (opt.sansOuvrir) ouvrirSansEcraserBandeau(voir, `Dossier prêt · ${c.entreprise || c.poste}`); else ouvrirSansEcraser(voir, `Dossier prêt · ${c.entreprise || c.poste}`);
     return "ok";
   } catch (e) {

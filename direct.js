@@ -132,6 +132,8 @@
   .ts-feuille .ts-go{display:block;width:100%;text-align:center;text-decoration:none;min-height:54px;padding:14px;border:0;border-radius:18px;background:#f2a65a;color:#2a1700;font-family:inherit;font-weight:800;font-size:1rem;line-height:1.2;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
   .ts-feuille .ts-2{display:block;width:100%;text-align:center;text-decoration:none;min-height:48px;padding:12px;border-radius:12px;background:transparent;border:1px solid var(--line);color:var(--fg);font-family:inherit;font-weight:600;font-size:1rem;line-height:1.2;margin:0 0 8px;box-sizing:border-box;cursor:pointer}
   .ts-feuille .ts-aide{font-size:.8125rem;color:var(--muted);line-height:1.4;margin:2px 2px 10px}
+  .ts-feuille .ts-lbl{display:block;font-size:.875rem;font-weight:600;margin:6px 2px 4px}
+  .ts-feuille .ts-adr{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin:0 0 4px}
   .ts-feuille .ts-non{display:block;margin:4px auto 0;background:none;border:0;color:var(--muted);font-family:inherit;font-weight:600;font-size:.875rem;padding:10px 16px;cursor:pointer}
   @keyframes tsf{from{opacity:0}to{opacity:1}}@keyframes tsm{from{transform:translateY(100%)}to{transform:none}}
   .bu-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin:0 0 6px}.bu-stops .tl-stop{margin:0}
@@ -433,11 +435,27 @@
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
   }
   const QUOI = { connexion: "te connecter", compte: "créer ton compte", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
+  /* 26/12/2026 (Tullio) : agent bloqué sans page gardée sur le serveur (ex. France Travail en erreur) : toucher la carte ouvre
+     la page dans l'appli, la personne fait l'étape, puis « J'ai envoyé moi-même » ou « Relancer l'agent ». */
+  const pageIci = (x) => [x.e.reprise, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
+  const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
+  const doublon = (x) => /déjà une candidature envoyée/i.test(x.e.raison || "");
+  // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
+  let tape = false;
+  // pages qu'on ne garde pas : sites qui refusent les robots (même liste que postuler.js) et pages de connexion
+  const PAS_ICI = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
+  const notee = (u) => {
+    if (tape) return;
+    try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname)) return; } catch { return; }
+    collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
+  };
+  const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };
+  let collee = ""; // adresse collée, gardée si la fenêtre se redessine
   function stopHTML(x, nom) {
     if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
     const m = mainOf(x);
     // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
-    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : "Voir quoi faire"}</button></div>`;
+    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : aFaireIci(x) && !doublon(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
   }
   // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)
   const siteOf = (x) => { const u = x.e.page || x.c.lienPostuler || x.e.lienOffre || x.c.lien || ""; return /^https?:\/\//i.test(u) ? u : ""; };
@@ -448,6 +466,14 @@
       quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
+    } else if (aFaireIci(x)) {
+      quoi = `${E(raisonOf(x))}<small>La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici.</small>`;
+      boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">Ouvrir la page</button>`
+        + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
+        + (doublon(x) ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
+          + `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`
+          + `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
+        + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (x.e.attente) {
       quoi = `${E(raisonOf(x))}<small>C'est ton ordinateur qui postule : la connexion doit se faire dans son Chrome.</small>`;
       boutons = (site ? `<a class="ts-go" href="${E(site)}" target="_blank" rel="noopener">Ouvrir ${E(nomSite)}</a>` : "") + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
@@ -463,10 +489,11 @@
   let feuilleId = null;
   function ouvrirFeuille(id) {
     const x = items().find((i) => i.id === id); if (!x) return;
-    fermerFeuille(); feuilleId = id;
+    fermerFeuille(); feuilleId = id; collee = ""; tape = false;
     const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
+    f.addEventListener("input", (e) => { if (e.target.id === "ts-adr") { collee = e.target.value; tape = true; } });
     // glisser vers le bas pour fermer, comme une feuille iPhone
     let y0 = null; const fe = f.firstElementChild;
     fe.addEventListener("touchstart", (e) => { if (fe.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
@@ -481,7 +508,7 @@
     const x = L.find((i) => i.id === feuilleId);
     if (!x || !besoin(x)) return fermerFeuille();
     const h = feuilleHTML(x), fe = f.firstElementChild;
-    if (fe && fe.dataset.h !== h) { fe.innerHTML = h; fe.dataset.h = h; }
+    if (fe && fe.dataset.h !== h) { fe.innerHTML = h; fe.dataset.h = h; const i = fe.querySelector("#ts-adr"); if (i) i.value = collee; }
   }
   function fermerFeuille() { feuilleId = null; document.getElementById("ts-fond")?.remove(); }
   function statutLigne(x) {
@@ -627,7 +654,16 @@
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
-    if (a === "atoi") return ouvrirFeuille(s.dataset.id);
+    if (a === "atoi") { ouvrirFeuille(s.dataset.id); const x = items().find((i) => i.id === s.dataset.id); if (x && aFaireIci(x) && !doublon(x)) ouvrirPage(pageIci(x)); return; }
+    if (a === "page") { const x = items().find((i) => i.id === s.dataset.id); if (x && pageIci(x)) ouvrirPage(pageIci(x)); return; }
+    if (a === "envoye" || a === "relancer") {
+      const id = s.dataset.id, x = items().find((i) => i.id === id);
+      if (!x || s.disabled) return;
+      if (!window.jobelloApresBlocage) { try { toast("Mets l'appli à jour, puis réessaie."); } catch {} return; }
+      if (a === "relancer" && /peut-être déjà parti/i.test(x.e.raison || "") && !confirm("Ta candidature est peut-être déjà partie. Tu as regardé tes mails ? Relancer quand même ?")) return;
+      s.disabled = true;
+      return window.jobelloApresBlocage(a === "envoye" ? "fait" : "retry", id, collee).then((ok) => { if (ok) { if (feuilleId === id) fermerFeuille(); draw(); } else s.disabled = false; }, () => { s.disabled = false; });
+    }
     if (a === "feuille-x") return fermerFeuille();
     if (a === "main") { const id = s.dataset.id; fermerFeuille(); const x = items().find((i) => i.id === id), m = x && mainOf(x); if (window.jobelloPrendsLaMain && m) window.jobelloPrendsLaMain(id, { main: m, entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); else { try { toast(m ? "Mets l'appli à jour pour faire l'étape toi-même." : "La page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); } catch {} } return; }
     if (a === "fiche") { fermerFeuille(); closeDirect(); try { openCand(s.dataset.id); } catch {} return; }
@@ -636,7 +672,7 @@
   document.addEventListener("keydown", (e) => {
     if (feuilleId && e.key === "Escape") return fermerFeuille();
     if (open && e.key === "Escape") closeDirect();
-    if (open && (e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("tl-stop")) { e.preventDefault(); ouvrirFeuille(e.target.dataset.id); }
+    if (open && (e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("tl-stop")) { e.preventDefault(); e.target.click(); }
   });
 
   const _render = render;
