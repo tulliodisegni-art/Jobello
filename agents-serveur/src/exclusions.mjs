@@ -1,7 +1,7 @@
-// Entreprises que la personne ne veut jamais contacter (26/12/2026) : son employeur actuel surtout. Aucune offre gardée,
+// Entreprises que la personne ne veut jamais contacter (26/12/2026). Aucune offre gardée,
 // aucun envoi par l'agent, aucun mail.
 // exclusions : début — bloc identique dans index.html, agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-exclusion.mjs le vérifie)
-/* « Entreprises à ne jamais contacter » (fiche.jamaisContacter), employeur actuel, et sociétés écrites dans « Ce que tu ne veux pas » */
+/* Deux sources seulement : « Entreprises à ne jamais contacter » (fiche.jamaisContacter) et « Ce que tu ne veux pas » */
 const exNet = (s) => {
   let v = String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b([a-z])\./g, "$1").replace(/[^a-z0-9]+/g, " ").trim().replace(/^(le |la |les )?(groupe|group) /, "");
   for (;;) { // formes juridiques et « Group », « France » à la fin (« Air France », « Banque de France » restent entiers)
@@ -13,15 +13,12 @@ const exNet = (s) => {
 function exclusTermes(profil) {
   const p = profil || {}, f = p.fiche || {}, T = [];
   const sans = (s) => String(s || "").replace(/\([^)]*\)?/g, " ");
-  // sur : écrit comme une entreprise (champ dédié, employeur) ; sinon un mot de « Ce que tu ne veux pas » (4 lettres au moins)
+  // sur : écrit comme une entreprise (champ dédié, ou dit tel) ; sinon un mot de « Ce que tu ne veux pas » (4 lettres au moins)
   const ajoute = (brut, sur, nom) => { const v = exNet(brut); if (v.length >= (sur ? 2 : 4)) T.push({ v, sur, nom: String(nom || brut).replace(/\s+/g, " ").trim() }); };
   const VIDE = /^(aucune?|rien|non|neant|personne|pas|ras|nc|na|n a|aucune? (entreprise|societe))( pour (le moment|l instant))?$/; // « aucune » n'est pas une société
   const societe = (x) => { if (!VIDE.test(exNet(x))) ajoute(sans(x), true); };
   [].concat(f.jamaisContacter || []).join("\n").split(/[,;\n]+/).forEach(societe);
-  [f.employeurActuel, p.employeurActuel].forEach((x) => { if (x) societe(x); });
-  // « chez » dans le métier actuel : seulement un nom propre (« chez Carrefour »), jamais « chez des particuliers », « chez moi », « chez un caviste »
-  const chez = sans(f.metierActuel).match(/(\bchez |@)\s*(.+)$/i);
-  if (chez && (chez[1] === "@" || (/^[A-ZÀ-Ý0-9]/.test(chez[2]) && !/^(moi|toi|lui|elle|eux|nous|vous|une?|des|mes|mon|ma|(les )?particuliers)(\s|$)/i.test(chez[2]) && !/^(Le|La|Les) +[a-zà-ÿ]+ +(de|du|des) /.test(chez[2])))) societe(chez[2]);
+  // le métier actuel (« … chez X ») n'exclut rien : beaucoup veulent une mobilité interne
   // « Vinea Distribution (mon employeur actuel, ne jamais postuler) » : la parenthèse dit que c'est une entreprise
   const DIT = /employeur|entreprise|soci[eé]t[eé]|bo[iî]te|postuler|contacter/i;
   const dit = (s) => DIT.test(s.replace(/bo[iî]tes? de nuit/gi, " ")); // « boîte de nuit » est un lieu, pas « ma boîte »
