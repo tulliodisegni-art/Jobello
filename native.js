@@ -167,6 +167,7 @@
     // CV ou lettre ouvert depuis une candidature : on y revient
     const revenir = sheet && sheet.querySelector('[data-act="cand-back"]');
     if (revenir) { revenir.click(); return; }
+    if (sheet && window.jobelloRetourCand && window.jobelloRetourCand()) return;
     if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');

@@ -274,7 +274,7 @@
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), last = J[J.length - 1];
     const nom = kind === "lettre" ? (x.dc ? "Agent Mail" : "Agent Lettre") : "Agent CV", ic = kind === "lettre" ? "✍️" : "📄";
     const etat = t.fini ? "ok" : t.texte || (last && x.e.statut === "en_cours") ? "run" : etatOf(x) === "ko" && !t.texte ? "ko" : etatOf(x) === "stop" ? "stop" : "wait";
-    const sous = etat === "stop" ? "Rien à écrire : candidature annulée" : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Choisit le CV de base") : "En attente";
+    const sous = etat === "stop" ? "Rien à écrire : candidature annulée" : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.prep ? (x.encours ? "Se prépare : Claude écrit" : "Son dossier s'écrit ensuite") : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Choisit le CV de base") : "En attente";
     const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: "Annulée" }[etat];
     if (t.texte) {
       const old = cible[k];
@@ -284,7 +284,7 @@
       if (old && !t.texte.startsWith(old.texte.slice(0, shown[k] || 0))) { let i = 0; while (i < old.texte.length && old.texte[i] === t.texte[i]) i++; shown[k] = i; }
       cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
     }
-    const body = t.texte ? `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>` : `<div class="dv-empty"><span>${etat === "run" ? `<span class="dv-dots">${kind === "lettre" ? "La lettre va s'écrire ici" : "Le CV va se construire ici"}</span>` : x.file ? "Elle s'écrira ici dès que les agents partent." : "Rien à écrire pour l'instant."}</span></div>`;
+    const body = t.texte ? `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>` : `<div class="dv-empty"><span>${etat === "run" ? `<span class="dv-dots">${kind === "lettre" ? "La lettre va s'écrire ici" : "Le CV va se construire ici"}</span>` : x.prep ? (kind === "lettre" ? "Ta lettre s'affichera ici quand ton dossier sera prêt." : "Ton CV s'affichera ici quand ton dossier sera prêt.") : x.file ? "Elle s'écrira ici dès que les agents partent." : "Rien à écrire pour l'instant."}</span></div>`;
     return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">${ic}</span><span class="tx"><b>${nom}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div>${body}</section>`;
   }
   function lanePost(x) {
@@ -336,7 +336,7 @@
     const pj = ok || b.n >= 4 ? (x.e.fichiers || []).map((f) => `<span class="gm-pj">📎 ${E(f.nom || f.type)}</span>`).join("") : "";
     let body;
     if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
-    else if (!ecrit && etat !== "run") body = `<div class="vide">${x.file ? "En file : part au prochain « Exécuter »" : "Le mail s'écrira ici"}</div>`;
+    else if (!ecrit && etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : le mail s'écrira ici" : x.file ? "En file : part au prochain « Exécuter »" : "Le mail s'écrira ici"}</div>`;
     else body = `<div class="gm"><div class="gm-h">Nouveau message</div><div class="gm-l"><span>À</span><b ${!ecrit ? "data-tg" : ""}>${E(a_)}</b></div><div class="gm-l"><span>Objet</span><b>${E(objet)}</b></div>${ecrit && texte ? `<div class="gm-b dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="gm-b"><span class="dv-dots">${E(b.last.t || "Ouvre Gmail")}</span></div>`}<div class="gm-f">${pj}<span class="gm-send"${b.n >= 6 && !ok ? " data-tg" : ""}>${ok ? "Envoyé ✓" : "Envoyer"}</span></div>${ok ? `<div class="gm-ok">✓ Mail envoyé</div>` : ""}</div>`;
     const cur = etat === "run" ? curHTML(a, "E-mail") : "";
     return `<div class="bu-w bu-br bu-gm" data-br="${E(x.id)}" data-mail="1"><div class="bar"><i></i><i></i><i></i><span>✉️ Gmail · ${E(a_)}</span></div><div class="pg">${body}</div>${cur}</div>`;
@@ -351,7 +351,7 @@
     else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
     else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
-    else if (etat !== "run") body = `<div class="vide">${x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
+    else if (etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : ton agent postulera quand le dossier sera prêt" : x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
     else if (!b.n && !b.last.qui) body = `<div class="vide">Le site s'ouvrira ici quand la lettre et le CV seront prêts</div>`;
     else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || (x.dc ? "Ouvre le dossier" : "Ouvre l'annonce"))}</span><span class="btn" data-tg>${x.dc ? "Importer le CV" : "Postuler"}</span></div>`; cur = curHTML(a, lab); }
     else {
@@ -368,7 +368,7 @@
     const writing = t.texte && !(t.fini && (shown[k] ?? 0) >= t.texte.length);
     const run = writing || (!t.texte && etat === "run" && !x.file);
     const titre = kind === "lettre" ? (x.dc ? "Mail au recruteur" : "Lettre de motivation") : x.dc ? "Mis en avant" : "CV adapté";
-    const inner = t.texte ? `<div class="pg${kind === "cv" ? " cv" : ""} dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="vide">${run ? (J.length ? E(J[J.length - 1].t) : x.dc ? "Lit le mail du recruteur…" : "Lit l'annonce…") : x.file ? "S'écrira ici" : "—"}</div>`;
+    const inner = t.texte ? `<div class="pg${kind === "cv" ? " cv" : ""} dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="vide">${run ? (J.length ? E(J[J.length - 1].t) : x.dc ? "Lit le mail du recruteur…" : "Lit l'annonce…") : x.prep ? "S'écrira pendant la préparation" : x.file ? "S'écrira ici" : "—"}</div>`;
     return `<div class="bu-w" data-mk="${E(k)}"><div class="bar"><i></i><i></i><i></i><span>${titre}${t.fini && !writing ? " ✓" : ""}</span></div>${inner}${run || writing ? curHTML(a, kind === "cv" ? "CV" : x.dc ? "Mail" : "Lettre") : ""}</div>`;
   }
   const fetes = new Set(JSON.parse(sessionStorage.getItem("bu-fetes") || "[]"));
@@ -381,7 +381,7 @@
     const rows = L.map((x, i) => {
       const etat = etatOf(x), ag = agentsOf(x, i), t0 = x.e.debut, t1 = etat === "ok" || etat === "ko" ? x.e.fin : null;
       const tm = t0 ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
-      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.file ? "En file" : "En attente", stop: "Annulée" }[etat];
+      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.prep ? "En préparation" : x.file ? "En file" : "En attente", stop: "Annulée" }[etat];
       const conf = etat === "ok" && ago(x.e.fin) < 10 * 60e3 && !fetes.has(x.id) ? (fetes.add(x.id), sessionStorage.setItem("bu-fetes", JSON.stringify([...fetes])), `<div class="bu-confetti">${Array.from({ length: 28 }, (_, k) => `<i style="left:${(k * 37) % 100}%;background:${COUL[k % COUL.length]};animation-delay:${(k % 7) * 0.08}s"></i>`).join("")}</div>`) : "";
       return `<div class="bu-row ${etat}" data-dv="sel" data-id="${E(x.id)}"><div class="bu-rh"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")} · ${st}</small>${tm}</div>
         <div class="bu-win">${miniPaper(x, "lettre", ag, etat)}${miniPaper(x, "cv", ag, etat)}${browserHTML(x, ag, etat)}</div>${conf}</div>`;
@@ -450,7 +450,7 @@
     if (tape) return;
     try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname)) return; } catch { return; }
     // page de confirmation (« merci ») : y renvoyer l'agent referait un envoi déjà fait à la main
-    if (/(confirmation|merci|thank|success)/i.test(u.replace(/^https?:\/\/[^\/?#]*/i, ""))) return;
+    if (/(^|[\/_\-=?&.])(confirmation|merci|thank[-_]?you|thanks|success)([\/_\-=?&.#]|$)/i.test(u.replace(/^https?:\/\/[^\/?#]*/i, ""))) return;
     collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
   };
   const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };
@@ -623,7 +623,7 @@
     const toutFini = !enCours && L.length && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
     const finA = toutFini ? L.map((i) => i.e.fin).filter(Boolean).sort().pop() : "";
     const nOk = L.filter((i) => etatOf(i) === "ok").length;
-    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length ? "Les agents n'ont pas encore démarré" : "";
+    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : L.length ? "Les agents n'ont pas encore démarré" : "";
     const A = window.jobelloAgents || {};
     const lancer = !enCours && L.some((i) => i.file || ["valide"].includes(i.e.statut)) && A.lancerMode && A.lancerMode() && !A.occupe() ? `<a class="btn primary" href="${E(A.tacheURL())}" target="_blank" rel="noopener" data-lancer>⚡ Lancer mes agents maintenant</a>` : "";
     if (tel()) { if (!L.some((i) => i.id === sel)) vue = "bureau"; return drawTel(ov, L, lancer); }

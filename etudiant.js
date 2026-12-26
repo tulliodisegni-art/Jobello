@@ -179,7 +179,7 @@
     if (!brouillon) brouillon = JSON.parse(JSON.stringify(state.profil?.periodes || []));
     const ph = phrase();
     el.innerHTML = `<h2 style="margin:0">${objectif() === "stage" ? "Le stage que je cherche" : objectif() === "alternance" ? "L'alternance que je cherche" : "Le stage ou l'alternance que je cherche"}</h2>
-      <p class="muted" style="margin:2px 0 0;font-size:.875rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand peux-tu commencer, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls. (Tes stages et alternances déjà faits vont dans « Mes stages et alternances ».)"}</p>
+      <p class="muted" style="margin:2px 0 0;font-size:.875rem">${ph ? `En ce moment, tes CV et lettres disent : « ${esc(ph)} ».` : "Quand peux-tu commencer, pour combien de temps, à quel rythme ? Tes CV et tes lettres le diront tout seuls. (Tes stages et alternances déjà faits vont dans « Stages et alternances déjà faits ».)"}</p>
       ${html(brouillon, () => panneau(true), objectif(), "panneau")}
       <div class="row" style="margin-top:10px"><button type="button" class="small primary" data-pe-save>Enregistrer et mettre à jour mes CV et lettres</button></div>`;
   }

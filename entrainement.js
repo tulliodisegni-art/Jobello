@@ -557,7 +557,7 @@
     if (!meca()) {
       e$("#en-hero").innerHTML = `<h2>S'entraîner avec Claude</h2>
       <p>Les questions qu'on te pose presque partout (parcours, motivation, qualités, salaire), avec une réponse tirée de ton CV à dire à voix haute. Pour un entretien précis, ouvre sa fiche dans Suivi : Claude prépare les questions propres au poste.</p>
-      <div class="en-row"><a class="go" href="#documents" data-en-rh style="text-decoration:none;display:inline-flex;align-items:center">Voir mes questions</a></div>`;
+      <div class="en-row"><a class="btn go" href="#documents" data-en-rh style="text-decoration:none;display:inline-flex;align-items:center">Voir mes questions</a></div>`;
       return;
     }
     const cs = candsEntretien();

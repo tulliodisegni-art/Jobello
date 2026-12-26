@@ -43,8 +43,10 @@
   function maj() {
     const t = (location.hash.slice(1) || "accueil").split(":")[0], g = groupeDe(t);
     // onglet actif de la barre : celui du groupe
+    // (sur grand écran, l'onglet a sa propre place dans la barre : un seul surligné)
+    const propre = document.querySelector(`nav.tabs a[data-tab="${t}"]`), cache = !propre || getComputedStyle(propre).display === "none";
     document.querySelectorAll("nav.tabs a").forEach((a) => {
-      const on = a.dataset.tab === t || (a.dataset.tab === g && g !== t);
+      const on = a.dataset.tab === t || (a.dataset.tab === g && g !== t && cache);
       if (on) a.setAttribute("aria-current", "page"); else if (a.dataset.tab === "moi" || a.dataset.tab === "candidatures") a.removeAttribute("aria-current");
     });
     // sélecteur en haut des écrans du groupe
@@ -56,5 +58,6 @@
     }
   }
   addEventListener("hashchange", () => setTimeout(maj, 30));
+  addEventListener("resize", () => setTimeout(maj, 30));
   brancher(); setTimeout(maj, 800);
 })();

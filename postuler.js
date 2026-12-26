@@ -112,6 +112,8 @@
     const e = c && c.envoi;
     if (!e || c.statut !== "a_envoyer" || !cpCand(e) || !["valide", "en_cours"].includes(e.statut)) return "";
     if (passFini() || (window.jobelloAgentArrete && window.jobelloAgentArrete())) return "";
+    // plus aucune candidature sur le pass : le serveur ne la prendra pas, « Postuler » reste
+    if (e.statut === "valide" && quotaVide()) return "";
     if (e.statut === "valide" && (attendOk(e) || (retenu() && !e.parMain && !e.relanceLe))) return "";
     if (e.statut === "en_cours" && window.jobelloAgentAToi && window.jobelloAgentAToi(c)) return "";
     return e.statut;
@@ -122,7 +124,9 @@
   // 25/12/2026 4e passe : « dernier OK » coché : un envoi Coach+ pas demandé à la main attend la personne, rien ne part tout de suite
   const attendOk = (e) => cpCand(e) && !!cfg.valider && e.statut === "valide" && !e.parMain && !e.relanceLe;
   const passFini = () => !!(window.jobelloCoachPlusFini && window.jobelloCoachPlusFini());
-  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK (il attend ton OK)" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
+  // pass en cours mais toutes ses candidatures utilisées (reste absent ou inconnu : on ne dit rien)
+  const quotaVide = () => { const r = window.jobelloCoachPlus?.()?.reste; return typeof r === "number" && r <= 0; };
+  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK (il attend ton OK)" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
@@ -732,7 +736,7 @@
       // en veille, rien ne la confie tout seul : le même bouton quand son dossier est prêt
       if (!e || (cpAttente && retenu() === "douce" && c.dossierPret && (c.cv || c.cvAdapte))) {
         const sh0 = document.querySelector("#overlay .sheet .sheet-head");
-        if (sh0 && c.statut === "a_envoyer" && c.dossierPret && (c.cv || c.cvAdapte) && c.lien && c.decision !== "pause" && c.decision !== "stop" && window.jobelloCoachPlus && window.jobelloCoachPlus() && !window.jobelloAgentArrete()) {
+        if (sh0 && c.statut === "a_envoyer" && c.dossierPret && (c.cv || c.cvAdapte) && c.lien && c.decision !== "pause" && c.decision !== "stop" && window.jobelloCoachPlus && window.jobelloCoachPlus() && !quotaVide() && !window.jobelloAgentArrete()) {
           const b = document.createElement("div"); b.className = "relance-box";
           b.innerHTML = `<div class="row"><button type="button" class="small primary" data-ag="confier" data-id="${esc(c.id)}">Confier à mon agent</button></div>`;
           sh0.after(b);
@@ -764,7 +768,9 @@
       const retenue = arretCp && ["a_valider", "valide", "preparation"].includes(e.statut) ? "Ton agent est arrêté : cette candidature ne part pas. Tu peux le relancer dans la carte Coach+."
         : e.statut === "preparation" && retenu() ? "Ton dossier se prépare. Tu es en veille : rien ne part tout seul. Une fois prêt, tu pourras la confier à ton agent depuis cette fiche." : "";
       const fini = passFini() && cpCand(e) && ["a_valider", "valide", "en_cours"].includes(e.statut) ? "Ton pass Coach+ est terminé : cette candidature ne part pas. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : "";
-      const t = fini || retenue || { a_valider: "Les agents attendent ton OK pour envoyer cette candidature.",
+      const plein = quotaVide() && ["a_valider", "valide", "preparation"].includes(e.statut) && (cpCand(e) || e.statut === "preparation")
+        ? "Tu as utilisé toutes les candidatures de ton pass : ton agent ne peut pas envoyer celle-ci. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : "";
+      const t = fini || plein || retenue || { a_valider: "Les agents attendent ton OK pour envoyer cette candidature.",
         valide: (e.etape && /ordinateur|ordi\b/i.test(e.etape) && !cpCand(e) ? `Au dernier passage, ton ordinateur ne répondait pas. Laisse-le allumé avec Chrome ouvert : prochain essai vers ${nextSlot()}${lancerMode() && !occupe() ? ", ou touche « Lancer maintenant »" : ""}.` : (e.reprise ? "L'agent va reprendre sur la page où il s'était arrêté. " : "") + (attendOk(e) ? "Prête : ton agent Coach+ attend ton OK avant de l'envoyer." : cpCand(e) ? "Prête : ton agent Coach+ l'envoie depuis le serveur, tout de suite. Ton ordinateur peut rester éteint." : relie() ? "Prête : un agent l'envoie tout de suite si ton ordinateur est allumé avec Chrome ouvert." : occupe() ? "Prête : tes agents sont au travail sur ton ordi et la prennent pendant ce passage." : go ? `Prête : touche « Lancer maintenant » pour que tes agents l'envoient tout de suite, sinon elle partira au prochain passage (vers ${nextSlot()}).` : `Prête : un agent l'enverra au prochain passage (vers ${nextSlot()}).`)),
         en_cours: e.attente ? `Ton agent attend que tu ${e.attente.action === "compte" ? "crées ton compte" : "te connectes"} sur ${e.attente.site || site}. Sur ton ordi, l'onglet est ouvert dans Chrome${e.attente.action === "compte" ? " avec tout rempli sauf le mot de passe" : " (Chrome remplit tes codes, coche « Rester connecté »)"}. Dès que c'est fait, il continue tout seul jusqu'à l'envoi : rien d'autre à toucher.` : e.reprise ? "Un agent reprend la candidature sur la page où il s'était arrêté." : "Un agent est en train de remplir le formulaire sur le site.",
         envoyee: `Envoyée${e.via === "toi" ? " par toi" : " par un agent"}${e.fin ? " le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) : ""}${e.via && e.via !== "toi" ? " via " + e.via : ""}.`,
@@ -777,7 +783,7 @@
         ? `${ouvrir}${pj}<button type="button" class="small primary" data-ag="fait" data-id="${cid}">C'est envoyé ✓</button>${retry("Réessayer quand même ⚡")}`
         : `${ouvrir}${retry("Réessayer ⚡")}<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
       box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>
-        <div class="row">${e.statut === "a_valider" || (attendOk(e) && !retenue) ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : ""}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>`;
+        <div class="row">${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : ""}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>`;
       sh.after(box);
     } catch (err) {}
     return r;

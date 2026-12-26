@@ -173,7 +173,7 @@
     const titre = haut.find((l, i) => i !== iNom && l.length >= 6 && l.length <= 90 && !/@|\d{2}[\s.]\d{2}|linkedin|http|^(tel|tél|e-?mail|adresse|lieu)/i.test(l) && !TITRES.test(normTxt(l)) && /[a-zà-ÿ]{3}/i.test(l) && (iNom < 0 || i > iNom));
     if (titre) { r.titre = titre.replace(/\s*[|·•]\s*|\s{2,}/g, " · "); r.postes = [titre.split(/\s[|·•–—-]\s|\s{2,}/)[0].trim()]; }
     const cp = text.match(/\b(\d{5})\s+([A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:[ \-][A-Za-zÀ-ÿ'’]+){0,3})/);
-    const lieu = text.match(/(?:lieu|adresse|ville|domicile)\s*:?\s*([^\n·|]{3,50})/i);
+    const lieu = text.match(/\b(?:lieu|adresse|ville|domicile)\b\s*:\s*([^\n·|]{3,50})/i);
     if (lieu) r.ville = lieu[1].split(/\s+(?:nationalit|t[ée]l[ ée.:]|e-?mail|linkedin|permis|n[ée]e? le|[âa]ge)/i)[0].replace(/[\s,]+(\d{2})$/, " ($1)").replace(/[\s,·]+$/, "").trim();
     else if (cp) r.ville = `${cp[2].trim()} (${cp[1].slice(0, 2)})`;
     if (cp) r.codePostal = cp[1];
@@ -195,6 +195,11 @@
     r.etudes = /doctorat|\bphd\b|these de/.test(n) ? ETUDES[7] : /diplome d ingenieur|ecole d ingenieurs?|ingenieur diplome|\bmaster\b|mastere|bac 5|\bmba\b|\bm2\b/.test(n) ? ETUDES[6] : /licence|bachelor|\bbut\b|bac 3/.test(n) ? ETUDES[5] : /\bbts\b|\bdut\b|bac 2/.test(n) ? ETUDES[4] : /\bbac\b|baccalaureat/.test(n) ? ETUDES[3] : "";
     const exp = (sec.experience || []).join(" "), ans = (exp.match(/\b(19[7-9]\d|20[0-4]\d)\b/g) || []).map(Number).filter((y) => y <= new Date().getFullYear());
     if (ans.length) { const a = new Date().getFullYear() - Math.min(...ans); r.experience = a < 1 ? EXP[1] : a <= 2 ? EXP[2] : a <= 5 ? EXP[3] : a <= 10 ? EXP[4] : EXP[5]; }
+    // étudiant, alternance ou stage (haut du CV et profil) : ni années d'expérience déduites des dates, ni Bac+5 « fini »
+    const tete = nt([...(Object.keys(sec).length > 1 ? sec._haut : lignes.slice(0, 8)), ...(sec.profil || [])].join(" "));
+    const alt = /\b(alternance|apprentissage|alternante?|apprentie?)\b/.test(tete), stage = /\b(recherche|cherche) (d un |un |de )?stage\b|\bstage de fin d etudes\b/.test(tete);
+    if (etu() || alt || stage || /\betudiante?\b/.test(tete)) { delete r.experience; if (r.etudes === ETUDES[6]) r.etudes = ""; }
+    if (alt || stage) r.contrat = alt ? "Alternance" : "Stage";
     return r;
   }
   async function lireIA(text) {
@@ -223,6 +228,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (F.etudes && !ETUDES.includes(F.etudes)) F.etudes = "";
     ["postes", "secteurs", "competences", "logiciels", "langues"].forEach((k) => { const a = F[k].length; F[k] = uniq([...F[k], ...(Array.isArray(r[k]) ? r[k] : [])]); n += F[k].length - a; });
     F.competences = sansDoublons(F.competences);
+    // CV d'alternance ou de stage : le « CDI » coché par défaut ne convient pas
+    if (r.contrat && !fiche()?.contrats && F.contrats.join() === "CDI") F.contrats = [r.contrat];
     if (F.secteurs.length) F.secteurs = F.secteurs.map((s) => SECTEURS.find((x) => normTxt(x) === normTxt(s)) || s);
     return n;
   }
@@ -456,7 +463,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       F.objectif = d.fiObj;
       if (d.fiObj === "alternance") F.contrats = ["Alternance"]; else if (d.fiObj === "stage") F.contrats = ["Stage"];
       else if (!F.contrats.some((x) => x !== "Alternance" && x !== "Stage")) F.contrats = ["CDI"];
-      if (d.fiObj !== "emploi") { F.periodes = (F.periodes || []).filter((x) => x.debut || x.rythme); if (!F.periodes.length && PE()) F.periodes.push(PE().vide(d.fiObj)); if (!F.experience) F.experience = EXP[1]; }
+      if (d.fiObj !== "emploi") { F.periodes = (F.periodes || []).filter((x) => x.debut || x.rythme); if (!F.periodes.length && PE()) F.periodes.push(PE().vide(d.fiObj)); F.experience = EXP[1]; } // (champ masqué en alternance / stage : rien de déduit du CV n'y reste)
       garder(); return draw();
     }
     if ("fiConnect" in d) { return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then(() => { if (ovEl) draw(); panneaux(); }); }
