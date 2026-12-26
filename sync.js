@@ -554,16 +554,16 @@
       : `<div>Ta fiche n'est pas encore remplie : sans elle, Jobolino te propose des offres de tout type (stages compris).</div>`;
     const lien = (id, t, s) => `<button class="ghost jb-lien" id="${id}"><b>${t}</b>${s ? `<span>${s}</span>` : ""}</button>`;
     const cp = window.jobelloCoachPlus && window.jobelloCoachPlus(), mails = !!(window.jobelloAlertesInfo && window.jobelloAlertesInfo().ouverts);
-    const CPR = P.coachplus || {};
     let cal = ""; try { cal = localStorage.getItem("calendrier.choix") || ""; } catch (x) {}
     const coche = (id, on, html) => `<label class="jb-coche"><input type="checkbox" id="${id}" ${on ? "checked" : ""}> <span>${html}</span></label>`;
     const d = ov(`<h1 style="font-size:1.375rem">Réglages</h1>
+      ${window.jobelloAutomatismes ? lien("jb-auto", "Mes automatismes", "Allumer ou éteindre : veille, mails, relances, réponses, envois") : ""}
       <h2>Ma recherche</h2><div class="jb-resume">${resume}</div>
       ${F ? lien("jb-f4", "Contrats, lieu, salaire, à éviter", "Décoche « Stage » pour ne plus en voir · entreprises à ne jamais contacter") + lien("jb-f2", "Postes que je vise", "Les intitulés avec lesquels Jobolino cherche")
         : lien("jb-f0", "Remplir ma fiche", "Contrats voulus, postes, lieu, salaire")}
       ${cp || mails ? `<h2>Mon agent</h2>${window.jobelloDirect ? lien("jb-ag", "Mes agents", "Ce que ton agent fait en ce moment") : ""}${mails ? lien("jb-ml", "Mes mails", "Brancher ou vérifier la lecture de tes mails") : ""}
         ${cp ? window.jobelloCarteChrome?.(true) || "" : ""}
-        ${cp ? coche("jb-rel", CPR.relancesAuto !== false, "<b>Relancer tout seul</b> les recruteurs sans réponse") + coche("jb-rep", !!CPR.reponsesAuto, "<b>Répondre tout seul</b> aux invitations d'entretien (jamais à une proposition d'embauche)") : ""}` : ""}
+` : ""}
       <h2>Calendrier</h2><p style="text-align:left">Où vont tes entretiens quand tu touches « Ajouter au calendrier » : Google Agenda, ou un autre agenda (iPhone, Outlook…).</p>
       <div class="row jb-cal">${[["google", "Google Agenda"], ["autre", "Autre agenda"]].map(([v, l]) => `<button class="${cal === v ? "" : "ghost"}" data-cal-set="${v}">${l}</button>`).join("")}</div>
       ${sansNotifs ? `<h2>Notifications</h2><p style="text-align:left">Notifications : pas encore sur Android. Tes relances et entretiens restent dans « À faire » et dans l'Agenda.</p>` : `<h2>Notifications</h2>${lien("jb-notif", "Choisir mes notifications", "Envois, relances, entretiens, nouvelles offres")}
@@ -593,12 +593,7 @@
     if ($(d, "#jb-f0")) $(d, "#jb-f0").onclick = fiche(0);
     if ($(d, "#jb-ag")) $(d, "#jb-ag").onclick = () => { d.remove(); window.jobelloDirect(); };
     if ($(d, "#jb-ml")) $(d, "#jb-ml").onclick = () => { d.remove(); window.jobelloGuideMails && window.jobelloGuideMails(); };
-    const auto = (k, msgOn, msgOff) => async (ev) => {
-      const on = ev.target.checked, cpx = { ...((state.profil && state.profil.coachplus) || {}), [k]: on };
-      if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cpx }, on ? msgOn : msgOff))) state.profil.coachplus = cpx; else ev.target.checked = !on;
-    };
-    if ($(d, "#jb-rel")) $(d, "#jb-rel").onchange = auto("relancesAuto", "Je relancerai tout seul", "Plus de relance automatique");
-    if ($(d, "#jb-rep")) $(d, "#jb-rep").onchange = auto("reponsesAuto", "Je répondrai tout seul aux invitations", "Tes réponses attendent ton « Valider »");
+    if ($(d, "#jb-auto")) $(d, "#jb-auto").onclick = () => { d.remove(); window.jobelloAutomatismes(); };
     d.querySelectorAll("[data-cal-set]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("calendrier.choix", b.dataset.calSet); } catch (x) {} d.querySelectorAll("[data-cal-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if ($(d, "#jb-ia-ok")) $(d, "#jb-ia-ok").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
     if ($(d, "#jb-discret")) $(d, "#jb-discret").onchange = (e) => { if (window.jobelloDiscret) window.jobelloDiscret(e.target.checked); };

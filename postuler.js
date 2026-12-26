@@ -1343,7 +1343,7 @@
     // qui voit l'adresse exacte du site.
     // 25/12/2026 (4e passe) : le partage n'est effacé (et le ✓ affiché) qu'une fois l'offre enregistrée pour de vrai.
     // Réseau coupé : la question revient avec la raison, le partage reste gardé.
-    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus() && !(window.jobelloRetenu && window.jobelloRetenu()));
+    const P = window.jobelloPreparerPartage, coach = () => !!(window.jobelloCoachPlus && window.jobelloCoachPlus() && !(window.jobelloRetenu && window.jobelloRetenu()) && window.jobelloEnvoisOn?.() !== false);
     const ancienneFile = () => typeof sansCle === "function" && sansCle(); // site sans serveur seulement : jamais l'appli des stores
     // Le bouton dit ce qui va se passer (« Oui, je postule » avec Coach+, sinon « prépare mon dossier ») : on attend donc de
     // savoir si Coach+ est actif (5 s au plus ; sans réponse, on ne fait que préparer).

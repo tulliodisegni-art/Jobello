@@ -6887,21 +6887,22 @@ function renderVeille() {
   [["#veille-top", off], ["#veille-home", !off], ["#veille-offres", true]].forEach(([sel, voir]) => { const el = $(sel); if (!el) return; const h = voir ? html : ""; el.hidden = !h; el.className = "veille-bar" + (off ? " off" : ""); el.innerHTML = h; });
   if (window.jobelloArretGroupe?.()) $('#veille-home [data-veille="arreter"]')?.remove(); // Coach+ : dans « Arrêter… » (coachplus.js)
 }
+// un seul chemin pour arrêter ou reprendre la veille : ses boutons et « Mes automatismes » (coachplus.js)
+async function basculerVeille(on) {
+  const v = { ...(state.profil?.veille || {}) }, now = new Date().toISOString(), hist = [...(v.historique || [])].slice(-9);
+  if (!on) return saveProfil({ veille: { ...v, active: false, arreteLe: now, historique: hist } }, "Veille arrêtée");
+  const arret = (v.arreteLe || now).slice(0, 10), min15 = addDays(todayISO(), -15), depuis = arret < min15 ? arret : min15;
+  hist.push({ arret: v.arreteLe || null, reprise: now });
+  return saveProfil({ veille: { ...v, active: true, reprisLe: now, rattrapage: { depuis, demandeLe: now, fait: null }, historique: hist.slice(-10) } }, `Veille reprise : rattrapage ${prochainPassage()}`);
+}
+window.jobelloVeille = basculerVeille;
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-veille]"); if (!b) return;
-  const v = { ...(state.profil?.veille || {}) }, now = new Date().toISOString(), hist = [...(v.historique || [])].slice(-9);
-  if (b.dataset.veille === "arreter") {
-    if (!confirm("Arrêter la veille ? Plus aucune nouvelle offre ne te sera proposée. Tes candidatures, relances et entretiens continuent. Tu pourras la reprendre quand tu veux : je rattraperai alors les offres manquées.")) return;
-    b.disabled = true;
-    if (await saveProfil({ veille: { ...v, active: false, arreteLe: now, historique: hist } }, "Veille arrêtée")) render();
-    b.disabled = false;
-  } else {
-    b.disabled = true;
-    const arret = (v.arreteLe || now).slice(0, 10), min15 = addDays(todayISO(), -15), depuis = arret < min15 ? arret : min15;
-    hist.push({ arret: v.arreteLe || null, reprise: now });
-    if (await saveProfil({ veille: { ...v, active: true, reprisLe: now, rattrapage: { depuis, demandeLe: now, fait: null }, historique: hist.slice(-10) } }, `Veille reprise : rattrapage ${prochainPassage()}`)) render();
-    b.disabled = false;
-  }
+  const arreter = b.dataset.veille === "arreter";
+  if (arreter && !confirm("Arrêter la veille ? Plus aucune nouvelle offre ne te sera proposée. Tes candidatures, relances et entretiens continuent. Tu pourras la reprendre quand tu veux : je rattraperai alors les offres manquées.")) return;
+  b.disabled = true;
+  if (await basculerVeille(!arreter)) render();
+  b.disabled = false;
 });
 const tropLoin = (o) => { const R = rayonKm(); if (!R) return false; const d = distKm(o); return d != null && d > R; };
 function openOffers(avecPresta) {

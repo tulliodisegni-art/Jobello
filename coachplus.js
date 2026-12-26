@@ -52,12 +52,21 @@
      personne. LIEN_EXTENSION : adresse de la fiche Chrome Web Store (vide tant qu'elle n'est pas publiée). */
   const LIEN_EXTENSION = "";
   // « vu » : l'extension a donné signe de vie il y a moins de 3 jours (sinon on ne promet pas qu'elle enverra)
-  const chromeVu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
-  window.jobelloTexteNavigateur = () => (chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  const profilLu = () => (typeof state !== "undefined" && state ? state.profil : null);
+  // réglages de « Mes automatismes » (profil.coachplus.*) : allumés par défaut, sauf les réponses automatiques
+  const reglage = (k) => profilLu()?.coachplus?.[k];
+  const lectureOn = () => reglage("lectureMails") !== false;
+  const envoisOn = () => reglage("envoisAuto") !== false;
+  const chromeOn = () => reglage("chrome") !== false;
+  window.jobelloEnvoisOn = envoisOn;
+  window.jobelloReglagesAgent = { lectureOn, envoisOn, chromeOn, chromeRelie: () => chromeRelie() };
+  const chromeRelie = () => { const p = profilLu(); return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
+  const chromeVu = () => chromeOn() && chromeRelie();
+  window.jobelloTexteNavigateur = () => (!chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && chromeVu();
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
-    if (chromeVu()) return "";
+    if (chromeRelie() || !chromeOn()) return "";
     try { if (!reglages && localStorage.getItem("cp-chrome-plustard")) return ""; } catch {}
     return `<div class="cp-card jb-chrome" style="text-align:left"><p style="margin:0"><b>Facultatif</b> · Tu as un ordinateur ? Ajoute Jobolino à Chrome : tes candidatures partiront même quand un site refuse notre serveur.</p><div class="row" style="margin-top:8px">${LIEN_EXTENSION ? `<a class="btn small" href="${LIEN_EXTENSION}" target="_blank" rel="noopener">Ajouter à Chrome</a>` : `<span class="muted">Bientôt disponible</span>`}<button type="button" class="ghost small" data-chrome-plustard>Plus tard</button></div></div>`;
   };
@@ -166,7 +175,7 @@
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = unCV();
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && (!discrete(profil) || c.id === aLaMain));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && ((!discrete(profil) && profil.coachplus?.envoisAuto !== false) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;
     try {
@@ -238,6 +247,17 @@
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
+  #toast{z-index:10000}
+  .cp-autos{display:flex;flex-direction:column;gap:10px}
+  .cp-auto{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--line,#d5dbe0);border-radius:16px;padding:12px 14px;background:var(--surface,#fff)}
+  .cp-auto b{display:block;font-size:1rem}.cp-auto span{display:block;font-size:.875rem;color:var(--muted,#5a6172);line-height:1.45}
+  .cp-auto em{display:block;font-style:normal;font-size:.875rem;line-height:1.45;margin-top:4px;color:var(--fg,#141824);border-left:3px solid #e0a43a;padding-left:8px}
+  .cp-ov button.cp-sw{flex:none;width:56px;min-width:56px;height:44px;min-height:44px;padding:0;border:0;background:transparent;display:grid;place-items:center;cursor:pointer}
+  .cp-sw i{position:relative;display:block;width:52px;height:30px;border-radius:999px;background:var(--line,#d5dbe0);border:1px solid var(--muted,#5a6172)}
+  .cp-sw i::after{content:"";position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(14,31,43,.35);transition:transform .15s}
+  .cp-sw[aria-checked=true] i{background:var(--accent,#0e7a5a);border-color:var(--accent,#0e7a5a)}.cp-sw[aria-checked=true] i::after{transform:translateX(22px)}
+  .cp-sw:disabled{opacity:.45;cursor:default}
+  .cp-adr{border:1px dashed var(--line,#d5dbe0);border-radius:16px;padding:12px 14px;font-size:.875rem}.cp-adr p{margin:6px 0}.cp-adr .mono{font-size:1rem;font-weight:700;word-break:break-all}.cp-adr button{min-height:44px}
   .cp-ov h2{margin:0;font-size:1rem}.cp-ov .cp-raison{font-size:.875rem;color:var(--muted,#5a6172);margin:2px 0 8px}
   .cp-ecran{flex:1 0 45vh;height:45vh;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:12px;position:relative}
   .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
@@ -373,6 +393,9 @@
   })();
 
   /* ---------- Pass Coach+ ---------- */
+  const profilLu = () => (typeof state !== "undefined" && state ? state.profil : null);
+  const reglage = (k) => profilLu()?.coachplus?.[k];
+  const { lectureOn, envoisOn, chromeOn, chromeRelie } = window.jobelloReglagesAgent;
   let etat = null, admin = null, adminEssaye = false, adminErr = "", gmail = null, retr = null;
   /* 25/12/2026 : les mails des recruteurs sont ouverts à tous (coachplus_mails), abonnés ou non. mails = { pour_tous,
      proprio_par_appli } ; null (base pas encore à jour) = abonnés seulement, comme avant. Le propriétaire ne voit le panneau
@@ -513,20 +536,23 @@
   // il n'envoie depuis son Gmail QUE ce qu'elle a validé (« Valider et envoyer »). Voir agents-serveur/src/gmail.mjs.
   const SERVEUR = "https://jobolino-agents.fly.dev";
   // même condition que litSesMails côté serveur (gmail.mjs) : sans les réponses des recruteurs, aucune relance ne part
-  const litMails = () => !!(gmail && ((gmail.transfert && gmail.transfert.dernier) || gmail.lecture === true));
+  const litMails = () => lectureOn() && !!(gmail && ((gmail.transfert && gmail.transfert.dernier) || gmail.lecture === true));
   // ce que je fais des relances, en une phrase (même règle que aRelancer côté serveur)
   function ditRelances() {
     const m = ((state.profil && state.profil.recherche) || {}).mode;
     if (arretAgent()) return ". Ton agent est arrêté : je ne relance personne.";
     if (m === "douce" || m === "oeil") return ". En veille douce ou « œil », je ne relance personne.";
     if (!relancesOn()) return ". Les relances automatiques sont coupées.";
+    if (!lectureOn()) return ". La lecture des mails est coupée : je ne relance personne.";
     return ` et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus)${litMails() ? "" : ", dès que ton transfert marche"}.`;
   }
   const plafondAtteint = () => (gmail && gmail.transfert && gmail.transfert.plafond === todayISO().slice(0, 7)
     ? `<div class="cp-avert" style="margin-top:8px">La limite de lecture par Claude est atteinte ce mois-ci : je range les mails que je reconnais sans les analyser, à toi de les lire. Je reprends le 1er du mois prochain.</div>` : "");
   // Gmail connecté mais rien ne me parvient encore : un bouton (sinon le bloc de la boîte a déjà le sien)
+  const lectureCoupee = () => (lectureOn() ? "" : `<div class="cp-avert" style="margin-top:8px">La lecture des mails est coupée. Tu peux la rallumer dans Réglages, « Mes automatismes ».</div>`);
   const resteTransfert = () => (!mailsFaits() && gmail && gmail.email && !gmail.erreur ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Finir le branchement de mes mails</button></div>` : "");
-  function boiteMail() {
+  function boiteMail() { const h = boiteMailHtml(); return h && lectureCoupee() + h; }
+  function boiteMailHtml() {
     if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche${ditRelances()}</span>${plafondAtteint()}${transfert()}${caseAuto()}${caseRelances()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
     if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${plafondAtteint()}${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
@@ -551,8 +577,8 @@
       ${etapes()}</details>`;
   }
   // les gestes du transfert, boîte par boîte (servent dans le panneau et dans le guide « Branche tes mails »)
-  function etapes(src = source()) {
-    const t = (gmail && gmail.transfert) || {}, li = (l) => `<ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
+  function etapes(src = source(), g = gmail) {
+    const t = (g && g.transfert) || {}, li = (l) => `<ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
     const lien = (u, txt) => `<a href="${E(u)}" target="_blank" rel="noopener">${txt}</a>`;
     const colle = "colle ton adresse Jobolino";
     if (src === "icloud") return li([`Sur un ordinateur (ou dans Safari en « site pour ordinateur »), ouvre ${lien("https://www.icloud.com/mail", "iCloud Mail")}.`, "Touche la roue dentée (Réglages), puis « Réexpédition ».", `Coche « Réexpédier mes e-mails à », ${colle}, et laisse décochée « Supprimer les messages après réexpédition ».`, "Touche « Enregistrer ». Tes mails restent dans iCloud, j'en reçois une copie."]);
@@ -631,6 +657,7 @@
   }
   function guide(auto) {
     if (!etat || !mailsVisibles()) return;
+    if (auto && document.querySelector(".cp-autos")) return; // « Mes automatismes » ouvert : pas par-dessus
     if (auto) { const k = "cp-guide-mails", j = todayISO(); try { if (mailsFaits() || localStorage.getItem(k)) return; localStorage.setItem(k, j); } catch {} }
     if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
     document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
@@ -723,6 +750,102 @@
     });
     return true;
   };
+  /* ---------- « Mes automatismes » (26/12/2026, demande du propriétaire) : un interrupteur par chose ----------
+     Chaque interrupteur écrit le champ que le serveur lit déjà : veille.active, coachplus.relancesAuto, coachplus.reponsesAuto ;
+     ajoutés ici et respectés par agents-serveur : coachplus.lectureMails, coachplus.envoisAuto, coachplus.chrome. */
+  let auto = null; // { feuille, adresse }
+  const veilleOn = () => profilLu()?.veille?.active !== false && !["pause", "arret"].includes(profilLu()?.recherche?.mode);
+  const delegue = () => owner() && !(mails && mails.proprio_par_appli); // ses tâches Claude s'occupent encore de ses mails
+  function lignesAuto() {
+    const coach = !!window.jobelloCoachPlus(), stop = arretAgent(), mode = profilLu()?.recherche?.mode;
+    const calme = stop || mode === "douce" || mode === "oeil";
+    const chezClaude = delegue() ? "Pour ton compte, tes tâches Claude s'en occupent encore : ce bouton agira quand l'appli prendra le relais." : "";
+    const mailsFermes = !delegue() && !mailsVisibles() ? "Sert quand tes mails sont ouverts dans Jobolino (Coach+)." : "";
+    const enPause = window.jobelloReprenable ? (state.cands || []).filter(window.jobelloReprenable).length : 0;
+    return [
+      { k: "veille", t: "Veille des offres", d: "Je cherche de nouvelles offres pour toi chaque jour.", on: veilleOn(),
+        n: ["pause", "arret"].includes(mode) ? "Ta recherche est en pause : allume pour la reprendre." : "" },
+      { k: "lecture", t: "Lecture des mails des recruteurs", d: "Je lis leurs réponses et je mets tes fiches à jour.", on: lectureOn(),
+        n: chezClaude || mailsFermes || (lectureOn() ? (!gmail || (!gmail.adresse && !gmail.email) ? "Branche d'abord tes mails pour que ça marche." : "") : "Coupée : les mails qui arrivent ne sont pas lus. Les candidatures d'avant ne seront plus relancées toutes seules.") },
+      { k: "relances", t: "Relances automatiques", d: "Je relance les recruteurs sans réponse : après 7 jours, 2 fois au plus.", on: relancesOn(),
+        n: chezClaude || mailsFermes || (!lectureOn() ? "Rien ne part : la lecture des mails est coupée." : calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+      { k: "reponses", t: "Réponses automatiques", d: "Je réponds seul aux invitations d'entretien. Le reste attend ton accord.", on: repAutoOn(),
+        n: chezClaude || mailsFermes || (repAutoOn() && !lectureOn() ? "Rien ne part : la lecture des mails est coupée." : repAutoOn() && calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+      { k: "envois", t: "Envois des candidatures par l'agent", d: "Mon agent envoie tes candidatures à ta place.", on: coach && envoisOn() && !stop, off: !coach,
+        n: !coach ? "Avec Coach+." : stop ? "Ton agent est arrêté : allume pour le relancer." : envoisOn() && enPause ? `${enPause} envoi${enPause > 1 ? "s" : ""} en pause : touche « Reprendre » dans « Mes agents ».` : "" },
+      { k: "chrome", t: "Agent dans Chrome", d: "Si un site refuse mon serveur, ton ordinateur envoie la candidature.", on: coach && chromeOn(), off: !coach,
+        n: !coach ? "Avec Coach+." : !chromeOn() ? "" : chromeRelie() ? "Ton ordinateur est relié." : "Il faut l'extension Jobolino dans Chrome, sur ton ordinateur." },
+    ];
+  }
+  // propriétaire avant la bascule : son adresse de réception se crée et s'affiche, rien n'est lu (proprio.mjs, reception.mjs)
+  function monAdresse() {
+    if (!delegue()) return "";
+    const g = auto && auto.adresse;
+    if (!g) return "";
+    if (!g.adresse) return `<div class="cp-adr"><b>Ton adresse de réception</b><p>Crée-la maintenant : rien ne sera lu pour l'instant.</p><button type="button" data-auto-adr="creer">Créer mon adresse</button></div>`;
+    return `<div class="cp-adr"><b>Ton adresse de réception</b><p class="mono">${E(g.adresse)}</p><button type="button" class="ghost" data-auto-adr="copier">Copier</button><p>Rien n'est lu pour l'instant.</p><details><summary>Comment me faire suivre tes mails</summary>${etapes(source(), g)}</details></div>`;
+  }
+  function dessinerAuto() {
+    const z = auto && auto.feuille.$("#cp-autos"); if (!z) return;
+    const actif = document.activeElement?.dataset?.auto;
+    z.innerHTML = lignesAuto().map((x) => `<div class="cp-auto"><div><b id="cpa-${x.k}">${x.t}</b><span id="cpd-${x.k}">${x.d}</span>${x.n ? `<em id="cpn-${x.k}">${E(x.n)}</em>` : ""}</div>
+      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : ""}`).join("");
+    if (actif) z.querySelector(`[data-auto="${actif}"]`)?.focus();
+  }
+  const ecrireReglage = (patch, msg) => saveProfil({ coachplus: { ...(profilLu()?.coachplus || {}), ...patch } }, msg);
+  async function basculer(k, on) {
+    if ((k === "veille" && on && ["pause", "arret"].includes(profilLu()?.recherche?.mode)) || (k === "envois" && on && arretAgent())) {
+      if (k === "envois" && !envoisOn()) { await window.jobelloRetenirGardees?.().catch(() => {}); await ecrireReglage({ envoisAuto: true }, false); }
+      auto.feuille.fermer(); auto = null; return relancerAgent();
+    }
+    if (k === "veille") await window.jobelloVeille(on);
+    else if (k === "lecture") {
+      const coupee = Date.parse(reglage("lectureMailsCoupeeLe") || ""), le = new Date().toISOString();
+      // coupure de plus de 10 minutes : des réponses ont pu passer sans être lues (le serveur ne relance plus ces fiches)
+      await ecrireReglage({ lectureMails: on, ...(on ? (Date.now() - coupee > 6e5 ? { lectureMailsRepriseLe: le } : {}) : { lectureMailsCoupeeLe: le }) }, on ? "Je lis de nouveau tes mails" : "Je ne lis plus tes mails");
+    } else if (k === "relances") await basculerRelances(on);
+    else if (k === "reponses") await basculerAuto(on);
+    else if (k === "envois") {
+      if (on) { await window.jobelloRetenirGardees?.().catch(() => {}); await ecrireReglage({ envoisAuto: true }, "Ton agent peut de nouveau envoyer"); }
+      else if (await ecrireReglage({ envoisAuto: false }, "Ton agent n'envoie plus rien")) { await window.jobelloAnnulerEnvois("tu as coupé les envois de ton agent"); await window.jobelloRetenirGardees?.().catch(() => {}); }
+    } else if (k === "chrome") await ecrireReglage({ chrome: on }, on ? "L'agent dans Chrome est allumé" : "L'agent dans Chrome est éteint");
+    dessinerAuto(); panneau();
+    try { render(); } catch {}
+  }
+  async function lireAdresse() {
+    const s = supa(); if (!delegue() || !s || !s.sb) return;
+    try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data && auto) auto.adresse = data; } catch {}
+  }
+  async function creerMonAdresse() {
+    try {
+      const src = domaineSource() || "autre";
+      const r = await fetch(SERVEUR + "/gmail/adresse?source=" + encodeURIComponent(src), { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
+      if (!r.ok) throw 0;
+      const j = await r.json(); if (auto) auto.adresse = { ...(auto.adresse || {}), adresse: j.adresse, transfert: { source: j.source } };
+      toast("Ton adresse est créée");
+    } catch { toast("Je n'arrive pas à créer ton adresse, réessaie dans un instant"); }
+    dessinerAuto();
+  }
+  window.jobelloAutomatismes = async function () {
+    if (!(typeof state !== "undefined" && state && state.db)) return toast("Connecte-toi à Jobolino pour régler tes automatismes");
+    const f = feuille(`<h2 style="font-size:1.375rem">Mes automatismes</h2><p class="muted" style="margin:0">Allume ou éteins, d'un geste.</p><div id="cp-autos" class="cp-autos" aria-live="polite">Chargement…</div>`);
+    const moi = (auto = { feuille: f, adresse: null });
+    let occupe = false;
+    f.ov.addEventListener("click", async (e) => {
+      const adr = e.target.closest("[data-auto-adr]");
+      if (adr && adr.dataset.autoAdr === "copier") { try { await navigator.clipboard.writeText(moi.adresse.adresse); toast("Adresse copiée"); } catch { toast("Copie-la à la main"); } return; }
+      const b = e.target.closest("[data-auto]"); if ((!b && !adr) || occupe) return;
+      occupe = true;
+      try { if (adr) await creerMonAdresse(); else await basculer(b.dataset.auto, b.getAttribute("aria-checked") !== "true"); } finally { occupe = false; }
+    });
+    // état lu dans la base au chargement
+    try { const s = await state.db.doc("profil/main").get(); if (s.exists) state.profil = s.data(); }
+    catch { const z = f.$("#cp-autos"); if (z) z.textContent = "Je n'arrive pas à lire tes réglages. Réessaie dans un instant."; return; }
+    if (!etat || !mails) await lire().catch(() => {});
+    await lireAdresse();
+    if (auto === moi) dessinerAuto();
+  };
+
   async function basculerAuto(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), reponsesAuto: !!on, reponsesAutoLe: new Date().toISOString() };
     if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cp }, on ? "Je répondrai tout seul aux recruteurs" : "Je te laisse valider chaque réponse"))) state.profil.coachplus = cp;
