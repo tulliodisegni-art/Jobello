@@ -19,7 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
-import { dejaPartie } from "./doublon.mjs";
+import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
 import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
@@ -135,7 +135,10 @@ async function traiterUne() {
     // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
     const lireCibles = async () => ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
     const chercherEmployeur = async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCibles(), cache: cacheDocs(sb, owner) });
-    const dejaEnvoyee = async (url) => (await dejaPartie(sb, owner, candId, [url])) !== false;
+    const dejaEnvoyee = async (url) => {
+      const d = await dejaPartie(sb, owner, candId, [url], { ...c, lienPostuler: url });
+      return d === "offre" ? RAISON_DEJA : d !== false;
+    };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
     res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);

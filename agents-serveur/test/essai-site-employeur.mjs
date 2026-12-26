@@ -173,7 +173,7 @@ console.log("✓ chercheur : France Travail, lien employeur sinon inchangé");
 const interdit = { beta: { messages: { create: async () => { throw new Error("ne doit pas appeler Claude"); } } } };
 const direct = async () => {};
 const form = `<!doctype html><meta charset=utf-8><h1>Postuler</h1><form><label for=p>Prénom</label><input id=p name=first><button>Envoyer</button></form>`;
-const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end(q.url === "/login" ? `<h1>Connexion</h1><input type=password name=p>` : form); }).listen(0);
+const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end(q.url === "/login" ? `<h1>Connexion</h1><input type=password name=p>` : form + (q.url === "/offre" ? "<p>Merci pour votre candidature</p>" : "")); }).listen(0);
 let nav = await ouvrirNavigateur();
 let demandes = 0;
 await nav.context.route("https://fr.indeed.fr/**", (route) => { demandes++; route.fulfill({ status: 200, contentType: "text/html", body: form }); });

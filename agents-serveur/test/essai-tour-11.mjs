@@ -166,7 +166,7 @@ const profil = (data = {}) => ({ owner: "u", path: "profil/main", col: "profil",
 
 // ---------- 9. Le clic est noté avant d'appuyer sur « Envoyer » ----------
 {
-  const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end("<button type=button onclick=\"document.title='parti'\">Envoyer</button>"); }).listen(0);
+  const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end("<button type=button onclick=\"document.title='parti';document.body.append('Merci pour votre candidature')\">Envoyer</button>"); }).listen(0);
   const nav = await ouvrirNavigateur();
   const sb = base([cand("c", { envoi: { statut: "en_cours" } })]);
   let tour = 0;

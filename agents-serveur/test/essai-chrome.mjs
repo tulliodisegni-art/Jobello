@@ -177,6 +177,15 @@ console.log("✓ 3. site d'annonces, captcha, mot de passe, code, carte : arrêt
   assert.equal(r.fin.resultat, "bloquee"); assert.equal(S.fiche().statut, "a_envoyer");
   S.fermer();
 }
+for (const [url, texte] of [["https://employeur.fr/applythankyou?status=alreadyApplied&jobApplicationId=undefined", "Thank you for applying"], ["https://employeur.fr/merci", "Vous avez déjà postulé à ce poste. Merci pour votre candidature."]]) {
+  const S = await serveur("https://employeur.fr/offre", fauxClaude((t) => (/- cliquer/.test(t) ? rep(tu("terminer", { resultat: "envoyee", action: "aucune", raison: "ok" })) : rep(tu("cliquer", { ref: "e1" })))));
+  const { envoiId } = await S.appel("prendre", {});
+  await S.appel("pas", { envoiId, page: page("https://employeur.fr/offre", "Formulaire", bouton), signaux: rien });
+  const r = await S.appel("pas", { envoiId, page: page(url, texte), signaux: rien, resultats: ["cliqué"] });
+  assert.deepEqual([r.fin.resultat, r.fin.action], ["bloquee", "doublon"]);
+  assert.equal(S.fiche().statut, "a_envoyer"); assert.match(S.fiche().envoi.raison, /déjà postulé à cette offre/);
+  S.fermer();
+}
 { // « Annuler l'envoi » pendant que Chrome travaille
   const S = await serveur("https://employeur.fr/offre", jamais);
   const { envoiId } = await S.appel("prendre", {});
