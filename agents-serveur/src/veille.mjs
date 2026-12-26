@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
+import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, villesDe, villesConnues, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
 
@@ -63,7 +63,9 @@ const DEPTS = { idf: [75, 77, 78, 91, 92, 93, 94, 95], aura: [1, 3, 7, 15, 26, 3
 const VILLES = { idf: "paris vincennes montreuil boulogne nanterre versailles saint denis creteil massy saclay evry cergy courbevoie issy", aura: "lyon grenoble clermont saint etienne annecy villeurbanne", occitanie: "toulouse montpellier nimes perpignan",
   paca: "marseille nice toulon aix avignon", normandie: "rouen caen havre", hdf: "lille amiens roubaix", pdl: "nantes angers mans", bretagne: "rennes brest", na: "bordeaux limoges poitiers", ge: "strasbourg metz nancy reims mulhouse", centre: "orleans tours", bfc: "dijon besancon" };
 export function regionDe(profil) {
-  const f = profil.fiche || {}, texte = [f.codePostal, profil.codePostal, f.ville, profil.ville, profil.mobilite].filter(Boolean).join(" ");
+  // « Où tu cherches » renseigné : la région vient de là seulement, pas de l'adresse
+  const f = profil.fiche || {}, cherche = String(f.villeRecherche || "").trim() ? villesDe(profil)[0] || "" : ""; // la 1re ville donne la région
+  const texte = cherche || String(f.villeRecherche || "").trim() || [f.codePostal, profil.codePostal, f.ville, profil.ville, profil.mobilite].filter(Boolean).join(" ");
   const cp = texte.match(/\b(\d{5})\b/);
   if (cp) { const d = Math.floor(+cp[1] / 1000); const r = Object.keys(DEPTS).find((k) => DEPTS[k].includes(d)); if (r) return r; }
   const t = norm(texte);
@@ -74,11 +76,13 @@ export function regionDe(profil) {
 export const accepteLePublic = (profil) => !/ (public|publique|fonction publique|fonctionnariat) /.test(norm(profil.fiche?.eviter));
 /** Les offres du fichier qui vont à la personne : un de ses postes, dans sa région (la distance est vérifiée ensuite). */
 export function publiquesPour(offres, profil, postes) {
-  const region = rayonDe(profil) === 0 ? "" : regionDe(profil);
-  return offres.filter((o) => (!region || DEPTS[region].includes(o.departement)) && correspond(o.titre, postes));
+  const regions = rayonDe(profil) === 0 ? [] : profil.fiche?.villeRecherche ? villesDe(profil).map((v) => regionDe({ fiche: { villeRecherche: v } })) : [regionDe(profil)];
+  const toutes = !regions.length || regions.includes(""); // une ville dont on ne connaît pas la région : toute la France
+  return offres.filter((o) => (toutes || regions.some((r) => DEPTS[r].includes(o.departement))) && correspond(o.titre, postes));
 }
 
-export const villeDe = (profil) => String(profil.fiche?.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
+export { villesDe };
+export const villeDe = (profil) => villesDe(profil)[0] || "";
 const RAYON = { "30 min": 15, "45 min": 25, "40 min à 1 h": 30, "1 h": 35, "1 h 15": 45, "1 h 30": 60 };
 export function rayonDe(profil) {
   const rk = profil.conditions?.rayonKm;
@@ -283,12 +287,12 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const alertes = L.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
   const cands = L.filter((d) => d.col === "candidatures").map((d) => d.data || {});
   const cibles = L.filter((d) => d.col === "cibles").map((d) => d.data || {});
-  const ville = villeDe(profil), rayon = rayonDe(profil), lieu = rayon === 0 || rayon > 60 ? "" : ville;
+  const villes = villesDe(profil), rayon = rayonDe(profil), lieux = rayon === 0 || rayon > 60 || !villes.length ? [""] : villes;
   const auto = outils.catalogueAuto ? await outils.catalogueAuto.pour(profil, postes) : [];
   const sources = choisirSources(profil, cibles, postes, { reserve: (jooble.actif ? 1 : 0) + (ft.actif ? 1 : 0), auto });
   const { offres: brutes, lues, echecs } = await lireSources(lire, sources, postes, { maintenant });
   for (const s of sources) if (s.cible) brutes.forEach((o) => { if (o.entreprise === s.nom) o.cible = true; });
-  for (const [nom, src, args] of [["Jooble", jooble, postes.slice(0, 2).map((q) => [q, lieu])], ["France Travail", ft, postes.slice(0, 3).map((q) => [q, lieu, rayon])]]) {
+  for (const [nom, src, args] of [["Jooble", jooble, postes.slice(0, 2).flatMap((q) => lieux.map((l) => [q, l]))], ["France Travail", ft, postes.slice(0, 3).flatMap((q) => lieux.map((l) => [q, l, rayon]))]]) {
     if (!src.actif) continue;
     let n = 0, ok = 0;
     for (const a of args) {
@@ -318,6 +322,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const cvBloc = ia ? { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } } : null;
   const sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const nouvelles = []; let notees = 0, essais = 0;
+  const departs = rayon ? await villesConnues(villes, distance) : []; // région, mot de trop : ignorés
   for (let o of candidates) {
     const claude = ia && budget.depense < budget.max; // relu à chaque offre : le budget peut s'épuiser en route
     if (claude && notees >= notesRestantes) break;
@@ -325,7 +330,10 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
     if (essais++ >= MAX_NOTES_JOUR * 2) break;
     if (o.detail) o = await completer(lire, o);
     const chez = villeOffre(o.ville);
-    if (rayon && ville && chez) { const d = await distance(ville, chez); if (d != null && d > rayon) continue; }
+    if (rayon && departs.length && chez) {
+      const d = await Promise.all(departs.map((v) => distance(v, chez)));
+      if (d.every((x) => x != null && x > rayon)) continue; // trop loin de toutes les villes cherchées
+    }
     if (!claude) { if (o.score >= 50) nouvelles.push(o); continue; }
     let r;
     try { r = await noterOffre(client, cvBloc, o); } catch (e) { echecs.push({ nom: "Claude", raison: String(e.message || e).slice(0, 80) }); break; }

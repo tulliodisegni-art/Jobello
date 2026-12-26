@@ -9,7 +9,7 @@
    (la tâche ouvre https://…/Jobello/?agent=1&direct=1 dans Chrome sur l'ordinateur). */
 (function () {
   const css = `
-  .dv-ov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .dv-ov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .dv-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
   .dv-top h2{margin:0;font-family:var(--display);font-size:1.125rem;display:flex;align-items:center;gap:8px}
   .dv-live{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:800;letter-spacing:.06em;color:#fff;background:#c23b2e;padding:2px 8px;border-radius:999px}
@@ -65,7 +65,7 @@
   .bu-stats{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
   .bu-stats span{font-size:.8rem;padding:4px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line)}
   .bu-stats b{font-size:.95rem}
-  .bu-wall{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
+  .bu-wall{flex:none;display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
   .bu-row{border-radius:18px;background:var(--surface);border:1px solid var(--line);padding:10px;cursor:pointer;position:relative}
   .bu-row.ok{border-color:var(--accent)}.bu-row.ko{border-color:#e8782f}
   .bu-rh{display:flex;align-items:center;gap:8px;margin:0 2px 8px;min-width:0}
@@ -208,8 +208,10 @@
       const enAttente = e.auto !== false && ["en_cours", "valide", "a_valider"].includes(e.statut) && c.statut === "a_envoyer" && !fige({ c, e, d: d || {} });
       // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
       const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
-      const vivant = enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
-      if (!d && !(e.auto && vivant)) return;
+      // 26/12/2026 : les envois d'aujourd'hui et d'hier, et les pauses, restent visibles
+      const garde = e.auto !== false && ((e.statut === "envoyee" && depuisHier(e.fin)) || (e.statut === "pause" && c.statut === "a_envoyer"));
+      const vivant = garde || enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
+      if (!d && !((e.auto || garde) && vivant)) return;
       if (!vivant) return;
       // Annulée (offre expirée…) : on la montre 30 min avec sa raison, puis elle sort de l'écran
       if ((e.statut === "annulee" || c.statut === "abandon") && ago(e.fin || (d && d.majLe)) > 30 * 60e3) return;
@@ -217,11 +219,18 @@
     });
     (state.demandes?.liste || []).filter((x) => x.auto && x.statut === "en_attente" && !x.candidature).forEach((x) => L.push({ id: "q:" + x.url, file: x, c: { entreprise: x.offre?.entreprise, poste: x.offre?.titre }, e: {}, d: {} }));
     // offres gardées au tri dont le dossier s'écrit dans l'appli (postuler.js)
-    ((window.jobelloEnPreparation && window.jobelloEnPreparation()) || []).forEach((x) => L.push({ id: "g:" + x.url, file: x, prep: true, encours: x.encours, c: { entreprise: x.offre.entreprise, poste: x.offre.titre }, e: {}, d: {} }));
+    ((window.jobelloEnPreparation && window.jobelloEnPreparation()) || []).forEach((x) => L.push({ id: "g:" + x.url, file: x, prep: true, encours: x.encours, attente: x.attente, c: { entreprise: x.offre.entreprise, poste: x.offre.titre }, e: {}, d: {} }));
     const rang = (x) => (x.file ? 3 : x.e.statut === "en_cours" ? 0 : ["valide", "a_valider"].includes(x.e.statut) ? 1 : 2);
     return L.sort((a, b) => rang(a) - rang(b) || ago(a.d.majLe || a.e.debut || a.e.fin) - ago(b.d.majLe || b.e.debut || b.e.fin));
   }
   const FINI_MS = 30 * 60e3;
+  const depuisHier = (iso) => !!iso && new Date(iso).getTime() >= new Date().setHours(0, 0, 0, 0) - 864e5;
+  const enPause = (x) => !x.file && x.e.statut === "pause";
+  const exclueX = (x) => !!window.jobelloExclue?.(x.c);
+  // « en pause » = ce que « Tout reprendre » reprendrait (postuler.js) ; les autres pauses sont « mises de côté »
+  const reprise = (x) => enPause(x) && !!window.jobelloReprenable?.(state.cands.find((c) => c.id === x.id));
+  const deCote = (x) => enPause(x) && !reprise(x);
+  const quandParti = (iso) => (iso ? " le " + new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + " à " + hm(iso) : "");
   // candidature déjà au bout (envoyée, annulée, refusée…) : plus rien ne travaille dessus
   const finie = (c, e) => e.statut === "envoyee" || e.statut === "annulee" || e.statut === "pause" || (c.statut && c.statut !== "a_envoyer");
   // « en cours » resté coincé : le passage des agents est terminé depuis, ou plus rien n'a bougé depuis 45 min
@@ -275,8 +284,8 @@
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), last = J[J.length - 1];
     const nom = kind === "lettre" ? (x.dc ? "Agent Mail" : "Agent Lettre") : "Agent CV", ic = kind === "lettre" ? "✍️" : "📄";
     const etat = t.fini ? "ok" : t.texte || (last && x.e.statut === "en_cours") ? "run" : etatOf(x) === "ko" && !t.texte ? "ko" : etatOf(x) === "stop" ? "stop" : "wait";
-    const sous = etat === "stop" ? "Rien à écrire : candidature annulée" : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.prep ? (x.encours ? "Se prépare : Claude écrit" : "Son dossier s'écrit ensuite") : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Choisit le CV de base") : "En attente";
-    const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: "Annulée" }[etat];
+    const sous = etat === "stop" ? (enPause(x) ? "En pause : rien ne part" : "Rien à écrire : candidature annulée") : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.prep ? (x.encours ? "Se prépare : Claude écrit" : "Son dossier s'écrit ensuite") : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Choisit le CV de base") : "En attente";
+    const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
     if (t.texte) {
       const old = cible[k];
       // Ouvert après coup sur un document fini depuis longtemps : on l'affiche d'un coup
@@ -296,8 +305,8 @@
     if (!J.length && e.etape && etat === "run") lis.push(`<li class="run"><span class="m">…</span><span>${E(e.etape)}</span></li>`);
     if (etat === "run" || etat === "wait") (x.dc ? ETAPES_DC : ETAPES).forEach((t, i) => { if (i + 1 > maxN && (J.length || !e.etape || i > 0)) lis.push(`<li class="nx"><span class="m">${i + 1}</span><span>${E(t)}</span></li>`); });
     const last = J[J.length - 1];
-    const sous = etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? (x.dc ? "Dossier de compétences enregistré" : "Candidature envoyée") + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
-    const st = { ok: x.dc ? "Enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit…" : "Postule…", ko: "À toi", wait: "En attente", stop: "Annulée" }[etat];
+    const sous = etat === "stop" && enPause(x) ? "En pause : rien ne part tant que tu ne la reprends pas" : etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? (x.dc ? "Dossier de compétences enregistré" : "Candidature envoyée") + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
+    const st = { ok: x.dc ? "Enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit…" : "Postule…", ko: "À toi", wait: "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
     const fin = etat === "ok" ? `<div class="dv-end ok">🎉 ${x.dc ? "Dossier enregistré et recruteur prévenu" : "Candidature envoyée"}${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}. Ouvre la fiche pour finir.</div>` : "";
     return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">${x.dc ? "📝" : "📨"}</span><span class="tx"><b>${x.dc ? "Agent Dossier" : "Agent Candidature"}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
   }
@@ -348,7 +357,7 @@
     let body = "", cur = "";
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
     if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
-    else if (etat === "stop") body = `<div class="bu-f"><div class="lock">Candidature annulée<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
+    else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
     else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
@@ -373,8 +382,8 @@
     return `<div class="bu-w" data-mk="${E(k)}"><div class="bar"><i></i><i></i><i></i><span>${titre}${t.fini && !writing ? " ✓" : ""}</span></div>${inner}${run || writing ? curHTML(a, kind === "cv" ? "CV" : x.dc ? "Mail" : "Lettre") : ""}</div>`;
   }
   const fetes = new Set(JSON.parse(sessionStorage.getItem("bu-fetes") || "[]"));
-  function bureauHTML(L) {
-    const run = L.filter((i) => etatOf(i) === "run"), ok = L.filter((i) => etatOf(i) === "ok");
+  function bureauHTML(L, tous) {
+    const run = L.filter((i) => etatOf(i) === "run"), ok = (tous || L).filter((i) => etatOf(i) === "ok");
     const nAg = run.reduce((m, x) => { const b = brState(x); return m + (x.c.lettre && !docOf(x.c.lettre) ? 1 : 0) + (x.c.cvAdapte && !docOf(x.c.cvAdapte) ? 1 : 0) + 1 + (b.attente ? 0 : 0); }, 0);
     const durees = ok.map((x) => x.e.debut && x.e.fin ? new Date(x.e.fin) - new Date(x.e.debut) : 0).filter((d) => d > 0 && d < 3 * 3600e3);
     const moy = durees.length ? dureeTxt(durees.reduce((a, b) => a + b, 0) / durees.length) : "";
@@ -382,7 +391,7 @@
     const rows = L.map((x, i) => {
       const etat = etatOf(x), ag = agentsOf(x, i), t0 = x.e.debut, t1 = etat === "ok" || etat === "ko" ? x.e.fin : null;
       const tm = t0 ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
-      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.prep ? "En préparation" : x.file ? "En file" : "En attente", stop: "Annulée" }[etat];
+      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.prep ? "En préparation" : x.file ? "En file" : "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
       const conf = etat === "ok" && ago(x.e.fin) < 10 * 60e3 && !fetes.has(x.id) ? (fetes.add(x.id), sessionStorage.setItem("bu-fetes", JSON.stringify([...fetes])), `<div class="bu-confetti">${Array.from({ length: 28 }, (_, k) => `<i style="left:${(k * 37) % 100}%;background:${COUL[k % COUL.length]};animation-delay:${(k % 7) * 0.08}s"></i>`).join("")}</div>`) : "";
       return `<div class="bu-row ${etat}" data-dv="sel" data-id="${E(x.id)}"><div class="bu-rh"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")} · ${st}</small>${tm}</div>
         <div class="bu-win">${miniPaper(x, "lettre", ag, etat)}${miniPaper(x, "cv", ag, etat)}${browserHTML(x, ag, etat)}</div>${conf}</div>`;
@@ -543,11 +552,13 @@
     const et = etatOf(x), b = brState(x), A = window.jobelloAgents || {};
     if (besoin(x)) { const m = mainOf(x); if (m) return "À toi : " + (QUOI[m.action] || "une étape à faire") + " (page ouverte)"; if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + arretLigne(x); }
     if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
-    if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + (x.e.fin ? " à " + hm(x.e.fin) : "") + (x.e.via ? " via " + x.e.via : "");
+    if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + quandParti(x.e.fin) + (x.e.via ? " via " + x.e.via : "");
+    if (enPause(x)) return exclueX(x) ? "Exclue par toi" : "En pause : rien ne part";
     if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
+    if (x.attente) return "En attente de ton accord pour Claude";
     if (x.prep) return x.encours ? "En préparation : Claude écrit ta lettre et ton CV" : "En préparation : son dossier s'écrit ensuite";
     const q = A.quand ? A.quand(x.e) : "";
-    return (x.file ? "En file" : x.e.statut === "a_valider" ? "Attend ton OK" : "Prête") + (q ? " · part " + q : "");
+    return (x.file ? "En file" : x.e.statut === "a_valider" ? "Attend ton OK" : "Prête") + (q && x.e.statut !== "a_valider" ? " · part " + q : ""); // « attend ton OK » ne part pas « tout de suite »
   }
   function ring(x) {
     const et = etatOf(x), N = nbEtapes(x), n = avance(x), c = besoin(x) ? "#f2a65a" : "var(--accent)";
@@ -561,16 +572,24 @@
   const enRoute = (L) => { const A = window.jobelloAgents || {}; return L.some((i) => i.encours || (!i.file && i.e.statut === "valide" && etatOf(i) === "wait" && /^tout de suite/.test((A.quand && A.quand(i.e)) || ""))); };
   function pillHTML(L) {
     const run = L.some((i) => etatOf(i) === "run" && !besoin(i)), toi = L.some(besoin);
-    const fini = !run && !toi && L.length && L.every((i) => !i.file && ["ok", "stop"].includes(etatOf(i)));
+    const fini = !run && !toi && L.length && !L.some(enPause) && L.every((i) => !i.file && ["ok", "stop"].includes(etatOf(i)));
     const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : enRoute(L) ? ["", "EN COURS"] : [" off", "PAUSE"];
     return `<span class="dv-live${cls}"><i></i>${lab}</span>`;
   }
+  // 26/12/2026 : Claude pas accepté : les offres gardées attendent, avec le bouton pour accepter
+  const accordHTML = (L) => L.some((i) => i.attente) ? `<div class="tl-stop"><div class="t">Rien n'est préparé</div><p>Tes offres sont gardées : Claude écrit ta lettre et ton CV dès que tu l'acceptes.</p><button type="button" data-dv="accord">Accepter Claude et préparer</button></div>` : "";
+  // agent arrêté (accord retiré, pause, « Arrêter ») : « Mes agents » le dit, avec de quoi le relancer
+  const arretHTML = () => window.jobelloCoachPlus && window.jobelloCoachPlus() && window.jobelloAgentArrete && window.jobelloAgentArrete() ? `<div class="tl-stop"><div class="t">Ton agent est arrêté</div><p>Aucune candidature ne part tant que tu ne le relances pas.</p><button type="button" data-dv="relancer-agent">Relancer mon agent</button></div>` : "";
+  // « Arrêter mon agent » là où on regarde les envois partir : même action et même question que sur l'accueil
+  const arreterHTML = () => window.jobelloCoachPlus?.() && window.jobelloArreterAgent && !window.jobelloAgentArrete?.() ? `<div><button type="button" class="ghost small danger" data-dv="arreter-agent" style="margin:0 0 10px">Arrêter mon agent</button></div>` : "";
+  // aucun CV : des dossiers attendent et rien ne part : on le dit, avec le bouton
+  const cvHTML = () => window.jobelloSansCv && window.jobelloSansCv() && (state.cands.some((c) => c.statut === "a_envoyer" && !(c.envoi && c.envoi.statut) && !c.cv && !c.cvAdapte && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop") || (window.jobelloEnPreparation?.() || []).length) ? `<div class="tl-stop"><div class="t">Il manque ton CV</div><p>Ajoute-le, tes candidatures partiront.</p><button type="button" data-dv="cv">Ajouter mon CV</button></div>` : "";
   function telListe(L, lancer) {
-    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), st = L.filter((i) => etatOf(i) === "stop");
-    const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.prep) && `${att.filter((i) => i.prep).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
+    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(reprise), mc = L.filter(deCote), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
+    const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`, pz.length && `${pz.length} en pause`, mc.length && `${mc.length} mis de côté`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
-      <div class="tl-scroll">${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+      <div class="tl-scroll">${arretHTML()}${arreterHTML()}${cvHTML()}${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("En pause", pz)}${sec("Mis de côté", mc)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
   }
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
@@ -601,7 +620,7 @@
   function drawTel(ov, L, lancer) {
     ov.classList.add("tl-ov");
     const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
-    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none">${arretHTML()}${cvHTML()}<b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const seule = L.length === 1 && !L[0].prep, x = vue === "detail" || seule ? L.find((i) => i.id === sel && !i.prep) || (seule ? L[0] : null) : null;
     const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
     ov.dataset.tlCle = cle;
@@ -613,6 +632,7 @@
   function chefLine(x) {
     const J = jr(x, "chef"), last = J[J.length - 1];
     if (last) return `<b>Chef d'orchestre</b> · ${E(last.t)} <span class="muted">(${hm(last.le)})</span>`;
+    if (x.attente) return "En attente de ton accord pour Claude.";
     if (x.prep) return "En préparation : ta lettre et ton CV s'écrivent, puis ton agent l'envoie.";
     if (x.file) return "En file : les agents la prendront à leur prochain départ.";
     return E([x.c.poste, x.c.ville].filter(Boolean).join(" · "));
@@ -624,24 +644,29 @@
     if (x) sel = x.id;
     try { majFeuille(L); } catch {}
     const enCours = L.some((i) => etatOf(i) === "run");
-    const toutFini = !enCours && L.length && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
+    const nPause = L.filter(enPause).length, nRep = L.filter(reprise).length;
+    const toutFini = !enCours && L.length && !nPause && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
     const finA = toutFini ? L.map((i) => i.e.fin).filter(Boolean).sort().pop() : "";
     const nOk = L.filter((i) => etatOf(i) === "ok").length;
-    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : L.length ? "Les agents n'ont pas encore démarré" : "";
+    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.attente) ? "En attente de ton accord" : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : nPause ? [nRep && `${nRep} envoi${nRep > 1 ? "s" : ""} en pause`, nPause - nRep && `${nPause - nRep} mis de côté`].filter(Boolean).join(" · ") : L.length ? "Les agents n'ont pas encore démarré" : "";
     const A = window.jobelloAgents || {};
     const lancer = !enCours && L.some((i) => i.file || ["valide"].includes(i.e.statut)) && A.lancerMode && A.lancerMode() && !A.occupe() ? `<a class="btn primary" href="${E(A.tacheURL())}" target="_blank" rel="noopener" data-lancer>⚡ Lancer mes agents maintenant</a>` : "";
     if (tel()) { if (!L.some((i) => i.id === sel)) vue = "bureau"; return drawTel(ov, L, lancer); }
     ov.classList.remove("tl-ov");
-    const head = `<div class="dv-top"><h2><span class="dv-live${enCours || enRoute(L) ? "" : " off"}"><i></i>${enCours ? "EN DIRECT" : toutFini ? "TERMINÉ" : enRoute(L) ? "EN COURS" : "PAUSE"}</span>Mes agents</h2><span class="dv-sub">${E(sub)}</span><button type="button" class="ghost" data-dv="close">Fermer</button></div>`;
+    const head = `<div class="dv-top"><h2><span class="dv-live${enCours || enRoute(L) ? "" : " off"}"><i></i>${enCours ? "EN DIRECT" : toutFini ? "TERMINÉ" : enRoute(L) ? "EN COURS" : "PAUSE"}</span>Mes agents</h2><span class="dv-sub">${E(sub)}</span>${arreterHTML()}<button type="button" class="ghost" data-dv="close">Fermer</button></div>`;
     if (x && vue === "bureau") {
       const yW = ov.querySelector(".bu-wall")?.scrollTop || 0, yO = ov.scrollTop; // garder la position quand l'écran se met à jour
       const stops = L.filter(besoin).filter((i) => !i.file).map((i) => stopHTML(i, true)).join("");
-      ov.innerHTML = head + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L) + `<div class="dv-foot">${lancer}</div>`;
+      // pauses et envois anciens : en lignes, sans les trois fenêtres
+      const vieux = (i) => enPause(i) || (etatOf(i) === "ok" && ago(i.e.fin) > FINI_MS);
+      const lignes = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
+      const reste = lignes("Envoyées", L.filter((i) => vieux(i) && !enPause(i))) + lignes("En pause", L.filter(reprise)) + lignes("Mis de côté", L.filter(deCote));
+      ov.innerHTML = head + arretHTML() + cvHTML() + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L.filter((i) => !vieux(i)), L) + (reste ? `<div>${reste}</div>` : "") + `<div class="dv-foot">${lancer}</div>`;
       const w = ov.querySelector(".bu-wall"); if (w) w.scrollTop = yW; ov.scrollTop = yO;
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
     }
-    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}${cvHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
     ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>
@@ -712,6 +737,10 @@
       return window.jobelloApresBlocage(a === "envoye" ? "fait" : "retry", id, collee).then((ok) => { if (ok) { if (feuilleId === id) fermerFeuille(); draw(); } else s.disabled = false; }, () => { s.disabled = false; });
     }
     if (a === "pdf") { if (typeof downloadDoc === "function") downloadDoc(s.dataset.doc, s); return; }
+    if (a === "cv") { closeDirect(); openDoc(null, "cv"); return; }
+    if (a === "accord") { window.jobelloReprendreGardees?.(true); return; }
+    if (a === "arreter-agent") { if (window.jbTropTot?.("arreter")) return; return Promise.resolve(window.jobelloArreterAgent?.()).then(() => draw()); }
+    if (a === "relancer-agent") { closeDirect(); window.jobelloRelancerAgent?.(); return; }
     if (a === "feuille-x") return fermerFeuille();
     if (a === "main") { const id = s.dataset.id; fermerFeuille(); const x = items().find((i) => i.id === id), m = x && mainOf(x); if (window.jobelloPrendsLaMain && m) window.jobelloPrendsLaMain(id, { main: m, entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); else { try { toast(m ? "Mets l'appli à jour pour faire l'étape toi-même." : "La page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); } catch {} } return; }
     if (a === "fiche") { fermerFeuille(); closeDirect(); try { openCand(s.dataset.id); } catch {} return; }

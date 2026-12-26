@@ -268,6 +268,7 @@
   const ecrireGardees = (f) => queue(async () => {
     const cur = (await relireListe(GK)) || {}, L = fraiches(cur.liste); f(L);
     gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
+    setTimeout(majAttente, 0);
     if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(window.jobelloTriGardees(L).non);
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
@@ -418,13 +419,14 @@
   // offres dont le dossier s'écrit (ou attend son tour) et partira chez l'agent : lignes « en préparation » de « Mes agents »
   const finies = new Map(); // dossier enregistré à l'instant, pas encore confié : la ligne ne disparaît pas entre les deux
   window.jobelloEnPreparation = () => {
-    if (!ready() || (typeof sansCle === "function" && sansCle()) || sansAccord()) return [];
+    if (!ready() || (typeof sansCle === "function" && sansCle())) return [];
+    const attente = sansAccord(); // gardées, mais Claude pas accepté : « en attente de ton accord »
     return fraiches(gardDoc && gardDoc.liste).filter((g) => {
       if (!g.offre || g.abandon || !partira(g) || enPause(g.url) || enTri(g.url)) return false;
       const c = state.cands.find((x) => x.lien === g.url);
       if (c) return !(c.envoi && c.envoi.statut) && c.statut === "a_envoyer" && Date.now() - (finies.get(g.url) || 0) < 15e3;
       return aFaire(g);
-    }).map((g) => ({ url: g.url, offre: g.offre, encours: reprend && ecrit === g.url }));
+    }).map((g) => ({ url: g.url, offre: g.offre, encours: !attente && reprend && ecrit === g.url, attente }));
   };
   const majDirect = () => { try { window.jobelloDirectMaj && window.jobelloDirectMaj(); } catch {} };
   async function reprendreGardees(manuel) {
@@ -438,10 +440,14 @@
     if (!(state.sample && state.sample.json)) return;
     if (manuel !== true && (sansAccord() || (await arretee()))) {
       const avant = gardeesEnAttente(), cur = await reread(GK);
-      if (cur) { gardDoc = cur; fraiches(cur.liste).forEach((g) => { if (aFaire(g)) enPrep.add(g.url); }); if (gardeesEnAttente() !== avant) drawPanel(); }
+      if (cur) { gardDoc = cur; fraiches(cur.liste).forEach((g) => { if (aFaire(g)) enPrep.add(g.url); }); if (gardeesEnAttente() !== avant) drawPanel(); majAttente(); }
       return;
     }
-    if (manuel === true && sansAccord() && !(await window.jobelloIA.demander())) return drawPanel(); // « Pas maintenant » : rien ne compte comme un essai raté
+    if (manuel === true && sansAccord()) {
+      const oui = await window.jobelloIA.demander(); // « Pas maintenant » : rien ne compte comme un essai raté
+      if (deck && deck.lance && !deck.list[deck.i]) drawDeck();
+      if (!oui) { drawPanel(); majDirect(); return; }
+    }
     reprend = true; let montre = false;
     try {
       for (let tour = 0; tour < 20; tour++) {
@@ -472,10 +478,11 @@
           await ecrireGardees((L2) => L2.forEach((x) => { if (aFaire(x)) { x.abandon = "arret"; delete x.prend; enPrep.delete(x.url); } }));
           break;
         }
-        await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
+        await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + (navigator.onLine === false ? 0 : 1); delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
         break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
       }
-    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect(); }
+    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect(); majAttente();
+      setTimeout(majDirect, 16e3); } // la ligne « en préparation » reste 15 s après le dossier : « Mes agents » est redessiné ensuite
   }
   window.jobelloReprendreGardees = reprendreGardees;
   /* 25/12/2026 (4e passe) : une offre notée dans demandes/gardees, préparée tout de suite (« Préparer mon dossier », Partager).
@@ -495,7 +502,7 @@
       try {
         await majGardee(url, (x) => {
           delete x.prend;
-          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur") x.essais = (x.essais || 0) + 1;
+          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
         });
       } catch {}
       if (c || r === "annule") enPrep.delete(url);
@@ -517,6 +524,21 @@
     toast(`${offres.length} dossier${offres.length > 1 ? "s" : ""} à préparer : Claude les écrit un par un tant que Jobolino reste ouvert.`);
     reprendreGardees(true); // touché par la personne : aussi quand l'agent est arrêté
   };
+  /* 26/12/2026 : préparation coupée (réseau…) : l'offre reste visible « en attente », avec « Réessayer » */
+  window.jobelloGardeesEnAttente = () => {
+    if (!ready() || (typeof sansCle === "function" && sansCle())) return [];
+    return fraiches(gardDoc && gardDoc.liste).filter((g) => g.offre && !g.cand && (aFaire(g) || g.abandon === "erreur") && g.url !== ecrit && !prepBusy && !enTri(g.url) && !enPause(g.url) && !state.cands.some((c) => c.lien === g.url));
+  };
+  const majAttente = () => { try { renderPrep(); } catch {} };
+  window.jobelloReessayer = async (url) => {
+    if (navigator.onLine === false) return toast("Pas de réseau : je reprendrai dès qu'il revient.");
+    try { await ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) { delete g.abandon; delete g.prend; g.essais = 0; } }); } catch (e) { return toast(refusEcriture(e)); }
+    const g = fraiches(gardDoc && gardDoc.liste).find((x) => x.url === url);
+    if (g && g.offre && !offerByUrl(url)) lastOffers.push({ ...g.offre, url });
+    return offerByUrl(url) ? preparerNotee(url, document.createElement("button")).finally(majAttente) : toast("Offre introuvable : partage-la à nouveau.");
+  };
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-gard]"); if (b) { b.disabled = true; Promise.resolve(window.jobelloReessayer(b.dataset.gard)).finally(() => (b.disabled = false)); } }); // hors ligne ou échec : le bouton revient
+  addEventListener("online", () => setTimeout(() => reprendreGardees().then(majAttente, majAttente), 2000));
   window.jobelloPreparerPartage = { noter: noterGardees, preparer: preparerNotee, demander: (o) => demanderDossier(o) };
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
@@ -545,6 +567,12 @@
     const m = Object.values(typeof groupesMasques === "object" && groupesMasques || {}); if (!m.length) return "";
     return `<span class="muted" style="font-size:.8125rem">${m.map((g) => `${g.n} offre${g.n > 1 ? "s" : ""} ${esc(g.nom)} masquée${g.n > 1 ? "s" : ""}`).join(", ")} : 3 candidatures max par société sur 30 jours, on ne garde que les meilleures.</span>`;
   }
+  /* 26/12/2026 : une offre écartée pour « entreprise exclue » le dit, sinon on croit qu'il en manque */
+  function ecarteesHTML() {
+    if (typeof exclu !== "function") return "";
+    const vus = new Set(state.alertes?.vus || []), urls = new Set([...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => o.url && !vus.has(o.url) && !(typeof tooOld === "function" && tooOld(o)) && exclu(o)).map((o) => o.url));
+    return urls.size ? `<span class="muted" data-ecartees style="font-size:.8125rem;display:block">${urls.size} offre${urls.size > 1 ? "s écartées" : " écartée"} (entreprise exclue)</span>` : "";
+  }
   function langRow(o) {
     const v = (deck && deck.langue[o.url]) || "", an = langueAnnonce(o) === "en";
     return `<div class="sw-lang"><span>Postuler en :</span>${LANGS.map(([k, l]) => `<button type="button" class="${v === k ? "on" : ""}" data-sw="lang" data-lang="${k}">${l}</button>`).join("")}
@@ -557,11 +585,14 @@
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && parRelais()) {
       const n = deck.garde.length, part = !!n && !sansAgents() && !retenu(); // « ça part » : rien d'autre à toucher
+      const sansOk = part && sansAccord() && !(typeof sansCle === "function" && sansCle()); // Claude pas accepté : rien ne se prépare
       if (part && !deck.lance) setTimeout(() => { if (deck && !deck.lance && !deck.list[deck.i]) preparerGardees(true); }, 0);
+      const sansCv = part && !sansOk && !!window.jobelloSansCv?.();
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${n ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${n ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""}` : plusRien()}</b>
-        <span class="muted">${n ? (retenu() ? `${pourquoiRetenu()}. Claude prépare ton CV adapté et ta lettre pour chacune ; tu pourras confier chaque dossier à ton agent depuis sa fiche.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? (cfg.valider ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ attend ton OK avant d'envoyer : bouton « Envoyer » sur la fiche." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « Mes agents ».") : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : rechArretee() ? "Tes offres reviennent dès que tu la relances." : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>
-        ${part ? `<span class="muted" style="font-size:.8125rem">La préparation est lancée. « Fermer » fait comme « Voir mes agents » : elle continue.</span><button type="button" class="primary" data-sw="mesagents">Voir mes agents</button>` : n ? `<span class="muted" style="font-size:.8125rem">« Fermer » les prépare aussi, rien n'est envoyé.</span>` : ""}
+        <span class="muted">${sansCv ? "Il manque ton CV : ajoute-le, tes candidatures partiront." : sansOk ? "Rien n'est préparé tant que tu n'acceptes pas Claude. Tes offres sont gardées." : n ? (retenu() ? `${pourquoiRetenu()}. Claude prépare ton CV adapté et ta lettre pour chacune ; tu pourras confier chaque dossier à ton agent depuis sa fiche.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? (cfg.valider ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ attend ton OK avant d'envoyer : bouton « Envoyer » sur la fiche." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, puis ton agent Coach+ envoie la candidature tout seul, depuis le serveur. Tu suis tout dans « Mes agents ».") : window.JB_NATIVE ? "Claude prépare maintenant ton CV adapté et ta lettre pour chacune, dans Candidatures. Ensuite tu envoies en 1 minute : « Postuler » ouvre le site, CV et lettre en PDF à joindre." : "Claude prépare maintenant ton CV adapté et ta lettre pour chacune. Ensuite, c'est toi qui envoies, sur ton ordi, en 1 minute avec le favori « Remplir avec Jobolino ». Avec ton Claude Pro, l'envoi peut partir tout seul : CV & lettres, « Envoi automatique ».") : rechArretee() ? "Tes offres reviennent dès que tu la relances." : "De nouvelles offres arrivent 5 fois par jour d'après ta fiche. Reviens dans quelques heures !"}</span>${ecarteesHTML()}
+        ${sansCv ? `<button type="button" class="primary" data-sw="cv">Ajouter mon CV</button>` : ""}
+        ${sansOk ? `<button type="button" class="primary" data-sw="accepter">Accepter Claude et préparer</button><button type="button" class="ghost" data-sw="mesagents">Voir mes agents</button>` : part ? `<span class="muted" style="font-size:.8125rem">La préparation est lancée. « Fermer » fait comme « Voir mes agents » : elle continue.</span><button type="button" class="${sansCv ? "ghost" : "primary"}" data-sw="mesagents">Voir mes agents</button>` : n ? `<span class="muted" style="font-size:.8125rem">« Fermer » les prépare aussi, rien n'est envoyé.</span>` : ""}
         ${n && !part ? `<button type="button" class="primary" data-sw="preparer">Préparer ${n > 1 ? "mes dossiers" : "mon dossier"}</button>` : ""}
         ${!n && !(state.profil?.fiche && (state.profil?.postes || []).length) && window.jobelloFiche ? `<button type="button" class="primary" data-sw="fiche">Remplir ma fiche (2 min)</button>` : ""}
         ${revoir}<button type="button" class="${n || !(state.profil?.fiche && (state.profil?.postes || []).length) ? "ghost" : "primary"}" data-sw="${part ? "rien" : n ? "plustard" : "close"}">${part ? "Ne rien envoyer" : n ? "Plus tard" : "Fermer"}</button></div>`;
@@ -572,7 +603,7 @@
       const depart = relie() ? "Ça part tout de suite." : lc && lien.enCours ? "Tes agents sont déjà au travail : ils prennent aussi ces offres." : lanc ? `Touche ⚡ ci-dessous puis « Exécuter maintenant » : c'est tout. Les agents écrivent CV et lettre, se connectent au site et postulent jusqu'au bout. Si un site te demande de te connecter, tu reçois une notification : tu te connectes sur ton ordi et l'agent continue tout seul. Sans ⚡, ils partent vers ${nextSlot()}.` : `Prochain passage vers ${nextSlot()}.`;
       ov.innerHTML = head + `<div class="sw-end"><span class="big">${deck.oui ? '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg>' : '<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>'}</span>
         <b>${deck.oui ? `${deck.oui} candidature${deck.oui > 1 ? "s" : ""} confiée${deck.oui > 1 ? "s" : ""} aux agents` : plusRien()}</b>
-        <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute 5 fois par jour. Reviens dans quelques heures !"}</span>${masquesHTML()}
+        <span class="muted">${deck.oui ? `${depart} Tu suis tout sur l'accueil, dans « Mes agents ».` : "La veille en ajoute 5 fois par jour. Reviens dans quelques heures !"}</span>${masquesHTML()}${ecarteesHTML()}
         ${lanc ? `<a class="btn primary" href="${tacheURL()}" target="_blank" rel="noopener" data-lancer><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg> Lancer mes agents maintenant</a>` : ""}
         ${deck.oui && !parRelais() && !chromeAuto() ? `<button type="button" class="${lanc ? "" : "primary"}" data-sw="direct"><span class="dv-live${lien && lien.enCours ? "" : " off"}"><i></i>${lien && lien.enCours ? "EN DIRECT" : "VOIR"}</span> Regarder mes agents travailler</button>` : ""}
         ${revoir}<button type="button" class="${deck.oui ? "ghost" : "primary"}" data-sw="close">${deck.oui ? "Voir mes agents" : "Fermer"}</button></div>`;
@@ -580,7 +611,7 @@
     }
     ov.innerHTML = head + `<div class="sw-stack">${nx ? cardHTML(nx, true) : ""}${cardHTML(o)}</div>
       <div class="sw-btns"><button type="button" class="no" data-sw="no" aria-label="Pas pour moi">✕</button><button type="button" class="undo" data-sw="undo" aria-label="Annuler le dernier" ${deck.hist.length ? "" : "disabled"}>↶</button><button type="button" class="later" data-sw="tard" aria-label="Plus tard : je déciderai plus tard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Plus tard</button><button type="button" class="yes" data-sw="yes" aria-label="${sansAgents() ? "Garder" : "Postuler"}">✓</button></div>
-      <p class="sw-help">${parRelais() ? (retenu() ? `À droite : je la garde et Claude prépare CV et lettre. ${pourquoiRetenu()}.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? `À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ ${cfg.valider ? "attend ton OK" : "l'envoie"}. À gauche : pas pour moi.` : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>`;
+      <p class="sw-help">${parRelais() ? (retenu() ? `À droite : je la garde et Claude prépare CV et lettre. ${pourquoiRetenu()}.` : window.jobelloCoachPlus && window.jobelloCoachPlus() ? `À droite : je la garde, Claude prépare CV et lettre, puis ton agent Coach+ ${cfg.valider ? "attend ton OK" : "l'envoie"}. À gauche : pas pour moi.` : "À droite : je la garde, Claude prépare CV et lettre, puis tu envoies. À gauche : pas pour moi.") : (chromeAuto() ? "À droite : je postule (ton Claude dans Chrome l'envoie à son prochain passage). À gauche : pas pour moi." : "À droite : je postule (les agents envoient tout seuls). À gauche : pas pour moi.")} Vers le haut ou le bas : plus tard.</p>${ecarteesHTML()}`;
     // le milieu de la carte ne garde le geste vertical que s'il y a vraiment de quoi faire défiler
     ov.querySelectorAll(".sw-scroll").forEach((z) => z.classList.toggle("defile", z.scrollHeight > z.clientHeight + 8));
     bindSwipe(ov.querySelector(".sw-card:not(.back)"));
@@ -659,7 +690,7 @@
     state.cands.filter((c) => c.envoi && c.envoi.auto !== false).forEach((c) => {
       if (seen.has(c.id)) return; seen.add(c.id); const e = c.envoi;
       const recent = (iso) => iso && now - new Date(iso).getTime() < 3 * 864e5;
-      if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Partie ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
+      if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Envoyée ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : c.dateEnvoi ? "le " + fmt(c.dateEnvoi, { day: "numeric", month: "long" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause" && window.jobelloExclue?.(c)) return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "Exclue par toi", d: "Rien n'est envoyé à cette entreprise" });
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: e.exclue ? "Tu l'avais exclue : touche pour la reprendre ou la supprimer" : "Envoi annulé : touche pour la reprendre ou la supprimer" });
       if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "À répondre" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (window.jobelloMainOuverte?.(c.id) ? " · touche pour faire l'étape" : e.page ? " · touche pour ouvrir la page à finir" : "") });
@@ -670,20 +701,23 @@
       if (e.statut === "a_valider") return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "À valider", d: "Touche pour relire et lancer l'envoi" });
       L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "Prête", d: `CV et lettre prêts${e.fichiers?.length ? "" : " (PDF en cours)"} · envoi ${quand(e)}` });
     });
-    const ord = { ko: 0, run: 1, wait: 2, pause: 3, ok: 4 }; // ce qui t'attend d'abord
+    const ord = { ko: 0, run: 1, wait: 2, ok: 3, pause: 4 }; // ce qui t'attend d'abord, puis ce qui est parti
     return L.sort((a, b) => ord[a.k] - ord[b.k]);
   }
+  let toutVoir = false;
   function panelHTML() {
-    // Une candidature partie sort de la liste : elle est déjà suivie plus bas (À faire, suivi). Il ne reste qu'un résumé « N envoyées ».
-    const n = ready() ? aDefiler().length : 0, tout = suivi(), L = tout.filter((x) => x.k !== "ok"), cfgP = cfg.passage;
-    const run = L.filter((x) => x.k === "run").length, ok = tout.length - L.length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
+    // 26/12/2026 : les envois faits (3 jours) et les pauses restent dans la liste, avec « Voir tout » au-delà de 12
+    const n = ready() ? aDefiler().length : 0, L = suivi(), cfgP = cfg.passage;
+    const run = L.filter((x) => x.k === "run").length, ok = L.filter((x) => x.k === "ok").length, enAttente = L.filter((x) => x.k === "wait").length;
+    // « en pause » : ce que « Tout reprendre » reprendrait ; le reste (mis de côté par toi, exclues) est compté à part
+    const enPauseN = state.cands.filter(window.jobelloReprenable).length, deCote = L.filter((x) => x.k === "pause" && !(x.id && window.jobelloReprenable(cand(x.id)))).length;
     const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() || sansAgents() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const stop = !!(window.jobelloAgentArrete && window.jobelloAgentArrete()), ng = sansAccord() || stop ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>${stop ? "Ton agent est arrêté : " : ""}Claude prépare CV et lettre seulement quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
     const restes = stop ? [] : state.cands.filter(window.jobelloReprenable);
-    const pauses = restes.length ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${restes.length} envoi${restes.length > 1 ? "s restent" : " reste"} en pause</b><small>${esc(restes.map((c) => c.entreprise || c.poste || "Offre").join(", "))}  : ${restes.every((c) => c.envoi.parArret) ? `arrêté${restes.length > 1 ? "s" : ""} avec ton agent` : restes.every((c) => c.envoi.exclue) ? "entreprise que tu avais exclue" : "mis en pause"}. Rien ne part si tu ne touches pas Reprendre.</small></span><button type="button" class="small primary" data-sw="relancer-pauses">Reprendre</button></div>` : "";
+    const pauses = restes.length ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${restes.length} envoi${restes.length > 1 ? "s restent" : " reste"} en pause</b><small>${esc(restes.map((c) => c.entreprise || c.poste || "Offre").join(", "))}  : ${restes.every((c) => c.envoi.parArret) ? `arrêté${restes.length > 1 ? "s" : ""} avec ton agent` : restes.every((c) => c.envoi.exclue) ? "entreprise que tu avais exclue" : "mis en pause"}. Rien ne part si tu ne le demandes pas.</small></span><button type="button" class="small primary" data-sw="relancer-pauses">Tout reprendre (${restes.length})</button></div>` : "";
     const caseOk = sansAgents() ? "" : `<label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
-    if (!L.length) return go + pauses + prep + lienHTML() + caseOk + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
+    if (!L.length) return go + pauses + prep + lienHTML() + caseOk;
     // 25/12/2026 4e passe (tour 8) : tout abonné Coach+ (pas seulement le propriétaire) envoie depuis le serveur
     const serveur = cpMoi() || !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
     const pc = !serveur && cfgP && cfgP.le && Date.now() - new Date(cfgP.le).getTime() < 2 * 3600e3 ? (cfgP.chrome ? `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : Chrome connecté.` : `Dernier passage ${new Date(cfgP.le).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} : ton ordinateur n'était pas joignable. Allume-le, ouvre Chrome et l'extension Claude.`) : "";
@@ -693,8 +727,10 @@
       : relie() ? "Les agents partent dès que tu fais glisser une offre et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."
       : chrome ? `Ton Claude dans Chrome passe à ${(chrome.heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.`
       : proprio ? "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "";
-    return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
-      <div class="ag-list">${L.slice(0, 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
+    return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", deCote && deCote + " mis de côté", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
+      ${!stop && window.jobelloCoachPlus?.() && window.jobelloArreterAgent ? `<div class="row" style="margin:0 2px 8px"><button type="button" class="small ghost danger" data-sw="arreter-agent">Arrêter mon agent</button></div>` : ""}
+      <div class="ag-list">${L.slice(0, toutVoir ? L.length : 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
+      ${L.length > 12 ? `<button type="button" class="small ghost" data-sw="tout" style="width:100%">${toutVoir ? "Voir moins" : `Voir tout (${L.length})`}</button>` : ""}
       ${pc && !passFini() ? `<p class="ag-meta">${esc(pc)}</p>` : qui ? `<p class="ag-meta">${esc(qui)}</p>` : ""}
       ${caseOk}`;
   }
@@ -770,7 +806,10 @@
     // Le bloc « Dossiers demandés à Claude » ne montre pas les demandes confiées aux agents (elles sont ici)
     const pp = document.getElementById("prep-list");
     if (pp) { const autos = new Set((state.demandes?.liste || []).filter((d) => d.auto).map((d) => d.url)); if (autos.size) { pp.querySelectorAll(".prep-it").forEach((it) => { const a = it.querySelector("a[href]"); if (a && autos.has(a.getAttribute("href"))) it.remove(); }); const P = document.getElementById("prep-panel"); if (P && !pp.children.length) P.hidden = true; } }
+    majDirect(); // « Voir en direct » revient sur la ligne de titre redessinée
   }
+
+  window.jobelloDrawPanel = drawPanel; // de nouvelles offres arrivent : la carte « Fais glisser tes offres » suit (index.html)
 
   /* ---------- Les dossiers des agents : lien avec la candidature, validation, PDF à joindre ---------- */
   let busy = false;
@@ -854,11 +893,22 @@
   window.jobelloSiteProtege = (raison) => /robot|captcha|contr[ôo]le (d.)?acc[eè]s|acc[eè]s (refus|interdit)|interdit les agents|access denied|forbidden|\b403\b|protection|bloque l.agent/i.test(raison || "");
   // posé à chaque dessin de la fiche (pas seulement à l'ouverture) : « Pause ou arrêter » ou un enregistrement ne l'efface plus
   const _drawSum = drawCandSum;
+  const etatFiche = (c) => [c.envoi?.statut || "", c.envoi?.parArret ? 1 : 0, window.jobelloAgentArrete?.() || ""].join("|");
+  let ficheVue = "";
+  function suivreFiche() {
+    if (sheetKind !== "candsum" || !editing?.id) return;
+    const c = cand(editing.id); if (!c || etatFiche(c) === ficheVue) return;
+    const ov = $("#overlay"), intact = ov.__vals === undefined || valeursSheet() === ov.__vals;
+    if (!intact) return; // une saisie en cours n'est pas effacée
+    if (editing !== c) { editing.envoi = c.envoi; editing.historique = c.historique; }
+    drawCandSum(); if (ov.__vals !== undefined) ov.__vals = valeursSheet();
+  }
   drawCandSum = function () {
     const ouvertes = !!document.querySelector("#overlay .autres-choix[open]");
     const r = _drawSum.apply(this, arguments);
     try {
       const c = editing && editing.id ? cand(editing.id) || editing : null; if (!c || sheetKind !== "candsum") return r;
+      ficheVue = etatFiche(c);
       // 26/12/2026 : entreprise exclue (employeur actuel…) : on le dit en haut de la fiche, aucun bouton d'envoi par l'agent
       const nomExclu = window.jobelloExclue?.(c);
       if (nomExclu && (c.statut === "a_envoyer" || c.envoi?.exclue)) {
@@ -937,7 +987,7 @@
         else { B = e.parToi ? pj : retry("Réessayer ⚡").replace('class="small"', 'class="small primary"'); autres = faite + (e.parToi ? "" : pj); }
       }
       const annuler = ["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : "";
-      box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>
+      box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>${e.statut === "preparation" && c.dossierPret && !c.cv && !c.cvAdapte && !aUnCV() ? `<div class="row" style="margin-top:8px"><button type="button" class="small primary" data-action="new-doc" data-type="cv">Ajouter mon CV</button></div>` : ""}
         <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${bloquee ? "" : annuler}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>${bloquee ? `<details class="autres-choix"><summary>Autres choix</summary><div class="row">${autres}${annuler}</div></details>` : ""}`;
       sh.after(box);
       if (bloquee) replier(box, ouvertes);
@@ -1061,6 +1111,7 @@
     if (s.dataset.ag) { e.preventDefault(); e.stopPropagation(); return agAction(s.dataset.ag, s.dataset.id, false, s); }
     const a = s.dataset.sw; if (a === "valider") return; e.preventDefault(); e.stopPropagation();
     // jugement du 23/12/2026 : sans fiche, l'écran vide menait à un cul-de-sac
+    if (a === "cv") { closeDeck(); openDoc(null, "cv"); return; }
     if (a === "fiche") { closeDeck(); setTimeout(() => window.jobelloFiche && window.jobelloFiche(0), 200); return; }
     if (a === "lier") return openLien();
     if (a === "lien-ok" || a === "lien-off") return lienAction(a);
@@ -1076,9 +1127,17 @@
     if (a === "mesagents" || (a === "close" && deck && deck.lance && !deck.list[deck.i])) { closeDeck(); if (window.jobelloDirect) window.jobelloDirect(); return; }
     if (a === "close" && deck && deck.garde && deck.garde.length && parRelais()) return preparerGardees();
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (a === "accepter") return window.jobelloIA?.demander().then((oui) => { if (!oui) return; if (deck) drawDeck(); return reprendreGardees(true); });
     if (a === "preparer") return preparerGardees();
     if (a === "gardees") return reprendreGardees(true);
-    if (a === "relancer-pauses") { s.disabled = true; return (async () => { for (const c of state.cands.filter(window.jobelloReprenable)) await agAction("reprendre", c.id); drawPanel(); })(); }
+    if (a === "tout") { toutVoir = !toutVoir; return drawPanel(); }
+    if (a === "arreter-agent") { if (window.jbTropTot?.("arreter")) return; return Promise.resolve(window.jobelloArreterAgent?.()).then(() => drawPanel()); }
+    if (a === "relancer-pauses") {
+      const L = state.cands.filter(window.jobelloReprenable); if (!L.length) return drawPanel();
+      const noms = L.slice(0, 6).map((c) => c.entreprise || c.poste || "Offre").join(", ") + (L.length > 6 ? "…" : "");
+      if (!confirm(`Reprendre ${L.length > 1 ? `les ${L.length} envois` : "l'envoi"} en pause (${noms}) ? ${cfg.valider ? "Ton agent attendra ton OK avant chaque envoi." : L.length > 1 ? "Ils repartent chez les employeurs." : "Il repart chez l'employeur."}${L.length > 1 ? " Pour n'en reprendre que certains : « Annuler », puis touche une candidature et « Reprendre l'envoi »." : ""}`)) return;
+      s.disabled = true; return (async () => { for (const c of L) if (window.jobelloReprenable(c)) await agAction("reprendre", c.id); drawPanel(); })();
+    }
     if (a === "retirer") { const u = s.dataset.url; s.disabled = true; return retirerDemande(u).then(() => notePause(u, false)).then(() => { toast("Supprimée : les agents n'y toucheront pas"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "reprendre" && (state.demandes?.liste || []).some((d) => d.url === s.dataset.url && exclueDem(d))) return toast("C'est une entreprise que tu as exclue : rien ne part.");
     if (a === "annuler" || a === "reprendre") { const u = s.dataset.url, on = a === "annuler"; s.disabled = true; return pauseDemande(u, on).then(() => { toast(on ? "Annulée : rien ne se prépare ni ne part. Elle reste en pause." : "Reprise : elle repart chez tes agents"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
@@ -1105,7 +1164,7 @@
   document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (!deck.lance && deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
 
   const _render = render;
-  render = function () { const r = _render.apply(this, arguments); try { drawPanel(); clearTimeout(render.exT); render.exT = setTimeout(accorderExclusions, 100); clearTimeout(render.agT); render.agT = setTimeout(preparer, 1500); } catch (e) {} return r; };
+  render = function () { const r = _render.apply(this, arguments); try { suivreFiche(); } catch (e) {} try { drawPanel(); clearTimeout(render.exT); render.exT = setTimeout(accorderExclusions, 100); clearTimeout(render.agT); render.agT = setTimeout(preparer, 1500); } catch (e) {} return r; };
   clearInterval(window.__agTick); window.__agTick = setInterval(() => { try { if (!document.hidden) { drawPanel(); accorderExclusions(); majLien().then(() => reveil()); } } catch {} }, 60000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { majLien().then(() => reveil()); setTimeout(reprendreGardees, 2000); } });
   setInterval(() => { if (!document.hidden) reprendreGardees(); }, 90e3);
@@ -1152,6 +1211,8 @@
     for (let l of String(texte || "").split(/\n+/)) {
       l = l.replace(/^\s*(urgent|[àa] pourvoir|recrutement|offre d['’]emploi|info|bonjour [àa] tous)\s*(?:[!:.]+|[\-–—]\s)\s*/i, ""); // « Urgent ! » n'est ni un poste ni une entreprise
       l = net(l.replace(/\s*[|\-–—]\s*(linkedin|indeed(\.\w+)?|welcome to the jungle|hellowork|apec|france travail)\s*$/i, ""));
+      // titre de page France Travail : « … (H/F) - 93 - BOBIGNY - 189ABCD » (département, ville, numéro d'offre)
+      l = net(l.replace(/\s+[-–—]\s+(\d{2,3}|2[AB])\s+[-–—]\s+[A-ZÀ-Ý0-9'’ .\-–—]+$/, "").replace(/\s+[-–—]\s+\d{3}[A-Z]{4}$/, ""));
       if (/^urgent$/i.test(l)) continue;
       l = net(l.replace(/^(regarde[sz]?|check( out)?|voici|tiens|d[ée]couvre[sz]?)\s+((ce|cette|this|l['’])\s*)?(poste|offre( d['’]emploi)?|job|annonce)\b/i, ""));
       if (!l) continue;
@@ -1166,7 +1227,18 @@
       if (m) return { titre: BAVARD.test(m[1]) ? "" : net(m[1]).slice(0, 140), entreprise: net(m[2].split(/\s+[|\-–—(]\s*|\s*[,!?]/)[0].replace(/\s+(à|a|en)\s+[A-ZÉÎ].*$/, "")) };
       if (BAVARD.test(l) || /[?!]/.test(l)) continue;
       const p = l.split(/\s+[|\-–—]\s+/).map(net).filter(Boolean);
-      if (p.length === 2 && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1] };
+      // « Electricien en alternance - SPIE - Grenoble (38) » : le lieu à la fin n'est ni le poste ni la société
+      const fin = p.length === 3 && (/\(\d{2,3}\)$|^\d{5}\b/.test(p[2]) || LIEU.test(p[2])) ? { ville: p[2] } : null;
+      if (p.length === 2 || fin) {
+        const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
+        // un contrat en premier n'est pas le poste à lui seul : « Alternance - Comptable », sans société
+        if (/^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|mission d['’]int[ée]rim|freelance|job|emploi)( [ée]tudiant| saisonnier| \d+ mois)?( h\s?\/\s?f)?$/i.test(p[0])) return { titre: p[0] + " - " + p[1], entreprise: "", ...fin };
+        // un métier n'est pas une société ; « Carrefour - Vendeur » : la société devant, seulement si c'est clairement un nom
+        if (metier.test(p[1])) return !metier.test(p[0]) && !LIEU.test(p[0]) && nomEmployeur(p[0])
+          ? { titre: p[1], entreprise: p[0], ...fin } : { titre: p.slice(0, 2).join(" - "), entreprise: "", ...fin };
+        // ville, zone, contrat, horaire, « job post » ou domaine après le titre : pas de société (le titre reste entier)
+        if (!LIEU.test(p[1]) && p[1].length <= 40 && !pasSociete(p[1]) && !normTxt(p[1]).split(" ").every((w) => DOMAINE.test(w))) return { titre: p[0], entreprise: p[1], ...fin };
+      }
       return { titre: l.slice(0, 140), entreprise: "" };
     }
     return { titre: "", entreprise: "" };
@@ -1180,6 +1252,27 @@
       return /\/(articles?|actualites?|news|blog)\//.test(p) || ((p === "/" || p === "") && !x.search && !x.hash);
     } catch { return false; }
   }
+  /* « Ce que tu ne veux pas » ou des horaires contraires à la fiche : dit en une ligne avant le « oui » */
+  function aPrevenir(o) {
+    const f = state.profil?.fiche || {};
+    const VIDES = /^(travail|travailler|de|d|des|du|la|le|les|l|un|une|en|pas|jamais|sans|eviter|surtout|horaires?|postes?)$/;
+    const mots = (x) => normTxt(x).split(" ").filter((w) => w && !VIDES.test(w)).join(" ");
+    const refus = String(f.eviter || "").replace(/\([^)]*\)?/g, " ").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => mots(x).replace(/ /g, "").length >= 3);
+    // les mentions niées (« aucun horaire de nuit », « pas de démarchage ») sont retirées, phrase par phrase : la négation ne
+    // porte que sur ce qui la suit tout de suite (« sans expérience temps partiel » garde « temps partiel »)
+    const nie = new RegExp("(^| )(aucune?|sans|pas( de| d)?|jamais|ni) ((de|d|du|des|la|le|les|l|en|a|un|une|travail|travailler|horaires?|astreintes?|postes?|service) )*(" + ["nuits?", "temps partiel", "mi temps", ...refus.map(mots)].join("|") + ")(?= |$)", "g");
+    const t = " " + [o.titre, o.description].join("\n").split(/[.;:!?,()|•\n]+/).map((p) => normTxt(p).replace(/(boites?|tables?|chemises?|tenues?|creme) de nuit/g, " ").replace(nie, " ")).filter((p) => p.trim()).join(" ") + " ";
+    // les deux sont proposés (« temps plein ou partiel ») : rien à signaler
+    const ouBien = / (temps (plein|complet) (ou |et )?(a )?((temps )?partiel|mi temps)|(temps partiel|mi temps) (ou |et )?(a )?(temps )?(plein|complet)) /.test(t);
+    const plein = ouBien || / temps (plein|complet) /.test(t), partiel = ouBien || / (temps partiel|mi temps) /.test(t), auChoix = plein && partiel;
+    const veux = refus.filter((x) => t.includes(" " + mots(x) + " ") && !(auChoix && /partiel|mi temps|temps (plein|complet)/.test(normTxt(x))));
+    const points = veux.map((x) => `« ${x} » (dans ce que tu ne veux pas)`), dit = normTxt(veux.join(" "));
+    const vise = normTxt([state.profil?.titre, ...(state.profil?.postes || [])].join(" "));
+    if (/ nuits? /.test(t) && !/nuit/.test(dit) && !/nuit/.test(vise)) points.push("des horaires de nuit");
+    if (f.faite && !f.tempsPartiel && partiel && !plein && !/partiel|mi temps/.test(dit)) points.push("un temps partiel, que ta fiche ne demande pas");
+    if (f.tempsPartiel && plein && !partiel) points.push("un temps plein, alors que tu cherches un temps partiel");
+    return points.length ? "Attention, l'annonce parle de : " + points.join(" · ") + "." : "";
+  }
   /* Entreprise exclue : « Ne rien faire » d'abord ; on peut au plus préparer le dossier, rien n'est envoyé */
   function confirmerPartage(o, hote, cp, rate, douteux, exclue) {
     return new Promise((fin) => {
@@ -1192,6 +1285,7 @@
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
         ${o.titre || o.entreprise ? `<p style="margin:0 0 10px">${esc([o.titre, o.entreprise].filter(Boolean).join(" · "))}</p>` : ""}
+        ${aPrevenir(o) ? `<p class="tip warn-tip" role="alert" style="margin:0 0 10px">${esc(aPrevenir(o))}</p>` : ""}
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? (window.jobelloAgentsValider && window.jobelloAgentsValider() ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ attend ton OK avant d'envoyer." : "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature.") : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
         <div class="row"><button type="button" class="primary" data-partage="oui">${douteux ? "Oui, c'est une offre" : cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");
@@ -1211,7 +1305,7 @@
     if (dup) { fait(); toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
     let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
     const connue = typeof offerByUrl === "function" && offerByUrl(url);
-    const o = connue || { url, ...lirePartage(reste), contact: contactPartage(reste), ville: "", source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
+    const o = connue || { url, ville: "", ...lirePartage(reste), contact: contactPartage(reste), source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
     const douteux = !connue && pasUneOffre(url);
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.

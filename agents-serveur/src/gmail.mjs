@@ -209,9 +209,9 @@ const LIRE = outil("lire_mail", "Ce que dit le mail et la candidature concernée
   properties: {
     type: { type: "string", enum: TYPES }, entreprise: s, poste: s, match: { type: "string", description: "id de la candidature de la LISTE, ou vide" },
     dateMail: s, canal: s, plateforme: s, expediteur: s, emailExpediteur: s, ville: s, refOffre: s, lienOffre: s,
-    dateEntretien: s, heureEntretien: s, typeEntretien: s, lienVisio: s, lieu: s, resume: s, conseil: s, objetMail: s, salutation: s, reponse: s,
+    dateEntretien: s, heureEntretien: s, typeEntretien: s, lienVisio: s, lieu: s, resume: s, conseil: s, objetMail: s, salutation: s, reponse: s, salaire: s, dateLimite: s,
   },
-  required: ["type", "entreprise", "poste", "match", "dateMail", "canal", "plateforme", "expediteur", "emailExpediteur", "ville", "refOffre", "lienOffre", "dateEntretien", "heureEntretien", "typeEntretien", "lienVisio", "lieu", "resume", "conseil", "objetMail", "salutation", "reponse"],
+  required: ["type", "entreprise", "poste", "match", "dateMail", "canal", "plateforme", "expediteur", "emailExpediteur", "ville", "refOffre", "lienOffre", "dateEntretien", "heureEntretien", "typeEntretien", "lienVisio", "lieu", "resume", "conseil", "objetMail", "salutation", "reponse", "salaire", "dateLimite"],
 });
 
 // un mail ne peut pas refermer lui-même la zone « donnée »
@@ -230,9 +230,10 @@ Règles :
 - Dates au format AAAA-MM-JJ, heures HH:MM. typeEntretien : Visio Teams, Visio Zoom, Visio Google Meet, Téléphone, Sur place, ou vide. canal : site, plateforme, recruteur, spontanee ou vide.
 - Recopie les liens exactement, sans les modifier. N'invente rien : laisse vide ce que le mail ne dit pas.
 - Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
+- "salaire" et "dateLimite" : seulement pour "offre" : le salaire proposé tel qu'écrit, et la date limite pour répondre (AAAA-MM-JJ). Sinon vides.
 - "resume" : 1 à 2 phrases en tutoiement sur ce que dit le mail. "conseil" : 1 phrase, ce que le candidat doit faire maintenant.
 - "salutation" : Bonjour Madame X, / Bonjour Monsieur Y, / Bonjour Prénom, (comme l'expéditeur s'adresse à lui) ou Bonjour,
-- "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question, sinon vide. Sans salutation ni signature. Vouvoiement, 2 à 5 phrases, dans la langue du mail. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
+- "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question, sinon vide. Sans salutation ni signature. Vouvoiement, 2 à 5 phrases, dans la langue du mail. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter. Demande de disponibilités (le mail demande « vos disponibilités », des créneaux, quand le candidat est libre) : n'invente aucun jour ni horaire et n'accepte aucun appel ni rendez-vous que le mail ne propose pas ; écris exactement « [tes créneaux] » à la place des créneaux.
 STYLE de la réponse : écrite par le candidat lui-même, simple, direct, chaleureux ; aucun tiret cadratin, aucune liste, aucune formule toute faite (« n'hésitez pas », « je me permets de », « c'est avec un grand intérêt »).
 LE CANDIDAT : ${profil.nom || ""}${profil.titre ? " · " + profil.titre : ""}
 
@@ -259,7 +260,11 @@ export function appliquer(c, r, mail, moi = []) {
     else { if (!["entretien", "offre"].includes(r.type)) c.statut = c.refusAuto.avant || "relancee"; c.refusAuto = null; c.refusAutoRepris = r.dateMail || today(); }
   }
   if (r.type === "refus") set("statut", "refus");
-  if (r.type === "offre") set("statut", "offre");
+  if (r.type === "offre") {
+    set("statut", "offre");
+    const o = c.offre || {}, salaire = String(r.salaire || "").trim().slice(0, 80), limite = /^\d{4}-\d{2}-\d{2}$/.test(r.dateLimite || "") ? r.dateLimite : "";
+    c.offre = { ...o, ...(salaire ? { salaire } : {}), ...(limite ? { limite } : {}), date: o.date || r.dateMail || today() };
+  }
   if (r.type === "entretien") {
     set("statut", "entretien"); set("dateEntretien", r.dateEntretien); set("heureEntretien", r.heureEntretien); set("typeEntretien", r.typeEntretien);
     set("lienVisio", r.lienVisio); set("lieuEntretien", r.lieu);
@@ -489,11 +494,13 @@ export function envoyerValides(sb, cp, g, gm, qui = {}) {
   FILES.set(g.owner, suite);
   return suite.finally(() => { if (FILES.get(g.owner) === suite) FILES.delete(g.owner); });
 }
+/* Un refus qui n'est pas parti : la fiche reprend le statut qu'elle avait avant « Je décline » */
+const rendreStatut = (c) => { const R = c.reponseMail; if (R?.mode === "decliner" && R.statutAvant && c.statut === "abandon") c.statut = R.statutAvant; };
 /* Entreprise exclue : tout mail en attente est retiré, avec la raison sur la fiche. Vrai = la fiche a changé. */
 function retenirExclue(c, nom) {
   const raison = RAISON_EXCLUE(nom); let change = false;
   const R = c.reponseMail, M = c.mailAuto, C = c.mailCandidature, D = c.dossierCompetences;
-  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; change = true; }
+  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; rendreStatut(c); change = true; }
   if (M?.valide === true && M.statut === "a_envoyer") { c.mailAuto = { ...M, statut: "annule", valide: false, raison }; change = true; }
   if (C?.valide === true && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison }; change = true; }
   if (D?.valide === true && D.statut === "reponse_validee") { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison }; change = true; }
@@ -517,7 +524,7 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     const exclue = societeExclue(profilExclus, c);
     if (exclue) { if (retenirExclue(c, exclue)) await ecrireCand(sb, g.owner, c); continue; }
     const aVerifier = async (quoi, patch) => {
-      Object.assign(c, patch); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
+      Object.assign(c, patch); if (patch.reponseMail) rendreStatut(c); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
       await pousser(sb, g.owner, "a-verifier:" + id + ":" + today(), `À vérifier : ${c.entreprise || "une candidature"}`, A_VERIFIER, "./?ouvrir=" + id);
     };
     const enCours = c.reponseMail;
@@ -555,13 +562,15 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         tente = true; await gm.envoyer(brut, R.gmailThread || undefined);
         parti = true;
         c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
+        delete c.reponseMail.erreur;
+        if (c.reponseMail.mode === "decliner") c.statut = "abandon"; // refus parti à un nouvel essai
         histo(R.envoyeAuto ? `Réponse automatique envoyée à ${R.a} depuis ton Gmail` : `Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);
         await pousser(sb, g.owner, "rep-envoyee:" + id + ":" + (R.valideLe || ""), `Ta réponse à ${c.entreprise || "l'entreprise"} est partie`, R.envoyeAuto ? `Réponse automatique envoyée à ${R.a}. Tu peux la relire sur la fiche.` : `Envoyée à ${R.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
       } catch (e) {
         console.error("gmail réponse :", e.message); c = await relire();
         // tour 12 : coupure, délai ou erreur de Gmail après l'appel : le mail a pu partir, on ne le renvoie jamais
         if (c && tente && !parti && !pasParti(e)) await aVerifier("Réponse au recruteur", { reponseMail: { ...c.reponseMail, valide: false, enCours: null, erreur: A_VERIFIER } });
-        else if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; await ecrireCand(sb, g.owner, c); }
+        else if (c) { c.reponseMail = { ...c.reponseMail, enCours: parti ? c.reponseMail?.enCours : null, erreur: String(e.message).slice(0, 120) }; if (!parti) rendreStatut(c); await ecrireCand(sb, g.owner, c); }
       }
       c = await relire(); if (!c) continue;
     }

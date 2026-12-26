@@ -515,6 +515,29 @@ function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   return { score, verdict, mode, pourquoi };
 }
 
+// villes : début — bloc identique dans index.html, agents-serveur/src/chercheur.mjs et supabase/functions/offres/index.ts (essai-avis.mjs le vérifie)
+// « Lot et Garonne » n'est pas « Lot » et « Garonne »
+const DEPT_COMPOSES = /(lot[- ]+et[- ]+garonne|seine[- ]+et[- ]+marne|seine[- ]+et[- ]+oise|maine[- ]+et[- ]+loire|ille[- ]+et[- ]+vilaine|sa[oô]ne[- ]+et[- ]+loire|tarn[- ]+et[- ]+garonne|loir[- ]+et[- ]+cher|eure[- ]+et[- ]+loir|indre[- ]+et[- ]+loire|meurthe[- ]+et[- ]+moselle)/gi;
+// région, département ou « Télétravail » écrit seul : pas une commune (« Gironde » serait pris pour Gironde-sur-Dropt)
+const ZONES = /^(france|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest|partout|ile de france|idf|region parisienne|auvergne rhone alpes|bourgogne franche comte|bretagne|centre val de loire|corse|grand est|hauts de france|normandie|nouvelle aquitaine|occitanie|pays de la loire|provence alpes cote d azur|provence|paca|aquitaine|auvergne|rhone alpes|alsace|lorraine|champagne|champagne ardenne|picardie|cote d azur|bourgogne|franche comte|poitou charentes|limousin|languedoc roussillon|midi pyrenees|ain|aisne|allier|alpes de haute provence|hautes alpes|alpes maritimes|ardeche|ardennes|ariege|aube|aude|aveyron|bouches du rhone|calvados|cantal|charente|charente maritime|cher|correze|corse du sud|haute corse|cote d or|cotes d armor|creuse|dordogne|doubs|drome|eure|eure et loir|finistere|gard|haute garonne|gers|gironde|herault|ille et vilaine|indre|indre et loire|isere|jura|landes|loir et cher|loire|haute loire|loire atlantique|loiret|lot|lot et garonne|lozere|maine et loire|manche|marne|haute marne|mayenne|meurthe et moselle|meuse|morbihan|moselle|nievre|oise|orne|pas de calais|puy de dome|pyrenees atlantiques|hautes pyrenees|pyrenees orientales|bas rhin|haut rhin|rhone|haute saone|saone et loire|sarthe|savoie|haute savoie|seine maritime|seine et marne|seine et oise|yvelines|deux sevres|somme|tarn|tarn et garonne|var|vaucluse|vendee|haute vienne|vosges|yonne|territoire de belfort|essonne|hauts de seine|seine saint denis|val de marne|val d oise|guadeloupe|martinique|guyane|la reunion|mayotte)$/;
+const estZone = (v) => ZONES.test(String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-'’\s]+/g, " ").trim());
+const villeNette = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
+/* « Où tu cherches » : les communes (3 au plus), et à part les régions ou départements écrits */
+function villesEcrites(texte) {
+  const villes = [], zones = [];
+  String(texte || "").replace(DEPT_COMPOSES, (m) => m.replace(/\s+/g, "-")).split(/[,;\/]| ou | et /i).forEach((brut) => {
+    const v = villeNette(brut)
+      .replace(/^((à|a|aux|dans|les|la|en) )*(autour|pr[èe]s|proche|alentours|environs|banlieue|p[ée]riph[ée]rie|r[ée]gion) (de |d['’]|du )/i, "")
+      .replace(/ +(et )?((ses|les|aux) )?(alentours|environs)$/i, "").trim();
+    if (v.length < 2 || /^(et|aux|les|ses|((et|aux|les|ses|sa|la|toute) )*(alentours|environs|p[ée]riph[ée]rie|banlieue|r[ée]gion))$/i.test(v)) return;
+    // « en Bretagne », « dans le Nord », « Toute la France » : la zone sans ses petits mots (« Le Mans » reste une ville)
+    const nu = v.replace(/^((partout|toutes?|tout|dans|en|sur|la|le|les) +|l['’])+/i, "");
+    if (estZone(v)) zones.push(v); else if (estZone(nu)) zones.push(nu); else villes.push(v);
+  });
+  return { villes: villes.slice(0, 3), zones };
+}
+// villes : fin
+
 async function pourUtilisateur(owner: string, essai = false, test?: Record<string, any>, parCron = false) {
   const profil = test ? { postes: test.postes, fiche: { faite: "test", ville: test.ville, contrats: ["CDI"] } } : (await getDoc(owner, "profil/main")) || {};
   const fiche = profil.fiche || {};
@@ -531,13 +554,16 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     if (modeR === "oeil" && rech.cible?.frequence === "mois" && new Date().getUTCDate() > 7) return { owner, ignore: "veille oeil : 1er lundi du mois" };
   }
   if (modeR === "oeil" && (rech.cible?.postes || []).length) postes.splice(0, postes.length, ...[...new Set((rech.cible.postes as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3));
-  const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
+  // « Où tu cherches » (fiche.villeRecherche, jusqu'à 3 villes) passe avant « Ta ville » ; que des régions : partout
+  const { villes: cherchees, zones } = villesEcrites(fiche.villeRecherche);
+  const villes = cherchees.length || zones.length ? cherchees : [villeNette(String(fiche.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])].filter(Boolean);
+  const ville = villes.join(", ");
   // distance choisie (15/12), sinon déduite du trajet ; 0 = toute la France (21/12 : Coach+ peut élargir pour trouver plus d'offres)
   const rk = profil.conditions?.rayonKm, toutLaFrance = rk === 0 || rk === "0";
   const rayon = Number(rk) || RAYON[profil.conditions?.trajetMax || ""] || 30;
   // au-delà de 60 km (le plus grand rayon de France Travail), on cherche dans toute la France : la distance est vérifiée ensuite
   // par l'appli (tropLoin) et par le chercheur Coach+ (distanceKm)
-  const lieu = toutLaFrance || rayon > 60 ? "" : ville;
+  const lieux = toutLaFrance || rayon > 60 || !villes.length ? [""] : villes;
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
@@ -553,10 +579,12 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { "France Travail": 0 };
   for (const q of postes) {
     // les 5 sites en même temps ; un site qui ne répond pas ne bloque pas les autres
-    const parts = await Promise.all([chercherFranceTravailApi(motEtu(q), lieu, rayon).then((r) => r || [])]
-      .map((p) => p.catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; })));
-    const res = parts.flat();
-    await attendre(800);
+    const res: Brute[] = [];
+    for (const lieu of lieux) {
+      res.push(...await chercherFranceTravailApi(motEtu(q), lieu, rayon).then((r) => r || [])
+        .catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; }));
+      await attendre(800);
+    }
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;
       if (!o.url || vus.has(o.url) || !o.titre) continue;

@@ -68,7 +68,7 @@
     // 25/12/2026 4e passe : en reconversion, pas de « assistante dentaire, 3 ans d'expérience » dans les messages
     const rc = typeof reconversion === "function" ? reconversion() : null;
     if (rc) return { reco: true, titre: recoPhrase(rc), ans: "", nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
-    const titre = String(p.titre || (p.postes || [])[0] || "").split(/\s*[·|,;]\s*/)[0].trim();
+    const brutT = String(p.titre || (p.postes || [])[0] || ""), titre = (window.jbPoste ? window.jbPoste.sur(brutT) : brutT).split(/\s*[·|,;]\s*/)[0].trim();
     const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (/moins d/i.test(f.experience || "") ? [] : String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
     return { titre, ans, nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
   };
@@ -149,6 +149,10 @@
     const cles = (mots.filter((w) => !vides.test(w)).length ? mots.filter((w) => !vides.test(w)) : mots).slice(0, 2).map((w) => w.slice(0, 6));
     const parle = (l) => cles.length && cles.every((k) => normTxt(l).includes(k));
     const preuve = /dipl[ôo]m|\bD\.?E\b|d'état|titre |certifi|DEAS|DEAES|DEAP|BPJEPS|DEJEPS/i, pasEncore = /sans dipl|stage|observation|bénévol|en cours|préparation|vise|reconversion|recherche/i;
+    // 26/12/2026 : « Infirmier diplômé d'État » (métier exercé, diplôme saisi) répond à « Infirmier DE - addictologie »
+    const METIERS = /infirmi|aide[- ]soignant|educat|auxiliaire de puericult|ambulanci|kinesith|sage[- ]femme|assistant[e]? (de )?service social|assistant[e]? dentaire/;
+    const sansAccents = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), pro = (sansAccents(titre).match(METIERS) || [])[0];
+    if (pro && [f.reconversion ? f.metierActuel : state.profil?.titre, f.diplome].some((x) => { const t = sansAccents(x); return t.includes(pro) && /diplome|\bde\b.{0,3}$|d'etat|\(d\.?e\.?\)/.test(t.replace(/’/g, "'")) && !/sans dipl|stage|en cours|preparation|vise|eleve|etudiant/.test(t); })) return false;
     const jobs = (f.jobs || []).map((j) => `${j.quoi || ""} ${j.ou || ""}`);
     const cv = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.contenu).flatMap((d) => d.contenu.split("\n"));
     const dits = [...(f.competences || []), ...(f.logiciels || []), f.permis || "", f.diplome || "", ...(state.profil?.competencesDetail || []).map((c) => c.nom || ""), ...jobs, ...cv].map((l) => String(l).replace(/’/g, "'"));
@@ -402,7 +406,8 @@
   });
 
   /* ========== 1 bis. Mes chances là où tu passes : suivi, accueil ========== */
-  const avecChances = (c) => !!c && !archivedCand(c) && ["a_envoyer", "envoyee", "relancee"].includes(c.statut);
+  // annonce non lue : ni chances ni « Postule vite » (rien n'a été comparé)
+  const avecChances = (c) => !!c && !c.annonceNonLue && !archivedCand(c) && ["a_envoyer", "envoyee", "relancee"].includes(c.statut);
   // Suivi : une pastille sur chaque carte de candidature en cours (la carte ouvre la fiche, où tout est expliqué)
   const _item = itemHTML;
   itemHTML = function (c) {

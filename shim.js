@@ -126,6 +126,8 @@
   const iaYes = () => ls.get("iaOk", false) === true;
   const iaSet = (v) => { ls.set("iaOk", !!v); try { dispatchEvent(new Event("jobello-ia")); } catch (e) {} };
   let iaEnCours = null, iaNonJusqua = 0;
+  // 26/12/2026 : un bouton touché par la personne repose la question tout de suite (le délai ne vaut que pour les demandes automatiques)
+  document.addEventListener("click", (e) => { if (e.isTrusted && e.target.closest?.("button,.btn") && !e.target.closest("#jb-ia")) iaNonJusqua = 0; }, true);
   function iaDemander() {
     if (iaYes()) return Promise.resolve(true);
     if (Date.now() < iaNonJusqua) return Promise.resolve(false);

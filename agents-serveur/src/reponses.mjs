@@ -117,6 +117,8 @@ export function validerSeul(c, profil, cands, avant = null) {
   if (agentArrete(profil) || veilleDiscrete(profil) || candidatureFermee(c) || candidatureFermee(avant) || societeExclue(profil, c)) return false;
   // 25/12/2026 4e passe : un entretien seulement, d'un expéditeur que la candidature connaissait AVANT ce mail
   if (R.type !== "entretien" || !okMail(R.a) || relais(R.a) || !expediteurConnu(R.a, avant)) return false;
+  // 26/12/2026 : aucune date proposée par le recruteur (il demande les disponibilités) : jamais de créneau choisi à sa place
+  if (!R.dateProp) return false;
   // Jamais d'envoi tout seul vers une adresse qui n'est pas l'expéditeur réel du mail (adresse lue dans le texte, ou ancienne réponse)
   if (R.aSure !== true) return false;
   if (R.dateProp && (!/^\d{4}-\d{2}-\d{2}$/.test(R.dateProp) || Number.isNaN(Date.parse(R.dateProp)) || R.dateProp < today())) return false;
@@ -173,17 +175,17 @@ export function texteRelance(c, profil) {
   const sig = signature(profil, true), deja = nbRelances(c), ref = c.refOffre;
   if (langue(c) === "en") {
     const salut = c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Hello,";
-    const poste = posteNet(c) || "engineering", soc = c.entreprise || "your company", r = ref ? ` (ref. ${ref})` : "", quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
+    const poste = posteNet(c) || "engineering", at = c.entreprise ? " at " + c.entreprise : "", r = ref ? ` (ref. ${ref})` : "", quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
     if (apresEntretien(c)) return `${salut}\n\nI am following up after our interview on ${dateEnL(c.dateEntretien)} for the ${poste} position. I would be glad to hear how the process is moving forward.\n\nThe role still interests me very much, and I remain available for the next step whenever it suits you.\n\nBest regards,\n${sig}`;
-    if (deja >= 1) return `${salut}\n\nI am getting back to you one last time about my application for the ${poste} position at ${soc}${r}.\n\nIf the position has already been filled, a short reply would be enough. Otherwise, I am still very interested and happy to talk whenever it suits you.\n\nBest regards,\n${sig}`;
-    return `${salut}\n\nI applied${quand} for the ${poste} position at ${soc}${r}, and I wanted to ask where the recruitment process stands.\n\nThe role still interests me very much. If it helps, I would be happy to have a call or a video meeting.\n\nBest regards,\n${sig}`;
+    if (deja >= 1) return `${salut}\n\nI am getting back to you one last time about my application for the ${poste} position${at}${r}.\n\nIf the position has already been filled, a short reply would be enough. Otherwise, I am still very interested and happy to talk whenever it suits you.\n\nBest regards,\n${sig}`;
+    return `${salut}\n\nI applied${quand} for the ${poste} position${at}${r}, and I wanted to ask where the recruitment process stands.\n\nThe role still interests me very much. If it helps, I would be happy to have a call or a video meeting.\n\nBest regards,\n${sig}`;
   }
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
-  const quand = c.dateEnvoi ? ` le ${jourMois(c.dateEnvoi)}` : "", poste = c.poste || "…", soc = c.entreprise || "votre société", r = ref ? ` (réf. ${ref})` : "";
+  const quand = c.dateEnvoi ? ` le ${jourMois(c.dateEnvoi)}` : "", poste = c.poste || "…", chez = c.entreprise ? " chez " + c.entreprise : "", r = ref ? ` (réf. ${ref})` : "";
   const kw = (c.motsCles || []).filter((k) => String(k).length < 40).slice(0, 1).map((k) => { const w = String(k).trim(); return /^[A-ZÀ-Ý][a-zà-ÿ'’-]*$/.test(w.split(/\s+/)[0]) && !/^[A-Z0-9]{2,}/.test(w) ? w[0].toLowerCase() + w.slice(1) : w; });
   if (apresEntretien(c)) return `${qui}\n\nJe reviens vers vous après notre entretien du ${jourMois(c.dateEntretien)} pour le poste ${dePoste(posteNet(c))}. J'aimerais savoir où en est la suite du processus.\n\nCe poste m'intéresse toujours beaucoup et je reste disponible pour la prochaine étape, au moment qui vous arrange.\n\nBien cordialement,\n${sig}`;
-  if (deja >= 1) return `${qui}\n\nJe reviens une dernière fois vers vous au sujet de ma candidature au poste ${dePoste(poste)} chez ${soc}${r}.\n\nSi le poste est déjà pourvu, un mot de votre part me suffit. Sinon, je reste très intéressé et disponible pour en parler quand cela vous arrange.\n\nBien cordialement,\n${sig}`;
-  return `${qui}\n\nJ'ai postulé${quand} au poste ${dePoste(poste)} chez ${soc}${r} et je voulais savoir où en était le recrutement.\n\nLe poste m'intéresse toujours beaucoup${kw.length ? `, en particulier pour la partie ${kw[0]}` : ""}. Si cela peut vous être utile, je suis disponible pour un échange au téléphone ou en visio.\n\nBien cordialement,\n${sig}`;
+  if (deja >= 1) return `${qui}\n\nJe reviens une dernière fois vers vous au sujet de ma candidature au poste ${dePoste(poste)}${chez}${r}.\n\nSi le poste est déjà pourvu, un mot de votre part me suffit. Sinon, je reste très intéressé et disponible pour en parler quand cela vous arrange.\n\nBien cordialement,\n${sig}`;
+  return `${qui}\n\nJ'ai postulé${quand} au poste ${dePoste(poste)}${chez}${r} et je voulais savoir où en était le recrutement.\n\nLe poste m'intéresse toujours beaucoup${kw.length ? `, en particulier pour la partie ${kw[0]}` : ""}. Si cela peut vous être utile, je suis disponible pour un échange au téléphone ou en visio.\n\nBien cordialement,\n${sig}`;
 }
 
 /** Les candidatures à relancer aujourd'hui (même règle que « Relancer X » dans l'appli). */

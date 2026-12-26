@@ -121,6 +121,9 @@
   });
 
   let enCours = false;
+  // 26/12/2026 : sans aucun CV, rien n'est confié à l'agent (confier, ci-dessous) : on le dit, avec de quoi l'ajouter
+  const unCV = () => state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
+  window.jobelloSansCv = () => !!(window.jobelloCoachPlus() && !arrete(state.profil) && !discrete(state.profil) && state.docsVu && !unCV());
   async function confier(aLaMain) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
@@ -144,7 +147,7 @@
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
-    const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
+    const cvBase = unCV();
     const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && (!discrete(profil) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;
@@ -269,7 +272,7 @@
     ov.innerHTML = `<h2>À toi de jouer${d.entreprise ? " · " + E(d.entreprise) : ""}</h2>
       <p class="cp-raison">${E(String(m.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
       <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent" hidden><p id="cp-ko" role="alert" hidden style="color:#fff;padding:24px 16px;margin:0;text-align:center">La page ne s'affiche pas : le serveur de ton agent ne répond pas. Vérifie ta connexion, ou touche « Plus tard » et réessaie dans un moment.</p><span class="cp-charge" id="cp-etat">…</span></div>
-      <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
+      <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Écris ici" aria-label="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
       <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
       <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
       <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:var(--t-refused)" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
@@ -442,6 +445,8 @@
     await window.jobelloAnnulerEnvois("tu as arrêté ton agent");
     panneau();
   }
+  window.jobelloRelancerAgent = () => relancerAgent(); // bouton de « Mes agents » (direct.js)
+  window.jobelloArreterAgent = () => arreterAgent(); // « Arrêter mon agent » dans « Mes agents » : même action, même question
   async function relancerAgent() {
     if (arretAgent() === "accord") {
       if (!confirm("Relancer ton agent ? Il enverra à nouveau ta fiche, ton CV et les offres à Claude (Anthropic), et tes candidatures aux employeurs. Tu acceptes ?")) return;
@@ -450,9 +455,10 @@
     }
     if (window.jobelloRecherche && window.jobelloRecherche.reprendre) window.jobelloRecherche.reprendre();
   }
-  // Accord coché à l'activation : il remplace un ancien retrait
+  // Accord coché à l'activation : il remplace un ancien retrait, et la question n'est pas reposée au premier tri
   async function noterAccord() {
     if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
+    if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
   }
 
   function panneau() {
@@ -708,7 +714,10 @@
   // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
   window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
+  let gmailEnCours = false; // double appui : un seul onglet Google
   async function gmailOn() {
+    if (gmailEnCours || window.jbTropTot?.("gmail", 2000)) return;
+    gmailEnCours = true;
     try {
       const r = await fetch(SERVEUR + "/gmail/lien", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
       const j = await r.json().catch(() => ({}));
@@ -716,6 +725,7 @@
       if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { window.open(j.url, "_blank"); toast("Termine dans ton navigateur, puis reviens ici"); }
       else location.href = j.url;
     } catch { toast("Pas de réseau, réessaie"); }
+    finally { gmailEnCours = false; }
   }
   // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
   // renvoie true si l'accès Gmail est coupé (ou n'existait pas), false si le serveur ou Google n'a pas répondu
@@ -771,6 +781,7 @@
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
     document.body.appendChild(ov); try { lockScroll(); } catch {}
+    window.jbVerrouiller?.(); // le 2e toucher d'un double appui n'y coche ni ne ferme rien
     const fermer = () => { ov.remove(); try { unlockScroll(); } catch {} };
     ov.addEventListener("click", (e) => { if (e.target.closest("[data-cpx=fermer]")) fermer(); });
     return { ov, fermer, $: (s) => ov.querySelector(s) };
@@ -871,7 +882,12 @@
     if (quoi === "beta" || (!quoi && beta)) return offreBeta(true);
     return offre(true);
   }
+  let offreEnCours = false; // double appui : une seule feuille
   async function offre(apercuSeul) {
+    if (offreEnCours) return; offreEnCours = true;
+    try { await offreOuvrir(apercuSeul); } finally { offreEnCours = false; }
+  }
+  async function offreOuvrir(apercuSeul) {
     if (!apercuSeul) await lire();
     if (!apercuSeul && betaLibre()) return offreBeta();
     // 25/12/2026 4e passe : essai en cours = écran court de l'essai, pas celui du pass à acheter
@@ -1064,7 +1080,7 @@
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-cpp]"); if (!b) return;
     e.preventDefault();
-    if (b.dataset.cpp === "offre") offre();
+    if (b.dataset.cpp === "offre" && !window.jbTropTot?.("offre", 800)) offre();
     if (b.dataset.cpp === "choix-arret") choisirArret();
     if (b.dataset.cpp === "relancer") relancerAgent();
     if (b.dataset.cpp === "couts") couts();

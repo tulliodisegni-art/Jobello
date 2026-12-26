@@ -108,8 +108,12 @@
     if (!sessionOk) { verifier(true); const e = new Error("Ton carnet se met à jour : réessaie dans quelques secondes."); e.copie = true; throw e; }
     // session confirmée : on relit tout de suite ce qui vient de la copie. Relu : l'écran se met à jour et la fois suivante passe.
     // Relecture impossible : message réseau habituel (jamais un blocage qui dure).
+    const lus = [vieux.has(kd) && "d:" + path, vieux.has(kl) && "l:" + col].filter(Boolean), texte = async (k) => JSON.stringify((await copie.get(k))?.v ?? null);
+    const avant = await Promise.all(lus.map(texte));
     try { if (vieux.has(kd)) await remote.get(path); if (vieux.has(kl)) await remote.list(col); } catch (e) { throw new Error("hors ligne"); }
     if (vieux.has(kl) || vieux.has(kd)) throw new Error("hors ligne");
+    // rien n'a changé ailleurs depuis la copie affichée : l'enregistrement passe du premier coup
+    if ((await Promise.all(lus.map(texte))).every((v, i) => v === avant[i])) return;
     setTimeout(() => window.jobelloRefresh && window.jobelloRefresh(), 0);
     const e = new Error("Ton carnet vient d'être mis à jour : vérifie et enregistre à nouveau."); e.copie = true; throw e;
   }
@@ -189,6 +193,9 @@
       .subscribe((s) => { if (s !== "SUBSCRIBED") return; if (abonne) window.jobelloRefresh(); abonne = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else retour(canal); });
     addEventListener("online", () => verifier(true));
+    // compte supprimé depuis un autre appareil : on le demande au serveur à l'ouverture et à chaque retour
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) siSupprime(); });
+    siSupprime();
     ready();
   }
   /* 25/12/2026 4e passe : au retour dans l'appli, pas de relecture totale si la dernière a moins de 30 s et que le temps réel
@@ -315,7 +322,7 @@
     : /password should|weak password/i.test(m) ? "Ce mot de passe est trop faible : choisis-en un plus long, avec des lettres et des chiffres."
     : "Ça n'a pas marché. Réessaie dans un moment.";
   // 25/12/2026 4e passe : une adresse pour demander de l'aide (connexion et Réglages)
-  const AIDE = '<p style="font-size:.875rem"><a href="mailto:contact@officinadisegni.fr?subject=Aide%20Jobolino" style="color:inherit">Besoin d\'aide ? Écris-nous</a></p>';
+  const AIDE = '<p style="font-size:.875rem"><a href="mailto:contact@officinadisegni.fr?subject=Aide%20Jobolino" style="color:inherit">Besoin d\'aide ? Écris-nous : contact@officinadisegni.fr</a></p>';
   const escH = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function login() {
     return new Promise((res) => {
@@ -350,6 +357,7 @@
           <div style="margin-top:6px">👉 Tu la gardes en la faisant glisser<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
         <div id="jb-soc" style="display:grid;gap:10px;align-content:start;min-height:${nbSoc ? nbSoc * 58 + 19 : 0}px"></div>
+        ${window.JB_NATIVE ? "" : `<p style="font-size:.8125rem;opacity:.75;margin:0 0 10px">Tu utilises l'appli iPhone ou Android ? Ton compte y est séparé.</p>`}
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
@@ -497,7 +505,8 @@
         });
         $(d, "#jb-back").onclick = () => main();
       }
-      main();
+      let supprime = false; try { supprime = !!sessionStorage.getItem("compte.supprime"); sessionStorage.removeItem("compte.supprime"); } catch (e) {}
+      main(supprime ? "Ton compte a été supprimé." : undefined);
     });
   }
   // Lien « nouveau mot de passe » reçu par e-mail : on demande le nouveau mot de passe dans l'appli.
@@ -541,12 +550,12 @@
       ${window.JB_NATIVE ? "" : `<details style="text-align:left"><summary style="cursor:pointer;font-size:.875rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}`}
       <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia-ok" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas), et, sans que je touche rien, le nom des entreprises de mes candidatures et offres pour trouver leur logo.</label>
       ${M ? `<h2>Mesure anonyme</h2><label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-mes" ${M.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> Aider à améliorer Jobolino : pages ouvertes, boutons touchés, erreurs et lenteurs sont envoyés à PostHog (serveurs en Europe), sans mon nom ni mon e-mail.${M.refusNavigateur() ? " Ton navigateur demande à ne pas être suivi : rien n'est envoyé." : ""}</label>` : ""}
-      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
+      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées (serveur en Europe) entre tes appareils qui utilisent " + (window.JB_NATIVE ? "l'appli Jobolino. Le site web Jobolino a un compte à part." : "le site web Jobolino. L'appli iPhone ou Android a un compte à part.") : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>${AIDE}
-      ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-out-all">Se déconnecter de tous mes appareils</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle" && $(d, "#jb-key")) $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
@@ -566,6 +575,21 @@
         } });
     };
     if (user) $(d, "#jb-out").onclick = (e) => { e.currentTarget.disabled = true; deconnecter(); };
+    if (user) $(d, "#jb-out-all").onclick = async (e) => {
+      const b = e.currentTarget;
+      if (!confirm("Te déconnecter de tous tes appareils, celui-ci compris" + (window.JB_NATIVE ? "" : " (sur Jobolino et sur les autres applis qui utilisent ce compte)") + " ? Les autres appareils seront déconnectés en moins d'une heure. Tes données restent dans ton compte.")) return;
+      b.disabled = true;
+      const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Déconnexion…";
+      voulu = true;
+      // les notifications de tous les appareils du compte sont retirées AVANT : la base ne l'accepte que d'une personne connectée
+      let echec; try {
+        const r = await delai(sb.from("push_subs").delete().eq("user_id", user.id), 8000);
+        echec = r?.error && !["42P01", "PGRST205"].includes(r.error.code) ? r.error : null; // pas de table : rien à retirer
+        if (!echec) echec = (await delai(sb.auth.signOut({ scope: "global" }), 8000))?.error;
+      } catch (x) { echec = x; }
+      if (echec) { voulu = false; b.disabled = false; err.className = "err"; err.textContent = "Impossible pour l'instant : vérifie ta connexion et réessaie. Aucun appareil n'est déconnecté."; return; }
+      await couperNotifs(); await nettoyerAppareil(); location.reload();
+    };
     if (user) $(d, "#jb-del").onclick = async () => {
       const bouton = $(d, "#jb-del"); bouton.disabled = true;
       const question = await confSuppr(); bouton.disabled = false;
@@ -674,6 +698,23 @@
   async function compteExiste() { // "oui", "non" ou "?" (impossible de savoir)
     try { const { data, error } = await delai(sb.auth.getUser(), 10000); return dejaSupprime(error) ? "non" : !error && data && data.user ? "oui" : "?"; } catch (e) { return "?"; }
   }
+  /* Seul « ce compte n'existe plus » (user_not_found) vide l'appareil : réseau coupé ou session expirée ne changent rien */
+  const SUPPRIME = "compte.supprime"; // sessionStorage : le message à montrer sur l'écran de connexion
+  let regarde = false;
+  async function siSupprime() {
+    if (regarde || voulu || !sb || !user || navigator.onLine === false) return;
+    regarde = true;
+    try {
+      if ((await compteExiste()) === "non" && !voulu) {
+        voulu = true;
+        await couperNotifs();
+        try { await delai(sb.auth.signOut({ scope: "local" }), 5000); } catch (e) {}
+        await nettoyerAppareil();
+        try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); sessionStorage.setItem(SUPPRIME, "1"); } catch (e) {}
+        location.reload();
+      }
+    } finally { regarde = false; }
+  }
   // Compte supprimé : plus rien sur l'appareil, et on le dit (avec ce qui reste à faire hors de Jobolino)
   async function apresSuppression(gmailCoupe, transfert) {
     voulu = true;
@@ -681,7 +722,7 @@
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
     await nettoyerAppareil();
     try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); } catch (e) {}
-    alert("Compte supprimé."
+    alert("Compte supprimé. Pense à te déconnecter aussi de tes autres appareils."
       + (gmailCoupe ? "" : " Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.")
       + (transfert ? " Si tu avais réglé un transfert de tes mails vers ton adresse Jobolino, supprime-le dans ta messagerie : sinon elle continue d'y envoyer tes mails." : ""));
     location.reload();
@@ -746,8 +787,18 @@
     // 25/12/2026 (4e passe) : fenêtre Partager : on ne se reconnecte pas ici, l'appli le fait ; le lien est gardé à la fermeture
     if (window.JB_FENETRE) { ov(`<img src="icons/icon-192.png" alt=""><h1>Ouvre Jobolino pour te reconnecter</h1><p>Ferme cette fenêtre : le lien est gardé, Jobolino te le proposera.</p>`).classList.add("jb-deco"); return; }
     const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
-      <button id="jb-relog">Me reconnecter</button>`);
+      <button id="jb-relog">Me reconnecter</button><button class="ghost" id="jb-effacer" style="font-size:.8125rem;opacity:.8">Effacer les données de cet appareil</button>`);
     d.classList.add("jb-deco");
+    // compte supprimé ailleurs, téléphone prêté ou vendu : la personne décide, jamais tout seul
+    $(d, "#jb-effacer").onclick = async (e) => {
+      if (!window.confirm("Effacer de cet appareil ta copie du carnet et tes réglages ? Ce qui est enregistré sur ton compte n'est pas touché.")) return;
+      e.target.disabled = true; voulu = true;
+      await couperNotifs();
+      try { await delai(sb.auth.signOut({ scope: "local" }), 5000); } catch (x) {}
+      await nettoyerAppareil();
+      try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); } catch (x) {}
+      location.reload();
+    };
     // reconnexion déjà faite dans un autre onglet : on recharge seulement, sans effacer la nouvelle session
     $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; if (sessionGardee()) return location.reload(); oublierCompte(); };
   }
@@ -759,6 +810,7 @@
     try { if (window.jbPartagesVider) await Promise.race([window.jbPartagesVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    try { localStorage.removeItem("calendrier.choix"); } catch (e) {}
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }

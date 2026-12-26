@@ -232,16 +232,22 @@
     };
   }
   // messages de candidature : le lien du portfolio ajouté si l'option est cochée (lien déjà créé, pour rester instantané)
+  const lienPret = () => { const p = pf(); return url(p.lien) || (p.fichiers[0] && p.partage?.liens?.[p.fichiers[0].id]) || ""; };
+  const ajout = (t) => {
+    t = String(t || "");
+    const p = pf(), u = lienPret();
+    if (!t || !p.dansMessages || !u || t.includes(u)) return t;
+    const en = /(^|\n)\s*(Dear|Hello|Hi)(?![a-zà-ÿ])|(Best|Kind) regards|Sincerely/i.test(t);
+    const phrase = en ? `You can see my portfolio here: ${u}` : `Vous trouverez mon portfolio ici : ${u}`;
+    if (/sont joints\./.test(t)) return t.replace(/sont joints\./, `sont joints. ${phrase}.`);
+    const fin = /\n+[ \t]*(Bien cordialement|Cordialement|Bien à vous|Best regards|Kind regards|Sincerely)/i;
+    return fin.test(t) ? t.replace(fin, (m) => `\n\n${phrase}${m}`) : `${t.replace(/\s+$/, "")}\n\n${phrase}`;
+  };
+  window.jobelloPortfolioAjout = ajout; // aussi les messages écrits par Claude (c.messageCandidature)
+  window.jobelloPortfolioLien = () => (rempli() && pf().dansMessages ? lienPret() : ""); // la lettre : case cochée seulement
   if (typeof candMessage === "function") {
     const _m = candMessage;
-    candMessage = function () {
-      const t = _m.apply(this, arguments), p = pf();
-      if (!p.dansMessages || !rempli()) return t;
-      const u = url(p.lien) || (p.fichiers[0] && p.partage?.liens?.[p.fichiers[0].id]) || "";
-      if (!u || t.includes(u)) return t;
-      const phrase = `Vous trouverez mon portfolio ici : ${u}`;
-      return /sont joints\./.test(t) ? t.replace(/sont joints\./, `sont joints. ${phrase}.`) : t.replace(/\n\n(Bien cordialement|Cordialement)/, `\n\n${phrase}\n\n$1`);
-    };
+    candMessage = function () { return ajout(_m.apply(this, arguments)); };
   }
   // si l'option est cochée sans site, on prépare le lien du fichier à l'avance
   let prepTente = false;

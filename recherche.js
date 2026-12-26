@@ -226,13 +226,14 @@
       <ul class="rj-recap">
         ${li("🔎", depuis ? `<b>La veille</b> reprend et ${depuis === min15 ? "revérifie les 15 derniers jours" : `rattrape les offres manquées depuis le ${esc(dayFr(depuis))}`}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
         ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
-        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(remise(c))).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
+        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(remise(c))).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : ${n > 1 ? "touche « Tout reprendre » dans « Mes agents », ou reprends-les un par un depuis leur fiche." : "touche « Reprendre » dans « Mes agents » pour le faire partir."}`) : ""; })()}
         ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
         ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
         ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}
       </ul>
       ${a.etat === "arrete" && a.avant ? `<label class="rj-opt" style="margin-top:10px"><input type="checkbox" id="rj-reabo"><div><b>💳 Me réabonner à ${esc(nomFormule(a.avant))}</b><span>Tu avais arrêté ton abonnement. Sans cette case, tu restes en Gratuit.</span></div></label>` : ""}
       <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-rj="go">▶ C'est reparti</button><button type="button" class="ghost" data-act="close">Pas maintenant</button></div></div>`, "recherche");
+    window.jbVerrouiller?.(); // double appui sur « Relancer mon agent » : la feuille reste ouverte
   }
   async function reprendre() {
     const patch = { recherche: { ...R(), mode: "active", depuis: today(), maj: new Date().toISOString(), enCours: "garder", jusqua: undefined } };
@@ -254,6 +255,14 @@
   }
   Object.assign(window.jobelloRecherche, { arreter, reprendre: feuilleReprise });
 
+  /* « Tu as accepté l'offre ? » seulement après la date limite de réponse, ou 7 jours après l'offre quand il n'y en a pas */
+  function offreATrancher(c) {
+    if (c.statut !== "offre" || c.accepte) return false;
+    if (c.offre?.limite) return c.offre.limite < today();
+    const recue = c.offre?.date || (c.mails || []).filter((m) => m.type === "offre").map((m) => m.date).pop() || c.dateReponse || "";
+    return !recue || addDays(recue, 7) <= today();
+  }
+
   /* ---------- Accueil : bandeau ---------- */
   function bandeau() {
     const home = document.getElementById("v-accueil"); if (!home || !state.loaded) return;
@@ -261,10 +270,10 @@
     if (!el) { el = document.createElement("div"); el.id = "rj-ban"; home.querySelector(".home-head")?.insertAdjacentElement("afterend", el); }
     const m = mode(), r = R();
     // quand il y a de quoi « trouver » (un entretien ou une offre), ou pour un abonné qui veut pouvoir l'arrêter
-    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some((c) => c.statut === "offre" && !c.accepte) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")) && !window.jobelloArretGroupe?.());
+    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some(offreATrancher) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")) && !window.jobelloArretGroupe?.());
     const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
-      const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);
+      const offre = state.cands.find(offreATrancher);
       el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre ${offre.entreprise ? (/^[aeiouyàâéèêëîïôûh]/i.test(offre.entreprise) ? "d'" : "de ") + esc(offre.entreprise) : "de cette société"} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
       return;
     }

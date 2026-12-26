@@ -167,7 +167,7 @@ Ce que la société demande de mettre en avant : ${d.aMettreEnAvant || "(non pr�
 ${c.description ? "Annonce ou mission :\n" + String(c.description).slice(0, 3000) + "\n" : ""}
 INFORMATIONS DE LA PERSONNE (les seules que tu as le droit d'écrire) :
 ${texteProfil(profil)}
-Adresse : ${[profil.adresse, profil.codePostal, profil.ville].filter(Boolean).join(" ")} · Disponibilité : ${profil.disponibilite || (profil.fiche || {}).dispo || ""} · Mobilité : ${JSON.stringify(profil.mobilite || (profil.fiche || {}).mobilite || "")}
+Adresse : ${[profil.adresse, profil.codePostal, profil.ville].filter(Boolean).join(" ")} · Disponibilité : ${profil.disponibilite || (profil.fiche || {}).dispo || ""} · Mobilité : ${JSON.stringify((profil.fiche || {}).villeRecherche ? "cherche un poste à " + profil.fiche.villeRecherche : profil.mobilite || (profil.fiche || {}).mobilite || "")}
 ${profil.kit ? "Kit CV : " + JSON.stringify(profil.kit).slice(0, 8000) : ""}
 
 CV COMPLET :
