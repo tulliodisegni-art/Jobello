@@ -98,6 +98,13 @@
     return realOpen(url, target, features) || factice();
   };
 
+  // page d'un site d'emploi ouverte par-dessus l'appli (navigateur intégré) : on ferme et on revient dans Jobolino
+  window.jobelloOuvrirPage = (url) => {
+    const B = plugin("Browser");
+    if (B && B.open) B.open({ url }).catch(() => realOpen(url, "_blank"));
+    else realOpen(url, "_blank");
+  };
+
   /* ---------- liens touchés ---------- */
   document.addEventListener("click", (ev) => {
     const a = ev.target && ev.target.closest && ev.target.closest("a[href]");
