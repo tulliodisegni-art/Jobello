@@ -557,7 +557,7 @@
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société non précisée")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
       <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
-      ${o.aToi ? `<span class="inf sw-atoi">À envoyer par toi : l'agent ne peut pas postuler ici <button type="button" class="small" data-sw="employeur" data-url="${esc(pageEmployeur(o))}">${o.carriere ? "Ouvrir le site de l'employeur" : "Chercher le site de l'employeur"}</button></span>` : ""}
+      ${o.aToi ? `<span class="inf sw-atoi">Pas trouvée chez l'employeur pour l'instant : l'agent la cherchera, sinon ce sera à toi <button type="button" class="small" data-sw="employeur" data-url="${esc(pageEmployeur(o))}">${o.carriere ? "Ouvrir le site de l'employeur" : "Chercher le site de l'employeur"}</button></span>` : ""}
       <div class="sw-scroll">${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
       ${back || !window.jobelloChancesLigne ? "" : window.jobelloChancesLigne(o)}
       <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div></div>
