@@ -97,7 +97,13 @@ async function tic() {
     // on regarde d'abord la base : le serveur n'est réveillé que s'il y a quelque chose à faire
     const L = await rest(s, "docs?select=path&col=eq.candidatures&data->>statut=eq.a_envoyer&data->envoi->>action=eq.navigateur&data->envoi->>statut=in.(bloquee,en_cours)&limit=1");
     if (!L || !L.length) return;
-    eveil = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20e3);
+    // pendant une candidature, on continue de dire « je suis là » : sinon le téléphone proposerait de la faire à sa place
+    eveil = setInterval(() => {
+      chrome.runtime.getPlatformInfo(() => {});
+      chrome.storage.local.get("presenceLe").then(({ presenceLe: p }) => {
+        if (Date.now() - (p || 0) > PRESENCE_MS) return direPresence(s, true).then(() => chrome.storage.local.set({ presenceLe: Date.now() }));
+      }).catch(() => {});
+    }, 20e3);
     await faireCandidature(api, onglet());
   } catch (e) { console.warn("Jobolino :", e.message); }
   finally { if (eveil) clearInterval(eveil); occupe = false; }
