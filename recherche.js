@@ -213,8 +213,9 @@
     openSheet(`<div class="sheet-head"><div><span class="label">Ma recherche</span><h2>Je recherche à nouveau</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
       <p class="muted" style="margin:0">Un geste et tout repart comme avant :</p>
       <ul class="rj-recap">
-        ${li("🔎", depuis ? `<b>La veille</b> reprend et rattrape les offres manquées depuis le ${esc(dayFr(depuis))}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
+        ${li("🔎", depuis ? `<b>La veille</b> reprend et ${depuis === min15 ? "revérifie les 15 derniers jours" : `rattrape les offres manquées depuis le ${esc(dayFr(depuis))}`}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
         ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
+        ${(() => { const n = state.cands.filter((c) => c.statut === "a_envoyer" && c.envoi?.statut === "pause" && c.envoi.parArret).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
         ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
         ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
         ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}

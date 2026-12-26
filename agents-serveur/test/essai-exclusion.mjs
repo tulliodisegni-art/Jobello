@@ -44,6 +44,9 @@ for (const [eviter, entreprise] of [["conseil", "Conseil départemental du Rhôn
   assert.equal(societeExclue({ fiche: { eviter } }, { entreprise }), "", eviter);
 assert.equal(societeExclue({ fiche: { eviter: "conseil" } }, { entreprise: "", titre: "Agent d'accueil", texte: "Au sein du pôle chez conseil départemental" }), "");
 assert.ok(societeExclue({ fiche: { eviter: "Sodexo" } }, { entreprise: "Sodexo SA" }));
+for (const [eviter, entreprise] of [["pas Amazon", "Amazon"], ["éviter Sodexo", "Sodexo SA"], ["surtout pas chez Carrefour", "Carrefour"], ["jamais Sodexo", "Sodexo"], ["sauf Amazon", "Amazon France"], ["pas de Carrefour", "Carrefour"]])
+  assert.ok(societeExclue({ fiche: { eviter } }, { entreprise }), eviter);
+assert.equal(societeExclue({ fiche: { eviter: "pas de conseil" } }, { entreprise: "Conseil départemental" }), "");
 for (const eviter of ["boîte de nuit", "pas de boîtes de nuit", "bar (boîte de nuit)"])
   assert.equal(societeExclue({ fiche: { eviter } }, { entreprise: "", titre: "Aide-soignant de nuit", texte: "Poste de nuit en EHPAD" }), "", eviter);
 for (const jamaisContacter of ["aucune", "Aucun", "rien", "non", "aucune pour le moment"])

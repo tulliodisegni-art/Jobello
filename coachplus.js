@@ -84,7 +84,7 @@
       const env = !!e && ["valide", "a_valider", "en_cours"].includes(e.statut) && (e.agent === "coachplus" || !owner());
       const parMail = !owner() && !!mail && mail.statut === "valide";
       if (!env && !parMail) continue;
-      if (env) c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
+      if (env) c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le, parArret: true };
       if (parMail) c.mailCandidature = { ...mail, statut: "a_valider", valide: false };
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi annulé : " + motif }];
       await saveCand(c); n++;
@@ -198,8 +198,9 @@
   const usd = (n, d = 2) => (+n).toFixed(d).replace(".", ",") + " $";
   const eur = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const css = `
-  .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
+  .cp-bandeau{margin:0 0 12px;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
   .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8125rem;line-height:1.3}
+  .cp-bandeau .cp-bx{background:transparent;color:#fff;font-size:1.25rem;min-width:44px;padding:0;margin:0 -6px 0 -4px}
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
@@ -230,13 +231,18 @@
   let ouverte = null; // id de la main affichée
   const enAttente = () => Object.entries(mains).filter(([, d]) => d.main && d.main.id && new Date(d.main.jusqua) > new Date() && !d.fin);
 
+  const fermes = () => { try { return JSON.parse(localStorage.getItem("jb.bandeau.ferme") || "[]"); } catch { return []; } };
+  document.addEventListener("click", (e) => { if (!(e.target.closest && e.target.closest("[data-cpbx]"))) return; try { localStorage.setItem("jb.bandeau.ferme", JSON.stringify([...fermes(), ...enAttente().map(([, d]) => d.main.id)].slice(-50))); } catch {} bandeau(); }, true);
   function bandeau() {
-    const L = enAttente();
+    // refermé (croix) : il ne revient qu'avec un nouveau blocage
+    const L = enAttente().filter(([, d]) => !fermes().includes(d.main.id));
     let b = document.getElementById("cp-bandeau");
     if (!L.length || ouverte) { if (b) b.remove(); return; }
     const [cid, d] = L[0];
-    if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); document.body.appendChild(b); }
-    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(String(d.main.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button>`;
+    if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); }
+    // dans la page, en haut : il ne recouvre ni la barre d'onglets ni un bouton ; le tri et « Mes agents » passent devant
+    const haut = document.getElementById("banner"); if (haut) { if (haut.previousElementSibling !== b) haut.before(b); } else if (!b.parentNode) document.body.prepend(b);
+    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(String(d.main.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button><button type="button" class="cp-bx" data-cpbx aria-label="Fermer ce message">×</button>`;
   }
 
   async function ouvrirMain(cid) {
@@ -310,16 +316,18 @@
   window.jobelloPrendsLaMain = (cid, info) => { if (info && info.main && info.main.id && !(mains[cid] && mains[cid].main && mains[cid].main.id)) mains[cid] = info; return ouvrirMain(cid); };
 
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cpm]"); if (b) { e.preventDefault(); ouvrirMain(b.dataset.cpm); } }, true);
+  let vues = "";
+  const majAccueil = () => { const k = enAttente().map(([c]) => c).join(); if (k === vues) return; vues = k; try { render(); } catch {} };
   (function suivre() {
     if (!(typeof state !== "undefined" && state && state.db)) return setTimeout(suivre, 900);
     state.db.collection("direct").onSnapshot((snap) => {
       const m = {}; snap.docs.forEach((d) => { const x = d.data(); if (x && x.agent === "coachplus") m[d.id] = x; });
       const avant = new Set(enAttente().map(([, d]) => d.main.id)); mains = m;
       // la main en cours a été rendue (temps écoulé, ou reprise) : l'écran se ferme tout seul au prochain rafraîchissement
-      bandeau();
+      bandeau(); majAccueil();
       if (enAttente().some(([, d]) => !avant.has(d.main.id))) { try { navigator.vibrate && navigator.vibrate(120); } catch {} }
     }, () => {});
-    setInterval(bandeau, 30e3);
+    setInterval(() => { bandeau(); majAccueil(); }, 30e3);
   })();
 
   /* ---------- Pass Coach+ ---------- */
@@ -421,7 +429,8 @@
     const montrer = admin || owner() || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || mailsVisibles() || retractable() || demandes().length;
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
-    if (p.nextSibling !== ref) ref.before(p);
+    // « Fais glisser » et « Mes agents » d'abord, les réglages (alertes, mails) dessous
+    if (ref.id === "ag-panel") { if (ref.nextElementSibling !== p) ref.after(p); } else if (p.nextSibling !== ref) ref.before(p);
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;

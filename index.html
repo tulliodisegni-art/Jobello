@@ -1471,7 +1471,7 @@ const PRESTA_TXT = /(en mission chez|chez (l'un de )?nos clients|pour le compte 
 const guessMode = (...t) => { const x = t.filter(Boolean).join(" "); return PRESTA_RE.test(x) || PRESTA_TXT.test(x) ? "prestataire" : ""; };
 const cibleOf = (c) => state.cibles.find((x) => x.id === c.cible) || state.cibles.find((x) => { const k = socKey(x.nom), a = [c.entreprise, c.groupe].map(socKey).filter(Boolean); return k && a.some((y) => y === k || y.includes(k) || k.includes(y)); });
 const modeOf = (c) => c.mode || societeOf(c)?.mode || cibleOf(c)?.mode || guessMode(c.entreprise, c.groupe, c.resume, c.description) || "direct";
-const MODEL = { direct: "En direct", prestataire: "Prestataire" };
+const MODEL = { direct: "Employeur direct", prestataire: "Prestataire" };
 const modeTag = (m) => `<span class="mode-tag m-${m === "prestataire" ? "presta" : "direct"}">${MODEL[m] || MODEL.direct}</span>`;
 /* Réglage « Offres de sociétés de prestation » : "non" = on ne les propose plus du tout (Tullio, 04/12/2026) */
 const sansPresta = () => (state.profil?.prestataires || (state.profil?.fiche?.typeEntreprise === "jamais" ? "non" : "")) === "non";
@@ -1515,8 +1515,8 @@ function homeTasks() {
     // offre partagée sans société : jamais « Société ? »
     const soc = c.entreprise, ent = soc || "l'offre partagée", chez = soc ? "chez " + soc : "pour l'offre partagée", base = { c, s: c.poste || "" };
     const pc = viaContact(c);
-    const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", t: `${!gmailSans() ? "Valider" : "Envoyer"} ${av[0]} ${soc ? "à " + soc : chez}`, s: !gmailSans() ? "Prêt à partir de ton Gmail, rien ne part sans ton accord" : "Le mail est prêt : relis-le, puis envoie-le toi-même", w: !gmailSans() ? "à valider" : "à envoyer", hot: true });
-    if (c.reponseMail && !c.reponseMail.envoye && !repAuto(c.reponseMail)) return T.push({ ...base, p: 0, k: "rep", t: `Répondre à ${ent}`, s: c.reponseMail.type === "entretien" && c.reponseMail.dateProp ? `Entretien proposé le ${dayFr(c.reponseMail.dateProp)}${c.reponseMail.heureProp ? " à " + hFr(c.reponseMail.heureProp) : ""}` : (MAILTYPES[c.reponseMail.type] || "Mail reçu"), w: "réponse prête", hot: true });
+    const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", task: "reponse", t: `${!gmailSans() ? "Valider" : "Envoyer"} ${av[0]} ${soc ? "à " + soc : chez}`, s: !gmailSans() ? "Prêt à partir de ton Gmail, rien ne part sans ton accord" : "Le mail est prêt : relis-le, puis envoie-le toi-même", w: !gmailSans() ? "à valider" : "à envoyer", hot: true });
+    if (c.reponseMail && !c.reponseMail.envoye && !repAuto(c.reponseMail)) return T.push({ ...base, p: 0, k: "rep", task: "reponse", t: `Répondre à ${ent}`, s: c.reponseMail.type === "entretien" && c.reponseMail.dateProp ? `Entretien proposé le ${dayFr(c.reponseMail.dateProp)}${c.reponseMail.heureProp ? " à " + hFr(c.reponseMail.heureProp) : ""}` : (MAILTYPES[c.reponseMail.type] || "Mail reçu"), w: "réponse prête", hot: true });
     if (c.statut === "offre") { const l = limiteOffre(c), passe = !!l && l < today; return T.push({ ...base, p: 0, k: "offre", t: soc ? `Répondre à l'offre ${deSoc(soc)}` : "Répondre à l'offre partagée", ...(l ? { s: passe ? `Limite : ${fmt(l).replace(/\.$/, "")}` : "Ta réponse est attendue", w: passe ? "date passée" : "avant le " + fmt(l), hot: l <= addDays(today, 2) } : {}) }); }
     if (entretienAVenir(c) && c.dateEntretien > today) return; // entretien des jours suivants : bloc « À venir », pas une action
     if (entretienAVenir(c) && c.dateEntretien <= addDays(today, 14)) {
@@ -1531,9 +1531,9 @@ function homeTasks() {
     if (isDue(c)) { const n = late(c.prochaineRelance); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n }); }
     if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
     // agent bloqué : il attend la personne, c'est une chose à faire (jamais « Tout est à jour »). k « agent » : hors de la série d'envois
-    if (tenuParAgent(c) && c.decision !== "stop" && c.decision !== "pause" && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && c.envoi.attente))) {
-      const e = c.envoi, attend = !e.parToi && !!(e.attente || e.action === "compte" || e.action === "connexion" || window.jobelloBloqueQuestion?.(e));
-      return T.push({ ...base, p: 1, k: "agent", t: `À toi de jouer : ${ent}`, s: String(e.raison || (e.attente ? "Il attend une connexion de ta part" : "L'agent n'a pas pu terminer")).replace(/[.\s]+$/, ""), w: attend ? "ton agent attend" : "à finir toi-même", hot: true });
+    if (tenuParAgent(c) && c.decision !== "stop" && c.decision !== "pause" && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && (c.envoi.attente || window.jobelloMainOuverte?.(c.id))))) {
+      const e = c.envoi, laMain = !!window.jobelloMainOuverte?.(c.id), attend = laMain || !e.parToi && !!(e.attente || e.action === "compte" || e.action === "connexion" || window.jobelloBloqueQuestion?.(e));
+      return T.push({ ...base, p: 1, k: "agent", t: `À toi de jouer : ${ent}`, s: String(e.raison || (e.attente ? "Il attend une connexion de ta part" : laMain ? "Il garde la page ouverte : à toi de finir l'étape" : "L'agent n'a pas pu terminer")).replace(/[.\s]+$/, ""), w: attend ? "ton agent attend" : "à finir toi-même", hot: true });
     }
     if (tenuParAgent(c)) return; // les agents s'en occupent (ou elle est en pause) : suivie dans « Mes agents » (postuler.js)
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: soc ? `Candidature ${soc} : elle est partie ?` : "Candidature à l'offre partagée : elle est partie ?", s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
@@ -1703,7 +1703,7 @@ function nextOf(c) {
   if (pc && pc.prochaineAction) return pc.prochaineAction <= today ? [`Relancer via ${firstName(pc.nom)}`, "hot"] : [`Relance via ${firstName(pc.nom)} le ${fmt(pc.prochaineAction)}`, ""];
   if (c.decision === "pause") return ["En pause", ""];
   if (c.attente && ownRelance(c) && c.prochaineRelance > today) return [`J'attends leur réponse · relance le ${fmt(c.prochaineRelance)}`, ""];
-  if (ownRelance(c)) return c.prochaineRelance <= today ? [`Relance en retard (${Math.max(0, daysBetween(c.prochaineRelance, today))} j)`, "hot"] : [`Relance le ${fmt(c.prochaineRelance)}`, ""];
+  if (ownRelance(c)) return c.prochaineRelance <= today ? [c.prochaineRelance === today ? "Relance à faire aujourd'hui" : `Relance en retard (${daysBetween(c.prochaineRelance, today)} j)`, "hot"] : [`Relance le ${fmt(c.prochaineRelance)}`, ""];
   return ["", ""];
 }
 const isNew = (c) => (c.createdAt || "").slice(0, 10) >= addDays(todayISO(), -3);
@@ -3122,7 +3122,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-source">Plateforme</label><input id="f-source" list="dl-src" value="${esc(c.source)}">${datalist("dl-src", SOURCES)}</div>
         <div class="field"><label for="f-lien">Lien de l'offre</label><input id="f-lien" type="url" value="${esc(c.lien)}" placeholder="https://"></div>
         <div class="field"><label for="f-canal">Canal</label><select id="f-canal"><option value="">Non précisé</option>${CANAUX.map(([k, l]) => `<option value="${k}" ${c.canal === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-        <div class="field"><label for="f-mode">Employeur</label><select id="f-mode">${opts([["", "Deviner (" + MODEL[modeOf({ ...c, mode: "" })] + ")"], ["direct", "En direct"], ["prestataire", "Prestataire (ESN, conseil, BE sous-traitant)"]], c.mode || "")}</select></div>
+        <div class="field"><label for="f-mode">Employeur</label><select id="f-mode">${opts([["", "Deviner (" + MODEL[modeOf({ ...c, mode: "" })] + ")"], ["direct", "Employeur direct"], ["prestataire", "Prestataire (ESN, conseil, BE sous-traitant)"]], c.mode || "")}</select></div>
         <div class="field"><label for="f-contrat">Contrat</label><input id="f-contrat" value="${esc(c.contrat || "")}" placeholder="CDI, CDD…"></div>
         <div class="field"><label for="f-salaire">Salaire affiché</label><input id="f-salaire" value="${esc(c.salaire || "")}"></div>
         <div class="field"><label for="f-contact">Recruteur</label><input id="f-contact" value="${esc(c.contact)}" placeholder="Nom, e-mail ou téléphone"></div>
@@ -5054,6 +5054,16 @@ function openCand(id, task, obj) {
   stopOpen = false;
   sumRoute = (task === "li" || (needsRecruiter(editing) && !isDue(editing))) && li >= 0 ? li : 0;
   drawCandSum();
+  if (task === "reponse") setTimeout(allerAReponse, 250); // après l'animation d'ouverture de la fiche
+}
+/* « Répondre à … », « Valider ta réponse au dossier » : jusqu'au bloc de réponse, son bouton à l'écran */
+function allerAReponse() {
+  const o = $("#overlay"); if (!o || o.hidden) return;
+  const btn = o.querySelector('[data-act="rp-valider"],[data-act="dc-ok"],[data-act="ma-ok"],[data-act="mc-ok"],#rp-go,[data-act="dc-open"]');
+  const bloc = (btn && btn.closest(".reply-box,[data-mb],.tip")) || o.querySelector(".reply-box,#dc-box,[data-mb]"); if (!bloc) return;
+  for (let d = bloc.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
+  const tient = bloc.getBoundingClientRect().height < window.innerHeight * 0.8;
+  (tient || !btn ? bloc : btn).scrollIntoView({ block: tient || !btn ? "start" : "center" });
 }
 function drawCandSum() {
   const c = editing, hist = c.historique.slice().reverse();
@@ -5111,11 +5121,11 @@ function drawCandSum() {
   const ouSous = [c.statut === "entretien" && (merciFait || c.remerciement) && !entAVenir ? `Remerciement envoyé le ${fmt(merciFait && ma.envoyeLe ? ma.envoyeLe.slice(0, 10) : c.remerciement)}` : "", next].filter(Boolean).join(" · ");
   // 4 boutons
   const b1 = afterInterview(c) && !c.attente ? `<button type="button" class="primary" data-act="go-suite">${I_OK} Entretien fait, et ensuite ?</button>`
-    : !arch && c.statut === "a_envoyer" ? (agentEnvoie ? "" : `<button type="button" class="primary" data-act="go-post">${I_MAIL} Postuler</button>`)
+    : !arch && c.statut === "a_envoyer" ? (agentEnvoie || exclu(c) ? "" : `<button type="button" class="primary" data-act="go-post">${I_MAIL} Postuler</button>`)
     : !arch && c.statut !== "offre" ? `<button type="button" class="primary" data-act="hc-open">${I_TEL} J'ai eu un contact</button>` : "";
   // tant que la candidature est à envoyer : « J'ai eu un contact » reste possible, en bouton discret
   const b5 = !arch && c.statut === "a_envoyer" ? `<button type="button" class="ghost" data-act="hc-open">${I_TEL} J'ai eu un contact</button>` : "";
-  const b2 = `<button type="button"${b1 ? "" : ' class="primary"'} data-act="go-ech">${I_MAIL} ${arch ? "Répondre" : "Relancer / répondre"}</button>`;
+  const b2 = `<button type="button"${b1 || (c.statut === "a_envoyer" && exclu(c)) ? "" : ' class="primary"'} data-act="go-ech">${I_MAIL} ${arch ? "Répondre" : "Relancer / répondre"}</button>`;
   const b3 = arch ? "" : `<button type="button" data-act="go-stop" aria-expanded="${stopOpen}">${I_PAUSE} Pause ou arrêter</button>`;
   const b4 = `<button type="button" data-act="sum-edit">${I_EDIT} Modifier</button>`;
   const stopPanel = stopOpen && !arch ? `<div class="relance-box" id="stop-box">${c.decision === "pause" ? `<div class="row stop-row"><span class="muted">En pause :</span><button type="button" class="small primary" data-act="rel-reprendre">Reprendre les relances</button></div>` : ""}<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span>${canRel ? `<button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button>` : ""}${c.decision === "pause" ? "" : `<button type="button" class="small" data-act="rel-pause">En pause</button>`}<button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div></div>` : "";
@@ -5263,8 +5273,12 @@ const sousMinTag = (o) => sousMin(o) ? `<span class="flag">sous ton minimum</spa
 /* 26/12/2026 : sans voiture (case de la fiche), on signale les annonces qui en demandent une ou que rien ne dessert */
 function exigeVoiture(o) {
   if (!o || state.profil?.fiche?.voiture !== false) return false;
-  const t = [o.titre || o.poste, o.description].filter(Boolean).join(". ").toLowerCase().replace(/(pas|sans) (besoin|n[ée]cessit[ée]|obligation) (d'|d’|de )?[^.]{0,20}(v[ée]hicul|voiture)[a-zé]*/g, " ");
-  return /(v[ée]hicule|voiture)( personnel(le)?)? (est )?(obligatoire|indispensable|exig[ée]|requis|n[ée]cessaire|imp[ée]rati)|(être|etre|êtes|etes) v[ée]hicul|(^|[^a-zà-ÿ])v[ée]hicul[ée]\(?e?\)? (obligatoire|indispensable|exig|requis|n[ée]cessaire|imp[ée]rati)|(^|[^a-zà-ÿ])(v[ée]hicul[ée]|v[ée]hicul[ée]e|v[ée]hicul[ée]\(e\))([ .,;!)]|$)|(permis( b)?|caces[^.]{0,20}) ?(\+|et) (v[ée]hicule|voiture)|moyen de (locomotion|transport)( personnel)? (obligatoire|indispensable|exig|requis|n[ée]cessaire)|(non|pas) desservie?|(aucun|pas de|sans) transports? en commun|aucun bus/.test(t);
+  const t = [o.titre || o.poste, o.description].filter(Boolean).join(". ").toLowerCase()
+    .replace(/(pas|sans) (besoin|n[ée]cessit[ée]|obligation) (d'|d’|de )?[^.]{0,20}(v[ée]hicul|voiture)[a-zé]*/g, " ")
+    .replace(/(v[ée]hicule|voiture)( personnel(le)?)? (n'est )?(non|pas) (requis|n[ée]cessaire|obligatoire|exig[ée])e?/g, " ")
+    .replace(/(images?|valeurs?|messages?|informations?|id[ée]es?)( [a-zà-ÿ'’]+){0,2} v[ée]hiculée?s?/g, " ");
+  // « véhiculé(e) » (avec son é final), « véhicule personnel / obligatoire / exigé », « permis + véhicule » : jamais le seul mot « véhicule »
+  return /(v[ée]hicule|voiture)( personnel(le)?)? (est )?(obligatoire|indispensable|exig[ée]|requis|n[ée]cessaire|imp[ée]rati)|v[ée]hicule personnel|voiture personnelle|(être|etre|êtes|etes) (obligatoirement |impérativement )?v[ée]hiculé|(^|[^a-zà-ÿ])v[ée]hiculé(e|\(e\))?s?([ .,;:!)\/-]|$)|(permis( b)?|caces[^.]{0,20}) ?(\+|et) (un |une )?(v[ée]hicule|voiture)(?! (de service|de fonction|de soci[ée]t[ée]|fourni|mis [àa] disposition))|moyen de (locomotion|transport)( personnel)? (obligatoire|indispensable|exig|requis|n[ée]cessaire)|(non|pas) desservie?|(aucun|pas de|sans) transports? en commun|aucun bus/.test(t);
 }
 const voitureTag = (o) => exigeVoiture(o) ? `<span class="flag">voiture demandée</span>` : "";
 window.jobelloExigeVoiture = exigeVoiture;
@@ -5818,7 +5832,16 @@ function hadCallHTML(c) {
 /* 26/12/2026 : le rendez-vous écrit dans les notes (« on voudrait vous voir mardi 29 decembre a 14h30 », sans accents ni
    ponctuation). Rend { d, h } pour la première date à venir, sinon null. */
 function rdvDansTexte(texte, maintenant = new Date()) {
-  const n = String(texte || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  let n = String(texte || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  // sans un mot de rendez-vous, une date ou un horaire dans les notes ne dit rien (horaires du poste, date limite…)
+  if (!/rendez[- ]?vous|\brdv\b|entretien|\bvenir\b|\bvenez\b|\bviens\b|(vous|te|nous|se) (voir|recevoir|voit)|passe[rz]? (nous|me) voir|rappel|appel|rencontr|visio|\bteams\b/.test(n)) return null;
+  const blanc = (x) => " ".repeat(x.length);
+  const JS = "(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)";
+  const DATE = `(?:${JS} )?(?:\\d{1,2}(?: ?er)? [a-z]{3,}\\.?(?: 20\\d\\d)?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|apres[- ]demain|demain|${JS})`;
+  // jours travaillés, horaires du poste (5 h et plus), prise de poste, date limite : ce ne sont pas des rendez-vous
+  n = n.replace(new RegExp(`\\b(?:du )?${JS} au ${JS}\\b`, "g"), blanc)
+    .replace(/\bde (\d{1,2}) ?h(?: ?\d\d)? a (\d{1,2}) ?h(?: ?\d\d)?/g, (x, a, b) => (+b - +a >= 5 ? blanc(x) : x))
+    .replace(new RegExp(`\\b(?:prise de poste|reponse(?: attendue| souhaitee)? (?:avant|pour)|repondre avant|a pourvoir|avant le|demarrage|debut (?:du contrat|de (?:la )?mission))(?: (?:le|au|du|des|a partir du|a partir de|vers le|prevue?|:))* ${DATE}`, "g"), blanc);
   const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
   const MOIS = ["janv", "fevr", "mars", "avr", "mai", "juin", "juil", "aout", "sept", "oct", "nov", "dec"], JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   const auj = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate()), dans = (k) => new Date(auj.getFullYear(), auj.getMonth(), auj.getDate() + k);
@@ -6153,7 +6176,8 @@ function exclusTermes(profil) {
   const dit = (s) => DIT.test(s.replace(/bo[iî]tes? de nuit/gi, " ")); // « boîte de nuit » est un lieu, pas « ma boîte »
   String(f.eviter || "").replace(/\(([^)]*)\)?/g, (_, d) => (dit(d) ? " \u0001 " : " ")).split(/[,;\n]+/).forEach((x) => {
     const sur = x.indexOf("\u0001") >= 0 || dit(x), brut = x.replace(/\u0001/g, " ");
-    if (!sur) return ajoute(brut, false);
+    // « pas Amazon », « éviter Sodexo », « surtout pas chez Carrefour » : le nom sans ces mots
+    if (!sur) return ajoute(brut.replace(/^\s*(?:(?:pas d['’]|(?:et|surtout|jamais|sauf|[ée]viter|pas chez|pas de|pas|chez)\s+)\s*)+/i, ""), false);
     ajoute(exNet(brut).replace(/\b(mon|ma|mes|employeur|actuel|actuelle|entreprise|societe|boite|ne|pas|jamais|surtout|postuler|contacter|chez|a|mon)\b/g, " "), true, brut);
   });
   return T;
@@ -6334,8 +6358,12 @@ function openOffers(avecPresta) {
 /* Au plus 3 candidatures par groupe sur 30 jours (envoyées, en cours ou demandées comprises) : pour une société qui publie
    beaucoup d'offres (Safran…), on ne propose que les meilleures places restantes (24/11/2026). */
 const MAX_PAR_GROUPE = 3;
+const GROUPE_GENERIQUE = /^(compagnie|societe|groupe|group|centre|clinique|maison|hopital|institut|cabinet|laboratoire)$/;
 function groupeKey(nom) {
+  const net = String(nom || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
   const w = String(nom || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((x) => x && !["groupe", "group", "sa", "sas", "the", "les", "la", "le"].includes(x));
+  // « Compagnie … », « Centre … » : le premier mot ne désigne pas une société, on compare le nom entier
+  if (GROUPE_GENERIQUE.test(net.find((x) => !["the", "les", "la", "le"].includes(x)) || "")) return w.join(" ") || net.join(" ");
   return !w.length ? "" : w[0].length <= 3 && w[1] ? w[0] + " " + w[1] : w[0];
 }
 function candidaturesParGroupe() {
@@ -6355,7 +6383,7 @@ function limiteGroupe(list) {
   list.slice().sort((a, b) => (b.score ?? 50) - (a.score ?? 50)).forEach((o) => {
     const k = groupeKey(o.entreprise); if (!k) return out.push(o);
     const deja = (n[k] || 0) + (pris[k] || 0);
-    if (deja >= MAX_PAR_GROUPE) { groupesMasques[k] = groupesMasques[k] || { nom: (o.entreprise || "").split(/\s+/)[0], n: 0, deja: n[k] || 0 }; groupesMasques[k].n++; return; }
+    if (deja >= MAX_PAR_GROUPE) { groupesMasques[k] = groupesMasques[k] || { nom: GROUPE_GENERIQUE.test(sansAccent((o.entreprise || "").split(/\s+/)[0]).toLowerCase()) ? o.entreprise : (o.entreprise || "").split(/\s+/)[0], n: 0, deja: n[k] || 0 }; groupesMasques[k].n++; return; }
     pris[k] = (pris[k] || 0) + 1; out.push(o);
   });
   const keep = new Set(out); return list.filter((o) => keep.has(o));

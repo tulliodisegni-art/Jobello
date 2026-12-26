@@ -569,7 +569,7 @@
     const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.prep) && `${att.filter((i) => i.prep).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
-      <div class="tl-scroll">${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", ko.concat(run))}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+      <div class="tl-scroll">${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
   }
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
@@ -672,11 +672,11 @@
   /* Bouton « Regarder en direct » au-dessus de « Mes agents » sur l'accueil */
   function drawBouton() {
     const p = document.getElementById("ag-panel"); if (!p || !ready()) return;
-    const L = items(), run = L.filter((i) => etatOf(i) === "run").length;
+    const L = items(), ecrit = L.some((i) => i.encours), run = ecrit || L.some((i) => etatOf(i) === "run" && !besoin(i));
     let b = document.getElementById("ag-direct");
     if (!L.length) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("button"); b.type = "button"; b.id = "ag-direct"; b.className = "ag-direct"; b.dataset.dv = "open"; }
-    const html = `<span class="dv-live${run ? "" : " off"}"><i></i>${run ? "EN DIRECT" : "VOIR"}</span><span class="tx"><b>Regarder mes agents en direct</b><small>${run ? "Lettre, CV et candidature s'écrivent en ce moment" : "La lettre, le CV et chaque étape de la candidature"}</small></span><span class="ch">›</span>`;
+    const html = `<span class="dv-live${run ? "" : " off"}"><i></i>${run ? "EN DIRECT" : "VOIR"}</span><span class="tx"><b>Regarder mes agents en direct</b><small>${ecrit ? "Lettre, CV et candidature s'écrivent en ce moment" : run ? "Ton agent envoie en ce moment" : "La lettre, le CV et chaque étape de la candidature"}</small></span><span class="ch">›</span>`;
     if (b.innerHTML !== html) b.innerHTML = html;
     const ref = p.querySelector(".ag-list") ? p.querySelector(".row.between") : null;
     if (ref && b.nextSibling !== ref) ref.before(b); else if (!ref && b.parentNode !== p) p.appendChild(b);

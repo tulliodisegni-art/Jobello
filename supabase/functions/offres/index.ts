@@ -476,7 +476,8 @@ function exclusTermes(profil) {
   const dit = (s) => DIT.test(s.replace(/bo[iî]tes? de nuit/gi, " ")); // « boîte de nuit » est un lieu, pas « ma boîte »
   String(f.eviter || "").replace(/\(([^)]*)\)?/g, (_, d) => (dit(d) ? " \u0001 " : " ")).split(/[,;\n]+/).forEach((x) => {
     const sur = x.indexOf("\u0001") >= 0 || dit(x), brut = x.replace(/\u0001/g, " ");
-    if (!sur) return ajoute(brut, false);
+    // « pas Amazon », « éviter Sodexo », « surtout pas chez Carrefour » : le nom sans ces mots
+    if (!sur) return ajoute(brut.replace(/^\s*(?:(?:pas d['’]|(?:et|surtout|jamais|sauf|[ée]viter|pas chez|pas de|pas|chez)\s+)\s*)+/i, ""), false);
     ajoute(exNet(brut).replace(/\b(mon|ma|mes|employeur|actuel|actuelle|entreprise|societe|boite|ne|pas|jamais|surtout|postuler|contacter|chez|a|mon)\b/g, " "), true, brut);
   });
   return T;
