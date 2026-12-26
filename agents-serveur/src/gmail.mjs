@@ -11,7 +11,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
-import { validerSeul, relancer, expediteurConnu, relais, pasParti } from "./reponses.mjs";
+import { validerSeul, relancer, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
 import { estDemo } from "./demo.mjs";
 import { accesMails, reglagesMails, PLAFOND_MAILS_USD } from "./proprio.mjs";
@@ -322,8 +322,8 @@ async function ecrireCand(sb, owner, c) {
 async function reserver(sb, owner, c, champ, attendu) {
   const { id, ...data } = c;
   data.updatedAt = new Date().toISOString();
-  let q = sb.from("docs").update({ data, updated_at: data.updatedAt }).eq("owner", owner).eq("path", "candidatures/" + id)
-    .eq(`data->${champ}->>valide`, "true");
+  let q = sb.from("docs").update({ data, updated_at: data.updatedAt }).eq("owner", owner).eq("path", "candidatures/" + id);
+  if (champ !== "relanceMail") q = q.eq(`data->${champ}->>valide`, "true");   // « Envoie-le pour moi » : le bouton vaut accord, statut seul
   // la réponse au recruteur n'a pas de statut : « en cours » s'y lit dans enCours (encore vide = attendu null)
   q = attendu === null ? q.is(`data->${champ}->>enCours`, null).is(`data->${champ}->>envoye`, null) : q.eq(`data->${champ}->>statut`, attendu);
   const { data: lignes, error } = await q.select("path");
@@ -509,13 +509,14 @@ function retenirExclue(c, nom) {
   if (M?.valide === true && M.statut === "a_envoyer") { c.mailAuto = { ...M, statut: "annule", valide: false, raison }; change = true; }
   if (C?.valide === true && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison }; change = true; }
   if (D?.valide === true && D.statut === "reponse_validee") { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison }; change = true; }
+  if (c.relanceMail?.statut === "a_envoyer") { c.relanceMail = { ...c.relanceMail, statut: "annule", raison }; change = true; }
   if (change) c.historique = [...(c.historique || []), { date: today(), texte: raison }];
   return change;
 }
 // Envoie ce que la personne a validé dans l'appli, EXACTEMENT tel quel (règle de Tullio du 17/12/2026)
 async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
   const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "candidatures")
-    .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours),data->dossierCompetences->>statut.in.(reponse_validee,envoi_en_cours)");
+    .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours),data->dossierCompetences->>statut.in.(reponse_validee,envoi_en_cours),data->relanceMail->>statut.in.(a_envoyer,envoi_en_cours)");
   let n = 0; const faits = [];
   // 26/12/2026 : avant tout mail, la liste des entreprises exclues ; profil illisible = rien ne part à ce passage
   const profilExclus = await lireProfil(sb, g.owner);
@@ -632,6 +633,39 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         console.error("gmail dossier :", e.message); c = await relire();
         if (c && tente && !pasParti(e)) await aVerifier("Dossier de compétences", { dossierCompetences: { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: A_VERIFIER } });
         else if (c) { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false, raison: "L'envoi a échoué : " + String(e.message).slice(0, 100) }; await ecrireCand(sb, g.owner, c); }
+      }
+      c = await relire(); if (!c) continue;
+    }
+    // 3 bis. « Envoie-le pour moi » (relance par e-mail demandée sur la fiche) : texte et adresse vus par la personne, tels quels
+    const L = c.relanceMail;
+    if (L && ["a_envoyer", "envoi_en_cours"].includes(L.statut)) {
+      const rater = async (raison) => { c.relanceMail = { ...L, statut: "erreur", raison }; await ecrireCand(sb, g.owner, c); };
+      if (L.statut === "envoi_en_cours") {
+        if (!recent(L.enCoursLe)) await aVerifier("Relance", { relanceMail: { ...L, statut: "erreur", raison: A_VERIFIER } });
+        continue;
+      }
+      if (candidatureFermee(c)) { c.relanceMail = { ...L, statut: "annule" }; await ecrireCand(sb, g.owner, c); continue; }
+      // adresse réelle seulement : jamais un relais de plateforme, ni une adresse devinée
+      if (!okMail(L.a) || relais(L.a) || L.nonSure || !String(L.texte || "").trim()) { await rater("Je n'ai pas d'adresse sûre du recruteur : envoie-le toi-même"); continue; }
+      let tente = false;
+      try {
+        const ecrit = dernierEnvoi(await lireCands(sb, g.owner), L.a);
+        if ((ecrit && plusJours(ecrit, 7) > today()) || ((await gm.chercher(`in:sent to:${L.a} newer_than:6d`)).messages || []).length) { await rater("Tu as déjà écrit à cette adresse il y a moins de 7 jours"); continue; }
+        c = await relire(); if (!c || c.relanceMail?.statut !== "a_envoyer" || c.relanceMail.a !== L.a) continue;
+        const M2 = c.relanceMail;
+        c.relanceMail = { ...M2, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
+        if (!(await reserver(sb, g.owner, c, "relanceMail", "a_envoyer"))) continue;
+        const fil = [...(c.mails || [])].reverse().find((m) => m.gmailThread && (m.email || "").toLowerCase() === L.a.toLowerCase());
+        tente = true; await gm.envoyer(mime({ a: M2.a, objet: M2.objet || `Ma candidature, ${c.poste || ""}`, texte: M2.texte }), fil ? fil.gmailThread : undefined);
+        c = await relire(); c.relanceMail = { ...c.relanceMail, statut: "envoye", envoyeLe: new Date().toISOString() };
+        if (c.statut === "envoyee") c.statut = "relancee";
+        c.prochaineRelance = plusJours(today(), 7);
+        histo(`E-mail de relance envoyé à ${M2.a} depuis ton Gmail (demandé par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("relance-demandee:" + id);
+        await pousser(sb, g.owner, "relance-demandee:" + id + ":" + (M2.demandeLe || ""), `Ta relance à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée à ${M2.a}.`, "./?ouvrir=" + id);
+      } catch (e) {
+        console.error("gmail relance demandée :", e.message); c = await relire();
+        if (c && tente && !pasParti(e)) await aVerifier("Relance", { relanceMail: { ...c.relanceMail, statut: "erreur", raison: A_VERIFIER } });
+        else if (c) { c.relanceMail = { ...c.relanceMail, statut: "erreur", raison: "L'envoi a échoué : " + String(e.message).slice(0, 100) }; await ecrireCand(sb, g.owner, c); }
       }
       c = await relire(); if (!c) continue;
     }

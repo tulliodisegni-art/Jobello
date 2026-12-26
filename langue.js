@@ -63,6 +63,7 @@
           liste.push({ url: `cand:${c.id}:${v}`, cle: `cand:${c.id}:${v}`, candidature: c.id, traduire: v, statut: "en_attente", demandeLe: new Date().toISOString(),
             offre: { titre: c.poste || "", entreprise: c.entreprise || "", ville: c.ville || "", url: c.lien || "" } });
           const doc = { ...cur, liste: liste.slice(-60) }; await state.db.doc("demandes/dossiers").set(doc); state.demandes = doc;
+          window.jobelloIaServeur?.();
           msg = `Demandé à Claude : CV et lettre en ${NOMS[v]}`;
         } catch { toast("Demande non enregistrée : vérifie ta connexion"); }
       }
