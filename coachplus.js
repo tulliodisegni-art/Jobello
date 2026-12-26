@@ -332,11 +332,18 @@
   };
   // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
+  /* 26/12/2026 : « oui » (Gmail joignable), « non » (état lu : aucun Gmail, ou coupé), « inconnu » (pas encore lu, ou
+     lecture en échec) : tant qu'on ne sait pas, on n'affirme rien (index.html) */
+  let gmailLu = false, mailsLus = false, gmailAvant = "inconnu";
+  window.jobelloGmailEtat = () => window.jobelloGmailOk() ? "oui" : gmailLu || (mailsLus && etat && !mailsVisibles()) ? "non" : "inconnu";
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; else { clearTimeout(lire.t); if ((lire.n = (lire.n || 0) + 1) <= 5) lire.t = setTimeout(lire, 30e3); } } catch {}
-    try { const { data, error } = await s.sb.rpc("coachplus_mails"); if (!error && data) mails = data; } catch {}
-    if (mailsVisibles()) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
+    try { const { data, error } = await s.sb.rpc("coachplus_mails"); if (!error && data) { mails = data; mailsLus = true; } } catch {}
+    if (mailsVisibles()) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) { gmail = data; gmailLu = true; lire.g = 0; } } catch {} }
+    // lecture en échec : on réessaie vite, la fiche attend la réponse
+    if (window.jobelloGmailEtat() === "inconnu" && (lire.g = (lire.g || 0) + 1) <= 5) { clearTimeout(lire.t); lire.t = setTimeout(lire, 15e3); }
+    annoncerGmail();
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
        redemande après une erreur (session pas encore là, réseau) au lieu d'abandonner jusqu'au prochain lancement. */
@@ -348,9 +355,11 @@
       } catch (e) { adminErr = String((e && e.message) || e || "réseau"); }
     }
     panneau(); majGuide(); document.dispatchEvent(new CustomEvent("jobello:mails"));
+    annoncerGmail();
     // tout seul pour les abonnés seulement ; les autres l'ouvrent avec le bouton (ou y reviennent après Google)
     if (mailsVisibles() && gmail && !lire.vu && (etat.actif || lire.retour)) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
   }
+  function annoncerGmail() { const e = window.jobelloGmailEtat(); if (e !== gmailAvant) { gmailAvant = e; document.dispatchEvent(new CustomEvent("jobello:gmail")); } }
   const pass = () => (etat && etat.paliers || []).find((p) => p.type === "pass") || { id: "coach_plus_pass", prix: 49.99, envois: 200, jours: 30 };
   const recharge = () => (etat && etat.paliers || []).find((p) => p.type === "recharge");
   // bêta gratuite : proposée tant qu'il reste des places et que ce compte ne l'a jamais prise
@@ -677,7 +686,7 @@
   async function gmailOff() {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
     if (!(await window.jbGmailOublier())) { toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
-    gmail = {}; panneau(); toast("Gmail déconnecté");
+    gmail = {}; gmailLu = true; panneau(); annoncerGmail(); toast("Gmail déconnecté");
   }
   (function retourGmail() {
     const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
