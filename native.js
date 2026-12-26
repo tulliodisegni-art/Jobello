@@ -400,8 +400,9 @@
       return rcPret.p;
     },
     // [{ id, titre, prix (texte affiché par le store, ex. « 49,99 € ») }]
-    async produits(ids) {
-      const { products } = await Purchases.getProducts({ productIdentifiers: ids, type: "NON_SUBSCRIPTION" });
+    // type : "NON_SUBSCRIPTION" (Coach+, par défaut) ou "SUBSCRIPTION" (abonnement Coach, coach.js)
+    async produits(ids, type) {
+      const { products } = await Purchases.getProducts({ productIdentifiers: ids, type: type || "NON_SUBSCRIPTION" });
       return (products || []).map((p) => ({ id: p.identifier, titre: p.title, prix: p.priceString, brut: p }));
     },
     // true si payé, false si la personne a annulé ; une erreur sinon

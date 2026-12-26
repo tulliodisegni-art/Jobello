@@ -88,5 +88,20 @@
   "exclure": [
    "CHN"
   ]
+ },
+ "abonnements": {
+  "groupe": "Coach",
+  "nomGroupe": "Coach",
+  "noteRelecture": "Coach is a monthly auto-renewable subscription (14.90 EUR). It unlocks AI-tailored CVs and cover letters for each job, ready application files and interview preparation. Free users keep application tracking, calendar and reminders. An active Coach+ pass includes Coach. The review account has Coach.",
+  "produits": [
+   {
+    "id": "coach_mensuel",
+    "reference": "Coach mensuel",
+    "duree": "ONE_MONTH",
+    "prixFrance": "14.90",
+    "nom": "Coach au mois",
+    "description": "CV et lettres adaptés, dossiers, entretiens"
+   }
+  ]
  }
 }

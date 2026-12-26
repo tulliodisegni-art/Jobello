@@ -18,7 +18,7 @@ on:
       action:
         description: "Que faire ?"
         type: choice
-        options: ["Vérifier", "TestFlight", "Fiche App Store", "Achats Coach+"]
+        options: ["Vérifier", "TestFlight", "Fiche App Store", "Achats Coach+", "Abonnement Coach"]
         default: "Vérifier"
   pull_request:
     paths: [".github/workflows/app-store.yml", "stores/app-store/**"]

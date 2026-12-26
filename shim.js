@@ -193,6 +193,8 @@
   const toB64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.readAsDataURL(blob); });
   async function call(input, opts = {}) {
     await iaAccord();
+    // Coach payant (coach.js, éteint tant que la base dit coach_payant = false) : les textes soignés sont pour Coach
+    if (opts.modelTier === "complex" && window.jobolinoCoach && !window.jobolinoCoach.exiger("Les CV et lettres adaptés, les dossiers et la préparation d'entretien font partie de Coach.")) throw { code: "coach", message: "Cette partie fait partie de Coach." };
     const key = ls.get("aiKey", "");
     if (iaServeur()) {
       try { return await viaServeur(input, opts); }
