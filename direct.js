@@ -212,7 +212,7 @@
       // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
       const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
       // 26/12/2026 : les envois d'aujourd'hui et d'hier, et les pauses, restent visibles
-      const garde = e.auto !== false && ((e.statut === "envoyee" && depuisHier(e.fin)) || (e.statut === "pause" && c.statut === "a_envoyer"));
+      const garde = e.auto !== false && ((e.statut === "envoyee" && depuisHier(e.fin)) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
       const vivant = garde || enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
       if (!d && !((e.auto || garde) && vivant)) return;
       if (!vivant) return;
@@ -243,7 +243,10 @@
     if (!x.dc && passage && /termin/i.test(passage.texte || "") && passage.le && x.e.debut && new Date(passage.le) > new Date(x.d.majLe || x.e.debut)) return true;
     return bouge > 45 * 60e3;
   };
-  const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.e.statut === "pause" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
+  /* 26/12/2026 : le site refuse notre serveur, la candidature attend le Chrome de la personne (coachplus.js) */
+  const attendChrome = (x) => !x.file && x.c.statut === "a_envoyer" && !!window.jobelloAttendChrome?.(x.e);
+  const auNavigateur = (x) => x.e.statut === "bloquee" && x.e.action === "navigateur";
+  const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.e.statut === "pause" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : attendChrome(x) ? "wait" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
   const docOf = (id) => id && state.docs.find((d) => d.id === id);
   const jr = (x, qui) => (x.d.journal || []).filter((j) => j.qui === qui);
 
@@ -447,6 +450,7 @@
   const court = (t) => String(t || "").replace(/[.\s]+$/, "");
   function raisonOf(x) {
     const m = mainOf(x); if (m) return court(m.raison || "Il faut une action de ta part sur le site") + ".";
+    if (auNavigateur(x)) return (window.jobelloTexteNavigateur?.() || court(x.e.raison)) + ".";
     if (x.e.attente && x.e.agent === "coachplus") return `${x.e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi"} sur ${x.e.attente.site || brState(x).site} : ouvre la fiche pour faire l'étape ou la finir toi-même.`;
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
@@ -586,7 +590,8 @@
   }
   function statutLigne(x) {
     const et = etatOf(x), b = brState(x), A = window.jobelloAgents || {};
-    if (besoin(x)) { const m = mainOf(x); if (m) return "À toi : " + (QUOI[m.action] || "une étape à faire") + " (page ouverte)"; if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + arretLigne(x); }
+    if (besoin(x)) { const m = mainOf(x); if (m) return "À toi : " + (QUOI[m.action] || "une étape à faire") + " (page ouverte)"; if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; if (auNavigateur(x)) return "À toi : ce site refuse notre serveur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + arretLigne(x); }
+    if (attendChrome(x)) return window.jobelloTexteNavigateur();
     if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
     if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + quandParti(x.e.fin) + (x.e.via ? " via " + x.e.via : "");
     if (enPause(x)) return exclueX(x) ? "Exclue par toi" : "En pause : rien ne part";
@@ -609,7 +614,7 @@
   function pillHTML(L) {
     const run = L.some((i) => etatOf(i) === "run" && !besoin(i)), toi = L.some(besoin);
     const fini = !run && !toi && L.length && !L.some(enPause) && L.every((i) => !i.file && ["ok", "stop"].includes(etatOf(i)));
-    const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : enRoute(L) ? ["", "EN COURS"] : [" off", "PAUSE"];
+    const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : enRoute(L) ? ["", "EN COURS"] : L.some(attendChrome) ? [" off", "EN ATTENTE"] : [" off", "PAUSE"];
     return `<span class="dv-live${cls}"><i></i>${lab}</span>`;
   }
   // 26/12/2026 : Claude pas accepté : les offres gardées attendent, avec le bouton pour accepter
@@ -648,7 +653,7 @@
     const retour = L.length > 1 ? `<button type="button" class="ghost dv-back" data-dv="bureau">‹ Tous</button>` : "";
     return `<div class="dv-top">${retour}${pillHTML([x])}<span style="flex:1"></span><button type="button" class="ghost" data-dv="close">Fermer</button></div><h2 class="tl-h">${E(x.c.entreprise || "Offre")}</h2>
       <div class="tl-sub">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}${tm ? " · " + tm : ""}</div>
-      <div class="tl-scroll">${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : "Pas encore commencée"}</span></div>
+      <div class="tl-scroll">${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : attendChrome(x) ? E(window.jobelloTexteNavigateur()) : "Pas encore commencée"}</span></div>
       <div class="tl-seg">${O.map(([k, l]) => `<button type="button" class="${onglet === k ? "on" : ""}" data-dv="onglet" data-o="${k}">${E(l)}</button>`).join("")}</div>
       <div class="tl-view">${vueH}</div>
       <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div></div>`;
@@ -669,6 +674,7 @@
     const J = jr(x, "chef"), last = J[J.length - 1];
     if (last) return `<b>Chef d'orchestre</b> · ${E(last.t)} <span class="muted">(${hm(last.le)})</span>`;
     if (x.attente) return "En attente de ton accord pour Claude.";
+    if (attendChrome(x)) return E(window.jobelloTexteNavigateur()) + ".";
     if (x.prep) return "En préparation : ta lettre et ton CV s'écrivent, puis ton agent l'envoie.";
     if (x.file) return "En file : les agents la prendront à leur prochain départ.";
     return E([x.c.poste, x.c.ville].filter(Boolean).join(" · "));
@@ -766,7 +772,10 @@
     // l'agent garde déjà la page ouverte sur le serveur : on passe par là (même page), sans le mettre en pause
     if (a === "prendre") { const x = items().find((i) => i.id === s.dataset.id); if (x && prenable(x)) ouvrirFeuille(x.id, mainOf(x) ? "" : "demande"); return; }
     if (a === "prendre-ok") return prendreLaMain(s.dataset.id, s);
-    if (a === "page") { const x = items().find((i) => i.id === s.dataset.id), u = x && (priseEtat ? urlSite(x) : pageIci(x)); if (u) ouvrirPage(u); return; }
+    if (a === "page") { const x = items().find((i) => i.id === s.dataset.id), u = x && (priseEtat ? urlSite(x) : pageIci(x));
+      // en attente de Chrome : d'abord la pause, sinon l'ordinateur pourrait l'envoyer pendant que la personne la fait
+      if (x && !priseEtat && auNavigateur(x) && prenable(x)) return prendreLaMain(x.id, s);
+      if (u) ouvrirPage(u); return; }
     if (a === "envoye" || a === "relancer") {
       const id = s.dataset.id, x = items().find((i) => i.id === id);
       if (!x || s.disabled) return;

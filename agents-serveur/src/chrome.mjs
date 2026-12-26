@@ -1,0 +1,254 @@
+// Coach+ : la candidature faite par le Chrome de la personne (26/12/2026). Les grands sites refusent les adresses des
+// centres de données (403, Cloudflare) : le serveur essaie d'abord ; s'il est refusé, la fiche attend « navigateur »
+// (envoi.statut = bloquee, envoi.action = navigateur) et l'extension Jobolino la fait quand Chrome est ouvert.
+//
+//   POST /chrome/prendre  → au plus UNE candidature de CETTE personne (coachplus.prendre_chrome : verrou dans la base)
+//   POST /chrome/pas      → la page que voit l'extension → les actions de Claude (mêmes outils, même consigne), ou la fin
+//
+// Ce que l'extension envoie n'est jamais cru sur parole : les garde-fous (site d'annonces, captcha, mot de passe, carte,
+// nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, pasSurAnnonces, boutonEnvoi } from "./agent.mjs";
+import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
+import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
+import { proprietaire, lireCorps } from "./main.mjs";
+import { lireArret, lireEnvoi, travailCoupe } from "./arret.mjs";
+import { noterClicEnvoi } from "./clic.mjs";
+import { consignesPerso } from "./chercheur.mjs";
+import { lienSansPartenaire, pagesConnues } from "./site-employeur.mjs";
+
+// Extensions acceptées : EXTENSION_IDS (liste séparée par des virgules), plus l'ancienne EXTENSION_ID si elle est mise.
+export function idsExtension(env = process.env) {
+  const L = [...String(env.EXTENSION_IDS || "").split(","), env.EXTENSION_ID || ""].map((x) => x.trim()).filter(Boolean);
+  return L.length ? [...new Set(L)] : ["ddoahnegfdahekkbjlfjdfnbaljgdmge"];
+}
+export const EXTENSION_IDS = idsExtension();
+const SESSION_MS = 20 * 60e3;
+// Le navigateur de la personne est connecté à ses comptes : jamais d'action sur sa messagerie, sa banque, ses impôts…
+const SITES_PERSONNELS = /(^|\.)(mail\.google\.com|accounts\.google\.com|drive\.google\.com|myaccount\.google\.com|outlook\.(live|office|office365)\.com|mail\.yahoo\.com|messagerie\.orange\.fr|paypal\.com|impots\.gouv\.fr|ameli\.fr|franceconnect\.gouv\.fr)$/i;
+const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank you for (your )?(application|applying)|successfully (applied|submitted)/i;
+
+const hote = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/\.+$/, ""); } catch { return ""; } };
+const urlSure = (u) => /^https:\/\//i.test(u || "") && !adresseInterne(u);
+
+// Le navigateur de la personne ne va que chez l'employeur : le domaine de départ, son site carrière connu, ou un hébergeur
+// de candidatures. « Domaine » = les deux derniers morceaux du nom (trois pour « co.uk », « gouv.fr »…).
+export function domaine(u) {
+  const L = hote(u).split(".");
+  const n = L.at(-1).length === 2 && /^(co|com|org|net|gov|edu|ac|gouv|asso|nom|tm|or|ne)$/.test(L.at(-2) || "") ? 3 : 2;
+  return /^[0-9.]+$/.test(hote(u)) ? hote(u) : L.slice(-n).join(".");
+}
+const HEBERGEURS = new Set(("myworkdayjobs.com workday.com greenhouse.io lever.co smartrecruiters.com taleo.net successfactors.com successfactors.eu sapsf.com sapsf.eu "
+  + "icims.com teamtailor.com workable.com recruitee.com personio.de personio.com jobvite.com oraclecloud.com softgarden.io welcomekit.co flatchr.io cornerstoneondemand.com csod.com taleez.com").split(" "));
+
+/** Le serveur a été refusé et rien n'a pu partir : la candidature peut attendre le Chrome de la personne. Sinon null. */
+export function attenteNavigateur(res, lien) {
+  if (!res || res.resultat !== "bloquee" || res.action !== "site" || !res.refuse || res.risque) return null;
+  if (!urlSure(lien) || siteDAnnonces(lien)) return null;
+  return { statut: "bloquee", action: "navigateur", parToi: false, raison: "Ce site refuse notre serveur.", par: "" };
+}
+
+// La page envoyée par l'extension : remise à la forme de lirePage (navigateur.mjs), tailles bornées, jamais un mot de passe.
+const texte = (v, n) => String(v ?? "").slice(0, n);
+const liste = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+function element(e) {
+  const o = {};
+  for (const k of ["ref", "tag", "type", "label", "texte", "lien", "valeur", "accepte"]) if (e?.[k] != null) o[k] = texte(e[k], 160);
+  for (const k of ["obligatoire", "desactive", "coche"]) if (typeof e?.[k] === "boolean") o[k] = e[k];
+  if (e?.options) o.options = liste(e.options, 40).map((x) => texte(x, 50));
+  if (e?.fichiers) o.fichiers = liste(e.fichiers, 5).map((x) => texte(x, 80));
+  if (o.type === "password") delete o.valeur;
+  return o;
+}
+export function nettoyerPage(p) {
+  return {
+    url: texte(p?.url, 2000), titre: texte(p?.titre, 200),
+    cadres: liste(p?.cadres, 12).map((c) => ({ url: texte(c?.url, 500), titres: liste(c?.titres, 30).map((t) => texte(t, 120)), texte: texte(c?.texte, 2500), elements: liste(c?.elements, 220).map(element) })),
+  };
+}
+
+export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {}, ids = EXTENSION_IDS }) {
+  const sessions = new Map(); // envoi_id → la candidature en cours dans le Chrome de la personne
+  const claude = () => client || (client = new Anthropic());
+  const origines = ids.map((id) => "chrome-extension://" + id);
+  const entetesDe = (origine) => ({ "Access-Control-Allow-Origin": origine || origines[0], "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600", vary: "origin" });
+  const perimer = () => { for (const [id, s] of sessions) if (Date.now() - s.vu > SESSION_MS) sessions.delete(id); };
+
+  /** Fin : la fiche, l'écran « En direct » et le coût (coachplus.envois), comme le serveur. */
+  async function finir(s, resultat, action, raison, { page } = {}) {
+    sessions.delete(s.id);
+    const maintenant = new Date().toISOString(), d = today(), ok = resultat === "envoyee", ou = page || s.page || s.lien;
+    let patch, histo = "";
+    // annulée : une fiche que la personne a déjà mise en pause ou close reste telle quelle ; encore « en cours » (agent arrêté,
+    // accord retiré) : elle passe en pause, comme pour le serveur
+    if (resultat === "annulee") patch = s.encoreEnCours ? misEnPause(maintenant, "valide") : {};
+    else if (resultat === "attente") patch = { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: maintenant, par: "" } };
+    else if (ok) {
+      patch = { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+ (ton Chrome)", par: "" } };
+      histo = "Candidature envoyée par ton agent Coach+ depuis ton Chrome";
+    } else {
+      if (s.risque && ["site", "toi"].includes(action)) { action = "site"; raison = "À vérifier par toi : l'agent a cliqué, ta candidature est peut-être déjà partie. " + raison; }
+      const parToi = action === "toi";
+      patch = { envoi: { statut: "bloquee", fin: maintenant, action: { connexion: "connexion", compte: "compte" }[action] || "main", parToi, raison, page: ou, reprise: parToi ? "" : ou, par: "" } };
+      histo = parToi ? "À envoyer par toi : " + raison : "Ton agent Coach+ s'est arrêté : " + raison;
+    }
+    const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
+    const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
+    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true }, cout_usd: usd } });
+    if (error) console.error(`[${s.id}] chrome finir :`, error.message);
+    if (resultat !== "envoyee" && resultat !== "annulee" && resultat !== "attente") await s.dir.ligne("Arrêt : " + raison);
+    if (ok) await s.dir.ligne("Candidature envoyée ✓");
+    await s.dir.fin();
+    console.log(`[${s.id}] chrome ${resultat} (${action}) en ${s.etapes} étapes, ${usd} $`);
+    return { fin: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison } };
+  }
+
+  async function prendre(owner) {
+    perimer();
+    if ([...sessions.values()].some((s) => s.owner === owner && Date.now() - s.vu < 2 * 60e3)) return { rien: true };
+    const { data: job, error } = await cp.rpc("prendre_chrome", { p_owner: owner });
+    if (error) throw new Error("prendre_chrome : " + error.message);
+    if (!job) return { rien: true };
+    if (job.owner !== owner) throw new Error("prendre_chrome : propriétaire inattendu");
+    const { envoi_id, path, data: c } = job, candId = path.split("/")[1];
+    const dir = directeur(sb, owner, candId, c);
+    const s = { id: envoi_id, owner, path, candId, c, dir, debut: Date.now(), vu: Date.now(), etapes: 0, parModele: {}, fait: [], attente: [], modele: MODELE_RAPIDE, monte: MODELE_RAPIDE === MODELE, echecs: 0, vides: 0, rempli: false, risque: false, refusConfirmation: 0, enCours: false, lien: "", page: "" };
+    const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
+    if (!controle) return { rien: true };
+    const arreter = async (action, raison, page) => { await finir(s, "bloquee", action, raison, { page }); return { rien: true }; };
+    if (controle.demo) return arreter("main", "Compte de démonstration : rien n'est envoyé.");
+    const cibles = ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
+    const lien = lienSansPartenaire(c, cibles);
+    s.lien = lien;
+    s.domaines = new Set([lien, ...pagesConnues(c.entreprise, cibles)].map(domaine).filter(Boolean));
+    if (siteDAnnonces(lien)) return arreter("toi", pasSurAnnonces(c, nomSiteDAnnonces(lien), "L'offre est sur un site d'annonces."), lien);
+    if (!urlSure(lien)) return arreter("main", "Le lien de l'offre n'est pas une adresse sûre.", lien);
+    const fichiers = {};
+    try { for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner); }
+    catch (e) { console.error(`[${envoi_id}] chrome :`, e.message); return arreter("main", "Je n'arrive plus à lire ton CV ou ta lettre : relance l'envoi depuis la fiche.", lien); }
+    s.fichiers = fichiers;
+    s.tache = tacheDe({ poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
+    sessions.set(envoi_id, s);
+    await dir.ligne("J'ouvre l'offre dans ton Chrome");
+    console.log(`[${envoi_id}] chrome : ${c.entreprise} · ${c.poste}`);
+    return { envoiId: envoi_id, url: lien, entreprise: c.entreprise || "", poste: c.poste || "" };
+  }
+
+  // Ce que l'extension a fait des actions demandées au pas précédent : noté dans le journal que Claude relit
+  function noterResultats(s, resultats) {
+    s.attente.forEach((a, i) => {
+      const r = texte(resultats?.[i] ?? "pas faite", 200);
+      const resume = a.nom === "remplir" ? `${a.entree.ref} = « ${String(a.entree.texte).slice(0, 60)} »` : JSON.stringify({ ...a.entree, journal: undefined });
+      s.fait.push(`- ${a.nom} ${resume} → ${r}`);
+      if (/^ÉCHEC/.test(r) && ++s.echecs >= 2) monter(s, "Plusieurs actions ont échoué");
+    });
+    s.attente = [];
+  }
+  function monter(s, pourquoi) {
+    if (s.monte) return false;
+    s.monte = true; s.modele = MODELE; s.fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`);
+    return true;
+  }
+
+  async function pas(s, corps) {
+    noterResultats(s, corps.resultats);
+    // l'onglet a été fermé par la personne : la candidature retourne attendre (sauf si un clic a pu l'envoyer)
+    if (corps.abandon) return finir(s, s.risque ? "bloquee" : "attente", s.risque ? "site" : "navigateur", s.risque ? "L'onglet a été fermé." : "Onglet fermé.");
+    if (corps.erreur) return finir(s, "bloquee", "site", "La page ne s'ouvre pas dans ton Chrome.");
+    const { data, error } = await lireEnvoi(sb, s.owner, s.path);
+    if ((await lireArret(sb, s.owner)) || (!error && travailCoupe(data, s.c.envoi.debut))) { s.encoreEnCours = data?.statut === "en_cours"; return finir(s, "annulee", "aucune", "Envoi annulé par la personne."); }
+
+    const page = nettoyerPage(corps.page), signaux = corps.signaux || {};
+    if (/^https?:/i.test(page.url)) { s.page = page.url; s.dir.adresse(page.url); }
+    const annonce = [page.url, ...page.cadres.map((c) => c.url)].find((u, i) => (i ? siteSansRobot(u) : siteDAnnonces(u)));
+    if (annonce) return finir(s, "bloquee", "toi", pasSurAnnonces(s.c, nomSiteDAnnonces(annonce), "La candidature renvoie vers " + nomSiteDAnnonces(annonce) + "."), { page: s.lien });
+    if (!urlSure(page.url)) return finir(s, "bloquee", "site", "La page n'est pas une adresse sûre.", { page: s.lien });
+    if (SITES_PERSONNELS.test(hote(page.url))) return finir(s, "bloquee", "site", "La page mène à un de tes comptes personnels : l'agent n'y touche pas.", { page: s.lien });
+    const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
+    if (!autorise(page.url)) return finir(s, "bloquee", "toi", "La candidature mène à un autre site (" + hote(page.url) + ") : l'agent n'y va pas, à toi de finir.", { page: s.lien });
+    // un cadre venu d'un autre domaine n'est ni lu par Claude ni rempli
+    page.cadres = page.cadres.filter((c, i) => !i || autorise(c.url));
+    if (signaux.captcha) return finir(s, "bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir.");
+    const champs = signaux.champsSensibles || {};
+    if (champs.carte) return finir(s, "bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
+    if (champs.motDePasse || page.cadres.some((c) => c.elements.some((e) => e.type === "password"))) return finir(s, "bloquee", "connexion", "Le site demande de se connecter ou de créer un compte : à toi de finir.");
+    if (champs.code) return finir(s, "bloquee", "connexion", "Le site demande un code reçu par e-mail ou SMS : à toi de finir.");
+    if (Date.now() - s.debut > MAX_MINUTES * 60e3) return finir(s, "bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
+
+    const vu = page.cadres.map((c) => c.titres.join(" ") + " " + c.texte).join(" ");
+    for (let essai = 0; essai < 3; essai++) {
+      if (s.etapes >= MAX_ETAPES + (s.monte ? 10 : 0)) return finir(s, "bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
+      s.etapes++;
+      let r;
+      try {
+        r = await appelAgent(claude(), { modele: s.modele, systeme: SYSTEME_CHROME, tache: s.tache, texte: `Actions déjà faites :\n${s.fait.length ? s.fait.slice(-40).join("\n") : "aucune"}\n\nPage actuelle (étape ${s.etapes}/${MAX_ETAPES}) :\n${decrirePage(page.cadres.length ? page : { ...page, cadres: [{ url: page.url, titres: [], texte: "", elements: [] }] })}` });
+      } catch (e) { s.fait.push(`(erreur passagère de Claude : ${String(e.message || e).slice(0, 80)})`); return { actions: [] }; }
+      compter(s.parModele, s.modele, r.usage);
+      if (r.stop_reason === "refusal") { if (monter(s, "Page refusée par le petit agent")) continue; return finir(s, "bloquee", "site", "L'agent n'a pas pu traiter cette page."); }
+      const demandes = r.content.filter((b) => b.type === "tool_use");
+      if (!demandes.length) { s.fait.push("(aucune action proposée : choisis une action ou termine)"); if (++s.vides >= 2) monter(s, "Le petit agent ne sait pas quoi faire"); return { actions: [] }; }
+
+      const actions = [];
+      let recommencer = false;
+      for (const a of demandes) {
+        if (a.name === "terminer") {
+          if (actions.length) break; // d'abord faire les actions, puis relire la page
+          const x = a.input;
+          if (x.resultat === "envoyee") {
+            // « envoyée » seulement si un clic a pu envoyer ET que la page le confirme
+            if (s.risque && CONFIRMATION.test(vu)) return finir(s, "envoyee", "aucune", x.raison);
+            if (++s.refusConfirmation >= 2) return finir(s, "bloquee", "site", "Je ne vois pas de confirmation sur la page : vérifie tes mails avant de renvoyer.");
+            s.fait.push("(la page ne confirme pas l'envoi : relis-la, ne termine « envoyee » que sur un message de confirmation)");
+            return { actions: [] };
+          }
+          if (["site", "question", "case"].includes(x.action) && monter(s, "Le petit agent s'est arrêté (" + x.raison + ")")) { recommencer = true; break; }
+          return finir(s, "bloquee", x.action, x.raison);
+        }
+        const entree = a.input || {};
+        if (entree.journal) await s.dir.ligne(entree.journal);
+        if (a.name === "joindre" && !s.fichiers[entree.fichier]) { s.fait.push(`- joindre → REFUSÉ : pas de fichier « ${entree.fichier} » pour cette candidature.`); continue; }
+        if (a.name === "cliquer" && (s.rempli || boutonEnvoi(page, entree.ref))) {
+          // noté dans la fiche AVANT le clic : si Chrome se ferme, elle n'est jamais renvoyée d'office
+          if (!(await noterClicEnvoi(sb, s.owner, s.path, s.id).catch(() => false))) return finir(s, "bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
+          s.risque = true;
+        }
+        if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
+        actions.push({ nom: a.name, entree });
+        if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
+      }
+      if (recommencer) continue;
+      s.attente = actions;
+      const fichiers = {};
+      for (const a of actions) if (a.nom === "joindre") { const f = s.fichiers[a.entree.fichier]; fichiers[a.entree.fichier] = { nom: f.nom, base64: f.buffer.toString("base64") }; }
+      return { actions, fichiers };
+    }
+    return { actions: [] };
+  }
+
+  async function route(req, res) {
+    const origine = req.headers.origin;
+    if (origine && !origines.includes(origine)) { res.writeHead(403).end(); return; }
+    const entetes = entetesDe(origine);
+    const json = (r, code, o) => r.writeHead(code, { ...entetes, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
+    if (req.method === "OPTIONS") { res.writeHead(204, entetes).end(); return; }
+    if (req.method !== "POST" || !["/chrome/prendre", "/chrome/pas"].includes(req.url)) { res.writeHead(404, entetes).end(); return; }
+    const owner = await proprietaire(sb, req);
+    if (!owner) return json(res, 403, { ok: false });
+    actif();
+    let corps;
+    try { corps = await lireCorps(req, 700_000); } catch { return json(res, 400, { ok: false }); }
+    if (req.url === "/chrome/prendre") return json(res, 200, await prendre(owner));
+    const s = sessions.get(corps.envoiId);
+    if (!s) return json(res, 410, { ok: false });
+    if (s.owner !== owner) return json(res, 403, { ok: false });
+    if (s.enCours) return json(res, 409, { ok: false });
+    s.enCours = true; s.vu = Date.now();
+    try { return json(res, 200, await pas(s, corps)); }
+    finally { s.enCours = false; s.vu = Date.now(); actif(); }
+  }
+
+  // le serveur ne s'éteint pas au milieu d'une candidature
+  const enCours = () => [...sessions.values()].some((s) => s.enCours || Date.now() - s.vu < 2 * 60e3);
+  return { route, enCours };
+}

@@ -1,0 +1,103 @@
+/* L'agent dans ce Chrome (26/12/2026). Allumé par la personne dans la fenêtre de l'extension, éteint sinon.
+   Une fois par minute : une candidature attend-elle « le navigateur » (le site a refusé notre serveur) ? Si oui, elle est
+   faite dans un onglet en arrière-plan, puis l'onglet est fermé. Chrome fermé : elle attend. */
+import { SERVEUR, SITES, sessionValide, rest, direPresence } from "./commun.js";
+import { jbLire, jbSignaux, jbAgir, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
+import { faireCandidature } from "./agent.js";
+
+const ALARME = "jobolino-agent";
+const PRESENCE_MS = 6 * 3600e3;
+const dormir = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function regler() {
+  const { agent } = await chrome.storage.local.get("agent");
+  if (agent) { if (!(await chrome.alarms.get(ALARME))) chrome.alarms.create(ALARME, { periodInMinutes: 1 }); }
+  else await chrome.alarms.clear(ALARME);
+}
+chrome.runtime.onInstalled.addListener(regler);
+chrome.runtime.onStartup.addListener(regler);
+// la fenêtre de l'extension peut se fermer pendant la demande d'autorisation : on finit d'allumer ici
+chrome.permissions.onAdded.addListener(async () => {
+  const { agentVoulu } = await chrome.storage.local.get("agentVoulu");
+  if (agentVoulu && (await chrome.permissions.contains(SITES))) await chrome.storage.local.set({ agent: true, presenceLe: 0 });
+});
+chrome.storage.onChanged.addListener((c) => { if (c.agent) regler().then(() => c.agent.newValue && tic()); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARME) tic(); });
+
+async function api(route, corps) {
+  const s = await sessionValide();
+  if (!s) throw new Error("déconnecté");
+  const r = await fetch(SERVEUR + "/chrome/" + route, { method: "POST", headers: { authorization: "Bearer " + s.access_token, "content-type": "application/json" }, body: JSON.stringify(corps) });
+  if (!r.ok) throw new Error("serveur " + r.status);
+  return r.json();
+}
+
+/* ---------- l'onglet de travail ---------- */
+function onglet() {
+  let id = null, cadres = new Map(); // préfixe des références → cadre
+  const ferme = () => Object.assign(new Error("onglet fermé"), { ferme: true });
+  const info = async () => { try { return await chrome.tabs.get(id); } catch { throw ferme(); } };
+  const charger = async () => { for (let i = 0; i < 60; i++) { if ((await info()).status === "complete") return; await dormir(500); } };
+  const dans = async (frameIds, func, args = []) => (await chrome.scripting.executeScript({ target: { tabId: id, ...(frameIds ? { frameIds } : { allFrames: true }) }, func, args }));
+  return {
+    async ouvrir(url) {
+      if (!/^https:\/\//i.test(url)) throw new Error("adresse refusée");
+      id = (await chrome.tabs.create({ url, active: false })).id;
+      await charger(); await dormir(2500);
+    },
+    async lire() {
+      const t = await info(), url = t.url || t.pendingUrl || "", page = { url, titre: t.title || "", cadres: [] };
+      const signaux = { captcha: false, champsSensibles: { motDePasse: false, carte: false, code: false } };
+      cadres = new Map();
+      let interdit = false; try { interdit = SANS_ROBOT.test(new URL(url).hostname); } catch {}
+      if (interdit || !/^https:/i.test(url)) return { page, signaux }; // le serveur arrête là
+      const F = (await dans(null, () => location.href)).sort((a, b) => a.frameId - b.frameId);
+      let i = 0;
+      for (const f of F) {
+        if (!f.result || f.result === "about:blank" || CADRES_IGNORES.test(f.result)) continue;
+        try {
+          const s = (await dans([f.frameId], jbSignaux))[0].result;
+          signaux.captcha ||= s.captcha; for (const k in s.champsSensibles) signaux.champsSensibles[k] ||= s.champsSensibles[k];
+          const prefixe = f.frameId === 0 ? "e" : `c${++i}-`;
+          const r = (await dans([f.frameId], jbLire, [prefixe]))[0].result;
+          cadres.set(prefixe, f.frameId);
+          if (f.frameId === 0 || r.elements.length || r.titres.length || r.texte.length > 20) page.cadres.push({ url: f.result, ...r });
+        } catch {}
+      }
+      return { page, signaux };
+    },
+    async adresse() { const t = await info(); return t.pendingUrl || t.url || ""; },
+    async agir(a, fichiers) {
+      if (a.nom === "attendre") { await dormir(Math.min(8000, Math.max(1000, (+a.entree.secondes || 3) * 1000))); return "attendu"; }
+      await info();
+      const prefixe = (String(a.entree.ref).match(/^(e|c\d+-)/) || [])[1];
+      if (!cadres.has(prefixe)) throw new Error("élément introuvable : relis la page");
+      const res = (await dans([cadres.get(prefixe)], jbAgir, [a.nom, a.entree, fichiers[a.entree.fichier] || null, SANS_ROBOT.source]))[0].result;
+      if (a.nom === "cliquer") { await dormir(1000); await charger(); await dormir(1500); }
+      return res;
+    },
+    attendre: dormir,
+    async fermer() { if (id !== null) await chrome.tabs.remove(id).catch(() => {}); id = null; },
+  };
+}
+
+let occupe = false;
+async function tic() {
+  if (occupe) return;
+  occupe = true;
+  // le travail en arrière-plan s'endort après 30 secondes de silence : un appel à Chrome le garde éveillé
+  let eveil = null;
+  try {
+    const { agent, presenceLe } = await chrome.storage.local.get(["agent", "presenceLe"]);
+    if (!agent || !(await chrome.permissions.contains(SITES))) return;
+    const s = await sessionValide();
+    if (!s) return;
+    if (Date.now() - (presenceLe || 0) > PRESENCE_MS) { await direPresence(s, true); await chrome.storage.local.set({ presenceLe: Date.now() }); }
+    // on regarde d'abord la base : le serveur n'est réveillé que s'il y a quelque chose à faire
+    const L = await rest(s, "docs?select=path&col=eq.candidatures&data->>statut=eq.a_envoyer&data->envoi->>action=eq.navigateur&data->envoi->>statut=in.(bloquee,en_cours)&limit=1");
+    if (!L || !L.length) return;
+    eveil = setInterval(() => chrome.runtime.getPlatformInfo(() => {}), 20e3);
+    await faireCandidature(api, onglet());
+  } catch (e) { console.warn("Jobolino :", e.message); }
+  finally { if (eveil) clearInterval(eveil); occupe = false; }
+}

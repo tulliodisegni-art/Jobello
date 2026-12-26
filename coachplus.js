@@ -48,6 +48,24 @@
   /* 25/12/2026 4e passe : pause, arrêt et retrait de l'accord IA arrêtent vraiment l'agent (même règle côté serveur,
      agents-serveur/src/arret.mjs). "pause", "arret", "accord" ou "". */
   const arrete = (p) => { const m = p && p.recherche && p.recherche.mode; return m === "pause" || m === "arret" ? m : p && p.accordIA && p.accordIA.ok === false ? "accord" : ""; };
+  /* 26/12/2026 : un site refuse notre serveur → l'extension Chrome « Jobolino » fait la candidature sur l'ordinateur de la
+     personne. LIEN_EXTENSION : adresse de la fiche Chrome Web Store (vide tant qu'elle n'est pas publiée). */
+  const LIEN_EXTENSION = "";
+  // « vu » : l'extension a donné signe de vie il y a moins de 3 jours (sinon on ne promet pas qu'elle enverra)
+  const chromeVu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
+  window.jobelloTexteNavigateur = () => (chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && chromeVu();
+  // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
+  window.jobelloCarteChrome = (reglages) => {
+    if (chromeVu()) return "";
+    try { if (!reglages && localStorage.getItem("cp-chrome-plustard")) return ""; } catch {}
+    return `<div class="cp-card jb-chrome" style="text-align:left"><p style="margin:0"><b>Facultatif</b> · Tu as un ordinateur ? Ajoute Jobolino à Chrome : tes candidatures partiront même quand un site refuse notre serveur.</p><div class="row" style="margin-top:8px">${LIEN_EXTENSION ? `<a class="btn small" href="${LIEN_EXTENSION}" target="_blank" rel="noopener">Ajouter à Chrome</a>` : `<span class="muted">Bientôt disponible</span>`}<button type="button" class="ghost small" data-chrome-plustard>Plus tard</button></div></div>`;
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-chrome-plustard]"); if (!b) return;
+    try { localStorage.setItem("cp-chrome-plustard", "1"); } catch {}
+    b.closest(".jb-chrome")?.remove();
+  });
   window.jobelloAgentArrete = () => arrete(typeof state !== "undefined" && state ? state.profil : null);
   /* 25/12/2026 4e passe : veille douce ou « œil » : « rien ne part tout seul » (recherche.js). "arret", "douce" ou "" (rien ne retient). */
   const discrete = (p) => ["douce", "oeil"].includes(p && p.recherche && p.recherche.mode);
@@ -608,6 +626,7 @@
       <p style="margin:0">Pour que ton agent suive tout comme un vrai assistant : il lit les réponses des recruteurs, met tes candidatures à jour, te prévient d'un entretien et prépare tes réponses. Cinq minutes, une seule fois.</p>
       ${choix}${etapesHtml}
       ${fini ? `<div class="cp-card cp-plus"><b>Tout est branché ✓</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche ${g1 ? "et ne partent qu'après ton « Valider et envoyer » (sauf si tu coches « Répondre tout seul aux recruteurs »)" : "et tu les envoies d'un geste"}.</p></div>` : `<p class="muted" style="font-size:.875rem;margin:0">Tu peux le finir plus tard : le guide est aussi sur l'accueil.</p>`}
+      ${etat && etat.actif ? window.jobelloCarteChrome() : ""}
       <p class="muted" style="font-size:.8125rem;margin:0">Tu peux tout débrancher quand tu veux depuis l'accueil. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
   }
   function guide(auto) {

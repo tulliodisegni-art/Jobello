@@ -3,7 +3,7 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
 import { RAISON_DOUBLON } from "./doublon.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
 
@@ -14,13 +14,13 @@ export const MODELE_RAPIDE = process.env.AGENT_MODELE_RAPIDE || "claude-haiku-5-
 export const MODELE = process.env.AGENT_MODELE || "claude-sonnet-5-5";
 // Prix en dollars par million de jetons (décembre 2026). Sert au suivi du coût réel.
 const PRIX = { "claude-sonnet-5-5": { e: 2, s: 10, cl: 0.1, ce: 2.5 }, "claude-opus-5-5": { e: 4, s: 20, cl: 0.2, ce: 5 }, "claude-haiku-5-5": { e: 0.1, s: 0.5, cl: 0.01, ce: 0.125 } };
-const MAX_ETAPES = +(process.env.AGENT_MAX_ETAPES || 25);
-const MAX_MINUTES = +(process.env.AGENT_MAX_MINUTES || 9);
+export const MAX_ETAPES = +(process.env.AGENT_MAX_ETAPES || 25);
+export const MAX_MINUTES = +(process.env.AGENT_MAX_MINUTES || 9);
 
 const ref = { type: "string", description: "Référence de l'élément, par exemple e12 ou c1-4" };
 const journal = { type: "string", description: "Ce que tu fais, en français, en 3 à 8 mots, pour l'écran « En direct » (ex. « Je remplis ton e-mail »)" };
 const outil = (name, description, props, req) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, properties: { ...props, journal }, required: [...req, "journal"] } });
-const OUTILS = [
+export const OUTILS = [
   outil("remplir", "Écrire un texte dans un champ (remplace son contenu).", { ref, texte: { type: "string" } }, ["ref", "texte"]),
   outil("choisir", "Choisir une option dans une liste déroulante (select ou liste à suggestions).", { ref, valeur: { type: "string", description: "Texte exact de l'option" } }, ["ref", "valeur"]),
   outil("cocher", "Cocher ou décocher une case ou un bouton radio.", { ref, coche: { type: "boolean" } }, ["ref", "coche"]),
@@ -34,7 +34,7 @@ const OUTILS = [
   }, ["resultat", "action", "raison"]),
 ];
 
-const SYSTEME = `Tu es un agent de candidature de Jobolino (formule Coach+). Tu envoies UNE candidature, sur un serveur, sans personne devant l'écran, pour la personne dont les informations sont ci-dessous. Elle a choisi cette offre et payé pour que tu l'envoies à sa place.
+export const SYSTEME = `Tu es un agent de candidature de Jobolino (formule Coach+). Tu envoies UNE candidature, sur un serveur, sans personne devant l'écran, pour la personne dont les informations sont ci-dessous. Elle a choisi cette offre et payé pour que tu l'envoies à sa place.
 
 Comment tu vois la page : à chaque étape, tu reçois l'adresse, les titres, un extrait du texte et la liste des éléments utiles, chacun avec une référence (e12, c1-4…). Tu agis avec les outils, en donnant ces références. Tu peux faire plusieurs actions d'un coup sur la même page (par exemple remplir tous les champs, puis cliquer sur « Suivant » en DERNIER). Après un clic qui change la page, attends la page suivante avant d'agir encore.
 
@@ -62,7 +62,7 @@ Si l'offre n'existe plus : action « offre_fermee ». Si le site ne marche pas o
 
 La consigne de la personne ci-dessous a été écrite pour un Claude qui travaille dans son navigateur : ignore ce qui dit de lui demander de sélectionner un fichier ou de s'arrêter avant le bouton final. Ici, tu joins les PDF toi-même et tu envoies.`;
 
-function decrirePage(p) {
+export function decrirePage(p) {
   const L = [`Adresse : ${p.url}`, `Titre : ${p.titre}`];
   for (const c of p.cadres) {
     if (c !== p.cadres[0]) L.push(`\n--- Cadre intégré (${c.url.slice(0, 80)}) ---`);
@@ -74,11 +74,38 @@ function decrirePage(p) {
   return L.join("\n");
 }
 
+/* La même consigne, pour le Chrome de la personne (chrome.mjs) : seuls changent l'endroit d'où l'agent travaille et le fait
+   que personne ne « prend la main » en cours de route. */
+const remplacer = (texte, avant, apres) => { if (!texte.includes(avant)) throw new Error("consigne : passage introuvable : " + avant.slice(0, 40)); return texte.replace(avant, apres); };
+export const SYSTEME_CHROME = remplacer(remplacer(SYSTEME, "sur un serveur, sans personne devant l'écran,", "dans le navigateur Chrome de la personne, sur son ordinateur, dans un onglet qu'elle ne regarde pas,"),
+  "La personne le fait alors elle-même, depuis son téléphone, sur cette même page. Ensuite tu reprends : le journal te le dit (« La personne a pris la main… »). Relis alors la page telle qu'elle est et continue la candidature jusqu'à l'envoi, sans refaire ce qu'elle a fait.",
+  "La personne finira alors la candidature elle-même. Son navigateur peut déjà être connecté à des sites : ne va que là où cette candidature l'exige, et ne lis ni ne modifie rien d'autre.");
+
+/** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
+
+/** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
+export function appelAgent(client, { modele, systeme, tache, texte }) {
+  // Haiku 5.5 n'a pas de modèle de secours côté serveur : le paramètre « fallbacks » n'est envoyé qu'au modèle fort
+  const secours = modele === MODELE_RAPIDE && modele !== MODELE ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
+  return client.beta.messages.create({
+    model: modele, max_tokens: 4000, ...secours,
+    output_config: { effort: "medium" },
+    system: [{ type: "text", text: systeme, cache_control: { type: "ephemeral" } }],
+    tools: OUTILS,
+    messages: [{ role: "user", content: [...tache, { type: "text", text: texte }] }],
+  });
+}
+export function compter(parModele, modele, u = {}) {
+  const j = (parModele[modele] ||= { e: 0, s: 0, cl: 0, ce: 0 });
+  j.e += u.input_tokens || 0; j.s += u.output_tokens || 0; j.cl += u.cache_read_input_tokens || 0; j.ce += u.cache_creation_input_tokens || 0;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const deQui = (t) => (t.entreprise ? "de " + t.entreprise : "de l'employeur");
 /** « À toi » quand la seule voie serait un site d'annonces (« site ») ; « chez » = le site carrière de l'employeur, s'il est connu. */
-function pasSurAnnonces(t, site, constat, chez) {
+export function pasSurAnnonces(t, site, constat, chez) {
   const offre = t.poste ? "« " + t.poste + " »" : "l'offre";
   return constat + ` Je ne postule pas sur ${site}. ` + (chez
     ? `Ouvre le site ${deQui(t)}, cherche ${offre}, et postule là-bas.`
@@ -100,7 +127,9 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   const total = () => Object.values(parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
   let recherches = 0, employeur = null, lien = t.lien;
   const coutTotal = () => +(Object.entries(parModele).reduce((n, [m, j]) => n + cout(j, m), 0) + recherches * PRIX_RECHERCHE_USD).toFixed(4);
-  const fin = (resultat, action, raison, ou) => ({ resultat, action, raison, page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
+  // risque : un clic a pu envoyer la candidature (on ne la confie alors jamais à un 2e navigateur)
+  let risque = false;
+  const fin = (resultat, action, raison, ou, refuse) => ({ resultat, action, raison, refuse: !!refuse, risque, page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
   // le petit modèle passe la main au fort (une seule fois) ; on lui laisse quelques étapes de plus
   const monter = (pourquoi) => { if (monte || modele === MODELE) return false; monte = true; modele = MODELE; fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`); maxEtapes = Math.min(maxEtapes + 10, MAX_ETAPES + 50); return true; };
 
@@ -155,11 +184,12 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   };
   const voir = () => { const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
   await direct("J'ouvre l'offre");
+  suivreStatuts(nav.context);
   try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
   voir();
 
-  const tache = [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
+  const tache = tacheDe(t, lien);
 
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
@@ -171,6 +201,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     voir();
     // un site d'annonces atteint en route (redirection, bouton du site, « Postuler avec… ») : on n'y remplit rien
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
+    // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
+    if (!t.systeme && !risque && await siteRefuse(page)) return fin("bloquee", "site", "Ce site refuse notre serveur.", undefined, true);
     if (await captchaVisible(page)) { if (await prendreLaMain("captcha", "Le site demande de prouver que tu n'es pas un robot.")) continue; return fin("bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir."); }
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
@@ -179,18 +211,9 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
     let r;
     try {
-      // Haiku 5.5 n'a pas de modèle de secours côté serveur : le paramètre « fallbacks » n'est envoyé qu'au modèle fort
-      const secours = modele === MODELE_RAPIDE && modele !== MODELE ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
-      r = await client.beta.messages.create({
-        model: modele, max_tokens: 4000, ...secours,
-        output_config: { effort: "medium" },
-        system: [{ type: "text", text: t.systeme || SYSTEME, cache_control: { type: "ephemeral" } }],
-        tools: OUTILS,
-        messages: [{ role: "user", content: [...tache, { type: "text", text: texte }] }],
-      });
+      r = await appelAgent(client, { modele, systeme: t.systeme || SYSTEME, tache, texte });
     } catch (e) { await sleep(3000); if (etapes >= maxEtapes) break; fait.push(`(erreur passagère de Claude : ${String(e.message || e).slice(0, 80)})`); continue; }
-    const u = r.usage || {}, j = (parModele[modele] ||= { e: 0, s: 0, cl: 0, ce: 0 });
-    j.e += u.input_tokens || 0; j.s += u.output_tokens || 0; j.cl += u.cache_read_input_tokens || 0; j.ce += u.cache_creation_input_tokens || 0;
+    compter(parModele, modele, r.usage);
     if (r.stop_reason === "refusal") { if (monter("Page refusée par le petit agent")) continue; return fin("bloquee", "site", "L'agent n'a pas pu traiter cette page."); }
     const actions = r.content.filter((b) => b.type === "tool_use");
     if (!actions.length) { fait.push("(aucune action proposée : choisis une action ou termine)"); if (++vides >= 2) monter("Le petit agent ne sait pas quoi faire"); continue; }
@@ -207,6 +230,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
       if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
+      if (a.name === "cliquer" && (rempli || boutonEnvoi(lecture, a.input.ref))) risque = true;
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
       catch (e) { res = "ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160); if (++echecs >= 2) monter("Plusieurs actions ont échoué"); }
@@ -217,6 +241,12 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     }
   }
   return fin("bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
+}
+
+/** Un bouton qui envoie à coup sûr (« Envoyer », « Submit »…), même sans champ rempli par nous (formulaire pré-rempli). */
+export function boutonEnvoi(lecture, ref) {
+  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
+  return /envoy|soumettre|submit|send|transmettre/i.test(`${e?.texte || ""} ${e?.label || ""}`);
 }
 
 export function cout(j, modele = MODELE) {

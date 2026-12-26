@@ -74,7 +74,7 @@ export const CORS = {
 
 const json = (res, code, o) => res.writeHead(code, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
 
-function lireCorps(req, max = 20000) {
+export function lireCorps(req, max = 20000) {
   return new Promise((ok, ko) => {
     let n = 0; const b = [];
     req.on("data", (d) => { n += d.length; if (n > max) { ko(new Error("trop gros")); req.destroy(); } else b.push(d); });

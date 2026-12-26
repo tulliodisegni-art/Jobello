@@ -371,6 +371,22 @@ export async function lirePage(page) {
   return { url: page.url(), titre: await page.title().catch(() => ""), cadres };
 }
 
+// Le site refuse le serveur (centre de données) : réponse 403 / 429 / 451 sur la page elle-même, ou page de défi / de blocage
+// anti-robot (Cloudflare, Imperva) servie avec un autre code.
+const statuts = new WeakMap(); // page → code HTTP de son dernier document principal
+export function suivreStatuts(context) {
+  context.on("response", (r) => {
+    try { const f = r.frame(); if (r.request().isNavigationRequest() && !f.parentFrame()) statuts.set(f.page(), r.status()); } catch {}
+  });
+}
+export async function siteRefuse(page) {
+  if ([403, 429, 451].includes(statuts.get(page))) return true;
+  if (/^(just a moment|attention required! \| cloudflare|un instant(…|\.\.\.)$|access denied \|.*used cloudflare)/i.test(await page.title().catch(() => ""))) return true;
+  // page courte seulement : une vraie offre qui cite ces mots n'est pas un blocage
+  const t = await page.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
+  return t.length < 1500 && /sorry, you have been blocked|pardon our interruption|incapsula incident id|verifying you are human/i.test(t);
+}
+
 // Défi captcha visible ? (le reCAPTCHA invisible, qui ne demande rien, n'est pas un défi)
 export async function captchaVisible(page) {
   for (const f of page.frames()) {

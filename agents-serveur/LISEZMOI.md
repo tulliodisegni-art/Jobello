@@ -75,3 +75,16 @@ Pour l'allumer : lancer `supabase/catalogue-auto.sql`, puis `update coachplus.co
 Plafond : `catalogue_auto_usd_mois` (5 $ par mois ; il peut être dépassé du coût d'une recherche), distinct de `VEILLE_BUDGET_USD`.
 Plafond atteint : plus de recherche, les listes déjà payées restent utilisées. Interrupteur éteint : catalogue fixe seul.
 Coût et résultat de chaque recherche : lignes « Catalogue auto : » du journal du serveur.
+
+## Candidature faite par le Chrome de la personne (26/12/2026)
+Ordre automatique : le serveur essaie ; si le site le refuse (HTTP 403, 429, 451 ou page de blocage anti-robot) et qu'aucun
+clic n'a pu envoyer, la fiche attend « navigateur » (`envoi.statut=bloquee`, `envoi.action=navigateur`) et l'extension
+Jobolino la fait quand Chrome est ouvert (`src/chrome.mjs` : `POST /chrome/prendre` et `/chrome/pas`, jeton de la personne).
+Captcha, connexion, code, paiement et question restent « à toi ». Base : `supabase/agent-chrome.sql` à lancer AVANT de
+redéployer.
+Domaine : l'agent ne va que sur le domaine du lien de départ, le site carrière connu de l'employeur ou un hébergeur de
+candidatures connu (liste `HEBERGEURS` de `src/chrome.mjs`) ; ailleurs, « à toi ».
+`EXTENSION_IDS` (facultatif) : identifiants des extensions acceptées, séparés par des virgules (défaut
+`ddoahnegfdahekkbjlfjdfnbaljgdmge`, l'extension chargée à la main ; `EXTENSION_ID` reste prise en compte). **Après la
+publication sur le Chrome Web Store**, ajouter l'identifiant de la boutique :
+`EXTENSION_IDS=ddoahnegfdahekkbjlfjdfnbaljgdmge,<id de la boutique>`.

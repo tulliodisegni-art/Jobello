@@ -562,6 +562,7 @@
       ${F ? lien("jb-f4", "Contrats, lieu, salaire, à éviter", "Décoche « Stage » pour ne plus en voir · entreprises à ne jamais contacter") + lien("jb-f2", "Postes que je vise", "Les intitulés avec lesquels Jobolino cherche")
         : lien("jb-f0", "Remplir ma fiche", "Contrats voulus, postes, lieu, salaire")}
       ${cp || mails ? `<h2>Mon agent</h2>${window.jobelloDirect ? lien("jb-ag", "Mes agents", "Ce que ton agent fait en ce moment") : ""}${mails ? lien("jb-ml", "Mes mails", "Brancher ou vérifier la lecture de tes mails") : ""}
+        ${cp ? window.jobelloCarteChrome?.(true) || "" : ""}
         ${cp ? coche("jb-rel", CPR.relancesAuto !== false, "<b>Relancer tout seul</b> les recruteurs sans réponse") + coche("jb-rep", !!CPR.reponsesAuto, "<b>Répondre tout seul</b> aux invitations d'entretien (jamais à une proposition d'embauche)") : ""}` : ""}
       <h2>Calendrier</h2><p style="text-align:left">Où vont tes entretiens quand tu touches « Ajouter au calendrier » : Google Agenda, ou un autre agenda (iPhone, Outlook…).</p>
       <div class="row jb-cal">${[["google", "Google Agenda"], ["autre", "Autre agenda"]].map(([v, l]) => `<button class="${cal === v ? "" : "ghost"}" data-cal-set="${v}">${l}</button>`).join("")}</div>

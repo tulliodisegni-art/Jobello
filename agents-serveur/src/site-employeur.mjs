@@ -123,7 +123,7 @@ export function adresseDeLEmployeur(url, societe) {
 }
 
 /* ---------- France Travail : où envoyer la personne, et à quel lien l'agent peut se fier ---------- */
-const pagesConnues = (societe, cibles, catalogue) => [...cibles, ...catalogue]
+export const pagesConnues = (societe, cibles = [], catalogue = CATALOGUE) => [...cibles, ...catalogue]
   .filter((e) => /^https?:\/\//.test(e.carriere || "") && !siteDAnnonces(e.carriere) && memeSociete(e.nom, societe)).map((e) => e.carriere);
 const hote = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** Le lien à donner à l'agent. Offre France Travail : son « lien pour postuler » peut être un partenaire (site tiers) ;

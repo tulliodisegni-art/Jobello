@@ -1557,7 +1557,7 @@ function homeTasks() {
     if (isDue(c)) { const n = late(c.prochaineRelance); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n }); }
     if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
     // agent bloqué : il attend la personne, c'est une chose à faire (jamais « Tout est à jour »). k « agent » : hors de la série d'envois
-    if (tenuParAgent(c) && c.decision !== "stop" && c.decision !== "pause" && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && (c.envoi.attente || window.jobelloMainOuverte?.(c.id))))) {
+    if (tenuParAgent(c) && c.decision !== "stop" && c.decision !== "pause" && !window.jobelloAttendChrome?.(c.envoi) && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && (c.envoi.attente || window.jobelloMainOuverte?.(c.id))))) {
       const e = c.envoi, laMain = !!window.jobelloMainOuverte?.(c.id), attend = laMain || !e.parToi && !!(e.attente || e.action === "compte" || e.action === "connexion" || window.jobelloBloqueQuestion?.(e));
       return T.push({ ...base, p: 1, k: "agent", t: `À toi de jouer : ${ent}`, s: String(e.raison || (e.attente ? "Il attend une connexion de ta part" : laMain ? "Il garde la page ouverte : à toi de finir l'étape" : "L'agent n'a pas pu terminer")).replace(/[.\s]+$/, ""), w: attend ? "ton agent attend" : "à finir toi-même", hot: true });
     }
