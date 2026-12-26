@@ -7461,7 +7461,7 @@ ${cv.contenu.slice(0, 6000)}`, { cache: false, modelTier: "complex" });
     const now = new Date().toISOString(), ref = state.db.collection("documents").doc();
     const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", createdAt: now, updatedAt: now };
     await ref.set(doc); state.docs = state.docs.concat({ id: ref.id, ...doc });
-    c.cvAdapte = ref.id; noterLangue(c, en); if (c.id && await saveCand(c)) toast(fait.complet ? "CV réécrit pour cette offre" : "Titre et profil adaptés (la version complète ajoutait un élément absent de ton CV)"); drawCandSum();
+    c.cvAdapte = ref.id; noterLangue(c, en); if (c.id && await saveCand(c)) toast(fait.complet ? "CV réécrit pour cette offre" : (fait.court ? "Titre et profil adaptés (la version complète était incomplète)" : "Titre et profil adaptés (la version complète ajoutait un élément absent de ton CV)")); drawCandSum();
   } catch (e) { toast(e?.code === "invalid_json" ? "Ça n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "L'adapter à cette offre"; }
 }
 async function apMsgAI(btn) {
