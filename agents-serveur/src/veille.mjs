@@ -7,7 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
-import { gardeSesTaches, reglagesMails } from "./proprio.mjs";
+import { gardeSesTaches } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
@@ -367,11 +367,12 @@ export function quotaPassage(dejaNotees, maintenant = new Date(), max = MAX_NOTE
   return Math.ceil(Math.max(0, max - dejaNotees) / (h < 12 ? 3 : h < 17 ? 2 : 1));
 }
 
-// Le compte de Tullio reste à sa veille Claude tant que coachplus.config.proprio_par_appli n'est pas vrai ; base muette : on saute
-const TULLIO = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2";
+/* 26/12/2026 (Tullio : « toutes les offres sont sur France Travail, alors que j'avais du Safran ») : la veille ne fait que
+   proposer des offres (rien n'est envoyé) : elle tourne aussi pour son compte, à côté de sa veille Claude. Ses mails, réponses
+   et relances restent à ses tâches Claude tant que coachplus.config.proprio_par_appli est faux (accesMails, proprio.mjs).
+   Base muette (réglage illisible) : on saute, comme avant. */
 async function veilleOuverte(cp, owner) {
-  if ((await gardeSesTaches(cp, owner)) !== false) return false;
-  return owner !== TULLIO || (await reglagesMails(cp))?.proprioParAppli === true;
+  return (await gardeSesTaches(cp, owner)) !== null;
 }
 
 export async function veilleTous(sb, { client = new Anthropic(), lire = creerLecteur(), maintenant = () => new Date(), actif = () => {}, distance } = {}) {

@@ -213,11 +213,12 @@ function fausseBase(docs, journal = []) {
   assert.ok(sb.tables.veille_journal[0].notees > 0 && sb.tables.veille_journal[0].data.passages[0].sources.length);
   assert.equal((await passage()).length, 0, "pas deux passages rapprochés");
 
-  // le compte de Tullio : seulement avec proprio_par_appli ; base muette : sauté
+  // 26/12/2026 : le compte de Tullio a la veille (offres seulement), interrupteur proprio_par_appli éteint ou allumé ; base muette : sauté
   const sien = () => docs().map((d) => ({ ...d, owner: "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2" }));
   for (const abonnes of [[], [{ owner: sien()[0].owner, source: "manuel", jusqu_au: null }]]) {
     b = fausseBase(sien()); b.tables.abonnes.push(...abonnes);
-    assert.equal((await tous(b)).length, 0, "interrupteur éteint");
+    assert.equal((await tous(b)).length, 1, "interrupteur éteint : veille quand même");
+    b = fausseBase(sien()); b.tables.abonnes.push(...abonnes);
     b.tables.config[0].proprio_par_appli = true;
     assert.equal((await tous(b)).length, 1, "interrupteur allumé");
   }
