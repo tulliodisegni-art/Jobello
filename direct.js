@@ -440,7 +440,10 @@
   const pageIci = (x) => [x.e.reprise, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
   const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée/i.test(x.e.raison || "");
-  const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url); else window.open(url, "_blank", "noopener"); };
+  // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
+  let tape = false;
+  const notee = (u) => { if (tape) return; collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u; };
+  const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };
   let collee = ""; // adresse collée, gardée si la fenêtre se redessine
   function stopHTML(x, nom) {
     if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
@@ -461,7 +464,7 @@
       quoi = `${E(raisonOf(x))}<small>La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici.</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">Ouvrir la page</button>`
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
-        + (doublon(x) ? "" : `<label class="ts-lbl" for="ts-adr">Adresse de la page où tu es arrivé (coller, facultatif)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
+        + (doublon(x) ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
           + `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`
           + `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
         + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
@@ -480,11 +483,11 @@
   let feuilleId = null;
   function ouvrirFeuille(id) {
     const x = items().find((i) => i.id === id); if (!x) return;
-    fermerFeuille(); feuilleId = id; collee = "";
+    fermerFeuille(); feuilleId = id; collee = ""; tape = false;
     const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
-    f.addEventListener("input", (e) => { if (e.target.id === "ts-adr") collee = e.target.value; });
+    f.addEventListener("input", (e) => { if (e.target.id === "ts-adr") { collee = e.target.value; tape = true; } });
     // glisser vers le bas pour fermer, comme une feuille iPhone
     let y0 = null; const fe = f.firstElementChild;
     fe.addEventListener("touchstart", (e) => { if (fe.scrollTop <= 0) y0 = e.touches[0].clientY; }, { passive: true });
