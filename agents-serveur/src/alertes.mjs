@@ -3,6 +3,7 @@
 // ces alertes et leurs offres rejoignent alertes/jour (même forme que la fonction « offres »). Lecture sans IA ; Claude Haiku
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
+import { societeExclue } from "./exclusions.mjs";
 import fs from "node:fs";
 import { cleOffre, memeCle, liensDe } from "./doublon.mjs";
 
@@ -175,6 +176,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
     const k = cleDe(o.entreprise, o.titre, o.ville);
     if (!o.url || liensDe(o).some((l) => liens.has(l)) || cles.some((x) => memeCle(x, k)) || vus.has(o.url) || vus.has(cleAppli(o))) continue;
     if (eviter.some((e) => norm(o.titre).includes(norm(e)))) continue;
+    if (societeExclue(profil, o)) continue;
     const type = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : /^appren/i.test(o.type) ? "Alternance" : o.type || "";
     const dit = type || (/\b(stage|stagiaire)\b/i.test(o.titre) ? "Stage" : /\b(alternance|alternant|apprenti)/i.test(o.titre) ? "Alternance" : "");
     if (dit && contrats.length && ["CDI", "CDD", "Intérim", "Stage", "Alternance", "Freelance"].includes(dit) && !contrats.includes(dit)) continue;

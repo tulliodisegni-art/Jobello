@@ -26,6 +26,7 @@
     { k: "amenagements", t: "Besoin d'aménagements (handicap) pour l'entretien ou le poste ?", o: ["Non", "Je préfère ne pas répondre", DEMANDER] },
     { k: "deplacements", t: "Déplacements professionnels ?", o: ["Oui, occasionnels", "Oui, fréquents", "Non"] },
     { k: "diversite", t: "Questions facultatives (handicap, origine, genre…)", o: ["Je préfère ne pas répondre", DEMANDER] },
+    { k: "disponibilite", t: "À partir de quand es-tu disponible ?", o: ["Tout de suite", "Sous 1 mois", "Sous 3 mois", DEMANDER] },
     { k: "salaireOffre", t: "Attentes salariales, si l'offre affiche un salaire plus haut que le tien", o: ["Donner le salaire affiché par l'offre", "Garder mon chiffre", DEMANDER] }
   ];
   const css = `.rp-ov{position:fixed;inset:0;z-index:72;background:var(--bg);overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
@@ -118,22 +119,22 @@
     return saveProfil({ reponses: propre, reponsesFormulaires: miroir }, msg);
   };
 
-  const RX_Q = /question|répond|repond|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
+  const RX_Q = /question|disponib|préavis|preavis|répond(?! (?:pas|plus))|repond(?! (?:pas|plus))|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
   window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
 
   // chez Tullio, sans Coach+ : la relance passe par sa tâche Claude (« Exécuter maintenant »)
   const lanceTache = (c) => { const A = window.jobelloAgents; return !!(A && A.lancerMode && A.lancerMode() && !A.occupe() && !(A.coachplus && A.coachplus(c.envoi))); };
 
   /* ---------- Fiche bloquée sur une question : répondre sur place, l'agent repart ---------- */
-  const _oc = openCand;
-  openCand = function (id) {
-    const res = _oc.apply(this, arguments);
+  const _ds = drawCandSum; // à chaque dessin de la fiche (après le bloc de l'agent, postuler.js)
+  drawCandSum = function () {
+    const res = _ds.apply(this, arguments);
     try {
-      const c = cand(id), e = c && c.envoi;
+      const c = sheetKind === "candsum" && editing && cand(editing.id), e = c && c.envoi;
       if (!window.jobelloBloqueQuestion(e)) return res;
       const box = document.querySelector("#overlay .sheet .relance-box") || document.querySelector("#overlay .sheet .sheet-head");
       if (!box || document.getElementById("rp-fiche")) return res;
-      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", demenager: "déménag|demenag|relocat", antecedents: "antécédent|antecedent|background", amenagements: "aménagement|amenagement|accommodation", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention" }[q.k], "i").test(e.raison || ""));
+      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", demenager: "déménag|demenag|relocat", antecedents: "antécédent|antecedent|background", amenagements: "aménagement|amenagement|accommodation", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention", disponibilite: "disponib|préavis|preavis|date de début|date de debut|start date|notice period" }[q.k], "i").test(e.raison || ""));
       // le message dit clairement : une seule fois, puis tout seul les fois suivantes (demande de Tullio, 24/12)
       const para = box.classList.contains("relance-box") && box.querySelector("p");
       if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
@@ -163,6 +164,7 @@
     const c = cand(boite.dataset.id); if (!c || !c.envoi) return;
     // agent arrêté : les réponses sont gardées, la candidature ne repart pas (25/12/2026 4e passe)
     if (window.jobelloRefusArret && window.jobelloRefusArret(c.envoi)) return;
+    if (window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : rien ne part."); closeSheet(); render(); return; }
     const A = window.jobelloAgents || {};
     let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
     // une étape de formulaire (Indeed Smart Apply…) ne se rouvre pas hors de l'onglet de l'agent : on repart de l'offre

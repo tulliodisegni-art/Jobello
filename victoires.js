@@ -15,10 +15,13 @@
 
   function texte(type, c0, premier) {
     const minus = (x) => /^\p{Lu}\p{Ll}/u.test(x || "") ? x.charAt(0).toLowerCase() + x.slice(1) : x; // « comme commerciale terrain », pas « comme Commerciale terrain »
-    const c = { ...c0, poste: minus(String(c0.poste || "").trim()) };
+    const c = { ...c0, poste: /^offre partagée/i.test(c0.poste || "") ? "" : minus(String(c0.poste || "").trim()) }; // anciennes fiches sans poste
     const e = c.entreprise || "la société";
     if (type === "acceptee") return ["Poste accepté !", `Félicitations : tu rejoins ${e}${c.poste ? " comme " + c.poste : ""}. Tout ce travail a payé.`];
     if (type === "offre") return [premier ? "Ta première offre !" : "Une offre !", `${e} veut te recruter${c.poste ? " pour le poste " + (/^[aeiouyàâéèêëîïôûh]/i.test(c.poste) ? "d'" : "de ") + c.poste : ""}. Prends le temps de bien répondre : Claude peut comparer le salaire au marché.`];
+    // appel ou entretien déjà passé, noté après coup : ni « veut te rencontrer » ni « prépare-toi »
+    const passe = c.dateEntretien && (c.dateEntretien < todayISO() || c.entretienNote === c.dateEntretien);
+    if (passe) return [premier ? "Ton premier entretien !" : "Entretien noté !", `C'est noté pour ton échange avec ${e}. Ajoute ce qui s'est dit et la suite dans le dossier.`];
     return [premier ? "Ton premier entretien !" : "Entretien décroché !", `${e} veut te rencontrer${c.poste ? " pour le poste " + (/^[aeiouyàâéèêëîïôûh]/i.test(c.poste) ? "d'" : "de ") + c.poste : ""}. Prépare-toi avec l'antisèche de l'entretien dans le dossier.`];
   }
 

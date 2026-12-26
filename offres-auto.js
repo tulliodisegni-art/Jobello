@@ -19,7 +19,7 @@
     if (!p.fiche || !(p.postes || []).length) {
       // un bouton tout de suite plutôt qu'un message (2e passe du 23/12/2026)
       if (typeof window.jobelloFiche === "function") { toast("Ajoute d'abord les postes que tu vises : j'ouvre ta fiche"); setTimeout(() => window.jobelloFiche(2), 600); }
-      else toast(innerWidth >= 820 ? "Remplis d'abord ta fiche (postes visés) dans CV & lettres" : "Remplis d'abord ta fiche (postes visés) dans Moi");
+      else toast(!window.JB_NATIVE && innerWidth >= 820 ? "Remplis d'abord ta fiche (postes visés) dans CV & lettres" : "Remplis d'abord ta fiche (postes visés) dans Moi");
       return;
     }
     if (busy) return; busy = true; draw();
@@ -86,10 +86,10 @@
     const p = state.profil || {}, f = p.fiche, a = state.alertes || {}, auto = a.auto;
     const sous = auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "5 fois par jour";
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
-      <p class="muted" style="margin:0;font-size:.875rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Fais glisser »${window.JB_NATIVE && /Android/i.test(navigator.userAgent) ? "" : ", avec une notification si tu les as activées"}. Claude prépare ensuite CV et lettre en un geste.` : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
+      <p class="muted" style="margin:0;font-size:.875rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Fais glisser »${window.JB_NATIVE && /Android/i.test(navigator.userAgent) ? "" : ", avec une notification si tu les as activées"}. Claude prépare ensuite CV et lettre en un geste.` : f ? "Ajoute un poste visé dans ta fiche (CV & lettres) : ensuite, Jobolino te trouve des offres chaque jour, sans rien faire." : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
       <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.8125rem"></span></div>
       <p class="muted" style="margin:6px 0 0;font-size:.75rem">Offres trouvées sur les sites carrières d'une sélection d'employeurs (tous les métiers n'y sont pas encore), Jooble et France Travail. ${ailleurs()}</p>
-      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:.8125rem"><input type="checkbox" data-oa-veille ${p.accordIA?.ok === true && p.accordIA?.veille === true ? "checked" : ""}><span>Laisser Claude noter les offres trouvées pour moi (mon CV et ma fiche lui sont envoyés, rien n'est gardé)</span></label></div>`;
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:.8125rem"><input type="checkbox" data-oa-veille style="width:auto;flex:none;margin-top:2px" ${p.accordIA?.ok === true && p.accordIA?.veille === true ? "checked" : ""}><span>Laisser Claude noter les offres trouvées pour moi (mon CV et ma fiche lui sont envoyés, rien n'est gardé)</span></label></div>`;
   }
   function draw() {
     const off = document.getElementById("v-plateformes"); if (!off || typeof state === "undefined" || !state.db) return;

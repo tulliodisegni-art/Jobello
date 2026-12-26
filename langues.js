@@ -85,6 +85,17 @@
   window.jobelloLangueReglage = function (slot) {
     if (!slot) return;
     const l = cur(), nb = Object.keys(dict).length;
+    // Seule la tâche du propriétaire traduit : pour les autres comptes, on ne propose ni ne promet rien
+    const proprio = !!(window.jobelloIsOwner && window.jobelloIsOwner());
+    if (!proprio) {
+      const titre = slot.previousElementSibling, H = titre && /^H\d$/.test(titre.tagName) ? titre : null;
+      slot.hidden = !l; if (H) H.hidden = !l;
+      if (!l) { slot.innerHTML = ""; return; }
+      slot.innerHTML = `<p style="text-align:left;margin:0 0 8px">Appli en <b>${l.replace(/[<>&"]/g, "")}</b>. La traduction automatique n'est pas disponible : ce qui n'est pas traduit reste en français.</p><div class="row"><button class="ghost" id="jb-lang-fr" type="button">Revenir au français</button></div>`;
+      slot.setAttribute("data-no-tr", "");
+      slot.querySelector("#jb-lang-fr").onclick = () => choisir("");
+      return;
+    }
     slot.innerHTML = `<p style="text-align:left;margin:0 0 8px">${l ? `Appli en <b>${l.replace(/[<>&"]/g, "")}</b>. ${nb ? `${nb} textes déjà traduits. ` : ""}Claude traduit les écrans au fur et à mesure (toutes les heures, de 8h47 à 20h47) : ce qui n'est pas encore traduit reste en français.` : "L'appli est en français. Tu peux ajouter la langue que tu veux : tape-la ci-dessous."}</p>
       <div class="row" style="gap:6px;flex-wrap:wrap"><input id="jb-lang-in" type="text" placeholder="ex. English" aria-label="Ajouter une langue" style="flex:1;min-width:180px" data-no-tr><button class="ghost" id="jb-lang-ok" type="button">Ajouter</button>${l ? `<button class="ghost" id="jb-lang-fr" type="button">Revenir au français</button>` : ""}</div>`;
     slot.setAttribute("data-no-tr", "");

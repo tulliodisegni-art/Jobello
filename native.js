@@ -146,6 +146,8 @@
     // 25/12/2026 4e passe : la question « Utiliser Claude ? » est au-dessus de tout : retour = « Pas maintenant »
     const ia = document.querySelector("div#jb-ia .no");
     if (ia) { ia.click(); return; }
+    const fete = document.querySelector("#jb-win .no"); // carte « Ton premier entretien ! » : elle d'abord
+    if (fete) { fete.click(); return; }
     const signal = document.querySelector("#signal-dlg[open]");
     if (signal) { signal.close(); return; }
     // 25/12/2026 4e passe : les fenêtres posées par-dessus l'appli (écran du code, Coach+, fiche, visite) : la dernière d'abord
@@ -159,6 +161,13 @@
       return;
     }
     const sheet = document.querySelector("#overlay:not([hidden])");
+    // « J'ai eu un appel » : on referme ce bloc (en demandant si quelque chose a été tapé), pas toute la fiche
+    const appel = sheet && sheet.querySelector('#hc-box [data-act="hc-cancel"]');
+    if (appel) { if (!window.jobelloSaisieAppel?.() || confirm("Fermer sans enregistrer ?")) appel.click(); return; }
+    // CV ou lettre ouvert depuis une candidature : on y revient
+    const revenir = sheet && sheet.querySelector('[data-act="cand-back"]');
+    if (revenir) { revenir.click(); return; }
+    if (sheet && window.jobelloRetourCand && window.jobelloRetourCand()) return;
     if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
@@ -309,10 +318,12 @@
     const ents = state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c))
       .sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))).slice(0, 4)
       .map((c) => ({ id: c.id, societe: c.entreprise || "", poste: c.poste || "", date: c.dateEntretien, heure: (c.heureEntretien || "").slice(0, 5), type: propre(c.typeEntretien) }));
+    // « Mode discret » (Réglages) : le widget ne nomme aucune société non plus
+    const discret = !!(window.jobelloStore && window.jobelloStore.get("notifDiscret", false));
     return {
       jour,
-      action: t ? { id: t.c.id, titre: propre(t.t), sous: propre(t.s || t.c.poste), quand: propre(quandDurable(t.w)) } : null,
-      entretiens: ents,
+      action: t ? { id: t.c.id, titre: discret ? "Une action à faire" : propre(t.t), sous: discret ? "" : propre(t.s || t.c.poste), quand: propre(quandDurable(t.w)) } : null,
+      entretiens: discret ? ents.map((e) => ({ ...e, societe: "", poste: "" })) : ents,
       offres: typeof window.jbOffresATrier === "function" ? window.jbOffresATrier() : 0,
       vide: !state.cands.length
     };

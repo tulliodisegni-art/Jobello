@@ -13,12 +13,13 @@ const { dechiffrer } = await import("../src/sessions.mjs");
 // ---------- fausse base ----------
 const tables = { docs: [], push_queue: [], gmail: [], envois: [], abonnes: [] };
 const cles = { docs: ["owner", "path"], push_queue: ["user_id", "app", "key"], gmail: ["owner"] };
+let avantMaj = null; // essai : ce que l'appli écrit entre la lecture du serveur et sa réservation
 function q(nom) {
   const t = tables[nom]; let filtres = [], action = "select", val = null, opts = {};
   const garde = (r) => filtres.every((f) => f(r));
   const champ = (r, k) => k.split("->").reduce((o, x) => (o == null ? o : o[x.replace(/^>/, "")]), r);
   const b = {
-    select() { return b; }, eq(k, v) { filtres.push((r) => champ(r, k) === v); return b; }, is(k, v) { filtres.push((r) => (r[k] ?? null) === v); return b; },
+    select() { return b; }, eq(k, v) { filtres.push((r) => { const x = champ(r, k); return (k.includes("->>") && x != null ? String(x) : x) === v; }); return b; }, is(k, v) { filtres.push((r) => (champ(r, k) ?? null) === v); return b; },
     or() { return b; },
     upsert(v, o = {}) { action = "upsert"; val = v; opts = o; return b; }, update(v) { action = "update"; val = v; return b; },
     insert(v) { action = "insert"; val = v; return b; }, delete() { action = "delete"; return b; },
@@ -27,7 +28,8 @@ function q(nom) {
       let data = null;
       if (action === "select") data = t.filter(garde);
       if (action === "insert") t.push(...[].concat(val));
-      if (action === "update") t.filter(garde).forEach((r) => Object.assign(r, val));
+      if (action === "update" && nom === "docs") { avantMaj?.(); avantMaj = null; }
+      if (action === "update") { const L = t.filter(garde); L.forEach((r) => Object.assign(r, structuredClone(val))); data = L.map((r) => ({ path: r.path })); }
       if (action === "delete") for (let i = t.length - 1; i >= 0; i--) if (garde(t[i])) t.splice(i, 1);
       if (action === "upsert") for (const v of [].concat(val)) {
         const i = t.findIndex((r) => cles[nom].every((k) => r[k] === v[k]));
@@ -145,6 +147,28 @@ const c2 = tables.docs.find((d) => d.path === "candidatures/c2").data;
 assert.equal(c2.statut, "envoyee"); assert.equal(c2.mailCandidature.statut, "envoye"); assert.equal(c2.canal, "email");
 assert.ok(tables.envois.some((e) => e.cand_id === "c2" && e.resultat === "envoyee"));
 console.log("✓ Candidature par e-mail validée, CV et lettre joints");
+
+// 4 bis. Annulation entre la lecture et l'écriture « en cours » : rien n'est écrasé, rien ne part
+const envoi = { fichiers: c2.envoi.fichiers };
+const CAS = [
+  ["reponseMail", { draft: "Bonjour.", a: "rh@beta.fr", valide: true, valideLe: "y" }, { valide: false }],
+  ["mailAuto", { statut: "a_envoyer", valide: true, a: "rh@beta.fr", texteVoulu: "Merci pour notre échange." }, { statut: "annule", valide: false }],
+  ["dossierCompetences", { statut: "reponse_validee", valide: true, a: "rh@beta.fr", reponse: "Dossier complété." }, { statut: "reponse_a_valider", valide: false }],
+  ["mailCandidature", { statut: "valide", valide: true, a: "rh@beta.fr", objet: "o", texte: "t", valideLe: "y" }, { statut: "annule", valide: false }],
+];
+for (const [champ, valeur, annulation] of CAS) {
+  const path = "candidatures/x-" + champ;
+  tables.docs.push({ owner: OWNER, path, col: "candidatures", data: { entreprise: "Gamma", poste: "Technicien", statut: "a_envoyer", historique: [], envoi, [champ]: valeur } });
+  const ligne = () => tables.docs.find((d) => d.path === path);
+  const avant = envoyes.length;
+  avantMaj = () => { ligne().data = { ...ligne().data, [champ]: { ...ligne().data[champ], ...annulation } }; };
+  await G.courrierTous(sb, cp, client);
+  assert.equal(avantMaj, null, champ + " : l'écriture a bien été tentée");
+  assert.equal(envoyes.length, avant, champ + " : annulé à la dernière seconde, rien ne part");
+  assert.deepEqual(ligne().data[champ], { ...valeur, ...annulation }, champ + " : l'annulation n'est pas écrasée");
+  tables.docs.splice(tables.docs.indexOf(ligne()), 1);
+}
+console.log("✓ Annulation à la dernière seconde : jamais écrasée, rien ne part");
 
 // 5. Déconnexion : jeton retiré chez Google et effacé
 await G.deconnecter(cp, OWNER);

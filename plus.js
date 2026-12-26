@@ -26,9 +26,9 @@
   /* ========== 1. Envoyer mes dossiers à la suite ========== */
   const serie = { on: false, ids: [], i: 0, done: {} };
   // 25/12/2026 4e passe : la série ne compte que les dossiers vraiment prêts (lettre et CV), comme la phrase l'annonce
-  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send" && x.c.lettre && (x.c.cvAdapte || x.c.cv)).map((x) => x.c.id);
+  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send" && !x.c.claudeLe && !x.c.annonceNonLue && x.c.lettre && (x.c.cvAdapte || x.c.cv)).map((x) => x.c.id);
   const candOf = (id) => state.cands.find((x) => x.id === id);
-  const reste = () => serie.ids.filter((id) => !serie.done[id] && candOf(id) && candOf(id).statut === "a_envoyer");
+  const reste = () => serie.ids.filter((id) => !serie.done[id] && candOf(id) && candOf(id).statut === "a_envoyer" && !tenuParAgent(candOf(id)));
 
   function serieStart() {
     const ids = aEnvoyer(); if (!ids.length) return toast("Aucun dossier à envoyer");
@@ -92,7 +92,7 @@
     return `<div class="sheet-head"><div style="min-width:0"><span class="label">Mon antisèche</span><h2>${esc(c.entreprise || "Entretien")}${c.poste ? " · " + esc(c.poste) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
       <div class="brief anti"><p class="anti-when"><b>${esc(when)}</b>${c.typeEntretien ? " · " + esc(c.typeEntretien) : ""}</p>
         ${c.avecQui ? `<p>Avec ${esc(c.avecQui)}</p>` : ""}${lieu}${c.lienVisio ? joinHTML(c, "Rejoindre la visio") : ""}</div>
-      ${vide ? `<p class="muted" style="margin:0 0 10px;font-size:.875rem">Pas encore de préparation pour cet entretien : Claude la prépare tout seul, elle arrive dans la fiche au prochain passage.</p>` : ""}
+      ${vide ? `<p class="muted" style="margin:0 0 10px;font-size:.875rem">Pas encore de préparation pour cet entretien : touche « Préparer l'entretien » dans la candidature.</p>` : ""}
       ${bloc("Ta présentation en 1 minute", p.pitch ? `<p class="pitch">${esc(p.pitch)}</p>` : "")}
       ${bloc("La société", s ? `${s.activite ? `<p>${esc(s.activite)}</p>` : ""}${(s.produits || []).length ? `<span class="lbl">Produits</span>${ul(s.produits.slice(0, 6))}` : ""}` : "")}
       ${bloc("Le poste", `${c.resume ? `<p>${esc(c.resume)}</p>` : ""}${(c.motsCles || []).length ? `<div class="kw">${c.motsCles.map((k) => `<i>${esc(k)}</i>`).join("")}</div>` : ""}`)}

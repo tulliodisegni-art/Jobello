@@ -29,6 +29,9 @@
   // (profil/main.coachplusMoi) ; la base doit aussi avoir sa ligne dans coachplus.abonnes (écrite côté serveur).
   window.jobelloCoachPlusMoi = () => owner() && !!(typeof state !== "undefined" && state && state.profil && state.profil.coachplusMoi && state.profil.coachplusMoi.actif);
   window.jobelloCoachPlus = () => (etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) ? etat : null);
+  // pass lu et terminé (pas « pas encore lu ») : l'agent du serveur n'envoie plus rien
+  window.jobelloCoachPlusFini = () => !!(etat && !etat.actif && !owner());
+  window.jobelloCoachPlusEu = () => !!(etat && (etat.jusqu_au || etat.passes)); // a déjà eu un pass ou un abonnement
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
   // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
@@ -50,9 +53,13 @@
   const discrete = (p) => ["douce", "oeil"].includes(p && p.recherche && p.recherche.mode);
   window.jobelloRetenu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !window.jobelloCoachPlus() ? "" : arrete(p) ? "arret" : discrete(p) ? "douce" : ""; };
   // « En pause » ou « J'arrête » sur une candidature : son envoi pas encore parti passe en pause (comme « Annuler l'envoi »)
-  window.jobelloSuspendreEnvoi = (c) => {
-    const e = c && c.envoi; if (!e || !(e.statut === "valide" || (e.statut === "en_cours" && e.agent === "coachplus"))) return false;
-    const le = new Date().toISOString();
+  // surFiche : la personne l'a fait elle-même sur cette candidature (pas un arrêt général)
+  window.jobelloSuspendreEnvoi = (c, surFiche) => {
+    let e = c && c.envoi; const le = new Date().toISOString();
+    // 26/12/2026 (soir) : déjà en pause par « Arrêter mon agent », puis mise en pause exprès : « Reprendre » ne la relance plus
+    if (surFiche && c.finRecherche) { const { aReprendre: _a, ...f } = c.finRecherche; c.finRecherche = f; }
+    if (e && e.statut === "pause" && e.parArret) { if (!surFiche) return false; const { parArret: _r, ...x } = e; c.envoi = { ...x, pauseLe: le, annuleLe: le }; return true; }
+    if (!e || !(e.statut === "valide" || (e.statut === "en_cours" && e.agent === "coachplus"))) return false;
     c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi mis en pause : rien ne part" }];
     return true;
@@ -62,6 +69,7 @@
   const ouvert = (e) => !!e && ["valide", "a_valider", "en_cours"].includes(e.statut);
   const _saveCand = saveCand;
   saveCand = async function (c, o) {
+    if (c && c.statut && c.statut !== "a_envoyer" && c.envoi && c.envoi.parArret) { const { parArret: _r, ...e } = c.envoi; c.envoi = e; } // classée à la main : plus à « Reprendre »
     const id = await _saveCand.apply(this, arguments);
     if (id && !(o && o.sansSuite) && c.statut && c.statut !== "a_envoyer" && ouvert(c.envoi) && window.jobelloSurFiche) {
       await window.jobelloSurFiche(c, (cur) => {
@@ -81,7 +89,7 @@
       const env = !!e && ["valide", "a_valider", "en_cours"].includes(e.statut) && (e.agent === "coachplus" || !owner());
       const parMail = !owner() && !!mail && mail.statut === "valide";
       if (!env && !parMail) continue;
-      if (env) c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
+      if (env) c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le, parArret: true };
       if (parMail) c.mailCandidature = { ...mail, statut: "a_valider", valide: false };
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi annulé : " + motif }];
       await saveCand(c); n++;
@@ -123,6 +131,10 @@
     let reglages; try { const s = await state.db.doc("demandes/envois").get(); reglages = s.exists ? s.data() : {}; } catch { return; }
     if (arrete(profil)) { window.jobelloRetenirGardees?.().catch(() => {}); return; } // arrêt posé sur un autre appareil
     if (enCours || !window.jobelloSurFiche) return; // pas encore chargé (ancien postuler.js en cache) : plus tard
+    // « Ne rien envoyer » pas encore écrit (coupure) : appliqué avant de confier quoi que ce soit
+    await window.jobelloAppliquerRien?.();
+    if (enCours) return;
+    const refusee = (u) => !!window.jobelloRefusee?.(u);
     window.jobelloCoachPlusOublie(tri.non);
     const G = new Set([...gardes(), ...tri.oui]);
     // offres gardées d'un swipe, et offres trouvées par le chercheur Coach+ (dossier déjà prêt, CV à 50 % ou plus)
@@ -130,14 +142,14 @@
     const garde = (u) => G.has(u);
     // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
-    const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
+    const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && (!discrete(profil) || c.id === aLaMain));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && (!discrete(profil) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;
     try {
-      let n = 0, aValider = 0;
+      let n = 0, aValider = 0; const ecrites = [];
       for (const c of L) {
         if (window.jobelloAgentArrete()) break;
         let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
@@ -148,20 +160,25 @@
         const envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
         if (c.id === aLaMain) envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
         // 25/12/2026 4e passe : fiche relue juste avant d'écrire : pause, « J'arrête » ou statut changé entre-temps = pas confiée
-        const ecrit = await window.jobelloSurFiche(c, (cur) => (cur.statut !== "a_envoyer" || cur.sansEnvoi || cur.decision === "pause" || cur.decision === "stop" || (cur.envoi && cur.envoi.statut) || (window.jobelloEnPause && window.jobelloEnPause(cur.lien)) ? null
+        // « Ne rien envoyer » touché entre-temps : revérifié au moment même d'écrire
+        const ecrit = await window.jobelloSurFiche(c, (cur) => (refusee(cur.lien) || cur.statut !== "a_envoyer" || cur.sansEnvoi || cur.decision === "pause" || cur.decision === "stop" || (cur.envoi && cur.envoi.statut) || (window.jobelloEnPause && window.jobelloEnPause(cur.lien)) ? null
           : { envoi, ...(cur.cv || cur.cvAdapte ? {} : { cv: c.cv || cvBase.id }), historique: [...(cur.historique || []), { date: todayISO(), texte: "Confiée à ton agent Coach+" }] }));
-        if (ecrit) { n++; if (ok) aValider++; }
+        if (ecrit) { n++; if (ok) aValider++; ecrites.push({ lien: c.lien, ok }); }
       }
+      // refusé pendant l'écriture : ce qui vient d'être confié repasse en pause
+      const reprises = ecrites.filter((x) => refusee(x.lien));
+      if (reprises.length) { await window.jobelloAppliquerRien(reprises.map((x) => x.lien)); n -= reprises.length; aValider -= reprises.filter((x) => x.ok).length; try { render(); } catch {} }
       if (!n) return;
       try { render(); } catch {}
       toast(aValider === n ? (n > 1 ? `${n} candidatures confiées : ton agent attend ton OK avant d'envoyer (bouton « Envoyer » sur chaque fiche)` : "Candidature confiée : ton agent attend ton OK avant d'envoyer (bouton « Envoyer » sur la fiche)")
-        : n > 1 ? `${n} candidatures confiées à ton agent : regarde-le faire dans « En direct »` : "Candidature confiée à ton agent : regarde-le faire dans « En direct »");
+        : n > 1 ? `${n} candidatures confiées à ton agent : regarde-le faire dans « Mes agents »` : "Candidature confiée à ton agent : regarde-le faire dans « Mes agents »");
     } finally { enCours = false; }
   }
   // Confier à la main une candidature « À envoyer » (bouton de la fiche, si on veut l'ajouter)
   window.jobelloConfierAgent = async (id) => {
     const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false;
     if (window.jobelloRefusArret(c.envoi)) return false;
+    if (window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : ton agent ne lui enverra rien."); return false; }
     // demandé à la main : l'offre n'est plus « dossier seulement »
     try { await window.jobelloEnvoyerAussi(c.lien); } catch (e) { toast(refusEcriture(e)); return false; }
     if (c.sansEnvoi) { try { c.sansEnvoi = false; await saveCand(c); } catch (e) { toast(refusEcriture(e)); return false; } }   // marque posée par le serveur (veille)
@@ -174,7 +191,7 @@
   window.jobelloRefusArret = (e) => {
     const agent = (e && e.agent === "coachplus") || (!!window.jobelloCoachPlus() && (!owner() || !(e && e.consigne)));
     if (!agent || !window.jobelloAgentArrete()) return false;
-    toast("Ton agent est arrêté : relance-le d'abord dans la carte Coach+"); return true;
+    toast("Ton agent est arrêté : relance-le d'abord depuis l'accueil"); return true;
   };
 
   const _render = render;
@@ -194,8 +211,9 @@
   const usd = (n, d = 2) => (+n).toFixed(d).replace(".", ",") + " $";
   const eur = (n) => (Math.round(n * 100) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const css = `
-  .cp-bandeau{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:45;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
+  .cp-bandeau{margin:0 0 12px;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:18px;background:#105179;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:cpin .25s ease-out}
   .cp-bandeau b{display:block}.cp-bandeau small{display:block;opacity:.85;font-size:.8125rem;line-height:1.3}
+  .cp-bandeau .cp-bx{background:transparent;color:#fff;font-size:1.25rem;min-width:44px;padding:0;margin:0 -6px 0 -4px}
   .cp-bandeau button{flex:none;background:#fff;color:#105179;border:0;border-radius:12px;font-weight:800;padding:10px 14px;min-height:44px}
   .cp-ov{position:fixed;inset:0;z-index:60;background:var(--bg,#f4f8f7);color:var(--fg,#141824);display:flex;flex-direction:column;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .cp-ov::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg,#f4f8f7);z-index:3;pointer-events:none}
@@ -226,13 +244,20 @@
   let ouverte = null; // id de la main affichée
   const enAttente = () => Object.entries(mains).filter(([, d]) => d.main && d.main.id && new Date(d.main.jusqua) > new Date() && !d.fin);
 
+  const fermes = () => { try { return JSON.parse(localStorage.getItem("jb.bandeau.ferme") || "[]"); } catch { return []; } };
+  document.addEventListener("click", (e) => { if (!(e.target.closest && e.target.closest("[data-cpbx]"))) return; try { localStorage.setItem("jb.bandeau.ferme", JSON.stringify([...fermes(), ...enAttente().map(([, d]) => d.main.id)].slice(-50))); } catch {} bandeau(); }, true);
   function bandeau() {
-    const L = enAttente();
+    // refermé (croix) : il ne revient qu'avec un nouveau blocage
+    // rien quand l'agent est arrêté, ni sur l'accueil quand « Mes agents » montre déjà la candidature
+    const acc = document.getElementById("v-accueil"), surAccueil = !!acc && acc.offsetParent !== null;
+    const L = window.jobelloAgentArrete && window.jobelloAgentArrete() ? [] : enAttente().filter(([cid, d]) => !fermes().includes(d.main.id) && !(surAccueil && [...document.querySelectorAll("#ag-panel [data-open]")].some((x) => x.dataset.open === cid)));
     let b = document.getElementById("cp-bandeau");
     if (!L.length || ouverte) { if (b) b.remove(); return; }
     const [cid, d] = L[0];
-    if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); document.body.appendChild(b); }
-    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(d.main.raison || "")} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button>`;
+    if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); }
+    // dans la page, en haut : il ne recouvre ni la barre d'onglets ni un bouton ; le tri et « Mes agents » passent devant
+    const haut = document.getElementById("banner"); if (haut) { if (haut.previousElementSibling !== b) haut.before(b); } else if (!b.parentNode) document.body.prepend(b);
+    b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(String(d.main.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button><button type="button" class="cp-bx" data-cpbx aria-label="Fermer ce message">×</button>`;
   }
 
   async function ouvrirMain(cid) {
@@ -243,14 +268,15 @@
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<h2>À toi de jouer${d.entreprise ? " · " + E(d.entreprise) : ""}</h2>
       <p class="cp-raison">${E(String(m.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
-      <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent"><span class="cp-charge" id="cp-etat">…</span></div>
+      <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent" hidden><p id="cp-ko" role="alert" hidden style="color:#fff;padding:24px 16px;margin:0;text-align:center">La page ne s'affiche pas : le serveur de ton agent ne répond pas. Vérifie ta connexion, ou touche « Plus tard » et réessaie dans un moment.</p><span class="cp-charge" id="cp-etat">…</span></div>
       <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
       <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
       <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
       <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:var(--t-refused)" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
     document.body.appendChild(ov); try { lockScroll(); } catch {}
     const img = ov.querySelector("#cp-img"), etat = ov.querySelector("#cp-etat"), txt = ov.querySelector("#cp-txt");
-    let fini = false, url = null, timer = null, enVol = false;
+    let fini = false, url = null, timer = null, enVol = false, rates = 0;
+    const ko = ov.querySelector("#cp-ko");
     const fermer = (msg) => { if (fini) return; fini = true; clearTimeout(timer); if (url) URL.revokeObjectURL(url); ov.remove(); try { unlockScroll(); } catch {} ouverte = null; if (msg) toast(msg); bandeau(); };
     const appel = async (chemin, opt = {}) => {
       const r = await fetch(base + chemin, { ...opt, headers: { ...(opt.headers || {}), authorization: "Bearer " + (await jeton()) }, cache: "no-store" });
@@ -261,9 +287,11 @@
       if (fini || enVol) return; enVol = true;
       try {
         const r = await appel("/image");
-        if (r.ok) { const b = await r.blob(); const u = URL.createObjectURL(b); img.src = u; if (url) URL.revokeObjectURL(url); url = u; etat.textContent = "en direct"; }
-        else etat.textContent = r.status === 403 ? "accès refusé" : "chargement…";
-      } catch { if (!fini) etat.textContent = "connexion…"; }
+        if (r.ok) { const b = await r.blob(); const u = URL.createObjectURL(b); img.src = u; if (url) URL.revokeObjectURL(url); url = u; etat.textContent = "en direct"; img.hidden = false; ko.hidden = true; rates = 0; }
+        else { etat.textContent = r.status === 403 ? "accès refusé" : "chargement…"; rates++; }
+      } catch { if (!fini) etat.textContent = "connexion…"; rates++; }
+      // au bout de deux essais sans réponse : on le dit clairement (pas d'image cassée ni d'attente sans fin)
+      if (rates >= 2) { ko.hidden = false; etat.textContent = "pas de réponse"; if (!url) img.hidden = true; }
       enVol = false;
       if (!fini) { clearTimeout(timer); timer = setTimeout(rafraichir, document.hidden ? 4000 : 1200); }
     };
@@ -273,7 +301,7 @@
     const faire = async (a) => {
       if (fini) return;
       try { const r = await appel("/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) }); const j = await r.json().catch(() => ({})); if (j && j.ok === false && j.message) toast(j.message); return j; }
-      catch { return null; } finally { setTimeout(rafraichir, 350); }
+      catch { if (!fini) toast("Pas de connexion : rien n'est parti"); return null; } finally { setTimeout(rafraichir, 350); }
     };
     img.addEventListener("click", (e) => {
       const r = img.getBoundingClientRect(); if (!r.width) return;
@@ -283,37 +311,44 @@
       action({ type: "toucher", x, y });
       setTimeout(() => txt.focus({ preventScroll: true }), 50);
     });
-    const ecrire = () => { const v = txt.value; if (!v) return; txt.value = ""; return action({ type: "taper", texte: v }); };
+    // sans réseau, le texte tapé (un code…) revient dans le champ ; false : rien n'est parti
+    const ecrire = async () => { const v = txt.value; if (!v) return true; txt.value = ""; const j = await action({ type: "taper", texte: v }); if (j !== null) return true; if (!txt.value) txt.value = v; return false; };
     txt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ecrire(); } });
     ov.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-cpa]"); if (!b) return;
       const a = b.dataset.cpa;
       if (a === "ecrire") return ecrire();
       if (a === "cache") { const c = txt.type === "text"; txt.type = c ? "password" : "text"; b.textContent = c ? "Afficher" : "Masquer"; return; }
-      if (a === "Enter" || a === "Tab") { ecrire(); return action({ type: "touche", touche: a }); }
+      if (a === "Enter" || a === "Tab") { if (!(await ecrire())) return; return action({ type: "touche", touche: a }); }
       if (a === "effacer") return action({ type: "effacer" });
       if (a === "haut" || a === "bas") return action({ type: "defiler", dy: a === "haut" ? -500 : 500 });
       if (a === "retour") return action({ type: "retour" });
       if (a === "plustard") return fermer(`Ton agent t'attend jusqu'à ${new Date(m.jusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`);
-      if (a === "fini") { ecrire(); const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « En direct »."); return; }
-      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; await action({ type: "abandon" }); fermer("D'accord, ton agent passe à la suivante."); }
+      if (a === "fini") { if (!(await ecrire())) return; const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « Mes agents »."); return; }
+      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; if (!(await action({ type: "abandon" }))) return; fermer("D'accord, ton agent passe à la suivante."); }
     });
     rafraichir();
   }
   // appelé aussi par la fenêtre « À toi » de « Mes agents » (direct.js), qui passe la main qu'elle a lue
+  window.jobelloMainOuverte = (cid) => enAttente().some(([k]) => k === cid);
   window.jobelloPrendsLaMain = (cid, info) => { if (info && info.main && info.main.id && !(mains[cid] && mains[cid].main && mains[cid].main.id)) mains[cid] = info; return ouvrirMain(cid); };
 
   document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-cpm]"); if (b) { e.preventDefault(); ouvrirMain(b.dataset.cpm); } }, true);
+  const rBandeau = render;
+  render = function () { const r = rBandeau.apply(this, arguments); clearTimeout(render.bT); render.bT = setTimeout(bandeau, 400); return r; };
+  addEventListener("hashchange", () => setTimeout(bandeau, 100));
+  let vues = "";
+  const majAccueil = () => { const k = enAttente().map(([c]) => c).join(); if (k === vues) return; vues = k; try { render(); } catch {} };
   (function suivre() {
     if (!(typeof state !== "undefined" && state && state.db)) return setTimeout(suivre, 900);
     state.db.collection("direct").onSnapshot((snap) => {
       const m = {}; snap.docs.forEach((d) => { const x = d.data(); if (x && x.agent === "coachplus") m[d.id] = x; });
       const avant = new Set(enAttente().map(([, d]) => d.main.id)); mains = m;
       // la main en cours a été rendue (temps écoulé, ou reprise) : l'écran se ferme tout seul au prochain rafraîchissement
-      bandeau();
+      bandeau(); majAccueil();
       if (enAttente().some(([, d]) => !avant.has(d.main.id))) { try { navigator.vibrate && navigator.vibrate(120); } catch {} }
     }, () => {});
-    setInterval(bandeau, 30e3);
+    setInterval(() => { bandeau(); majAccueil(); }, 30e3);
   })();
 
   /* ---------- Pass Coach+ ---------- */
@@ -332,11 +367,18 @@
   };
   // lu par index.html : ne proposer « envoyer depuis mon Gmail » que si un Gmail est vraiment branché
   window.jobelloGmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
+  /* 26/12/2026 : « oui » (Gmail joignable), « non » (état lu : aucun Gmail, ou coupé), « inconnu » (pas encore lu, ou
+     lecture en échec) : tant qu'on ne sait pas, on n'affirme rien (index.html) */
+  let gmailLu = false, mailsLus = false, gmailAvant = "inconnu";
+  window.jobelloGmailEtat = () => window.jobelloGmailOk() ? "oui" : gmailLu || (mailsLus && etat && !mailsVisibles()) ? "non" : "inconnu";
   async function lire() {
     const s = supa(); if (!s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (!error && data) etat = data; else { clearTimeout(lire.t); if ((lire.n = (lire.n || 0) + 1) <= 5) lire.t = setTimeout(lire, 30e3); } } catch {}
-    try { const { data, error } = await s.sb.rpc("coachplus_mails"); if (!error && data) mails = data; } catch {}
-    if (mailsVisibles()) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) gmail = data; } catch {} }
+    try { const { data, error } = await s.sb.rpc("coachplus_mails"); if (!error && data) { mails = data; mailsLus = true; } } catch {}
+    if (mailsVisibles()) { try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data) { gmail = data; gmailLu = true; lire.g = 0; } } catch {} }
+    // lecture en échec : on réessaie vite, la fiche attend la réponse
+    if (window.jobelloGmailEtat() === "inconnu" && (lire.g = (lire.g || 0) + 1) <= 5) { clearTimeout(lire.t); lire.t = setTimeout(lire, 15e3); }
+    annoncerGmail();
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
        redemande après une erreur (session pas encore là, réseau) au lieu d'abandonner jusqu'au prochain lancement. */
@@ -348,9 +390,11 @@
       } catch (e) { adminErr = String((e && e.message) || e || "réseau"); }
     }
     panneau(); majGuide(); document.dispatchEvent(new CustomEvent("jobello:mails"));
+    annoncerGmail();
     // tout seul pour les abonnés seulement ; les autres l'ouvrent avec le bouton (ou y reviennent après Google)
     if (mailsVisibles() && gmail && !lire.vu && (etat.actif || lire.retour)) { lire.vu = true; setTimeout(() => guide(!lire.retour), 800); }
   }
+  function annoncerGmail() { const e = window.jobelloGmailEtat(); if (e !== gmailAvant) { gmailAvant = e; document.dispatchEvent(new CustomEvent("jobello:gmail")); } }
   const pass = () => (etat && etat.paliers || []).find((p) => p.type === "pass") || { id: "coach_plus_pass", prix: 49.99, envois: 200, jours: 30 };
   const recharge = () => (etat && etat.paliers || []).find((p) => p.type === "recharge");
   // bêta gratuite : proposée tant qu'il reste des places et que ce compte ne l'a jamais prise
@@ -377,8 +421,19 @@
   const arretAgent = () => (window.jobelloAgentArrete ? window.jobelloAgentArrete() : "");
   function etatAgent() {
     const a = arretAgent();
-    if (!a) return `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="arreter">Arrêter mon agent</button></div>`;
-    return `<div class="cp-avert" style="margin-top:10px"><b>Ton agent est arrêté.</b> Aucune candidature ne part${a === "accord" ? " : tu as retiré ton accord pour Claude" : ""}.</div><div class="row" style="margin-top:8px"><button type="button" data-cpp="relancer">Relancer mon agent</button></div>`;
+    if (!a) return `<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="choix-arret">Arrêter…</button></div>`;
+    // « pause » et « tout arrêter » : la reprise est en haut de l'accueil (bandeau « Ma recherche »), pas en double ici
+    return `<div class="cp-avert" style="margin-top:10px"><b>Ton agent est arrêté.</b> Aucune candidature ne part${a === "accord" ? " : tu as retiré ton accord pour Claude" : ". Pour repartir : « ▶ Relancer mon agent », en haut de l'accueil"}.</div>${a === "accord" ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="relancer">Relancer mon agent</button></div>` : ""}`;
+  }
+  window.jobelloArretGroupe = () => !!(etat && etat.actif && !owner() && !arretAgent());
+  function choisirArret() {
+    const veille = !(typeof veilleArretee === "function" && veilleArretee());
+    const choix = (attr, titre, dit) => `<div><button type="button" style="width:100%;min-height:48px" ${attr}>${titre}</button><p class="muted" style="margin:4px 0 0;font-size:.875rem">${dit}</p></div>`;
+    const f = feuille(`<h2 style="font-size:1.375rem">Que veux-tu arrêter ?</h2>
+      ${choix('data-arr="agent"', "Arrêter mon agent", "Plus aucune candidature ni relance ne part.")}
+      ${veille ? choix('data-veille="arreter"', "Arrêter la veille", "Plus de nouvelles offres. Tes candidatures et relances continuent.") : ""}
+      ${choix('data-rj="ouvrir"', "J'ai trouvé un poste 🎉", "Mettre ta recherche en pause, en veille douce ou tout arrêter.")}`);
+    f.ov.addEventListener("click", (e) => { const b = e.target.closest("[data-arr],[data-veille],[data-rj]"); if (!b) return; f.fermer(); if (b.dataset.arr) arreterAgent(); });
   }
   async function arreterAgent() {
     if (!window.jobelloRecherche || !window.jobelloRecherche.arreter) return;
@@ -406,11 +461,12 @@
     const montrer = admin || owner() || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || mailsVisibles() || retractable() || demandes().length;
     if (!montrer || !ref) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("section"); p.id = "cp-panel"; p.className = "home-block"; }
-    if (p.nextSibling !== ref) ref.before(p);
+    // « Fais glisser » et « Mes agents » d'abord, les réglages (alertes, mails) dessous
+    if (ref.id === "ag-panel") { if (ref.nextElementSibling !== p) ref.after(p); } else if (p.nextSibling !== ref) ref.before(p);
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}${etatAgent()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">📩 Brancher mes mails</button></div>`}${boiteMail()}${aideAlertes()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}${etatAgent()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${resteTransfert()}${boiteMail()}${aideAlertes()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ offert pour essayer</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert, pour un nombre de places limité.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (passFini() && !owner() && (etat.ouvert || joursFin() >= -14)) {
@@ -419,10 +475,9 @@
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
-    h = carteAlertes() + h;
     h += lienRenoncer();
     // sans abonnement (et le propriétaire avec proprio_par_appli) : les mails ont leur propre carte
-    if (mailsVisibles() && (owner() || !(etat && etat.actif))) h += `<div class="cp-card"><h3>📩 Tes mails de recruteurs</h3>${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Brancher mes mails</button></div>`}${boiteMail()}${aideAlertes()}</div>`;
+    if (mailsVisibles() && (owner() || !(etat && etat.actif))) h += `<div class="cp-card"><h3>📩 Tes mails de recruteurs</h3>${resteTransfert()}${boiteMail()}${aideAlertes()}</div>`;
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
     // (aperçu sans achat possible) et ouvrir le tableau des coûts.
     if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
@@ -445,11 +500,13 @@
   }
   const plafondAtteint = () => (gmail && gmail.transfert && gmail.transfert.plafond === todayISO().slice(0, 7)
     ? `<div class="cp-avert" style="margin-top:8px">La limite de lecture par Claude est atteinte ce mois-ci : je range les mails que je reconnais sans les analyser, à toi de les lire. Je reprends le 1er du mois prochain.</div>` : "");
+  // Gmail connecté mais rien ne me parvient encore : un bouton (sinon le bloc de la boîte a déjà le sien)
+  const resteTransfert = () => (!mailsFaits() && gmail && gmail.email && !gmail.erreur ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Finir le branchement de mes mails</button></div>` : "");
   function boiteMail() {
     if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche${ditRelances()}</span>${plafondAtteint()}${transfert()}${caseAuto()}${caseRelances()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
     if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${plafondAtteint()}${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
-    return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : ""}</div>`;
+    return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : `<div class="row" style="margin-top:6px"><button type="button" data-cpp="guide-mails">Brancher mes mails</button></div>`}</div>`;
   }
   // Transfert (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
   // pour lire les réponses des recruteurs, la boîte de la personne (Gmail ou autre) transfère ses mails vers SON adresse
@@ -482,8 +539,8 @@
   }
 
   /* ---------- Guide « Branche tes mails » (22/12/2026, Tullio) ----------
-     S'ouvre tout seul juste après l'activation de Coach+ (bêta ou pass), au retour de Google, puis une fois par jour
-     tant que ce n'est pas fini. On demande d'abord où arrivent ses mails (Gmail, iCloud, Outlook, Orange, autre) :
+     S'ouvre tout seul une seule fois après l'activation de Coach+ (bêta ou pass), et au retour de Google ; ensuite
+     seulement sur demande. On demande d'abord où arrivent ses mails (Gmail, iCloud, Outlook, Orange, autre) :
      - Gmail : 1. Connecter mon Gmail (envoi des réponses validées) ; 2. le faire suivre à son adresse Jobolino (lecture).
      - autre boîte (« s'ils n'ont pas de Gmail », Tullio) : 1. leur boîte fait suivre ses mails directement à l'adresse
        Jobolino (lecture, aucun Gmail nécessaire) ; 2. facultatif : créer un Gmail et le connecter pour que les réponses
@@ -549,10 +606,10 @@
   }
   function guide(auto) {
     if (!etat || !mailsVisibles()) return;
-    if (auto) { const k = "cp-guide-mails", j = todayISO(); try { if (mailsFaits() || localStorage.getItem(k) === j) return; localStorage.setItem(k, j); } catch {} }
+    if (auto) { const k = "cp-guide-mails", j = todayISO(); try { if (mailsFaits() || localStorage.getItem(k)) return; localStorage.setItem(k, j); } catch {} }
     if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
     document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
-    guideOuvert = feuille(`<div id="cp-guide">${guideHtml()}</div>`);
+    guideOuvert = feuille(`<button type="button" class="ghost" data-cpx="fermer" style="align-self:flex-end">Plus tard</button><div id="cp-guide">${guideHtml()}</div>`);
     guideOuvert.ov.addEventListener("click", async (e) => {
       const bx = e.target.closest("[data-cpg-boite]"); if (bx) { e.preventDefault(); return choisirBoite(bx.dataset.cpgBoite); }
       if (e.target.closest("[data-cpg=accord]")) {
@@ -598,7 +655,7 @@
     const al = state.alertes || {}, recues = new Set(Object.keys(al.recues || {}).concat((al.offres || []).filter((o) => String(o.pourquoi || "").startsWith("Reçue par ton alerte")).map((o) => o.source)).map(nomCle));
     const C = window.jbPlateformesPour(state.profil);
     const ligne = (p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span>${E(p.nom)}${recues.has(nomCle(p.nom)) ? ` <b>reçue ✓</b>` : ""}</span><a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">${p.alerte_mail === "oui" ? "Créer mon alerte" : "Ouvrir le site"}</a></div>`;
-    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Là où tu vois « Créer mon alerte », crée une alerte par e-mail : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, ces offres arrivent ici" : "quand tu auras branché tes mails, ces offres arriveront ici"}. Pour les sites marqués « Ouvrir le site », je ne sais pas s'ils envoient des alertes.</p>${transfertOk() ? "" : `<div class="row"><button type="button" class="small" data-cpp="guide-mails">Brancher mes mails</button></div>`}${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
+    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Là où tu vois « Créer mon alerte », crée une alerte par e-mail : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, ces offres arrivent ici" : "quand tu auras branché tes mails, ces offres arriveront ici"}. Pour les sites marqués « Ouvrir le site », je ne sais pas s'ils envoient des alertes.</p>${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
   }
   /* Mise en avant de l'aide ci-dessus (25/12/2026) : une étape après la visite d'accueil (une seule fois), puis une petite
      carte sur l'accueil tant qu'aucune offre n'est arrivée par une alerte. */
@@ -625,10 +682,6 @@
   const texteAlertes = () => `Crée tes alertes sur ces sites : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, leurs offres arrivent ici" : "quand tu auras branché tes mails, leurs offres arriveront ici"}. Fais ta recherche sur le site, puis active l'alerte par e-mail.`;
   // lu par offres-auto.js
   window.jobelloAlertesInfo = () => ({ noms: nomsSites(), ouverts: mailsVisibles(), recus: transfertOk() });
-  function carteAlertes() {
-    if (owner() || !mailsVisibles() || !(state.profil && state.profil.fiche) || alerteRecue()) return "";
-    return `<div class="cp-card" style="font-size:.875rem"><h3>🔔 ${titreAlertes()}</h3><p style="margin:0 0 8px">${texteAlertes()}</p>${liensAlertes()}${mailsFaits() ? "" : `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Régler le transfert de mes mails</button></div>`}</div>`;
-  }
   // renvoie false si l'étape n'a pas lieu d'être ; sinon « suite » est appelée quand la personne l'a passée
   window.jobelloEtapeAlertes = (suite) => {
     if (owner() || !mailsVisibles() || lu("aideAlertes.vue") || alerteRecue()) return false;
@@ -677,7 +730,7 @@
   async function gmailOff() {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
     if (!(await window.jbGmailOublier())) { toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
-    gmail = {}; panneau(); toast("Gmail déconnecté");
+    gmail = {}; gmailLu = true; panneau(); annoncerGmail(); toast("Gmail déconnecté");
   }
   (function retourGmail() {
     const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
@@ -691,7 +744,7 @@
   // il faut souvent élargir la distance, jusqu'à toute la France (profil.conditions.rayonKm, 0 = toute la France).
   // Les boutons data-rayon sont ceux du réglage « Distance maximum des offres » (index.html les enregistre).
   function zone() {
-    if (!etat || !etat.debut || !etat.plafond) return "";
+    if (!etat || !etat.debut || !etat.plafond || arretAgent()) return "";
     const depuis = (Date.now() - Date.parse(etat.debut)) / 864e5; if (!(depuis >= 2)) return "";
     const fen = Math.min(7, depuis), lim = Date.now() - fen * 864e5;
     const n = (state.cands || []).filter((c) => c.coachplus && c.coachplus.auto && Date.parse(c.coachplus.le || "") >= lim).length;
@@ -701,7 +754,7 @@
     const defini = cond.rayonKm != null && cond.rayonKm !== "";
     const ici = defini ? (r ? `dans un rayon de ${r} km autour de chez toi` : "dans toute la France") : "dans ta zone";
     const jours = Math.round(fen) > 1 ? `ces ${Math.round(fen)} derniers jours` : "depuis hier";
-    const dit = `<b>${ici.charAt(0).toUpperCase() + ici.slice(1)}, j'ai trouvé seulement ${n} offre${n > 1 ? "s" : ""} où ton CV correspond à 50 % ou plus</b> ${jours}. Pour envoyer tes ${etat.plafond} candidatures, il en faudrait environ ${besoin}.`;
+    const dit = `<b>${ici.charAt(0).toUpperCase() + ici.slice(1)}, ${n ? `j'ai trouvé seulement ${n} offre${n > 1 ? "s" : ""}` : "je n'ai trouvé aucune offre"} où ton CV correspond à 50 % ou plus</b> ${jours}. Pour envoyer tes ${etat.plafond} candidatures, il en faudrait environ ${besoin}.`;
     if (defini && !r) return `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${dit} Peu d'offres correspondent vraiment à ton profil en ce moment : je préfère en envoyer moins que postuler au hasard. Tu peux ajouter d'autres postes visés dans ta fiche.</p>`;
     const plus = [50, 100, 200].filter((k) => !r || k > r);
     return `<div style="margin-top:10px;font-size:.875rem"><p style="margin:0">${dit} Si tu veux plus de candidatures, élargis ta zone :</p><div class="chips" style="margin-top:6px">${plus.map((k) => `<button type="button" class="small" data-rayon="${k}">${k} km</button>`).join("")}<button type="button" class="small" data-rayon="0">Toute la France</button></div></div>`;
@@ -736,14 +789,14 @@
     if (moi()) {
       const u = (etat && etat.utilises) || 0, r = etat && etat.reste;
       if (!etat) return `<p style="margin:8px 0 0"><b>Coach+ est choisi pour ton compte.</b> Je vérifie ton inscription côté serveur… En attendant, tes candidatures restent chez tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
-      return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu swipes, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes candidatures restent chez tes agents Claude en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+      return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu fais glisser, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes candidatures restent chez tes agents Claude en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
     }
     return `<p style="margin:8px 0 0">Tes candidatures partent aujourd'hui par tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="small" data-cpp="moi-on">Tester Coach+ avec mon compte</button></div>`;
   }
   function moiOn() {
     const pret = !!(etat && etat.actif);
     const f = feuille(`<div class="cp-plus"><h2 style="font-size:1.375rem;margin:0 0 6px">Tester Coach+ avec ton compte</h2>
-        <p>Tes prochaines candidatures partiront exactement comme pour un client Coach+ : tu swipes, tu touches « Préparer mes dossiers », Claude écrit ton CV et ta lettre, puis l'agent du serveur remplit le formulaire et envoie, même ordinateur et téléphone éteints. Plus de page « Exécuter maintenant ».</p>
+        <p>Tes prochaines candidatures partiront exactement comme pour un client Coach+ : tu fais glisser, tu touches « Préparer mes dossiers », Claude écrit ton CV et ta lettre, puis l'agent du serveur remplit le formulaire et envoie, même ordinateur et téléphone éteints. Plus de page « Exécuter maintenant ».</p>
         <p>Tes agents Claude ne touchent plus à ces candidatures-là, il n'y a donc pas de double envoi. Ils continuent le reste (dossiers de compétences, mails à valider). Chaque candidature coûte un peu d'IA, environ 0,30 € (estimation de décembre), visible dans le tableau des coûts.</p>
         <p class="muted" style="margin-bottom:0">Tu reviens à tes agents Claude quand tu veux, d'un bouton.</p></div>
       ${pret ? "" : `<div class="cp-avert">La base ne t'a pas encore inscrit comme abonné Coach+ : le changement prendra effet dès que ce sera fait.</div>`}
@@ -830,7 +883,7 @@
         ${actif ? `<p><b>Ton pass est actif${etat.jusqu_au ? " jusqu'au " + E(dateFr(etat.jusqu_au)) : ""}.</b> ${etat.utilises || 0} candidatures envoyées, encore ${etat.reste ?? 0} possibles.</p>` : `<div class="cp-prix">${E(String(P.prix).replace(".", ","))} €</div><p style="margin-top:0">Une seule fois, pour ${P.jours} jours. Pas d'abonnement : rien ne se renouvelle tout seul.</p>`}
         <p>Ton agent cherche les offres pour toi et envoie jusqu'à <b>${P.envois} candidatures</b> en ${P.jours} jours.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
-        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « Mes agents ».</p>
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${P.envois} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
@@ -890,7 +943,7 @@
       <div class="cp-card cp-plus">
         <div class="cp-prix">Offert</div><p style="margin-top:0">Coach+ t'est offert pour essayer : ${E(B.envois)} candidatures pendant ${E(B.jours)} jours, une seule fois par compte et pour un nombre de places limité. Aucun paiement, rien à résilier.</p>
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
-        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « En direct ».</p>
+        <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « Mes agents ».</p>
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>À chaque entretien décroché, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
@@ -1012,7 +1065,7 @@
     const b = e.target.closest && e.target.closest("[data-cpp]"); if (!b) return;
     e.preventDefault();
     if (b.dataset.cpp === "offre") offre();
-    if (b.dataset.cpp === "arreter") arreterAgent();
+    if (b.dataset.cpp === "choix-arret") choisirArret();
     if (b.dataset.cpp === "relancer") relancerAgent();
     if (b.dataset.cpp === "couts") couts();
     if (b.dataset.cpp === "apercu" && owner()) apercu();

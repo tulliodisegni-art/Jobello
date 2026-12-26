@@ -4,6 +4,7 @@
 // au plus par jour, et rangement dans alertes/jour. Appelée par la base 3 fois par jour (POST /veille).
 // Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
 // automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
+import { societeExclue } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
@@ -198,6 +199,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
     const k = o.entreprise ? cleSocTitre(o) : o.url; if (cles.has(k)) continue;
     const txt = norm(o.titre + " " + o.description);
     if (eviter.some((e) => contient(txt, e))) continue;
+    if (societeExclue(profil, o)) continue;
     const type = typeContrat(o);
     if (type && contrats.length && !contrats.includes(type)) continue;
     if (fiche.tempsPartiel === true && tempsPleinSeul(o)) continue;
@@ -242,11 +244,11 @@ const versAlerte = (o) => ({ url: o.url, titre: o.titre, entreprise: o.entrepris
   description: String(o.description || "").slice(0, 3500), recherche: o.recherche, auto: true, veille: true, score: o.score, verdict: o.score >= 75 ? "fonce" : o.score >= 50 ? "tente" : "bof",
   mode: o.mode, pourquoi: o.pourquoi, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...(o.siteCarriere ? { siteCarriere: true } : {}), ...(o.groupe ? { groupe: o.groupe } : {}) });
 
-export function fusionner(alertes, nouvelles, cands, { lues, maintenant = new Date() }) {
+export function fusionner(alertes, nouvelles, cands, { lues, maintenant = new Date(), profil = {} }) {
   const vus = alertes.vus || [], non = new Set(vus);
   const limite = new Date(maintenant.getTime() - FRAICHEUR_JOURS * 864e5).toISOString().slice(0, 10);
   const urls = new Set(nouvelles.map((o) => o.url));
-  const anciennes = (alertes.offres || []).filter((o) => !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
+  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
   const offres = limiterGroupes([...nouvelles, ...anciennes], occupes(cands, maintenant)).slice(0, MAX_OFFRES);
   const trouvees = offres.filter((o) => urls.has(o.url)).length;
   return { ...alertes, date: maintenant.toISOString().slice(0, 10), offres, vus: vus.slice(-400),
@@ -345,7 +347,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const fin = choixDe(F);
   if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
-  const doc = fusionner(frais, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant });
+  const doc = fusionner(frais, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
   if (w?.error) throw new Error("écriture : " + w.error.message);
   return { trouvees: garder.length, notees, ia, coutUsd: cout(usage, NOTEUR), jetons: usage, sources: lues, echecs };

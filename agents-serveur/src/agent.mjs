@@ -104,6 +104,9 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (r?.usage) { const j = (parModele[MODELE_SITE] ||= { e: 0, s: 0, cl: 0, ce: 0 }); for (const k of ["e", "s", "cl", "ce"]) j[k] += r.usage[k]; recherches += r.recherches; }
     const trouve = !!r?.trouve && !siteSansRobot(r.url) && !siteACompte(r.url);
     if (!trouve && interdit) return fin("bloquee", "toi", pourToi(r?.raison), lien);
+    // 26/12/2026 : l'employeur retrouvé est une entreprise exclue par la personne : on ne l'ouvre pas
+    const exclue = trouve && t.exclue ? t.exclue(r.societe) : "";
+    if (exclue) return fin("bloquee", "exclue", `Exclue par toi (${exclue}) : rien n'est envoyé à cette entreprise.`, lien);
     if (trouve) {
       employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
       lien = r.url;

@@ -5,6 +5,7 @@
 // La candidature arrive dans l'appli « À envoyer », marquée coachplus.auto : l'appli fabrique les PDF et la confie
 // à l'agent, qui l'envoie. Jamais d'offre au hasard : s'il n'y en a pas assez à 50 %, il en envoie moins.
 
+import { societeExclue } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
@@ -183,7 +184,7 @@ export function choixDe(L) {
   return {
     profil, gardees,
     arrete: agentArrete(profil) || (profil.veille && profil.veille.active === false ? "veille" : ""),
-    refusee: (o) => non.has(o.url) || non.has(cleAppli(o)),
+    refusee: (o) => non.has(o.url) || non.has(cleAppli(o)) || !!societeExclue(profil, o),
     sansEnvoi: mode === "douce" || mode === "oeil",   // veille douce, « je garde un œil » : rien ne part tout seul
     valider: !!envois.valider,                        // « Me demander un dernier OK avant chaque envoi »
   };

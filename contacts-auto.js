@@ -114,7 +114,7 @@
       if (vus.has(f.cle)) continue; // ajouté puis supprimé à la main : on ne le remet pas
       const depuis = f.quoi === "appel" ? "Ajouté automatiquement : appel" : f.quoi === "entretien" ? "Ajouté automatiquement : entretien" : f.quoi === "mail" ? "Ajouté automatiquement : mail reçu" : "Ajouté automatiquement depuis la candidature";
       creer.push({ cle: f.cle, data: {
-        nom: f.nom, entreprise: f.entreprise, role: f.role, type: typeDe(f.role, f.src), priorite: "normale",
+        nom: f.nom, entreprise: f.entreprise, ...(f.entreprise || !f.candidature ? {} : { candId: f.candidature }), role: f.role, type: typeDe(f.role, f.src), priorite: "normale",
         etape: f.avenir ? "rdv" : "repondu", telephone: f.telephone, email: f.email, linkedin: "",
         canal: f.quoi === "appel" ? "Téléphone" : f.quoi === "entretien" ? "Entretien" : f.quoi === "mail" || f.email ? "E-mail" : "Candidature",
         prochaineAction: "", dernierEchange: f.quand && f.quand <= today ? f.quand : today, notes: f.src === "entretien" && f.quand ? (f.quoi === "appel" ? "Appel" : "Entretien") + (f.avenir ? " prévu" : "") + " le " + f.quand.split("-").reverse().join("/") : "", candidature: f.candidature, auto: true,
@@ -143,7 +143,7 @@
       for (const x of completer) await st.db.collection("contacts").doc(x.id).set({ ...x.patch, updatedAt: now }, { merge: true });
       for (const x of creer) await st.db.collection("contacts").doc().set({ ...x.data, createdAt: now, updatedAt: now });
       if (cles.length) await st.db.doc("reseau/auto").set({ cles: [...new Set([...vus, ...cles])], updatedAt: now });
-      if (creer.length && typeof window.toast === "function") window.toast(creer.length === 1 ? `${creer[0].data.nom} ajouté à ton réseau` : `${creer.length} nouveaux contacts ajoutés à ton réseau`);
+      if (creer.length && typeof window.toast === "function") window.toast(creer.length === 1 ? `Contact ajouté : ${creer[0].data.nom}` : `${creer.length} nouveaux contacts ajoutés à ton réseau`);
     } catch {} finally { tourne = false; }
   }
   window.jbContactsAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(passe, 3000); };

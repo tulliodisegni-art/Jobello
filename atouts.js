@@ -69,7 +69,7 @@
     const rc = typeof reconversion === "function" ? reconversion() : null;
     if (rc) return { reco: true, titre: recoPhrase(rc), ans: "", nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
     const titre = String(p.titre || (p.postes || [])[0] || "").split(/\s*[·|,;]\s*/)[0].trim();
-    const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
+    const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (/moins d/i.test(f.experience || "") ? [] : String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
     return { titre, ans, nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
   };
   // Le mot qui décrit le métier, pour chercher le futur responsable (« responsable essais », « responsable bureau d'études »…)
@@ -251,6 +251,8 @@
     if (!od.description && o.statut) { const L = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])]; const og = L.find((x) => (o.lien && x.url === o.lien) || offerKey(x) === offerKey(o)); if (og) od = { ...o, titre: og.titre, description: og.description }; }
     const sansDiplome = diplomeManque(od);
     if (sansDiplome) n = Math.min(n, 2);
+    const sansVoiture = window.jobelloExigeVoiture?.(od);
+    if (sansVoiture) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
     // Ce qui ferait monter tes chances, le levier le plus fort d'abord (tournures sans il/elle : on ne devine pas le genre d'un contact)
     let conseil;
@@ -260,7 +262,7 @@
       else if (F === 0) conseil = o.statut === "relancee" ? "Tu as déjà relancé : garde-la en tête, mais mise surtout sur tes nouvelles candidatures." : "Relance une fois, puis mise surtout sur tes nouvelles candidatures.";
       else if (lien === 2) conseil = `Dès que ${pre} accepte ton invitation, demande-lui de glisser un mot à l'équipe qui recrute.`;
       else if (lien === 1) conseil = `Invite ${pre} sur LinkedIn : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
-      else if (mode !== "prestataire") conseil = `Écris à une personne de chez ${ent || "eux"} : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
+      else if (mode !== "prestataire" && !window.jobelloExclue?.(o)) conseil = `Écris à une personne de chez ${ent || "eux"} : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
       else conseil = "Laisse-leur quelques jours, puis relance si tu n'as pas de nouvelles.";
     }
     else if (A <= 1) conseil = "Garde ton énergie pour les offres mieux notées, sauf si cette société t'attire vraiment.";
@@ -272,7 +274,9 @@
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
     if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; if (!sent) conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
     if (partiel) { At = "Annonce à temps partiel. " + At; if (!sent) conseil = "Avant de postuler, vérifie que les heures proposées te conviennent."; }
+    if (window.jobelloExclue?.(o)) conseil = "C'est une entreprise que tu as exclue : Jobolino ne la contacte pas.";
     if (sansDiplome) { At = "Diplôme demandé, et ta fiche ne le mentionne pas. " + At; if (!sent) conseil = "Diplôme demandé : si tu l'as, ajoute-le dans « Ma fiche ». Sinon, vérifie qu'on peut postuler sans."; }
+    if (sansVoiture) { At = "Annonce qui demande une voiture, et tu n'en as pas. " + At; if (!sent) conseil = "Voiture demandée : vérifie le trajet avant de postuler."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }
   const dots = (k) => `<span class="ch-dots" aria-label="${k} sur 4">${[1, 2, 3, 4].map((i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</span>`;
@@ -308,9 +312,9 @@
   function messages(x) {
     const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
     const low = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
-    const qui = [low(m.titre), m.ans && `${m.ans} ans d'expérience`].filter(Boolean).join(", ");
+    const qui = [low(m.titre), m.ans && `${m.ans} an${m.ans > 1 ? "s" : ""} d'expérience`].filter(Boolean).join(", ");
     const jeSuis = qui ? `Je suis ${qui}.` : "";
-    const quiCourt = m.reco ? "en reconversion" : low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} ans)` : ""}.` : "";
+    const quiCourt = m.reco ? "en reconversion" : low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} an${m.ans > 1 ? "s" : ""})` : ""}.` : "";
     const sig = m.prenom || "";
     // Une invitation tient en 200 caractères : on essaie la version complète, puis des versions plus courtes, sans jamais couper une phrase
     const inv = (f) => {
@@ -373,7 +377,7 @@
       const brief = sh.querySelector(".brief"); if (!brief) return r;
       // 17/12 : fiche rangée en tiroirs : « Mes chances » va dans « Préparer l'entretien », « Qui contacter » dans « Le poste et la société »
       const poser = (sel, html) => { const el = sh.querySelector(sel); if (el) el.insertAdjacentHTML("beforeend", html); else brief.insertAdjacentHTML("afterend", html); };
-      if (avecChances(c)) {
+      if (avecChances(c) && !window.jobelloExclue?.(c)) {
         const ch = chances(c);
         brief.querySelector(".fiche-acts") ? brief.querySelector(".fiche-acts").insertAdjacentHTML("beforebegin", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`)
           : brief.insertAdjacentHTML("beforeend", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`);
@@ -444,7 +448,7 @@
     const P = [];
     if (S.entretiens) P.push(`${pl(S.entretiens, "entretien")} cette semaine : c'est exactement ce que tes envois devaient produire.`);
     if (S.envois >= OBJ_ENVOIS) P.push(`${pl(S.envois, "candidature envoyée", "candidatures envoyées")} : c'est un très bon rythme, pas besoin d'en faire plus.`);
-    else if (S.envois && moy && S.envois >= moy) P.push(`${pl(S.envois, "envoi")}, au-dessus de ton rythme habituel (${String(moy).replace(".", ",")} par semaine).`);
+    else if (S.envois && moy && S.envois > moy) P.push(`${pl(S.envois, "envoi")}, au-dessus de ton rythme habituel (${String(moy).replace(".", ",")} par semaine).`);
     else if (S.envois) P.push(`${pl(S.envois, "envoi")} pour l'instant. Mieux vaut quelques dossiers soignés que beaucoup d'envois à la chaîne.`);
     else if (jour <= 1) P.push("La semaine commence : deux ou trois candidatures soignées suffisent pour avancer.");
     else P.push("Pas encore d'envoi cette semaine. Une seule candidature bien ciblée aujourd'hui, et la semaine est lancée.");

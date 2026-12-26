@@ -14,50 +14,64 @@
     { k: "envoi", g: "Candidatures", ic: "✉️", c: "var(--s-sent)", t: "Candidatures à envoyer", d: "Le matin, quand un dossier est prêt mais pas encore envoyé, ou qu'une réponse à un mail attend." },
     { k: "dossier", g: "Candidatures", ic: "🗂️", c: "#d9a21b", t: "Dossiers à finir", d: "Le matin, quand une candidature n'a pas encore son CV ni sa lettre." },
     { k: "relance", g: "Candidatures", ic: "🔔", c: "var(--s-follow)", t: "Relances", d: "Le matin du jour où il faut relancer une société ou passer par un contact." },
+    { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
+    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ton essai Coach+, puis quand c'est terminé." },
     { k: "entretien", g: "Entretiens", ic: "📅", c: "var(--s-interview)", t: "Rappels d'entretien", d: "La veille à 19 h, puis 1 h avant, avec le lien visio ou l'adresse." },
     { k: "apres", g: "Entretiens", ic: "💬", c: "#e0559b", t: "Après l'entretien", d: "Une heure après un entretien au téléphone, en visio ou sur place : comment ça s'est passé ?" },
     { k: "merci", g: "Entretiens", ic: "🙏", c: "var(--s-offer)", t: "Remerciement", d: "Le lendemain matin, si le mail de remerciement n'est pas encore parti." },
     { k: "offres", g: "Offres", ic: "🔎", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
-    { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
-    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ton essai Coach+, puis quand c'est terminé." },
     { k: "reseau", g: "Réseau", ic: "🤝", c: "#0a66c2", t: "Messages LinkedIn", d: "Le matin, quand des messages à ton réseau sont prévus.", off: true },
   ];
   const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau", "coachplus"]; // "offres" vient du serveur
-  const prefs = () => { const p = ls.get("notifPrefs", {}), o = {}; KINDS.forEach((x) => (o[x.k] = p[x.k] ?? !x.off)); return o; };
+  const prefs = () => { const p = ls.get("notifPrefs", {}), o = {}; KINDS.forEach((x) => (o[x.k] = p[x.k] ?? !x.off)); o.discret = !!ls.get("notifDiscret", false); return o; }; // « discret » : lu par supabase/mode-discret.sql
+  /* 26/12/2026 : « Mode discret » est rangé dans le profil synchronisé (profil/main) : un 2e appareil ne réécrit plus les rappels
+     avec les noms. La copie de cet appareil (notifDiscret) suit le profil ; elle sert au widget et à l'écran des Réglages. */
+  let discretEnvoye = false;
+  function majDiscret() {
+    const v = state.profil && state.profil.notifDiscret;
+    if (typeof v === "boolean") {
+      if (v !== !!ls.get("notifDiscret", false)) { ls.set("notifDiscret", v); lastHash = ""; currentSub().then((s) => s && enregistrer(s)).catch(() => {}); }
+    } else if (!discretEnvoye && state.loaded && state.profil && state.db && ls.get("notifDiscret", false)) { discretEnvoye = true; saveProfil({ notifDiscret: true }, false); }
+  }
   const heure = () => ls.get("notifHeure", "09:00");
 
   /* ---------- Calcul des rappels à venir ---------- */
   const at = (iso, hhmm, plusMin = 0) => { const [h, m] = String(hhmm || "09:00").split(":").map(Number); const d = new Date(iso + "T00:00:00"); d.setHours(h || 0, (m || 0) + plusMin, 0, 0); return d; };
   const typeOf = (c) => { const t = String(c.typeEntretien || "").toLowerCase(); return /t[ée]l[ée]phone/.test(t) ? { adj: "téléphonique", nom: "cet entretien téléphonique" } : /visio|teams|zoom|meet|webex/.test(t) || c.lienVisio ? { adj: "en visio", nom: "cet entretien en visio" } : /place|physique|locaux/.test(t) || c.lieuEntretien ? { adj: "sur place", nom: "cet entretien sur place" } : { adj: "", nom: "cet entretien" }; };
   const hh = (h) => String(h).replace(/^0(\d)/, "$1").replace(":", " h ").replace(/ h 00$/, " h");
-  const names = (l, f = (c) => c.entreprise || "?") => { const n = [...new Set(l.map(f))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? ` et ${n.length - 3} autre${n.length > 4 ? "s" : ""}` : ""); };
+  const names = (l, f = (c) => c.entreprise || "l'offre partagée") => { const n = [...new Set(l.map(f))]; return n.slice(0, 3).join(", ") + (n.length > 3 ? ` et ${n.length - 3} autre${n.length > 4 ? "s" : ""}` : ""); };
   const link = (c, t) => `./?ouvrir=${encodeURIComponent(c.id)}${t ? "&tache=" + t : ""}`;
 
   function planifier() {
     const now = Date.now(), today = todayISO(), H = heure(), items = [];
-    const add = (kind, key, date, title, body, url) => { if (date.getTime() > now + 30000) items.push({ kind, key, send_at: date.toISOString(), title, body: body || "", url: url || "./" }); };
+    // « Mode discret » (Réglages) : le titre « cache » remplace le texte, sans société ni nom (l'écran verrouillé est lisible par d'autres)
+    majDiscret();
+    const discret = !!ls.get("notifDiscret", false);
+    const add = (kind, key, date, title, body, url, cache) => { if (date.getTime() > now + 30000) items.push({ kind, key, send_at: date.toISOString(), title: discret && cache ? cache : title, body: discret && cache ? "" : body || "", url: url || "./" }); };
     const first = at(today, H).getTime() > now ? today : addDays(today, 1);
     const mornings = (n) => Array.from({ length: n }, (_, i) => addDays(first, i));
-    const cands = (state.cands || []).filter((c) => !archivedCand(c));
+    // 26/12/2026 : entreprise exclue après coup (employeur actuel…) : plus de rappel pour postuler, relancer ou remercier
+    const exc = (c) => !!(window.jobelloExclue && window.jobelloExclue(c));
+    const cands = (state.cands || []).filter((c) => !archivedCand(c) && !exc(c));
     const actif = (c) => c.decision !== "stop" && c.decision !== "pause";
 
     // Candidatures prêtes à envoyer, réponses à envoyer
     // (une candidature confiée à Claude n'est plus « prête à envoyer » : on demande une fois si elle est partie)
-    const lancees = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && c.claudeLe);
-    if (lancees.length) add("envoi", "lancee:" + first, at(first, H), lancees.length === 1 ? `Ta candidature chez ${lancees[0].entreprise || "?"} est partie ?` : `${lancees.length} candidatures lancées avec Claude`,
-      lancees.length === 1 ? "Tu l'as lancée avec Claude. Si elle est partie, touche « C'est envoyé » sur sa fiche." : `${names(lancees)} : tu les as lancées avec Claude. Touche « C'est envoyé » sur celles qui sont parties.`, lancees.length === 1 ? link(lancees[0]) : "./#accueil");
-    const pretes = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && (c.cv || c.lettre) && !c.claudeLe);
+    const lancees = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && c.claudeLe && !tenuParAgent(c));
+    if (lancees.length) add("envoi", "lancee:" + first, at(first, H), lancees.length === 1 ? lancees[0].entreprise ? `Ta candidature chez ${lancees[0].entreprise} est partie ?` : "Ta candidature à l'offre partagée est partie ?" : `${lancees.length} candidatures lancées avec Claude`,
+      lancees.length === 1 ? "Tu l'as lancée avec Claude. Si elle est partie, touche « C'est envoyé » sur sa fiche." : `${names(lancees)} : tu les as lancées avec Claude. Touche « C'est envoyé » sur celles qui sont parties.`, lancees.length === 1 ? link(lancees[0]) : "./#accueil", "Une candidature est-elle partie ?");
+    const pretes = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && (c.cv || c.lettre) && !c.claudeLe && !c.annonceNonLue && !tenuParAgent(c));
     const reps = cands.filter((c) => c.reponseMail && !c.reponseMail.envoye && !(typeof repAuto === "function" && repAuto(c.reponseMail)));
     if (pretes.length || reps.length) mornings(3).forEach((d, i) => {
       const seul = pretes.length + reps.length === 1 ? (pretes[0] || reps[0]) : null;
-      add("envoi", "envoi:" + d, at(d, H), seul ? (reps.length ? `Réponds à ${seul.entreprise || "la société"}` : `Ta candidature chez ${seul.entreprise || "?"} est prête`) : `${pretes.length + reps.length} envois t'attendent`,
+      add("envoi", "envoi:" + d, at(d, H), seul ? (reps.length ? `Réponds à ${seul.entreprise || "la société"}` : seul.entreprise ? `Ta candidature chez ${seul.entreprise} est prête` : "Ta candidature à l'offre partagée est prête") : `${pretes.length + reps.length} envois t'attendent`,
         [reps.length && `Réponse prête pour ${names(reps)}.`, pretes.length && `Dossier prêt : ${names(pretes)}.`, i ? "Toujours en attente : un petit envoi aujourd'hui ?" : "Il ne reste qu'à l'envoyer."].filter(Boolean).join("\n"),
-        seul ? link(seul) : "./#candidatures");
+        seul ? link(seul) : "./#candidatures", "Une candidature t'attend");
     });
     // Dossiers à finir
-    const afaire = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && !c.cv && !c.lettre && !c.claudeLe);
-    if (afaire.length) mornings(2).forEach((d) => add("dossier", "dossier:" + d, at(d, H, 1), afaire.length === 1 ? `Le dossier ${afaire[0].entreprise || ""} est à finir` : `${afaire.length} dossiers à finir`,
-      `${names(afaire)} : choisis le CV et la lettre, Claude t'aide à les adapter.`, afaire.length === 1 ? link(afaire[0]) : "./#candidatures"));
+    const afaire = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && (c.annonceNonLue || (!c.cv && !c.lettre)) && !c.claudeLe && !tenuParAgent(c));
+    if (afaire.length) mornings(2).forEach((d) => add("dossier", "dossier:" + d, at(d, H, 1), afaire.length === 1 ? afaire[0].entreprise ? `Le dossier ${afaire[0].entreprise} est à finir` : "Le dossier de l'offre partagée est à finir" : `${afaire.length} dossiers à finir`,
+      `${names(afaire)} : choisis le CV et la lettre, Claude t'aide à les adapter.`, afaire.length === 1 ? link(afaire[0]) : "./#candidatures", "Un dossier à finir"));
     // Relances (par toi ou via un contact), jour par jour sur deux semaines
     for (let i = 0; i < 14; i++) {
       const d = addDays(first, i), l = [];
@@ -67,25 +81,32 @@
         if (due && (i === 0 ? due <= d : due === d)) l.push({ c, pc });
       });
       if (l.length) add("relance", "relance:" + d, at(d, H, 2), l.length === 1 ? `Relance ${l[0].c.entreprise || "la société"} aujourd'hui` : `${l.length} relances aujourd'hui`,
-        l.length === 1 ? (l[0].pc ? `Via ${l[0].pc.nom || "ton contact"}. ` : "") + "Le message de relance est prêt dans Jobolino." : `${names(l.map((x) => x.c))}. Les messages sont prêts dans Jobolino.`, l.length === 1 ? link(l[0].c) : "./#accueil");
+        l.length === 1 ? (l[0].pc ? `Via ${l[0].pc.nom || "ton contact"}. ` : "") + "Le message de relance est prêt dans Jobolino." : `${names(l.map((x) => x.c))}. Les messages sont prêts dans Jobolino.`, l.length === 1 ? link(l[0].c) : "./#accueil", "Une relance à faire aujourd'hui");
     }
     // Entretiens : la veille, 1 h avant, après, puis le remerciement
-    cands.forEach((c) => {
+    // un rendez-vous déjà pris reste rappelé, même si l'entreprise a été exclue depuis ; pas le remerciement
+    (state.cands || []).filter((c) => !archivedCand(c)).forEach((c) => {
       if (!c.dateEntretien || c.dateEntretien < addDays(today, -1)) return;
       const d = c.dateEntretien, h = /^\d{1,2}:\d{2}$/.test(c.heureEntretien || "") ? c.heureEntretien : "", ty = typeOf(c), e = c.entreprise || "la société", id = `${c.id}:${d}${h}`;
       const deja = (c.entretiens || []).some((x) => x.date === d);
       const ou = c.lieuEntretien ? `📍 ${c.lieuEntretien}` : c.lienVisio ? "Le lien de la visio est dans Jobolino." : "";
       add("entretien", "ent-veille:" + id, at(addDays(d, -1), "19:00"), `Demain : entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`,
-        [`${h ? "À " + hh(h) : "Heure à confirmer"}${c.avecQui ? " avec " + c.avecQui : ""}.`, ou, "Ton antisèche t'attend dans Jobolino."].filter(Boolean).join("\n"), link(c, "antiseche"));
+        [`${h ? "À " + hh(h) : "Heure à confirmer"}${c.avecQui ? " avec " + c.avecQui : ""}.`, ou, "Ton antisèche t'attend dans Jobolino."].filter(Boolean).join("\n"), link(c, "antiseche"), "Rappel d'entretien demain" + (h ? " à " + hh(h) : ""));
       add("entretien", "ent-avant:" + id, h ? at(d, h, -60) : at(d, "08:00"), `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e} ${h ? "à " + hh(h) : "aujourd'hui"}`,
-        [c.poste, ou || "Bonne chance !"].filter(Boolean).join("\n"), link(c, "antiseche"));
+        [c.poste, ou || "Bonne chance !"].filter(Boolean).join("\n"), link(c, "antiseche"), "Rappel d'entretien " + (h ? "à " + hh(h) : "aujourd'hui"));
       // le matin même, l'antisèche, si l'entretien est assez tard dans la journée
       if (h && at(d, h).getTime() - at(d, H).getTime() >= 3 * 3600000) add("entretien", "ent-matin:" + id, at(d, H), `Ton antisèche pour ${e}`,
-        `Entretien ${ty.adj ? ty.adj + " " : ""}à ${hh(h)}. L'essentiel à relire en 2 minutes.`, link(c, "antiseche"));
+        `Entretien ${ty.adj ? ty.adj + " " : ""}à ${hh(h)}. L'essentiel à relire en 2 minutes.`, link(c, "antiseche"), `Entretien aujourd'hui à ${hh(h)}`);
       if (!deja) add("apres", "apres:" + id, h ? at(d, h, 120) : at(d, "18:30"), `Alors, ${ty.nom} chez ${e} ?`,
-        "Note comment ça s'est passé et ce qui suit, tant que c'est frais.", link(c, "suite"));
-      if (!c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
-        "Un mail de remerciement court fait la différence. Il est prêt dans Jobolino.", link(c));
+        "Note comment ça s'est passé et ce qui suit, tant que c'est frais.", link(c, "suite"), "Comment s'est passé ton entretien ?");
+      if (!exc(c) && !c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
+        "Un mail de remerciement court fait la différence. Il est prêt dans Jobolino.", link(c), "Un remerciement à envoyer");
+    });
+    // Offre reçue avec une date limite : rappel la veille
+    cands.forEach((c) => {
+      const l = limiteOffre(c);
+      if (l) add("envoi", `limite:${c.id}:${l}`, at(addDays(l, -1), H), c.entreprise ? `Demain : dernier jour pour répondre à ${c.entreprise}` : "Demain : dernier jour pour répondre à l'offre",
+        `La réponse est attendue avant le ${jourMois(l)}.`, link(c), "Demain : dernier jour pour répondre à une offre");
     });
     // Bilan du lundi : la semaine passée et celle qui commence
     const lundi = mornings(8).find((d) => new Date(d + "T12:00:00").getDay() === 1);
@@ -93,17 +114,17 @@
       const avant = addDays(lundi, -7), dans = (x) => x && x >= avant && x < lundi, sem = (x) => x && x >= lundi && x <= addDays(lundi, 6);
       const tous = state.cands || [], pl = (n, a, b) => `${n} ${n > 1 ? b || a + "s" : a}`;
       const env = tous.filter((c) => dans(c.dateEnvoi)).length, rep = tous.filter((c) => dans(c.dateReponse)).length;
-      const entP = tous.filter((c) => (c.entretiens || []).some((x) => dans(x.date)) || dans(c.dateEntretien)).length;
+      const entP = tous.filter((c) => (c.entretiens || []).some((x) => dans(x.date)) || (dans(c.dateEntretien) && !entretienAnnule(c))).length;
       const rel = cands.filter((c) => { const pc = viaContact(c), due = pc ? actif(c) && pc.prochaineAction : ownRelance(c) ? c.prochaineRelance : ""; return due && due <= addDays(lundi, 6); }).length;
-      const entS = cands.filter((c) => sem(c.dateEntretien)).length, aEnv = cands.filter((c) => c.statut === "a_envoyer" && actif(c)).length;
+      const entS = cands.filter((c) => sem(c.dateEntretien) && !["refus", "abandon"].includes(c.statut)).length, aEnv = cands.filter((c) => c.statut === "a_envoyer" && actif(c) && !tenuParAgent(c)).length;
       const passe = env || rep || entP ? `La semaine dernière : ${[env && pl(env, "envoyée"), rep && pl(rep, "réponse"), entP && pl(entP, "entretien")].filter(Boolean).join(", ")}.` : "La semaine dernière a été calme côté candidatures.";
       const futur = rel || entS || aEnv ? `Cette semaine : ${[entS && pl(entS, "entretien"), rel && pl(rel, "relance"), aEnv && pl(aEnv, "dossier") + " à envoyer"].filter(Boolean).join(", ")}.` : "Cette semaine : rien d'urgent, c'est le moment de repérer de nouvelles offres.";
       add("bilan", "bilan:" + lundi, at(lundi, H, 5), env >= 3 ? "Belle semaine, on continue ?" : "Ta semaine en bref", passe + "\n" + futur, "./#accueil");
     }
     // Réseau LinkedIn
     for (let i = 0; i < 7; i++) {
-      const d = addDays(first, i), l = (state.contacts || []).filter((p) => p.prochaineAction && (i === 0 ? p.prochaineAction <= d : p.prochaineAction === d) && contactDue({ ...p, prochaineAction: "0000-00-00" }));
-      if (l.length) add("reseau", "reseau:" + d, at(d, H, 4), l.length === 1 ? `Un message LinkedIn à envoyer` : `${l.length} messages LinkedIn à envoyer`, names(l, (p) => p.nom || p.entreprise || "Contact"), "./#contacts");
+      const d = addDays(first, i), l = (state.contacts || []).filter((p) => !exc(p) && p.prochaineAction && (i === 0 ? p.prochaineAction <= d : p.prochaineAction === d) && contactDue({ ...p, prochaineAction: "0000-00-00" }));
+      if (l.length) add("reseau", "reseau:" + d, at(d, H, 4), l.length === 1 ? `Un message LinkedIn à envoyer` : `${l.length} messages LinkedIn à envoyer`, names(l, (p) => p.nom || p.entreprise || "Contact"), "./#contacts", "Un message LinkedIn à envoyer");
     }
     // Coach+ : 3 jours avant la fin du pass, puis le lendemain de la fin
     const fin = window.jobelloCoachPlusFin && window.jobelloCoachPlusFin();
@@ -133,7 +154,7 @@
   let timerP = 0;
   const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); if (window.JB_NATIVE) { clearTimeout(timerP); timerP = setTimeout(() => proposer().catch(() => {}), 4000); } };
   const _render = render;
-  render = function () { const r = _render.apply(this, arguments); programmer(); return r; };
+  render = function () { majDiscret(); const r = _render.apply(this, arguments); programmer(); return r; };
   // 25/12/2026 (audit externe) : appli mise de côté juste après un changement (entretien ou fiche supprimés) : les rappels du serveur suivent tout de suite
   document.addEventListener("visibilitychange", () => { if (!document.hidden) programmer(); else if (timer) { clearTimeout(timer); timer = 0; syncNow().catch(() => {}); } });
 
@@ -226,6 +247,12 @@
     if (sub) await Promise.all([s && s.sb.from("push_subs").delete().eq("endpoint", sub.endpoint), sub.unsubscribe().catch(() => {})]);
     ls.set("notifOn", false); ls.set("notifJeton", ""); ls.set("notifCoupe", true); hasSubs = null;
   }
+  // « Mode discret » : la liste des rappels repart, et le serveur le sait pour ses propres notifications
+  window.jobelloDiscret = async (v) => {
+    ls.set("notifDiscret", !!v); lastHash = ""; programmer();
+    if (state.db) saveProfil({ notifDiscret: !!v }, v ? "Mode discret activé" : "Mode discret désactivé");
+    try { const sub = await currentSub(); if (sub) await enregistrer(sub); } catch (e) {}
+  };
   window.jbNotifsCouper = couper; // déconnexion et suppression du compte (sync.js)
   // l'abonnement d'un appareil peut changer tout seul : on le remet à jour à chaque ouverture
   addEventListener("load", () => setTimeout(async () => { try { if (window.JB_NATIVE) await natifAuDemarrage(); else if (ls.get("notifOn", false) && Notification.permission === "granted") { await window.jobelloReady; const sub = await currentSub(); if (sub) await enregistrer(sub); } } catch (e) {} majCloche(); }, 3000));

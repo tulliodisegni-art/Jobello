@@ -198,8 +198,8 @@ ${d.contenu}`);
     if (!el) { anchor.insertAdjacentHTML("beforebegin", `<div class="panel" id="pc-panel"></div>`); el = document.getElementById("pc-panel"); }
     const all = (state.profil?.kit || {}).experiences || [];
     const L = all.map((x, i) => [x, i]).filter(([x]) => x && (x.contrat === "Stage" || x.contrat === "Alternance"));
-    el.innerHTML = `<h2 style="margin:0">Stages et alternances</h2>
-      <p class="muted" style="margin:2px 0 0;font-size:.875rem">Remplis tes périodes de stage et d'alternance : elles s'ajoutent toutes seules à tes CV pas encore envoyés, et tes prochaines lettres en parlent.</p>
+    el.innerHTML = `<h2 style="margin:0">Stages et alternances déjà faits</h2>
+      <p class="muted" style="margin:2px 0 0;font-size:.875rem">Ajoute les stages et alternances que tu as déjà faits : ils s'ajoutent tout seuls à tes CV pas encore envoyés, et tes prochaines lettres en parlent.</p>
       ${L.length ? `<div class="pc-list">${L.map(([x, i]) => `<div class="pc-it"><span class="pc-tag">${esc(x.contrat)}</span><div><b>${esc(x.poste || "")}</b><span class="muted">${esc([[x.societe, x.ville].filter(Boolean).join(", "), datesTxt(x, false)].filter(Boolean).join(" · "))}</span></div><button type="button" class="small ghost" data-pc-edit="${i}">Modifier</button></div>`).join("")}</div>` : ""}
       <div class="row" style="margin-top:10px"><button type="button" class="small${L.length ? "" : " primary"}" data-pc-add>Ajouter un stage ou une alternance</button></div>`;
   }

@@ -5,6 +5,7 @@
 //   recruteur, remerciement, candidature par e-mail. Le texte validé part tel quel. Rien d'autre, jamais.
 // Le jeton Google est chiffré (même clé que les connexions gardées) : la base ne garde qu'un texte illisible.
 
+import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
@@ -311,6 +312,19 @@ async function ecrireCand(sb, owner, c) {
   const { error } = await sb.from("docs").upsert({ owner, path: "candidatures/" + id, col: "candidatures", data, updated_at: data.updatedAt });
   if (error) throw error;
 }
+// Réserve un envoi : écrit la marque « en cours » SEULEMENT si la validation est toujours là dans la base.
+// Une annulation arrivée entre la lecture et cette écriture n'est jamais écrasée, et rien ne part.
+async function reserver(sb, owner, c, champ, attendu) {
+  const { id, ...data } = c;
+  data.updatedAt = new Date().toISOString();
+  let q = sb.from("docs").update({ data, updated_at: data.updatedAt }).eq("owner", owner).eq("path", "candidatures/" + id)
+    .eq(`data->${champ}->>valide`, "true");
+  // la réponse au recruteur n'a pas de statut : « en cours » s'y lit dans enCours (encore vide = attendu null)
+  q = attendu === null ? q.is(`data->${champ}->>enCours`, null).is(`data->${champ}->>envoye`, null) : q.eq(`data->${champ}->>statut`, attendu);
+  const { data: lignes, error } = await q.select("path");
+  if (error) throw error;
+  return lignes?.length === 1;
+}
 const nouvelId = () => crypto.randomBytes(12).toString("base64").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 18).padEnd(16, "0");
 const pousser = (sb, owner, key, title, body, url) => sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key, kind: "mails", send_at: new Date().toISOString(), title, body, url }, { onConflict: "user_id,app,key", ignoreDuplicates: true }).then(() => {}, () => {});
 
@@ -475,17 +489,33 @@ export function envoyerValides(sb, cp, g, gm, qui = {}) {
   FILES.set(g.owner, suite);
   return suite.finally(() => { if (FILES.get(g.owner) === suite) FILES.delete(g.owner); });
 }
+/* Entreprise exclue : tout mail en attente est retiré, avec la raison sur la fiche. Vrai = la fiche a changé. */
+function retenirExclue(c, nom) {
+  const raison = RAISON_EXCLUE(nom); let change = false;
+  const R = c.reponseMail, M = c.mailAuto, C = c.mailCandidature, D = c.dossierCompetences;
+  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; change = true; }
+  if (M?.valide === true && M.statut === "a_envoyer") { c.mailAuto = { ...M, statut: "annule", valide: false, raison }; change = true; }
+  if (C?.valide === true && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison }; change = true; }
+  if (D?.valide === true && D.statut === "reponse_validee") { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison }; change = true; }
+  if (change) c.historique = [...(c.historique || []), { date: today(), texte: raison }];
+  return change;
+}
 // Envoie ce que la personne a validé dans l'appli, EXACTEMENT tel quel (règle de Tullio du 17/12/2026)
 async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
   const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "candidatures")
     .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours),data->dossierCompetences->>statut.in.(reponse_validee,envoi_en_cours)");
   let n = 0; const faits = [];
+  // 26/12/2026 : avant tout mail, la liste des entreprises exclues ; profil illisible = rien ne part à ce passage
+  const profilExclus = await lireProfil(sb, g.owner);
+  if (profilExclus === null) return faits;
   for (const d of data || []) {
     if (n >= MAX_ENVOIS) break;
     const id = d.path.split("/")[1];
     const relire = async () => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", d.path).maybeSingle(); return x ? { ...x.data, id } : null; };
     let c = await relire(); if (!c) continue;
     const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
+    const exclue = societeExclue(profilExclus, c);
+    if (exclue) { if (retenirExclue(c, exclue)) await ecrireCand(sb, g.owner, c); continue; }
     const aVerifier = async (quoi, patch) => {
       Object.assign(c, patch); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
       await pousser(sb, g.owner, "a-verifier:" + id + ":" + today(), `À vérifier : ${c.entreprise || "une candidature"}`, A_VERIFIER, "./?ouvrir=" + id);
@@ -518,7 +548,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         // relue juste avant : un autre passage (ou l'appli) a pu la changer
         c = await relire(); const F = c?.reponseMail;
         if (!F || F.enCours || F.envoye || F.valide !== true || F.draft !== R.draft || F.a !== R.a) continue;
-        c.reponseMail = { ...F, enCours: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        c.reponseMail = { ...F, enCours: new Date().toISOString() };
+        if (!(await reserver(sb, g.owner, c, "reponseMail", null))) continue;
         const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
         const brut = mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" });
         tente = true; await gm.envoyer(brut, R.gmailThread || undefined);
@@ -548,7 +579,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       }
       let tente = false;
       try {
-        c.mailAuto = { ...M, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        c.mailAuto = { ...M, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
+        if (!(await reserver(sb, g.owner, c, "mailAuto", "a_envoyer"))) continue;
         const en = /^(dear|hello|hi)\b/i.test(M.texteVoulu.trim());
         const brut = mime({ a: M.a, objet: en ? `Thank you for our conversation, ${c.poste || ""}`.trim() : `Merci pour notre échange, ${c.poste || ""}`.trim(), texte: M.texteVoulu });
         tente = true; await gm.envoyer(brut);
@@ -572,7 +604,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
           if (!recent(D.enCoursLe)) await aVerifier("Dossier de compétences", { dossierCompetences: { ...D, statut: "reponse_a_valider", valide: false, raison: A_VERIFIER } });
           continue;
         }
-        c.dossierCompetences = { ...D, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        c.dossierCompetences = { ...D, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
+        if (!(await reserver(sb, g.owner, c, "dossierCompetences", "reponse_validee"))) continue;
         const en = /^(dear|hello|hi)\b/i.test(D.reponse.trim());
         const brut = mime({ a: D.a, objet: en ? "Re: Skills file completed" : "Re: Dossier de compétences complété", texte: D.reponse, enReponseA: D.messageId || "" });
         tente = true; await gm.envoyer(brut, D.gmailThread || undefined);
@@ -608,7 +641,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       try {
         c = await relire(); const F = c?.mailCandidature;
         if (!F || F.statut !== "valide" || F.valide !== true || F.envoyeLe || F.a !== C.a) continue;
-        c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c);
+        c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
+        if (!(await reserver(sb, g.owner, c, "mailCandidature", "valide"))) continue;
         const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
         const brut = mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj });
         tente = true; await gm.envoyer(brut);

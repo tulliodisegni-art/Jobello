@@ -151,7 +151,7 @@
   });
 
   /* ---------- 4. Pastille de la barre du bas ---------- */
-  const telephone = matchMedia("(max-width: 819px)");
+  const telephone = matchMedia(window.JB_NATIVE ? "all" : "(max-width: 819px)");
   function pastille() {
     const nav = document.getElementById("tabs"); if (!nav) return;
     let avant = null, p = null;

@@ -32,7 +32,7 @@
   document.head.insertAdjacentHTML("beforeend", `<style>${NU_CSS}</style>`);
   function nuance(court) {
     return `<div class="nu">
-      <div><b class="t">Dans les deux cas</b><ul><li>Tu swipes à droite : Claude de Jobolino prépare tout seul ton CV adapté et ta lettre, dans l'heure.</li><li>Tes comptes sur les sites d'emploi (Indeed, LinkedIn, sites carrière), c'est toi qui les crées, une fois, en cochant « Rester connecté ». Personne ne les crée à ta place.</li></ul></div>
+      <div><b class="t">Dans les deux cas</b><ul><li>Tu glisses à droite : Claude de Jobolino prépare tout seul ton CV adapté et ta lettre, dans l'heure.</li><li>Tes comptes sur les sites d'emploi (Indeed, LinkedIn, sites carrière), c'est toi qui les crées, une fois, en cochant « Rester connecté ». Personne ne les crée à ta place.</li></ul></div>
       <div><b class="t">Sans Claude Pro : gratuit, tu envoies en 1 minute</b><ul><li>Sur ton ordi, tu ouvres l'offre et tu touches le favori « Remplir avec Jobolino » : il remplit nom, e-mail, téléphone et message d'un coup.</li><li>Tu joins ton CV et ta lettre (déjà prêts en PDF) et tu cliques sur « Envoyer ».</li>${court ? "" : `<li>Sur certains sites (Workday, Taleo…), le favori ne remplit pas tout : les infos restent à copier depuis la fiche de l'offre.</li>`}</ul></div>
       <div class="pro"><b class="t">Avec ton Claude Pro : ça part tout seul</b><ul><li>Aux heures que tu choisis, ton Claude dans Chrome remplit chaque champ, joint les PDF et envoie, sur ton ordi. Rien à copier.</li><li>Tu n'interviens que s'il bloque : compte à créer, connexion expirée, code reçu par e-mail ou SMS, case de conditions.</li><li>Il faut ton abonnement Claude Pro (payé à Claude, pas à Jobolino), ton ordi allumé et Chrome ouvert.</li></ul></div></div>`;
   }
@@ -60,14 +60,14 @@
   const fermer = () => { if (!ov) return; ov.remove(); ov = null; unlockScroll(); };
   function corps() {
     const c = conf();
-    if (c.actif) return `<p class="fi-lead">C'est activé ✓ Ton Claude dans Chrome postule pour toi à ${esc((c.heures || []).join(", ") || "l'heure choisie")}. Swipe à droite : la candidature part au passage suivant.</p>
+    if (c.actif) return `<p class="fi-lead">C'est activé ✓ Ton Claude dans Chrome postule pour toi à ${esc((c.heures || []).join(", ") || "l'heure choisie")}. Une offre glissée à droite : la candidature part au passage suivant.</p>
       <h3>Pour que ça marche</h3><ul><li>Ton ordinateur allumé, Chrome ouvert, aux heures choisies.</li><li>Connecté à Jobolino et à tes sites d'emploi dans Chrome, en cochant « Rester connecté ».</li><li>Si Claude bloque sur une candidature, tu la retrouves sur l'accueil (« À toi de jouer ») : tu finis l'étape sur ton ordi puis tu touches « Réessayer ».</li></ul>
       <details><summary class="fi-note" style="cursor:pointer">Revoir la consigne</summary><textarea rows="10" readonly>${esc(consigne())}</textarea><div class="row"><button type="button" class="small" data-ec="copier">Copier la consigne</button></div></details>
       <div class="sheet-foot"><div class="row"><button type="button" class="ghost danger" data-ec="arreter">Arrêter l'envoi automatique</button><button type="button" class="primary" data-ec="fermer">OK</button></div></div>`;
-    if (etape === 0) return `<p class="fi-lead">Un bonus pour ceux qui ont déjà Claude Pro : tu swipes à droite et ta candidature part toute seule. C'est ton propre Claude qui la remplit, sur ton ordinateur, avec tes connexions.</p>
+    if (etape === 0) return `<p class="fi-lead">Un bonus pour ceux qui ont déjà Claude Pro : tu glisses à droite et ta candidature part toute seule. C'est ton propre Claude qui la remplit, sur ton ordinateur, avec tes connexions.</p>
       <p class="fi-note">Rien d'obligatoire. Voici ce qui change :</p>${nuance(true)}
       <h3>Comment ça marche</h3>
-      <ol><li><b>Tu swipes à droite</b> sur ton téléphone ou ton ordi.</li><li><b>Claude de Jobolino prépare ton dossier</b> dans l'heure : CV adapté et lettre, en PDF.</li><li><b>Aux heures que tu choisis, ton Claude dans Chrome</b> ouvre l'offre sur ton ordi, remplit le formulaire, joint ton CV et ta lettre, et envoie.</li><li><b>Jobolino la passe en « Envoyée »</b> et te rappelle quand relancer.</li></ol>
+      <ol><li><b>Tu glisses à droite</b> sur ton téléphone ou ton ordi.</li><li><b>Claude de Jobolino prépare ton dossier</b> dans l'heure : CV adapté et lettre, en PDF.</li><li><b>Aux heures que tu choisis, ton Claude dans Chrome</b> ouvre l'offre sur ton ordi, remplit le formulaire, joint ton CV et ta lettre, et envoie.</li><li><b>Jobolino la passe en « Envoyée »</b> et te rappelle quand relancer.</li></ol>
       <h3>Ce qu'il te faut</h3>
       <ul><li>Ton abonnement <b>Claude Pro</b> (ou plus). La version gratuite de Claude ne pilote pas Chrome.</li><li>Un <b>ordinateur avec Chrome</b>, allumé et Chrome ouvert aux heures choisies.</li><li>Être <b>connecté dans Chrome</b> à Jobolino et à tes sites d'emploi (Indeed, LinkedIn, sites carrière), en cochant « Rester connecté ».</li></ul>
       <h3>Ce que Claude ne fera jamais à ta place</h3>
@@ -88,7 +88,7 @@
   function draw() {
     if (!ov) return;
     ov.innerHTML = `<div class="sheet fi ec" role="dialog" aria-modal="true" aria-label="Envoi automatique">
-      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Bonus si tu as Claude Pro</span><h2>Envoi automatique après le swipe</h2></div><button type="button" class="ghost" data-ec="fermer">Fermer</button></div>
+      <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Bonus si tu as Claude Pro</span><h2>Envoi automatique après avoir glissé</h2></div><button type="button" class="ghost" data-ec="fermer">Fermer</button></div>
       ${corps()}</div>`;
   }
   function ouvrir() {

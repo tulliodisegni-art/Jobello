@@ -10,6 +10,7 @@
 //   SESSIONS_CLE            clé de chiffrement des connexions gardées (32 octets en base64 : openssl rand -base64 32)
 //   ADRESSE_PUBLIQUE        (facultatif) https://jobolino-agents.fly.dev, l'adresse que l'appli appelle pour « Prends la main »
 
+import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
 import { reglagesMails } from "./proprio.mjs";
@@ -158,6 +159,14 @@ async function traiterUne() {
     if (e5) console.error(`[${envoi_id}] finir (arrêt) :`, e5.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
+  // 26/12/2026 : entreprise exclue par la personne (son employeur actuel…) : rien ne part, jamais
+  const exclue = societeExclue(reglages.profil, { entreprise: c.entreprise, groupe: c.groupe, titre: c.poste, url: c.lienPostuler || c.envoi.lienOffre || c.lien });
+  if (exclue) {
+    const le = new Date().toISOString(), raison = RAISON_EXCLUE(exclue);
+    const { error: e10 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant: "valide", exclue: true, raison } }, p_histo: [{ date: today(), texte: raison }], p_suivi: { resultat: "annulee", action: "", raison: "entreprise exclue", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e10) console.error(`[${envoi_id}] finir (exclue) :`, e10.message);
+    await dir.fin(); dernierTravail = Date.now(); return true;
+  }
   if (decisionBloque(c.decision)) {
     const { error: e6 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: misEnPause(new Date().toISOString(), "valide"), p_histo: [{ date: today(), texte: texteDecision(c.decision) }], p_suivi: { resultat: "annulee", action: "", raison: "candidature : " + c.decision, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e6) console.error(`[${envoi_id}] finir (pause) :`, e6.message);
@@ -206,7 +215,8 @@ async function traiterUne() {
     };
     const dejaEnvoyee = async (url) => (await dejaPartie(sb, owner, candId, [url])) !== false;
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: (frais) => annuleeParLaPersonne(owner, path, frais, c.envoi.debut) }, nav, dir.ligne);
+    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: c.lienPostuler || c.envoi.lienOffre || c.lien, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+      exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
@@ -236,7 +246,9 @@ async function traiterUne() {
   }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
   const parToi = res.action === "toi";   // « à envoyer par toi » : dossier prêt, lien de l'offre d'origine
-  const patch = ok
+  const patch = !ok && res.action === "exclue"
+    ? { envoi: { statut: "pause", pauseLe: maintenant, annuleLe: maintenant, avant: "valide", exclue: true, raison: res.raison } }
+    : ok
     ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
     : parToi
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", parToi: true, raison: res.raison, page: res.page, reprise: "" } }

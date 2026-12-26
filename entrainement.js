@@ -523,7 +523,7 @@
   }
 
   /* Entretien blanc (carte du haut) */
-  const candsEntretien = () => (S0().cands || []).filter((c) => c.statut === "entretien" || (c.dateEntretien && c.dateEntretien >= todayISO())).sort((a, b) => String(a.dateEntretien || "9").localeCompare(String(b.dateEntretien || "9")));
+  const candsEntretien = () => (S0().cands || []).filter((c) => c.statut === "entretien" || (c.dateEntretien && c.dateEntretien >= todayISO() && !["refus", "abandon"].includes(c.statut))).sort((a, b) => String(a.dateEntretien || "9").localeCompare(String(b.dateEntretien || "9")));
   const texteCand = (c) => [c.poste, c.entreprise, c.description, c.annonce ? JSON.stringify(c.annonce) : "", (c.prepa?.techniques || []).map((x) => x.q).join(" "), (c.competences || []).join?.(" ") || ""].join(" ");
   function domsPour(c) {
     if (!c) return ["u", "t", "p"];
@@ -557,7 +557,7 @@
     if (!meca()) {
       e$("#en-hero").innerHTML = `<h2>S'entraîner avec Claude</h2>
       <p>Les questions qu'on te pose presque partout (parcours, motivation, qualités, salaire), avec une réponse tirée de ton CV à dire à voix haute. Pour un entretien précis, ouvre sa fiche dans Suivi : Claude prépare les questions propres au poste.</p>
-      <div class="en-row"><a class="go" href="#documents" data-en-rh style="text-decoration:none;display:inline-flex;align-items:center">Voir mes questions</a></div>`;
+      <div class="en-row"><a class="btn go" href="#documents" data-en-rh style="text-decoration:none;display:inline-flex;align-items:center">Voir mes questions</a></div>`;
       return;
     }
     const cs = candsEntretien();

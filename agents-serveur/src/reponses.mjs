@@ -12,6 +12,7 @@
 // Ouvert à tout compte connecté, abonné ou non (25/12/2026). Limites des relances : 7 jours entre deux mails à la même
 // personne, 2 par candidature, 8 par passage, 20 par jour.
 
+import { societeExclue } from "./exclusions.mjs";
 import { agentArrete, veilleDiscrete, candidatureFermee } from "./arret.mjs";
 
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
@@ -113,7 +114,7 @@ export function validerSeul(c, profil, cands, avant = null) {
   const R = c.reponseMail;
   if (!(profil.coachplus && profil.coachplus.reponsesAuto) || !R || R.valide || R.envoye || !String(R.texte || "").trim()) return false;
   // 25/12/2026 4e passe, tour 4 : agent arrêté, veille, ou fiche close (avant ou après ce mail) : la réponse reste à valider
-  if (agentArrete(profil) || veilleDiscrete(profil) || candidatureFermee(c) || candidatureFermee(avant)) return false;
+  if (agentArrete(profil) || veilleDiscrete(profil) || candidatureFermee(c) || candidatureFermee(avant) || societeExclue(profil, c)) return false;
   // 25/12/2026 4e passe : un entretien seulement, d'un expéditeur que la candidature connaissait AVANT ce mail
   if (R.type !== "entretien" || !okMail(R.a) || relais(R.a) || !expediteurConnu(R.a, avant)) return false;
   // Jamais d'envoi tout seul vers une adresse qui n'est pas l'expéditeur réel du mail (adresse lue dans le texte, ou ancienne réponse)
@@ -196,7 +197,7 @@ export function aRelancer(cands, profil, moi = []) {
   // 25/12 : une échéance passée depuis plus de 14 jours (vieille candidature, transfert tout juste réglé) ne part pas toute seule
   const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
-    && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
+    && !societeExclue(profil, c) && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
     && !(c.relanceAuto && c.relanceAuto.enCours));
 }
 

@@ -19,14 +19,14 @@ function base(depart = []) {
     const champ = (r, k) => k.split(/->>?/).reduce((o, x) => o?.[x], r);
     const garde = (r) => f.every((x) => x(r));
     const b = {
-      select: () => b, or: () => b, gte: () => b, eq: (k, v) => { f.push((r) => champ(r, k) === v); return b; }, is: (k, v) => { f.push((r) => (r[k] ?? null) === v); return b; },
+      select: () => b, or: () => b, gte: () => b, eq: (k, v) => { f.push((r) => { const x = champ(r, k); return (k.includes("->>") && x != null ? String(x) : x) === v; }); return b; }, is: (k, v) => { f.push((r) => (champ(r, k) ?? null) === v); return b; },
       insert: (v) => { action = "insert"; val = v; return b; }, update: (v) => { action = "update"; val = v; return b; }, upsert: (v, o = {}) => { action = "upsert"; val = v; opts = o; return b; },
       maybeSingle: async () => ({ data: structuredClone(t.filter(garde)[0] || null), error: null }),
       then: (ok, ko) => {
         let data = null;
         if (action === "select") data = structuredClone(t.filter(garde));
         if (action === "insert") t.push(...structuredClone([val].flat()));
-        if (action === "update") t.filter(garde).forEach((r) => Object.assign(r, structuredClone(val)));
+        if (action === "update") { const L = t.filter(garde); L.forEach((r) => Object.assign(r, structuredClone(val))); data = L.map((r) => ({ path: r.path })); }
         if (action === "upsert") for (const v of [val].flat()) { const i = t.findIndex((r) => (uniques[nom] || ["owner"]).every((k) => r[k] === v[k])); if (i < 0) t.push(structuredClone(v)); else if (!opts.ignoreDuplicates) t[i] = { ...t[i], ...structuredClone(v) }; }
         return Promise.resolve({ data, error: null }).then(ok, ko);
       },
