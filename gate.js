@@ -70,12 +70,15 @@
     const cartes = [...lockEl.querySelector(".gt-card").children].filter((x) => !/^(IMG|H1)$/.test(x.tagName) && x !== err);
     const submit = async () => {
       const code = inp.value.trim().toUpperCase().replace(/\s+/g, ""); if (code.length < 6) { err.textContent = "Code trop court."; return; }
-      go.disabled = true; err.textContent = "Vérification…";
+      go.disabled = true; go.textContent = "Entrer"; err.textContent = "Vérification…";
       try {
         const r = await rpc("app_redeem", { p_app: C.app, p_code: code, p_device: dev() });
         if (r === "ok") { try { window.mesure && mesure("invitation_validee"); } catch (e) {} ls.set("ok", "1"); ls.set("code", code); unlock(); return; }
         err.textContent = r === "used" ? "Ce code a déjà été utilisé sur un autre appareil. Pour ajouter cet ordinateur, demande le lien depuis l'appli sur ton téléphone." : r === "revoked" ? "Ce code n'est plus valable." : "Code inconnu. Vérifie les lettres et les chiffres.";
-      } catch (e) { err.textContent = "Pas de connexion. Réessaie avec du réseau."; }
+      } catch (e) {
+        err.textContent = !navigator.onLine || (e && e.name === "TypeError") ? "Pas de connexion. Vérifie ton Wi-Fi ou tes données, puis réessaie." : "Le serveur ne répond pas. Réessaie dans un instant.";
+        go.textContent = "Réessayer";
+      }
       go.disabled = false;
     };
     go.onclick = submit; inp.onkeydown = (e) => { if (e.key === "Enter") submit(); };
