@@ -3,11 +3,11 @@
 process.env.AGENTS_ESSAI_LOCAL = "1";
 import http from "node:http";
 import assert from "node:assert/strict";
-import { trouverSiteEmployeur, similarite, memeSociete, memeLieu, annonceAnonyme, referenceDe, adresseDeLEmployeur, cacheDocs, lienSansPartenaire } from "../src/site-employeur.mjs";
+import { trouverSiteEmployeur, similarite, memeSociete, memeLieu, annonceAnonyme, referenceDe, adresseDeLEmployeur, cacheDocs, lienSansPartenaire, marquerAnnonce } from "../src/site-employeur.mjs";
 import { creerLecteur } from "../src/veille-sources.mjs";
 import { chercherPour } from "../src/chercheur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
-import { ouvrirNavigateur, siteSansRobot, creerGarde, lirePage, agir } from "../src/navigateur.mjs";
+import { ouvrirNavigateur, siteSansRobot, siteDAnnonces, creerGarde, lirePage, agir } from "../src/navigateur.mjs";
 
 /* ---------- Les règles ---------- */
 for (const u of ["https://fr.indeed.com/viewjob?jk=1", "https://www.indeed.fr/x", "https://www.hellowork.com/x", "https://www.apec.fr/x", "https://www.cadremploi.fr/x", "https://www.welcometothejungle.com/x",
@@ -32,6 +32,11 @@ assert.ok(adresseDeLEmployeur("https://ag.wd3.myworkdayjobs.com/en-US/Airbus", "
 assert.ok(adresseDeLEmployeur("https://www.safran-group.com/fr/offres", "Safran"));
 assert.ok(!adresseDeLEmployeur("https://emploi-aero.exemple/airbus", "Airbus"), "un agrégateur n'est pas l'employeur");
 assert.ok(!adresseDeLEmployeur("https://fr.indeed.com/cmp/Airbus", "Airbus"));
+
+// sites d'annonces : repérage seulement ; les logiciels de recrutement et les employeurs n'en sont pas
+for (const u of ["https://fr.jooble.org/desc/1", "https://jooble.org/x", "https://candidat.francetravail.fr/x", "https://fr.indeed.com/x", "https://www.linkedin.com/x", "https://www.hellowork.com/x", "https://www.apec.fr/x",
+  "https://fr.talent.com/view?id=1", "https://www.jobijoba.com/x", "https://www.optioncarriere.com/x", "https://choisirleservicepublic.gouv.fr/nos-offres/x", "https://fr.jobrapido.com/x"]) assert.ok(siteDAnnonces(u), u);
+for (const u of ["https://ag.wd3.myworkdayjobs.com/Airbus", "https://boards.greenhouse.io/x", "https://jobs.lever.co/a", "https://www.safran-group.com/fr/offres", "https://www.adecco.com/fr-fr/x", "https://monjooble.org.exemple.fr/"]) assert.ok(!siteDAnnonces(u), u);
 
 /* ---------- Faux Workday (Airbus) et faux web_search ---------- */
 const appels = [];
@@ -85,6 +90,20 @@ assert.equal(r.raison, "anonyme"); assert.equal(web.n, 0);
 web = { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", name: "page_carriere", input: { url: "https://ag.wd3.myworkdayjobs.com/Airbus" } }] }) } };
 assert.equal((await trouverSiteEmployeur(indeed, opts(web, memoire()))).raison, "introuvable");
 console.log("✓ site de l'employeur : trouvé, cache, refus");
+
+// avant le swipe (veille) : étapes gratuites seulement
+const jooble = { url: "https://fr.jooble.org/desc/123", titre: "Ingénieur conception mécanique H/F", entreprise: "Airbus", ville: "Toulouse (31)", description: "", aVerifier: true };
+web = fauxWeb();
+let m = await marquerAnnonce(jooble, opts(web, memoire(), { cibles: [{ nom: "Airbus", carriere: "https://ag.wd3.myworkdayjobs.com/en-US/Airbus" }] }));
+assert.equal(m.lienPostuler, EMPLOYEUR); assert.equal(m.lienOrigine, jooble.url); assert.equal(m.url, jooble.url); assert.equal(m.aToi, undefined); assert.equal(m.aVerifier, undefined);
+m = await marquerAnnonce({ ...jooble, lienPostuler: "https://un-partenaire.example/o" }, opts(web, memoire()));
+assert.equal(m.aToi, true); assert.equal(m.lienPostuler, undefined); assert.equal(m.carriere, undefined);
+m = await marquerAnnonce(jooble, opts(web, memoire(), { catalogue: [{ nom: "Airbus", carriere: "https://www.airbus.com/careers", ats: "non_lu" }] }));
+assert.equal(m.aToi, true); assert.equal(m.carriere, "https://www.airbus.com/careers");
+assert.equal(web.n, 0, "jamais de recherche web payante avant le swipe");
+const directe = { ...jooble, url: EMPLOYEUR };
+assert.equal(await marquerAnnonce(directe, opts(web, memoire())), directe);
+console.log("✓ découverte : lien employeur, sinon à envoyer par toi");
 
 /* ---------- Le chercheur ---------- */
 function fausseBase(depart) {
@@ -212,6 +231,24 @@ res = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.ad
   main: async ({ page }) => { await page.goto(FT); return { ok: true }; } }, nav, direct,
   { beta: { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", id: "t", name: "terminer", input: { resultat: "bloquee", action: "connexion", raison: "Connexion", journal: "x" } }] }) } } });
 assert.equal(res.action, "toi"); assert.match(res.raison, /renvoie vers France Travail/); assert.match(vues[0], /\/login$/); assert.equal(vues.at(-1), FT);
+
+// Jooble : jamais ouvert. Introuvable chez l'employeur : « toi », avec la société, l'intitulé et la page carrière
+let ouvertesJooble = 0;
+await nav.context.route("https://fr.jooble.org/**", (route) => { ouvertesJooble++; route.fulfill({ status: 200, contentType: "text/html", body: form }); });
+const JOOBLE = "https://fr.jooble.org/desc/123";
+const offreJ = { consigne: "x", lien: JOOBLE, fichiers: {}, entreprise: "Clearsy", poste: "Ingénieur sûreté", main: async () => ({ ok: true }) };
+res = await envoyerCandidature({ ...offreJ, chercherEmployeur: async () => ({ ...(await introuvable()), carriere: "https://www.clearsy.com/recrutement" }) }, nav, direct, interdit);
+assert.equal(res.action, "toi"); assert.equal(res.page, "https://www.clearsy.com/recrutement");
+assert.match(res.raison, /Je ne postule pas sur Jooble\. Ouvre le site de Clearsy, cherche « Ingénieur sûreté »/);
+res = await envoyerCandidature(offreJ, nav, direct, interdit);
+assert.equal(res.action, "toi"); assert.equal(res.page, JOOBLE); assert.match(res.raison, /pas sur Jooble/);
+// retrouvé chez l'employeur : l'agent postule là-bas
+res = await envoyerCandidature({ ...offreJ, chercherEmployeur: chezEux }, nav, direct, fini);
+assert.equal(res.resultat, "envoyee"); assert.equal(res.employeur.lienOrigine, JOOBLE); assert.match(res.page, /\/offre$/); assert.equal(ouvertesJooble, 0);
+// Jooble atteint en route : rien n'y est rempli
+res = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}/login`, fichiers: {}, main: async ({ page }) => { await page.goto(JOOBLE); return { ok: true }; } }, nav, direct,
+  { beta: { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", id: "t", name: "terminer", input: { resultat: "bloquee", action: "connexion", raison: "Connexion", journal: "x" } }] }) } } });
+assert.equal(res.action, "toi"); assert.match(res.raison, /renvoie vers Jooble/);
 
 // lien pour postuler d'une offre France Travail : un partenaire n'est jamais suivi
 const postule = (lienPostuler, extra) => lienSansPartenaire({ lien: FT, lienPostuler, entreprise: "Safran", ...extra });

@@ -3,9 +3,9 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteSansRobot } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
 import { RAISON_DOUBLON } from "./doublon.mjs";
-import { MODELE_SITE, PRIX_RECHERCHE_USD, pourToi } from "./site-employeur.mjs";
+import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
 // le petit (Haiku 5.5) remplit les formulaires simples ; le fort (Sonnet 5.5) prend la suite dès que le petit bloque
@@ -77,12 +77,12 @@ function decrirePage(p) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const deQui = (t) => (t.entreprise ? "de " + t.entreprise : "de l'employeur");
-/** « À toi » quand la seule voie serait France Travail ; « chez » = le site carrière de l'employeur, s'il est connu. */
-function pasSurFranceTravail(t, constat, chez) {
+/** « À toi » quand la seule voie serait un site d'annonces (« site ») ; « chez » = le site carrière de l'employeur, s'il est connu. */
+function pasSurAnnonces(t, site, constat, chez) {
   const offre = t.poste ? "« " + t.poste + " »" : "l'offre";
-  return constat + " Je ne postule pas sur France Travail. " + (chez
+  return constat + ` Je ne postule pas sur ${site}. ` + (chez
     ? `Ouvre le site ${deQui(t)}, cherche ${offre}, et postule là-bas.`
-    : `Cherche ${offre} sur le site ${deQui(t)} (pas sur France Travail), et postule là-bas.`);
+    : `Cherche ${offre} sur le site ${deQui(t)} (pas sur ${site}), et postule là-bas.`) + " Ton CV et ta lettre sont prêts.";
 }
 
 /**
@@ -90,7 +90,7 @@ function pasSurFranceTravail(t, constat, chez) {
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  *                  adresse (facultatif) : (url) → la page où est l'agent, pour l'écran « En direct »
  * @param {object} nav  { page, context }
- *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un site qui interdit les robots ou France Travail
+ *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un lien de site d'annonces
  * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
  */
@@ -105,19 +105,18 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   const monter = (pourquoi) => { if (monte || modele === MODELE) return false; monte = true; modele = MODELE; fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`); maxEtapes = Math.min(maxEtapes + 10, MAX_ETAPES + 50); return true; };
 
   if (!t.lien) return fin("bloquee", "site", "L'offre n'a pas de lien.");
-  // Site qui interdit les robots : jamais ouvert. La même offre chez l'employeur, sinon la personne envoie (action « toi »)
-  // France Travail (26/12) : on ne postule JAMAIS là (ni chez un partenaire) : la même offre chez l'employeur, sinon la personne envoie.
-  // Seul le dossier de compétences (t.systeme) peut encore passer par le compte de la personne.
-  const interdit = siteSansRobot(lien);
-  if (interdit || siteACompte(lien)) {
+  // Site d'annonces (Jooble, France Travail, Indeed…) : il sert à repérer l'offre, jamais à postuler, et n'est jamais ouvert.
+  // La même offre chez l'employeur, sinon la personne envoie (action « toi »).
+  // Seul le dossier de compétences (t.systeme) peut encore passer par le compte de la personne (jamais sur un site sans robots).
+  const interditIci = (u) => siteSansRobot(u) || (!t.systeme && siteDAnnonces(u));
+  if (siteDAnnonces(lien)) {
     let r = null;
     if (t.chercherEmployeur) { await direct("Je cherche l'offre sur le site de l'employeur"); r = await t.chercherEmployeur(lien); }
     if (r?.usage) { const j = (parModele[MODELE_SITE] ||= { e: 0, s: 0, cl: 0, ce: 0 }); for (const k of ["e", "s", "cl", "ce"]) j[k] += r.usage[k]; recherches += r.recherches; }
-    const trouve = !!r?.trouve && !siteSansRobot(r.url) && !siteACompte(r.url);
-    if (!trouve && interdit) return fin("bloquee", "toi", pourToi(r?.raison), lien);
-    if (!trouve && !t.systeme) {
-      const chez = r?.carriere && !siteSansRobot(r.carriere) && !siteACompte(r.carriere) ? r.carriere : "";
-      return fin("bloquee", "toi", pasSurFranceTravail(t, "Je n'ai pas pu retrouver cette offre sur le site " + deQui(t) + " (le site refuse les robots ou l'offre n'y est pas).", chez), chez || lien);
+    const trouve = !!r?.trouve && !siteDAnnonces(r.url);
+    if (!trouve && interditIci(lien)) {
+      const chez = r?.carriere && !siteDAnnonces(r.carriere) ? r.carriere : "";
+      return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(lien), (MESSAGES[r?.raison] || MESSAGES.introuvable).replace("de l'employeur", deQui(t)) + ".", chez), chez || lien);
     }
     // 26/12/2026 : l'employeur retrouvé est une entreprise exclue par la personne : on ne l'ouvre pas
     const exclue = trouve && t.exclue ? t.exclue(r.societe) : "";
@@ -170,10 +169,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
     voir();
-    // France Travail atteint en route (redirection, bouton du site) : on n'y remplit rien
-    if (!t.systeme && siteACompte(page.url())) return fin("bloquee", "toi", pasSurFranceTravail(t, "La candidature renvoie vers France Travail.", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
-    // une redirection ou un bouton « Postuler avec… » peut y mener en cours de route
-    if (siteSansRobot(page.url())) return fin("bloquee", "toi", "La candidature passe par un site qui interdit les robots : ton CV et ta lettre sont prêts, c'est toi qui envoies.", employeur?.lienOrigine || t.lien);
+    // un site d'annonces atteint en route (redirection, bouton du site, « Postuler avec… ») : on n'y remplit rien
+    if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     if (await captchaVisible(page)) { if (await prendreLaMain("captcha", "Le site demande de prouver que tu n'es pas un robot.")) continue; return fin("bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir."); }
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");

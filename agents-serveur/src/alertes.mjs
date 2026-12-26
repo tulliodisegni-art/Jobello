@@ -3,6 +3,7 @@
 // ces alertes et leurs offres rejoignent alertes/jour (même forme que la fonction « offres »). Lecture sans IA ; Claude Haiku
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
+import { siteDAnnonces } from "./navigateur.mjs";
 import { societeExclue } from "./exclusions.mjs";
 import fs from "node:fs";
 import { cleOffre, memeCle, liensDe } from "./doublon.mjs";
@@ -186,7 +187,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
     if (g.trim() && occupes.filter((e) => racine(e, connus) === g).length >= MAX_GROUPE) continue;
     liensDe(o).forEach((l) => liens.add(l)); cles.push(k); occupes.push(o.entreprise);
     out.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville || "", type, salaire: o.salaire || "", source: site, date: jour,
-      description: "", recherche: "", auto: true, mode, pourquoi: "Reçue par ton alerte " + site });
+      description: "", recherche: "", auto: true, mode, pourquoi: "Reçue par ton alerte " + site, ...(siteDAnnonces(o.url) ? { aVerifier: true } : {}) });
   }
   return out;
 }

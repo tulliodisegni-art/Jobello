@@ -4,7 +4,7 @@
 // par Claude Haiku (outil web_search, 3 recherches au plus), puis lecture par les adaptateurs de la veille (robots.txt).
 // Aucune devinette : société, intitulé et lieu doivent concorder, une seule offre possible ; sinon la personne envoie.
 import fs from "node:fs";
-import { siteSansRobot, siteACompte, DOMAINES_SANS_ROBOT } from "./navigateur.mjs";
+import { siteSansRobot, siteACompte, siteDAnnonces, DOMAINES_SANS_ROBOT } from "./navigateur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, sansBalises, decoder } from "./veille-sources.mjs";
 
 export const MODELE_SITE = process.env.SITE_EMPLOYEUR_MODELE || "claude-haiku-5-5";
@@ -110,7 +110,7 @@ export async function memeLieu(a, b, departement = departementDe) {
 const ATS_HEBERGE = /(^|\.)(myworkdayjobs\.com|greenhouse\.io|lever\.co|workable\.com|teamtailor\.com|personio\.(de|com)|oraclecloud\.com|successfactors\.(com|eu)|sapsf\.(com|eu)|taleez\.com)$/;
 export function adresseDeLEmployeur(url, societe) {
   let u; try { u = new URL(url); } catch { return false; }
-  if (!/^https?:$/.test(u.protocol) || siteSansRobot(url)) return false;
+  if (!/^https?:$/.test(u.protocol) || siteDAnnonces(url)) return false;
   const complet = motsSociete(societe).join("");
   if (complet.length < 2) return false;
   // le nom entier, seul ou suivi d'un mot de site carrière : « orangebleue.fr » n'est pas « Orange »
@@ -124,7 +124,7 @@ export function adresseDeLEmployeur(url, societe) {
 
 /* ---------- France Travail : où envoyer la personne, et à quel lien l'agent peut se fier ---------- */
 const pagesConnues = (societe, cibles, catalogue) => [...cibles, ...catalogue]
-  .filter((e) => /^https?:\/\//.test(e.carriere || "") && !siteSansRobot(e.carriere) && !siteACompte(e.carriere) && memeSociete(e.nom, societe)).map((e) => e.carriere);
+  .filter((e) => /^https?:\/\//.test(e.carriere || "") && !siteDAnnonces(e.carriere) && memeSociete(e.nom, societe)).map((e) => e.carriere);
 const hote = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 /** Le lien à donner à l'agent. Offre France Travail : son « lien pour postuler » peut être un partenaire (site tiers) ;
  *  on ne le suit que s'il est chez l'employeur, ou retrouvé par nous ou collé par la personne (lienOrigine). Sinon on repart de l'offre. */
@@ -198,7 +198,7 @@ async function comparer(lire, source, o, ref, outils) {
   // la page elle-même : employeur égal à la société cherchée, et offre pas expirée
   const bonne = (p) => !!p && (!p.employeur || memeSociete(p.employeur, o.entreprise)) && !perimee(p.validThrough, outils.maintenant);
   if (rep.ats === "page") { const p = await lirePosting(lire, source.carriere); if (bonne(p)) liste.push(p); }
-  const proches = liste.filter((x) => x.url && !siteSansRobot(x.url) && (porteReference(x, ref) || similarite(o.titre, x.titre, o.ville) >= SIMILARITE)).slice(0, 15);
+  const proches = liste.filter((x) => x.url && !siteDAnnonces(x.url) && (porteReference(x, ref) || similarite(o.titre, x.titre, o.ville) >= SIMILARITE)).slice(0, 15);
   const bonnes = new Map();
   for (let x of proches) {
     if (x.detail) x = await completer(lire, x);
@@ -263,7 +263,7 @@ export async function trouverSiteEmployeur(offre, { client, lire = creerLecteur(
   let different = false;
   try {
     // 1. Gratuit : les sociétés cibles de la personne, puis le catalogue
-    const connues = [...cibles, ...catalogue].filter((e) => e.ats !== "non_lu" && /^https?:\/\//.test(e.carriere || "") && !siteSansRobot(e.carriere) && memeSociete(e.nom, offre.entreprise));
+    const connues = [...cibles, ...catalogue].filter((e) => e.ats !== "non_lu" && /^https?:\/\//.test(e.carriere || "") && !siteDAnnonces(e.carriere) && memeSociete(e.nom, offre.entreprise));
     for (const e of [...new Map(connues.map((x) => [x.carriere, x])).values()].slice(0, 4)) {
       const r = await comparer(lire, e, offre, ref, outils);
       if (r.offre) return trouve(r.offre);
@@ -289,4 +289,19 @@ export async function trouverSiteEmployeur(offre, { client, lire = creerLecteur(
     }
   } catch (e) { journal("Site employeur : " + String(e.message || e).slice(0, 120)); }
   return rendre({ trouve: false, raison: different ? "different" : "introuvable" });
+}
+
+/** À la découverte (avant le swipe) : une offre repérée sur un site d'annonces est cherchée chez l'employeur avec les seules
+ *  étapes gratuites (cibles, catalogue, cache 7 jours : aucune recherche web payante). Rend l'offre complétée :
+ *  lienPostuler + lienOrigine si trouvée, sinon aToi (+ carriere, la page carrière de l'employeur si connue). */
+export async function marquerAnnonce(offre, outils = {}) {
+  if (!siteDAnnonces(offre.url)) return offre;
+  const { aVerifier, aToi, carriere, lienOrigine, lienPostuler, ...o } = offre;
+  const lp = lienPostuler || "";
+  // « Postuler » déjà chez l'employeur (API France Travail) : un partenaire, lui, n'est pas suivi
+  if (lp && !siteDAnnonces(lp) && (adresseDeLEmployeur(lp, o.entreprise) || pagesConnues(o.entreprise, outils.cibles || [], outils.catalogue || CATALOGUE).some((u) => hote(u) === hote(lp))))
+    return { ...o, lienPostuler: lp, lienOrigine: o.url };
+  const r = await trouverSiteEmployeur({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, contrat: o.type, description: o.description }, { ...outils, client: undefined });
+  if (r.trouve && !siteDAnnonces(r.url)) return { ...o, lienPostuler: r.url, lienOrigine: o.url };
+  return { ...o, aToi: true, ...(r.carriere && !siteDAnnonces(r.carriere) ? { carriere: r.carriere } : {}) };
 }
