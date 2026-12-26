@@ -52,17 +52,27 @@ export async function consigneAppli(page, profil, cand, tousDocs) {
  */
 export async function pdfCandidature(page, sb, owner, profil, candId, docs) {
   const photo = await photoDe(sb, owner, profil);
-  const faits = await page.evaluate(async ({ profil, photo, docs }) => {
+  // CV en 2 colonnes : le PDF d'origine est repris tel quel dans le stockage, jamais refabriqué depuis le texte lu
+  const origine = {};
+  for (const [type, d] of docs) {
+    if (!(type === "cv" && d.colonnes && d.assetId && !d.pdfGenere && d.pdfAJour !== false)) continue;
+    if (!/^[\w-]{1,120}$/.test(String(d.assetId))) throw new Error("PDF d'origine du CV : identifiant refusé");
+    const { data, error } = await sb.storage.from("fichiers").download(owner + "/" + d.assetId);
+    if (error || !data) throw new Error("PDF d'origine du CV introuvable");
+    origine[type] = Buffer.from(await data.arrayBuffer()).toString("base64");
+  }
+  const faits = await page.evaluate(async ({ profil, photo, docs, origine }) => {
     state.profil = profil;
     try { cvPhoto.c = photo ? { id: photo.id, img: { url: photo.url, fmt: photo.fmt } } : null; } catch {}
     const out = [];
     for (const [type, d] of docs) {
+      if (origine[type]) { out.push({ type, nom: docFileName(d), b64: origine[type] }); continue; }
       const blob = await buildPdf(d);
       const b64 = await new Promise((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1]); fr.onerror = ko; fr.readAsDataURL(blob); });
       out.push({ type, nom: docFileName(d), b64 });
     }
     return out;
-  }, { profil, photo, docs });
+  }, { profil, photo, docs, origine });
   const fichiers = [];
   for (const f of faits) {
     const chemin = `${owner}/envois/${candId}-${f.type}.pdf`;

@@ -1206,6 +1206,8 @@ const teamsIds = (c, u) => { const txt = JSON.stringify(c || {}).replace(/\\n/g,
   const id = ((String(u).match(/\/meet\/(\d{9,})/) || [])[1]) || ((txt.match(/(?:Meeting ID|ID de (?:la )?r[ée]union|Num[ée]ro de (?:la )?r[ée]union)\s*:?\s*((?:\d[\s\u00a0]?){9,}\d)/i) || [])[1] || "").replace(/\D/g, "");
   const code = (txt.match(/(?:Passcode|Code secret|Code d['’]acc[èe]s|Secret code|Mot de passe)\s*:?\s*([A-Za-z0-9]{5,12})\b/i) || [])[1] || "";
   return { id, code }; };
+/* Un lien Meet, Teams ou Zoom écrit dans « Ce qui s'est dit » rejoint la fiche (jamais à la place d'un lien déjà là) */
+const reprendreVisio = (c) => { const u = !c.lienVisio && !c.lieuEntretien && visioDe(c.notesEntretien); if (u) c.lienVisio = u; };
 const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const nom = visioNom(u), isT = nom === "Teams";
   const T = isT ? teamsIds(c, u) : null, idf = T && T.id ? T.id.replace(/(\d{3})(?=\d)/g, "$1 ") : "";
   const ids = T && T.id ? `<span class="small muted join-ids">Si Teams te fait rejoindre « sans compte » : dans Teams, Calendrier › Rejoindre avec un ID. ID <b>${esc(idf)}</b> <button type="button" class="small" data-copy="${esc(T.id)}">Copier l'ID</button>${T.code ? ` code <b>${esc(T.code)}</b> <button type="button" class="small" data-copy="${esc(T.code)}">Copier le code</button>` : ""}</span>` : "";
@@ -2047,8 +2049,17 @@ function renderContacts() {
   }).join("");
 }
 
+/* Un nom ou un titre lu tout en majuscules dans le CV (« CLARA MARTIN », « CHARGÉE DE COMMUNICATION ») s'écrit
+   normalement dans les messages et les lettres ; le CV garde sa forme */
+const casseNom = (s) => String(s || "").replace(/[\p{L}]+/gu, (m, i) => m.length < 2 && i ? m : m === m.toUpperCase() ? (i && /^(DE|DU|DES)$/.test(m) ? m.toLowerCase() : m.charAt(0) + m.slice(1).toLowerCase()) : m);
+const CV_SIGLES = /^(RH|BTP|QHSE|HSE|QSE|CAP|BEP|BTS|BUT|DUT|BAC|SQL|SAP|IT|PL|SPL|TP|VL|CACES|IUT|UX|UI|ERP|CRM|SEO|CAO|DAO|PAO|BE|ADV|VTC|SAV|ASH|ATSEM|DRH|DAF|DSI|QA|3D|CVC|VRD|IA)$/;
+function casseTitre(s) {
+  const t = String(s || "").trim();
+  if (!/\p{Lu}{2}/u.test(t) || t !== t.toUpperCase()) return t;
+  return t.replace(/[\p{L}\d]+/gu, (m) => CV_SIGLES.test(m) ? m : m.toLowerCase()).replace(/\p{Ll}/u, (c) => c.toUpperCase());
+}
 /* Qui je suis, en une demi-phrase, pour une invitation LinkedIn (profil/main.accroche, sinon le métier de la fiche) */
-const accroche = () => { const pr = state.profil || {}; const a = String(pr.accroche || "").trim(); if (a) return a; const rc = reconversion(); if (rc) return recoPhrase(rc); const m = String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim(); return m ? m.charAt(0).toLowerCase() + m.slice(1) : "en recherche d'un nouveau poste"; };
+const accroche = () => { const pr = state.profil || {}; const a = String(pr.accroche || "").trim(); if (a) return a; const rc = reconversion(); if (rc) return recoPhrase(rc); const m = casseTitre(String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim()); return m ? m.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) : "en recherche d'un nouveau poste"; };
 /* Prénom probablement féminin (Sandra, Claire, Sophie…), pour accorder « sollicitée » */
 // 25/12/2026 4e passe : sans accents, « Chloé », « Zoé », « Inès », « Manon », « Sarah » passaient au masculin
 const PRENOMS_F = /^(chloe|zoe|ines|manon|sarah|sara|marion|ninon|lison|suzon|agnes|judith|edith|elisabeth|ruth|myriam|miriam|maryam|nour|fatou|ambre|agathe|marthe|flore|rose|charlotte|carole|nicole|cecile|pascale|odile|lucile|mathilde|clotilde|brigitte|colette|clemence|florence|laurence|constance|hortense|blanche|solange|nadege|edwige|megane|morgane|oriane|ariane|diane|josiane|viviane|christiane|salome|rachel|maud|gaelle|armelle|muriel|axelle|eve|victoire|garance|nawel|lou|jade|maelle|joelle|noelle)$/;
@@ -2571,7 +2582,7 @@ async function compSave(list, msg) { const ok = await saveProfil({ competencesDe
 async function compAI(btn) {
   if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
   const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
-  if (!cvs.length) return toast("Ajoute d'abord un CV dans « Mes CV »");
+  if (!cvs.length) return toast("Ajoute d'abord un CV dans « Mes CV »");
   btn.disabled = true; btn.textContent = "Claude lit tes CV…";
   try {
     const r = await state.sample.json(`Liste les compétences techniques de ce candidat d'après ses CV. Réponds uniquement en JSON : [{"nom":"","categorie":"${estTechnique() ? "CAO et outils|Calcul et simulation|Essais et validation|Qualité et normes|Procédés et matériaux|Gestion de projet|Langues|Autres" : "Savoir-faire du métier|Outils et logiciels|Relation client|Organisation et gestion|Langues|Autres"}","niveau":0,"source":"expérience où il l'a pratiquée"}]
@@ -2660,7 +2671,7 @@ function renderKit() {
     ${item("Titre du profil", k.titre || (reconversion() ? recoPhrase(reconversion()).replace(/^e/, "E") : pr.titre), false, "k:titre")}${item("Titre court (champ limité)", k.titreCourt, false, "k:titreCourt")}
     ${item("Résumé / À propos", k.resume || pr.pitch, true, "k:resume")}${item("Résumé court (300 caractères)", k.resumeCourt, false, "k:resumeCourt")}
     ${item("Compétences", k.competences, true, "k:competences")}
-    ${item(window.jobelloPeriodes?.etudiant() ? "Rémunération souhaitée" : "Prétentions salariales", k.pretentions || pr.salaire, false, "k:pretentions")}${item("Disponibilité", dispo(), false, "p:disponibilite")}${item("Temps de travail", tempsPartiel() ? "Je cherche un temps partiel." : "", false)}${item("Pause dans mon parcours", String(pr.fiche?.interruption || "").trim(), false)}${item("Expériences, jobs, bénévolat", (pr.fiche?.jobs || []).map((j) => [j.quoi, j.ou, j.quand].filter(Boolean).join(" · ")).join("\n"), true)}${item("Poste recherché", k.recherche, false, "k:recherche")}${item("Langues", k.langues, false, "k:langues")}
+    ${item(window.jobelloPeriodes?.etudiant() ? "Rémunération souhaitée" : "Prétentions salariales", k.pretentions || pr.salaire, false, "k:pretentions")}${item("Disponibilité", dispo(), false, "p:disponibilite")}${item("Temps de travail", tempsPartiel() ? `Je cherche un temps partiel${partielPct()}.` : "", false)}${item("Pause dans mon parcours", String(pr.fiche?.interruption || "").trim(), false)}${item("Expériences, jobs, bénévolat", (pr.fiche?.jobs || []).map((j) => [j.quoi, j.ou, j.quand].filter(Boolean).join(" · ")).join("\n"), true)}${item("Poste recherché", k.recherche, false, "k:recherche")}${item("Langues", k.langues, false, "k:langues")}
     ${blocks("experiences", "Expériences", k.experiences || [], (x, i) => block("experiences", x, i, x.poste || "Poste ?", [x.societe, x.contrat, x.dates].filter(Boolean).join(" · "), `${mini("Poste", x.poste)}${mini("Société", x.societe)}${mini("Dates", x.dates)}${mini("Description", x.desc)}`))}
     ${blocks("formations", "Formation", k.formations || [], (x, i) => block("formations", x, i, x.diplome || "Diplôme ?", [x.ecole, x.dates].filter(Boolean).join(" · "), `${mini("Diplôme", x.diplome)}${mini("École", x.ecole)}${mini("Dates", x.dates)}`))}
     ${cv ? `<div class="row"><a class="btn small" href="/_blob/${esc(cv.assetId)}" target="_blank" rel="noopener">Ouvrir mon CV (PDF) à déposer</a><a class="btn small" href="#documents">Choisir un autre CV</a></div>` : ""}`;
@@ -3601,6 +3612,7 @@ function aiError(e) {
 const dispo = () => { const E = window.jobelloPeriodes, v = String((E && E.etudiant() && E.dispo()) || state.profil?.disponibilite || "").trim(); return /^(disponible )?à préciser/i.test(v) ? "" : v; };
 /* 25/12/2026 4e passe : temps partiel, pause dans le parcours, expériences et bénévolat, tels que la personne les a écrits (fiche) */
 const tempsPartiel = () => state.profil?.fiche?.tempsPartiel === true;
+const partielPct = () => { const v = tempsPartiel() ? String(state.profil.fiche.tempsPartielPct || "").trim() : ""; return v ? ` à ${/^\d+$/.test(v) ? v + " %" : v}` : ""; };
 function situationIA() {
   const f = state.profil?.fiche || {}, L = [];
   const jobs = (f.jobs || []).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · ")).filter(Boolean);
@@ -3610,7 +3622,7 @@ function situationIA() {
   if (permis) L.push("Permis et CACES : " + permis);
   if (f.voiture === false) L.push("Je n'ai pas de voiture : ne jamais écrire que je suis véhiculé(e). Ne pas en parler dans une lettre ; dans un formulaire, répondre « non » à la question du véhicule.");
   if (f.voiture === true) L.push("J'ai une voiture.");
-  if (tempsPartiel()) L.push("Je cherche un temps partiel.");
+  if (tempsPartiel()) L.push(`Je cherche un temps partiel${partielPct()}.`);
   if (jobs.length) L.push("Expériences, jobs, bénévolat : " + jobs.join(" ; "));
   if (pause) L.push("Pause dans le parcours : " + pause);
   if (jobs.length || pause || permis) L.push("Ces informations sont vraies même si le CV ne les dit pas : en parler honnêtement, sans s'excuser, ne rien inventer.");
@@ -3672,7 +3684,11 @@ const isHead = (l) => l.trim().length <= 48 && /[A-ZÀ-Ý]{3}/.test(l) && l.trim
 const cvRubrique = (l) => { const t = String(l || "").trim().replace(/\s*:$/, ""); return !!t && t.length <= 48 && (CV_RUBRIQUE.test(t) || (t === t.toUpperCase() && /^(MES |MON |NOS )?(EXPÉRIENCES?|FORMATIONS?|COMPÉTENCES?|PARCOURS|PROFIL)(?![\p{L}])/u.test(t))); };
 /* Âge, naissance, situation familiale : jamais chez l'employeur. Retirés seulement dans l'en-tête et sous « Informations
    personnelles », morceau par morceau (« · », « - », « , ») : le reste de la ligne reste. */
-const CV_BLOC_PERSO = /^(informations? personnelles?|(é|e)tat civil|personal (details|information))\s*:?$/i;
+const CV_BLOC_PERSO = /^(informations? (personnelles?|perso\.?)|infos? perso(nnelles?|\.)?|divers|(é|e)tat civil|personal (details|information))\s*:?$/i;
+/* La naissance, elle, est retirée PARTOUT (CV sans rubrique, bloc au titre inconnu), quand un morceau ne dit que ça */
+const CV_NAISSANCE = /^(n[ée]e?(\(e\))?\s+((à|a)\s.{1,40}?\s)?(le\s+|en\s+(?=(19|20)\d\d))\d.{0,40}|date (et lieu )?de naissance(\s*:.*|\s+\d.*)?|date of birth(\s*:.*|\s+\d.*)?)$/i;
+/* « Nationalité : espagnole et française, bilingue » : l'adjectif resté seul ne veut plus rien dire */
+const CV_ADJ_SEUL = /^(bilingue|trilingue|multilingue|courant|natif|native|bilingual|maternel(le)?)\.?$/i;
 const CV_PERSO = /^(n[ée]e?(\(e\))?\s+((à|a)\s.{1,40}?\s)?(le|en)\s.*|date (et lieu )?de naissance.*|date of birth.*|born\s.*\d.*|(âge|age)\s*:.*|âgée? de \d{2} ans|\d{2} ans|\d{2} years old|situation (familiale|de famille|maritale).*|marital status.*|(état|etat) civil\s*:.*|(mariée?|célibataire|pacsée?|divorcée?|veuf|veuve|séparée?|en couple|en concubinage|concubinage|union libre|married|single)(\(e\))?( (sans|avec)( \d+| un| deux| trois)? enfants?)?|(\d+|un|une|deux|trois|quatre|cinq|six|sans) enfants?( à charge)?|(mère|père|maman|papa) de .*enfants?|(de )?nationalit(é|y).*)\.?$/i;
 const CV_LANGUE = /langue|maternel|bilingue|courant|mother tongue|native|fluent/i;
 /* « Nationalité chinoise (chinois langue maternelle) » : seule la partie qui parle de la langue reste */
@@ -3683,27 +3699,32 @@ const cvLangueSeule = (t) => {
   const r = t.replace(/^(de )?nationalit(é|y)\s*:?\s*[\p{L}-]+(\s+et(?![\p{L}])|\s*[.:])?\s*/iu, "");
   return CV_LANGUE.test(r) ? r : "";
 };
-function cvSansPerso(l) {
+function cvSansPerso(l, motif = CV_PERSO) {
   // l'âge entre parenthèses, puis les morceaux de la ligne (les séparateurs sont gardés entre les morceaux restants)
   const x = l.replace(/\s*\(\s*\d{2}\s*(ans|years old)\s*\)/gi, "").replace(/(date of birth|born)\s*:?\s*(on\s+)?[A-Za-z]+\.? \d{1,2}(st|nd|rd|th)?, \d{4}/gi, "");
   const M = x.split(/(\s*[·•|;,]\s*|\s+[-–—\/]\s+)/);
-  let r = "";
+  let r = "", nat = false;
   for (let i = 0; i < M.length; i += 2) {
     const t = M[i].trim(); if (!t) continue;
-    const garde = CV_PERSO.test(t) ? cvLangueSeule(t) : M[i];
+    const garde = motif.test(t) ? cvLangueSeule(t) : M[i];
+    if (garde !== M[i] && /^(de )?nationalit/i.test(t)) nat = true;
     if (garde) r += (r ? M[i - 1] : "") + garde;
   }
-  return r.trim() ? r : "";
+  return r.trim() && !(nat && CV_ADJ_SEUL.test(r.trim())) ? r : "";
 }
-/* Retire les mentions personnelles : dans les « entete » premières lignes et sous un titre « Informations personnelles » */
+/* Retire les mentions personnelles : dans les « entete » premières lignes et sous un titre « Informations personnelles »,
+   « Infos perso » ou « Divers » ; la date de naissance, partout */
 function sansPerso(L, entete) {
   let bloc = false;
   return L.reduce((out, l, k) => {
     const t = l.trim();
     if (CV_BLOC_PERSO.test(t)) { bloc = true; out.push(l); return out; }
     if (bloc && (cvRubrique(t) || (k >= entete && isHead(l)))) bloc = false;
-    if (!t || (k >= entete && !bloc)) { out.push(l); return out; }
-    const r = cvSansPerso(l); if (r) out.push(r);
+    if (!t) { out.push(l); return out; }
+    const ailleurs = k >= entete && !bloc;
+    // hors en-tête et bloc perso, la ligne n'est touchée que si elle porte une naissance (sinon puces et tirets restent)
+    if (ailleurs && !/date of birth\s*:?\s*[A-Za-z]+\.? \d/i.test(t) && !t.split(/\s*[·•|;,]\s*|\s+[-–—\/]\s+/).some((x) => CV_NAISSANCE.test(x.trim()))) { out.push(l); return out; }
+    const r = cvSansPerso(l, ailleurs ? CV_NAISSANCE : CV_PERSO); if (r) out.push(r);
     return out;
   }, []);
 }
@@ -3717,6 +3738,36 @@ function cvSansNom(nom, tete, tout) {
   const lu = (L) => " " + cvMots(L.join(" ").replace(/\S*(@|https?:|www\.|linkedin)\S*/gi, " ")) + " ";
   const t = lu(tete), a = lu(tout);
   return !mots.some((w) => t.includes(" " + w + " ")) && !mots.every((w) => a.includes(" " + w + " "));
+}
+/* La ligne sous le nom est-elle déjà un titre de métier ? On ne remplace que ce qui y ressemble vraiment : une ville,
+   un « Permis B » ou une recherche d'alternance ne doivent jamais disparaître (au pire, le titre adapté est ajouté) */
+const CV_METIER = /(^|[\s\/'’-])(assistante?|charg[ée]e?|responsable|technicien(ne)?|ing[ée]nieure?|agente?|aide|vendeu(r|se)|conseill(er|[èe]re)|secr[ée]taire|directeur|directrice|chef(fe)?|employ[ée]e?|op[ée]rat(eur|rice)|consultante?|d[ée]veloppeu(r|se)|graphiste|designer|commercial(e)?|comptable|gestionnaire|coordina(teur|trice)|[ée]ducat(eur|rice)|serveu(r|se)|chauffeur|magasinier|cariste|ma[çc]on|h[ôo]te(sse)?|manager|[ée]l[èe]ve|[ée]tudiante?|apprentie?|stagiaire|formatrice|assistant|clerk|engineer|developer|officer|specialist|boulang(er|[èe]re)|boucher|bouch[èe]re|p[âa]tissi(er|[èe]re)|peintre|menuisier|coiffeu(r|se)|jardinier|paysagiste|architecte|styliste|journaliste|photographe|traducteur|traductrice|interpr[èe]te|psychologue|m[ée]decin|sage-femme|dessinat(eur|rice)|soudeu(r|se)|ouvri(er|[èe]re)|man(oe|œ)uvre|nounou|auxiliaire|moniteur|monitrice|professeur|enseignante?|vigile|juriste|analyste|pilote|fleuriste|couvreur|carreleur|livreu(r|se)|cuisini(er|[èe]re)|caissi(er|[èe]re)|plombier)(?![\p{L}])/iu;
+const CV_SUFFIXE = /^\p{L}{3,}(iste|ien|ienne|ier|i[èe]re|eur|euse|trice)(?![\p{L}])/iu;
+const CV_VILLES = /^(montpellier|poitiers|angers|amiens|limoges|colombes|asni[èe]res|nevers|béziers|pamiers|louviers|moutiers|villiers|aubervilliers|coulommiers|tergnier)/i;
+function cvEstMetier(t) {
+  const x = t.replace(/\*\*/g, "").trim(), p = state.profil || {};
+  if (!x || x.length > 70 || /[\d@:]|[.!?]$/.test(x) || cvContact(x) || cvAdresse(x) || CV_PERSO.test(x) || /^(recherche|à la recherche|je |permis )/i.test(x)) return false;
+  if ([p.titre, ...(p.postes || [])].some((m) => m && cvMots(m) === cvMots(x))) return true;
+  const ville = cvMots(String(p.fiche?.ville || p.mobilite || p.ville || "").replace(/\(.*?\)/g, ""));
+  if (cvMots(x) === ville || CV_VILLES.test(x)) return false;
+  return CV_METIER.test(x) || CV_SUFFIXE.test(x);
+}
+/* Remplace la ligne de titre (juste après le nom) ; renvoie false s'il n'y en a pas */
+function cvRemplacerTitre(tete, nom, titre) {
+  const mots = cvMots(nom).split(" ").filter((w) => w.length > 1);
+  const duNom = (l) => { const w = cvMots(l).split(" ").filter((x) => x.length > 1 && !/^(madame|monsieur|mme|mr)$/.test(x)); return !!w.length && w.every((x) => mots.includes(x)); };
+  let i = tete.findIndex((l) => cvMots(l).split(" ").some((w) => mots.includes(w)) && !/@|linkedin|www\./i.test(l));
+  if (i < 0) return false;
+  do i++; while (i < tete.length && (!tete[i].trim() || duNom(tete[i])));
+  if (i >= tete.length) return false;
+  // « Graphiste · Nantes » : seul le métier change, la suite de la ligne reste
+  const M = tete[i].split(/(\s*[·•|]\s*|\s+[-–—\/]\s+)/);
+  if (cvMots(M[0]).split(" ").some((w) => mots.includes(w)) || !cvEstMetier(M[0])) return false; // « LE GALL Graphiste » : le nom y est
+  const reste = M.slice(1);
+  while (reste.length && cvEstMetier(reste[1] || "")) reste.splice(0, 2);
+  const premier = tete.slice(0, i).filter((l) => l.trim()).length === 1;
+  tete[i] = (premier ? titre : `**${titre}**`) + reste.join("");
+  return true;
 }
 function tailorCV(text, titre, profil) {
   const brut = String(text || "").replace(/\r/g, "").split("\n").filter((l) => !/^\s*(curriculum(\s+vit(ae|æ))?|c\.?\s?v\.?)\s*:?\s*$/i.test(l));
@@ -3735,10 +3786,11 @@ function tailorCV(text, titre, profil) {
   let corps = rubrique ? cvAuFormat(brut.slice(fin).join("\n")).split("\n") : brut.slice(fin);
   corps = sansPerso(corps, 0);
   const nom = String(state.profil?.nom || "").trim();
-  if (nom && cvSansNom(nom, tete, brut)) tete.unshift(nom);
+  const ajoute = !!nom && cvSansNom(nom, tete, brut);
+  if (ajoute) tete.unshift(nom);
   // le titre adapté, une seule fois (en gras : la mise en page l'écrit comme un titre)
   const ajout = [], deja = (l) => l.split(/\s*[·•|]\s*|\s+[-–—\/]\s+/).some((x) => cvMots(x) === cvMots(titre));
-  if (titre && !tete.some(deja)) ajout.push(`**${titre}**`);
+  if (titre && !tete.some(deja) && !(nom && !ajoute && cvRemplacerTitre(tete, nom, titre))) ajout.push(`**${titre}**`);
   if (profil) {
     const i = corps.findIndex((l) => cvRubrique(l) && /^(PROFIL|PROFILE|R[ÉE]SUM[ÉE]|[ÀA] PROPOS|SUMMARY)/i.test(l.trim()));
     if (i >= 0) { let j = i + 1; while (j < corps.length && !isHead(corps[j]) && !cvRubrique(corps[j])) j++; corps.splice(i + 1, j - i - 1, profil, ...(j < corps.length ? [""] : [])); }
@@ -3866,7 +3918,7 @@ Je vous adresse ma candidature au poste ${dePoste(c.poste || "proposé")} chez $
 
 ${choisis.length ? choisis.join(" ") : rc ? "Mon CV détaille mon parcours jusqu'ici." : "Mon CV détaille les missions que j'ai menées et qui rejoignent celles de ce poste."}
 
-${prepare ? prepare + ". " : ""}${moi.length ? "Je suis " + moi.join(", ") + ". " : ""}${rc && rc.actuel ? "Mon métier jusqu'ici : " + rc.actuel + ". " : ""}${ville && !acc ? "J'habite à " + ville + ". " : ""}${tempsPartiel() ? "Je cherche un temps partiel. " : ""}Mon CV et ma lettre sont joints.
+${prepare ? prepare + ". " : ""}${moi.length ? "Je suis " + moi.join(", ") + ". " : ""}${rc && rc.actuel ? "Mon métier jusqu'ici : " + rc.actuel + ". " : ""}${ville && !acc ? "J'habite à " + ville + ". " : ""}${tempsPartiel() ? `Je cherche un temps partiel${partielPct()}. ` : ""}Mon CV et ma lettre sont joints.
 
 ${g === "f" ? "Je serais ravie" : g === "m" ? "Je serais ravi" : "Je serais disponible pour"}${acc ? " d'en" : " en"} discuter avec vous, par téléphone ou en visio.
 
@@ -3938,9 +3990,15 @@ function lib(src) {
   return libs[src] ||= new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { delete libs[src]; s.remove(); ko(new Error("load")); }; document.head.appendChild(s); });
 }
 const isPdf = (d) => d.assetId && /\.pdf$/i.test(d.fichier || "") && d.pdfAJour !== false;
+/* CV en 2 colonnes : le texte lu n'est pas sûr, c'est le PDF d'origine qui part (jamais de version adaptée réécrite) */
+const cvEnColonnes = (d) => !!(d && d.colonnes && d.assetId && !d.pdfGenere && d.pdfAJour !== false);
 /* Mise en forme légère dans le texte des CV : **gras** et, sur une ligne d'expérience, _description en italique_ */
 const mkHTML = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 const noMk = (t) => String(t || "").replace(/\*\*(.+?)\*\*/g, "$1").replace(/^_(.+?)_$/gm, "$1");
+/* Une réalisation commence par un verbe (« Rédigé… ») ou un nom d'action (« Rédaction… ») : ce n'est pas la société */
+const CV_ACTION = /^(mise? (en|à|au) |prise en charge|((r[ée]dig|g[ée]r|cr[ée]|anim|organis|assur|assist|accueill|pr[ée]par|con[çc]|r[ée]alis|[ée]labor|coordonn|particip|encadr|pilot|d[ée]velopp|lanc|trait|sais|contr[ôo]l|livr|entreten|nettoy|aid|surveill|install|r[ée]par|planifi|encaiss|accompagn|am[ée]lior|augment|r[ée]dui|publi|mont|n[ée]goci|prospect|recrut|analys|test|dessin|mod[ée]lis|calcul|d[ée]fini|propos|men|d[ée]ploy|optimis|archiv|factur|relanc|vend|conseill|form|suiv|class|r[ée]ceptionn|exp[ée]di|fabriqu|assembl|usin|condui|cuisin)(é|ée|és|ées|er|ir|re|i|it)|r[ée]daction|gestion|cr[ée]ation|animation|organisation|pr[ée]paration|conception|r[ée]alisation|[ée]laboration|coordination|participation|encadrement|suivi|accueil|pilotage|d[ée]veloppement|lancement|refonte|tenue|traitement|saisie|contr[ôo]le|livraison|entretien|nettoyage|aide|surveillance|installation|r[ée]paration|planification|encaissement|accompagnement|am[ée]lioration|veille|publication|montage|r[ée]ception|n[ée]gociation|prospection|recrutement|analyse) )/i;
+/* « Chargée de communication · Agence X · 2015 - 2020 », « … chez Orange » : la société est déjà sur la ligne */
+const cvRoleAvecSociete = (t) => /(^|\s)chez\s/i.test(t) || String(t).split(/\s+[·|]\s+|\s+[-–—]\s+/).filter((x) => /\p{L}{2}/u.test(x.replace(/(19|20)\d{2}|aujourd['’]?hui|pr[ée]sent|depuis|\b(janv?|f[ée]vr?|mars|avr|mai|juin|juil|ao[ûu]t|sept?|oct|nov|d[ée]c)[a-zéû]*\.?|\bfin\b/gi, ""))).length > 1;
 function docBlocks(text, type) {
   const lines = (type === "cv" ? cvAuFormat(text) : String(text || "")).replace(/\r/g, "").split("\n").map((l) => l.trim());
   if (type !== "cv") return lines.map((l) => l ? { k: "p", t: l } : { k: "gap" });
@@ -3957,8 +4015,9 @@ function docBlocks(text, type) {
     if (exp && / · | - | – /.test(l) && /(19|20)\d{2}|aujourd|present/i.test(l) && l.length < 110) { afterRole = true; return out.push({ k: "role", t: l }); }
     // Sous l'intitulé : l'entreprise (« Société — Contrat · … »), sinon une phrase de description (ex. année sabbatique), en italique gris
     if (exp && afterRole) { afterRole = false;
-      if (!/^_/.test(l) && (/ — /.test(l) || (l.length <= 70 && !/ : |;/.test(l)))) return out.push({ k: "org", t: l });
-      last.noOrg = true; return out.push({ k: "desc", t: l.replace(/^_|_$/g, "") }); }
+      const suite = !/^_/.test(l) && !/ — /.test(l) && (cvRoleAvecSociete(last.t) || CV_ACTION.test(l));
+      if (!suite && !/^_/.test(l) && (/ — /.test(l) || (l.length <= 70 && !/ : |;/.test(l)))) return out.push({ k: "org", t: l });
+      if (!suite) { last.noOrg = true; return out.push({ k: "desc", t: l.replace(/^_|_$/g, "") }); } }
     if (/^[a-zà-ÿ(]/.test(l) && last && ["li", "org", "p", "line", "desc"].includes(last.k)) { last.t += " " + l; if (last.k === "desc") last.t = last.t.replace(/_$/, ""); return; }
     if (exp && /^_/.test(l)) return out.push({ k: "desc", t: l.replace(/^_|_$/g, "") });
     const b = l.replace(/^(?:[-•–]|\*(?!\*))\s*/, "");
@@ -6784,11 +6843,11 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
     const lref = state.db.collection("documents").doc();
-    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: r.ville || o.ville || "", description: desc, langue: lg, langueDocs: enO ? "en" : lg ? "fr" : "" }), createdAt: now, updatedAt: now };
+    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: o.ville || r.ville || "", description: desc, langue: lg, langueDocs: enO ? "en" : lg ? "fr" : "" }), createdAt: now, updatedAt: now };
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     // CV en colonnes : le texte lu n'est pas sûr, c'est le PDF d'origine qui part
-    if (cv?.contenu && !(cv.colonnes && cv.assetId && !cv.pdfGenere) && (r.cvProfil || r.cvTitre)) {
+    if (cv?.contenu && !cvEnColonnes(cv) && (r.cvProfil || r.cvTitre)) {
       const cref = state.db.collection("documents").doc();
       const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: tailorCV(cv.contenu, String(r.cvTitre || ""), String(r.cvProfil || "")), createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
@@ -6796,7 +6855,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     const plat = siteEmploi(o);
     const c = Object.assign(blankCand(), {
       // inconnu = vide : « Offre partagée » ne doit jamais se retrouver dans un message
-      poste: o.titre || String(r.poste || "").trim().slice(0, 120), contact: o.contact || "", entreprise: o.entreprise || String(r.entreprise || "").trim().slice(0, 80), ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
+      poste: o.titre || String(r.poste || "").trim().slice(0, 120), contact: o.contact || "", entreprise: o.entreprise || String(r.entreprise || "").trim().slice(0, 80), ville: o.ville || r.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: nonLue ? "" : String(r.resume || ""), motsCles: nonLue ? [] : (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       // sans l'annonce : ni note ni résumé inventés, et rien ne part tout seul
@@ -6861,6 +6920,7 @@ ${profileText().slice(0, 2500)}`, { cache: false, onText: ({ text }) => { ta.val
 async function adaptCV(btn) {
   const c = editing, cv = state.docs.find((d) => d.id === c.cv);
   if (!state.sample?.json || !state.db) return toast("Claude n'est pas disponible pour le moment");
+  if (cvEnColonnes(cv)) return toast("Ton CV est en colonnes : c'est ton PDF d'origine qui est envoyé, il n'est pas adapté");
   if (!cv?.contenu) return toast("Ce CV n'a pas de texte à adapter");
   btn.disabled = true; btn.textContent = "Claude adapte ton CV…"; window.mesure && mesure("cv_adapte");
   try {
@@ -7287,7 +7347,7 @@ $("#overlay").addEventListener("click", async (e) => {
         if (fait) c.entretiens = [...(c.entretiens || []), passe()];
         else if (c.dateEntretien && c.dateEntretien < today) archiveRound(c);
         c.historique.push({ date: today, texte: `${fait ? quoi : "Contact"} le ${fmt(d)}${avecQui} : rendez-vous le ${fmt(rdvD)}${rdvH ? " à " + hFr(rdvH) : ""}` });
-        Object.assign(c, { statut: "entretien", entretienAuto: null, entretienNote: today, dateEntretien: rdvD, heureEntretien: rdvH, typeEntretien: typeRdv, lienVisio: "", lieuEntretien: "", avecQui: qui, notesEntretien: notes, prochaineRelance: "", attente: "", dateReponse: c.dateReponse || d, ...(jamaisPartie ? { jamaisEnvoyee: true } : {}) });
+        Object.assign(c, { statut: "entretien", entretienAuto: null, entretienNote: today, dateEntretien: rdvD, heureEntretien: rdvH, typeEntretien: typeRdv, lienVisio: visioDe(notes), lieuEntretien: "", avecQui: qui, notesEntretien: notes, prochaineRelance: "", attente: "", dateReponse: c.dateReponse || d, ...(jamaisPartie ? { jamaisEnvoyee: true } : {}) });
         if (qui && !c.contact) c.contact = qui;
         return fini(`C'est noté : rendez-vous le ${fmt(rdvD)}${rdvH ? " à " + hFr(rdvH) : ""}, je te le rappellerai`);
       }
@@ -7331,8 +7391,8 @@ $("#overlay").addEventListener("click", async (e) => {
       const merciAuto = (act === "suite-wait" || act === "suite-next") && afterInterview(c) && !c.remerciement && !mailAutoActif(c) && !(c.mailAuto && c.mailAuto.statut === "annule" && c.mailAuto.appelLe === c.dateEntretien) && c.dateEntretien >= addDays(today, -3)
         ? { type: "merci", statut: "a_valider", a: recruiterOf(c).email || "", qui: c.avecQui || "", appelLe: c.dateEntretien, typeAppel: c.typeEntretien || "", notes: c.notesEntretien || "", langue: merciLang(c), texteVoulu: c.messageMerci || "", demandeLe: new Date().toISOString() } : null;
       if (act === "suite-next") {
-        const n = archiveRound(c) + 1, lieu = $("#su-lieu").value.trim(), url = /^(https?:\/\/|www\.|teams\.|zoom\.|meet\.)/i.test(lieu) ? extractUrl(lieu) : "";
-        Object.assign(c, { statut: "entretien", typeEntretien: $("#su-type").value, dateEntretien: $("#su-date").value, heureEntretien: $("#su-heure").value, lienVisio: url, lieuEntretien: url ? "" : lieu, avecQui: $("#su-qui").value.trim(), prochaineRelance: $("#su-date").value ? "" : addDays(today, 4) });
+        const notesAvant = c.notesEntretien, n = archiveRound(c) + 1, lieu = $("#su-lieu").value.trim(), url = /^(https?:\/\/|www\.|teams\.|zoom\.|meet\.)/i.test(lieu) ? extractUrl(lieu) : "";
+        Object.assign(c, { statut: "entretien", typeEntretien: $("#su-type").value, dateEntretien: $("#su-date").value, heureEntretien: $("#su-heure").value, lienVisio: url || visioDe(notesAvant), lieuEntretien: url ? "" : lieu, avecQui: $("#su-qui").value.trim(), prochaineRelance: $("#su-date").value ? "" : addDays(today, 4) });
         c.historique.push({ date: today, texte: `Entretien n° ${n} prévu : ${c.typeEntretien}${c.dateEntretien ? " le " + fmt(c.dateEntretien) : " (date à fixer)"}` }); msg = `Entretien n° ${n} enregistré`;
       } else if (act === "suite-wait") { const ap = $("#su-apres")?.value || ""; c.etapeSuivante = /^Entretien/.test(ap) ? ap : ""; c.attente = today; c.prochaineRelance = addDays(today, 7); c.historique.push({ date: today, texte: "En attente de leur réponse après l'entretien" + (c.etapeSuivante ? " ; si c'est bon : " + c.etapeSuivante.toLowerCase() : "") }); msg = "Je te rappelle de relancer dans 7 jours";
       } else if (act === "suite-offre") { archiveRound(c); Object.assign(c, { statut: "offre", prochaineRelance: "", offre: { salaire: $("#su-sal").value.trim(), debut: $("#su-deb").value, limite: $("#su-lim").value, date: today } }); c.historique.push({ date: today, texte: "Offre reçue" + (c.offre.salaire ? " : " + c.offre.salaire : "") }); msg = "Bravo ! Offre enregistrée";
@@ -7371,7 +7431,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ni-copy") return copyText($("#ni-msg").value, $("#ni-msg"), t);
     if (act === "ni-ai") return aiThanks(t);
     if (act === "ni-lang") { editing.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) editing.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); editing.langueMerci = t.dataset.v; editing.messageMerci = ""; if (await saveCand(editing)) { drawCandSum(); $("#apres-entretien")?.scrollIntoView({ block: "start" }); } return; }
-    if (act === "ni-save" || act === "ni-sent") { const before = thanksText(editing); editing.notesEntretien = $("#ni-notes").value; if ($("#ni-qui")) editing.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); if ($("#ni-msg")) editing.messageMerci = $("#ni-msg").value === before ? "" : $("#ni-msg").value; if (act === "ni-sent") { editing.remerciement = todayISO(); editing.historique.push({ date: todayISO(), texte: "Remerciement envoyé après l'entretien" }); } if (await saveCand(editing)) { toast(act === "ni-sent" ? "Remerciement noté" : "Notes enregistrées. Dis-moi la suite dans « Et ensuite ? »"); drawCandSum(); } return; }
+    if (act === "ni-save" || act === "ni-sent") { const before = thanksText(editing); editing.notesEntretien = $("#ni-notes").value; reprendreVisio(editing); if ($("#ni-qui")) editing.avecQui = $("#ni-qui").value.replace(/\s+/g, " ").trim(); if ($("#ni-msg")) editing.messageMerci = $("#ni-msg").value === before ? "" : $("#ni-msg").value; if (act === "ni-sent") { editing.remerciement = todayISO(); editing.historique.push({ date: todayISO(), texte: "Remerciement envoyé après l'entretien" }); } if (await saveCand(editing)) { toast(act === "ni-sent" ? "Remerciement noté" : "Notes enregistrées. Dis-moi la suite dans « Et ensuite ? »"); drawCandSum(); } return; }
     if (act === "sum-skip") { editing.recruteurSkip = true; if (await saveCand(editing)) { toast("D'accord, je ne te le propose plus pour cette candidature."); drawCandSum(); } return; }
     if (act === "sum-addcontact") { const c = editing; closeSheet(); return openContact(null, { entreprise: c.groupe && /thales|safran/i.test(c.groupe) ? c.groupe : c.entreprise, type: "Recruteur / RH", canal: "LinkedIn", etape: "a_contacter", inviteTexte: candInvite(c), _forCand: c.id, notes: `Pour ma candidature « ${c.poste || ""} » (${c.source || canalLabel(c)}${c.dateEnvoi ? ", envoyée le " + fmt(c.dateEnvoi) : ""}).` }); }
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
@@ -7620,10 +7680,10 @@ render();
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
-  db.doc("alertes/jour").onSnapshot((snap) => { if (alertBusy) return false; state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); }, () => {});
+  db.doc("alertes/jour").onSnapshot((snap) => { if (alertBusy) return false; state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, () => {});
   db.doc("demandes/dossiers").onSnapshot((snap) => { state.demandes = snap.exists ? snap.data() : null; renderPrep(); renderAlerts(); renderPicks(); try { renderOffers(); } catch {} }, () => {});
   db.doc("demandes/ia").onSnapshot((snap) => { state.ia = snap.exists ? snap.data() : null; iaRafraichir(); iaAuto(); }, () => {});
-  db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); }, () => {});
+  db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, () => {});
   setTimeout(autoAlerts, 2500);
   db.doc("profil/main").onSnapshot((snap) => { state.profil = snap.exists ? snap.data() : null; state.profilVu = true; renderBientot(); }, () => {});
   db.doc("accueil/vus").onSnapshot((snap) => { state.vus = snap.exists ? (snap.data().vus || {}) : {}; renderNews(); }, () => {});

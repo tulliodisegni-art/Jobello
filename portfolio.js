@@ -244,7 +244,7 @@
     return fin.test(t) ? t.replace(fin, (m) => `\n\n${phrase}${m}`) : `${t.replace(/\s+$/, "")}\n\n${phrase}`;
   };
   window.jobelloPortfolioAjout = ajout; // aussi les messages écrits par Claude (c.messageCandidature)
-  window.jobelloPortfolioLien = () => (rempli() ? lienPret() : "");
+  window.jobelloPortfolioLien = () => (rempli() && pf().dansMessages ? lienPret() : ""); // la lettre : case cochée seulement
   if (typeof candMessage === "function") {
     const _m = candMessage;
     candMessage = function () { return ajout(_m.apply(this, arguments)); };

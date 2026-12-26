@@ -121,6 +121,9 @@
   });
 
   let enCours = false;
+  // 26/12/2026 : sans aucun CV, rien n'est confié à l'agent (confier, ci-dessous) : on le dit, avec de quoi l'ajouter
+  const unCV = () => state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
+  window.jobelloSansCv = () => !!(window.jobelloCoachPlus() && !arrete(state.profil) && !discrete(state.profil) && state.docsVu && !unCV());
   async function confier(aLaMain) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
@@ -144,7 +147,7 @@
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
-    const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
+    const cvBase = unCV();
     const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && (!discrete(profil) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;

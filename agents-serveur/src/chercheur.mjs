@@ -105,7 +105,7 @@ export function consignesPerso(p) {
   const f = p?.fiche || {}, net = (x) => String(x || "").replace(/\s+/g, " ").replace(/"{3,}/g, '"').trim().slice(0, 600);
   const jobs = (Array.isArray(f.jobs) ? f.jobs : []).map((j) => [j?.quoi, j?.ou, j?.quand].map(net).filter(Boolean).join(" · ")).filter(Boolean).join(" ; ");
   return [
-    f.tempsPartiel === true ? "Rythme de travail : cherche un temps partiel." : "",
+    f.tempsPartiel === true ? `Rythme de travail : cherche un temps partiel${net(f.tempsPartielPct) ? ` (${net(f.tempsPartielPct)})` : ""}.` : "",
     jobs ? `Stages et jobs (dire honnêtement, ne rien inventer) : ${jobs}` : "",
     net(f.interruption) ? `Interruption dans le parcours (dire honnêtement, ne rien inventer) : ${net(f.interruption)}` : "",
     // tour 7 : reconversion (même règle que reconIA() dans l'appli) et genre choisi dans la fiche
@@ -165,7 +165,9 @@ export function cvDeBase(docs, profil) {
   const actuel = cvs.find((d) => /mon cv actuel/i.test(d.data.nom || ""));
   const recent = cvs.filter((d) => !d.data.adapte).sort((a, b) => String(b.data.updatedAt || "").localeCompare(String(a.data.updatedAt || "")))[0];
   const d = parId || actuel || recent;
-  return d ? { id: d.path.split("/")[1], nom: d.data.nom || "CV", texte: String(d.data.contenu || d.data.texte || "").slice(0, 12000) } : null;
+  // CV en 2 colonnes (même règle que cvEnColonnes dans l'appli) : le PDF d'origine part, jamais une version réécrite
+  const x = d && d.data, colonnes = !!(x && x.colonnes && x.assetId && !x.pdfGenere && x.pdfAJour !== false);
+  return d ? { id: d.path.split("/")[1], nom: x.nom || "CV", texte: String(x.contenu || x.texte || "").slice(0, 12000), colonnes, ...(colonnes ? { assetId: x.assetId, fichier: x.fichier || "" } : {}) } : null;
 }
 
 // Même clé « société|titre » que offerKey de l'appli (index.html) : les offres vues y sont notées par adresse ET par clé
@@ -331,7 +333,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (site?.trouve && liens.has(lienNet(site.url))) continue;   // la même page employeur est déjà dans une fiche
     const retrouvee = !!site?.trouve && !siteACompte(site.url), raisonToi = site && !retrouvee && siteSansRobot(lienEnvoi) ? pourToi(site.raison) : "";
     const maintenant = new Date().toISOString(), jour = maintenant.slice(0, 10);
-    const idL = id(), idC = id(), idCand = id();
+    const idL = id(), idC = cv.colonnes ? "" : id(), idCand = id();
     const plateforme = /indeed|hellowork|francetravail|pole-emploi/i.test(o.url) ? "plateforme" : "site";
     const ecrits = [
       { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
@@ -341,7 +343,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
         contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", notes: "",
         contrat: o.type || "", salaire: o.salaire || "", mode: o.mode || "direct", description: String(o.description || "").slice(0, 8000),
         resume: d.resume, motsCles: d.motsCles, analyse: { date: jour, score: d.score, verdict: d.verdict, source: "d'après l'offre", resume: d.analyseResume, ats: d.ats, competences: d.competences },
-        cv: cv.id, cvAdapte: idC, lettre: idL, choixCV: idC, messageCandidature: d.messageCandidature, inviteRecruteur: String(d.inviteRecruteur || "").slice(0, 280), langueDocs: d.langue,
+        cv: cv.id, cvAdapte: idC, lettre: idL, choixCV: idC || cv.id, messageCandidature: d.messageCandidature, inviteRecruteur: String(d.inviteRecruteur || "").slice(0, 280), langueDocs: d.langue,
         dossierPret: jour, coachplus: { auto: true, le: maintenant, correspondance: n.score, raison: n.raison },
         ...(ch.sansEnvoi ? { sansEnvoi: true } : {}),
         // « à envoyer par toi » dès l'écriture : ni l'appli ni l'agent ne la confient
@@ -352,10 +354,12 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     ];
     // la note passe avant la fiche : une appli ouverte ne doit pas la confier entre les deux
     if (ch.sansEnvoi && !(await noterSansEnvoi(sb, owner, o, idCand))) continue;
+    if (cv.colonnes) ecrits.splice(1, 1); // pas de CV adapté à écrire
+    const fiche = ecrits[ecrits.length - 1].data;
     const { error } = await sb.from("docs").insert(ecrits);
     if (error) { console.error("écriture :", error.message); continue; }
     preparees++;
-    liensDe(ecrits[2].data).forEach((l) => liens.add(l)); postes.push(cleDe(o));
+    liensDe(fiche).forEach((l) => liens.add(l)); postes.push(cleDe(o));
     if (raisonToi) aToi++;
     if (ch.sansEnvoi) { retenues++; continue; }
     laissees.push({ o, idCand });
@@ -364,8 +368,9 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (appli) {
       try {
         const page = await appli();
-        const docL = { id: idL, ...ecrits[0].data }, docC = { id: idC, ...ecrits[1].data }, cand = { id: idCand, ...ecrits[2].data };
-        const docBase = { id: cv.id, type: "cv", nom: cv.nom || "CV", contenu: cv.texte };
+        const docL = { id: idL, ...ecrits[0].data }, cand = { id: idCand, ...fiche };
+        const docBase = { id: cv.id, type: "cv", nom: cv.nom || "CV", contenu: cv.texte, ...(cv.colonnes ? { colonnes: true, assetId: cv.assetId, fichier: cv.fichier } : {}) };
+        const docC = cv.colonnes ? docBase : { id: idC, ...ecrits[1].data };
         if (raisonToi) { // seulement les PDF à joindre soi-même
           const pj = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
           const vue = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + idCand).maybeSingle();
@@ -373,13 +378,13 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
           if (x?.envoi?.parToi && pj.length) await sb.from("docs").update({ data: { ...x, envoi: { ...x.envoi, fichiers: pj, fichiersLe: new Date().toISOString() } }, updated_at: new Date().toISOString() }).eq("owner", owner).eq("path", "candidatures/" + idCand);
           continue;
         }
-        const consigne = await consigneAppli(page, profil, cand, [docBase, docC, docL]);
+        const consigne = await consigneAppli(page, profil, cand, cv.colonnes ? [docBase, docL] : [docBase, docC, docL]);
         const fichiers = await pdfCandidature(page, sb, owner, profil, idCand, [["cv", docC], ["lettre", docL]]);
         if (consigne && fichiers.length === 2) {
           // relu au dernier moment : les choix de la personne ET sa fiche (supprimée, en pause, déjà confiée par l'appli)
           const fin = await relireChoix(sb, owner);
           const vue = await sb.from("docs").select("data").eq("owner", owner).eq("path", "candidatures/" + idCand).maybeSingle();
-          const actuelle = (vue.data && vue.data.data) || ecrits[2].data;
+          const actuelle = (vue.data && vue.data.data) || fiche;
           if (fin && fin.arrete) { await retenirFiche(sb, owner, o, idCand); continue; }
           if (!fin || vue.error || vue.data === null || actuelle.envoi || ["pause", "stop"].includes(actuelle.decision)) continue;
           if (actuelle.sansEnvoi) { retenues++; continue; } // tour 10 : marquée « dossier seulement » par l'appli pendant les PDF

@@ -350,6 +350,7 @@
           <div style="margin-top:6px">👉 Tu la gardes en la faisant glisser<br>✍️ CV adapté et lettre prêts en 30 secondes<br>📅 Relance et entretien dans ton agenda</div>
         </div>
         <div id="jb-soc" style="display:grid;gap:10px;align-content:start;min-height:${nbSoc ? nbSoc * 58 + 19 : 0}px"></div>
+        ${window.JB_NATIVE ? "" : `<p style="font-size:.8125rem;opacity:.75;margin:0 0 10px">Tu utilises l'appli iPhone ou Android ? Ton compte y est séparé.</p>`}
         <label>E-mail<input id="jb-mail" type="email" autocomplete="username" inputmode="email" value="${escH(lastMail)}"></label>
         <label>Mot de passe<span class="jb-pw"><input id="jb-pass" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="${up ? "new-password" : "current-password"}"><button type="button" class="jb-eye" id="jb-eye" aria-pressed="false" aria-controls="jb-pass">Afficher</button></span></label>
         <div class="err" id="jb-err" role="alert"></div>
@@ -541,12 +542,12 @@
       ${window.JB_NATIVE ? "" : `<details style="text-align:left"><summary style="cursor:pointer;font-size:.875rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}`}
       <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia-ok" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas), et, sans que je touche rien, le nom des entreprises de mes candidatures et offres pour trouver leur logo.</label>
       ${M ? `<h2>Mesure anonyme</h2><label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-mes" ${M.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> Aider à améliorer Jobolino : pages ouvertes, boutons touchés, erreurs et lenteurs sont envoyés à PostHog (serveurs en Europe), sans mon nom ni mon e-mail.${M.refusNavigateur() ? " Ton navigateur demande à ne pas être suivi : rien n'est envoyé." : ""}</label>` : ""}
-      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées entre tes appareils (serveur en Europe)." : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
+      <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées (serveur en Europe) entre tes appareils qui utilisent " + (window.JB_NATIVE ? "l'appli Jobolino. Le site web Jobolino a un compte à part." : "le site web Jobolino. L'appli iPhone ou Android a un compte à part.") : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>${AIDE}
-      ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
+      ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-out-all">Se déconnecter de tous mes appareils</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if (focus === "cle" && $(d, "#jb-key")) $(d, "#jb-key").focus();
     $(d, "#jb-close").onclick = () => d.remove();
@@ -566,6 +567,16 @@
         } });
     };
     if (user) $(d, "#jb-out").onclick = (e) => { e.currentTarget.disabled = true; deconnecter(); };
+    if (user) $(d, "#jb-out-all").onclick = async (e) => {
+      const b = e.currentTarget;
+      if (!confirm("Te déconnecter de tous tes appareils, celui-ci compris" + (window.JB_NATIVE ? "" : " (sur Jobolino et sur les autres applis qui utilisent ce compte)") + " ? Les autres appareils seront déconnectés en moins d'une heure. Tes données restent dans ton compte.")) return;
+      b.disabled = true;
+      const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Déconnexion…";
+      voulu = true;
+      let echec; try { echec = (await delai(sb.auth.signOut({ scope: "global" }), 8000))?.error; } catch (x) { echec = x; }
+      if (echec) { voulu = false; b.disabled = false; err.className = "err"; err.textContent = "Impossible pour l'instant : vérifie ta connexion et réessaie. Aucun appareil n'est déconnecté."; return; }
+      await couperNotifs(); await nettoyerAppareil(); location.reload();
+    };
     if (user) $(d, "#jb-del").onclick = async () => {
       const bouton = $(d, "#jb-del"); bouton.disabled = true;
       const question = await confSuppr(); bouton.disabled = false;
