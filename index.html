@@ -531,7 +531,7 @@ body:has(#overlay:not([hidden])) :is(#live.done, #jb-dispo.jb-pret) { display: n
 .hm-inset .hero-mini b.hm-t { font-size: 1rem; }
 .hm-inset .hero-mini .row button { min-height: 36px; padding: 4px 10px; }
 .hm-inset .hero-mini .hm-mail { display: none; }
-.toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 9px 15px; border-radius: 12px; font-weight: 600; font-size: .875rem; max-width: calc(100% - 32px); }
+.toast { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 9px 15px; border-radius: 12px; font-weight: 600; font-size: .875rem; width: max-content; max-width: calc(100% - 32px); }
 .contact-actions { display: flex; flex-direction: column; gap: 6px; }
 .contact-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
 .contact-line .v { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; user-select: all; font-weight: 600; }
@@ -1278,7 +1278,14 @@ document.addEventListener("change", async (e) => {
 });
 const safeUrl = (u) => { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; return u; };
 const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
-function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
+// un message long reste affiché assez longtemps pour être lu
+function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, Math.max(2400, Math.min(6000, String(t).length * 60))); }
+/* Messages d'échec : dire quoi faire */
+const MSG_HORS_LIGNE = "Pas de connexion. Vérifie ton Wi-Fi ou tes données, puis réessaie.";
+function jbSansReseau(e) { return navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed|pas de réseau/i.test(String((e && e.message) || "")); }
+function refusSuppression(e) { return e && e.copie ? e.message : jbSansReseau(e) ? MSG_HORS_LIGNE : "La suppression n'a pas marché. Réessaie."; }
+// « Réessayer » d'un chargement raté : on relit les données sans recharger la page
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-recharger]"); if (!b) return; b.disabled = true; b.textContent = "Chargement…"; if (window.jobelloRefresh) window.jobelloRefresh(); else location.reload(); });
 /* Message avec « Annuler », à part : un autre message ne l'efface pas. 26/12/2026 (Tullio) : il restait 20 s et cachait ce qu'il y a
    dessous. Maintenant : 6 s ; seul le bouton capte le doigt (le reste du message laisse passer le toucher) ; et il s'en va dès qu'on
    touche ailleurs. Lecteur d'écran : il est écrit dans une zone « status » déjà présente, il est annoncé ; si le lecteur d'écran se pose sur « Annuler »,
@@ -1449,7 +1456,7 @@ document.addEventListener("click", async (e) => {
     for (const id of ids) { meta.textContent = `Copie des fichiers ${++i} / ${ids.size}…`; const r = await fetch("/_blob/" + id).catch(() => null); if (!r || !r.ok) continue; const b = await r.blob(); const b64 = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1]); fr.readAsDataURL(b); }); out.blobs[id] = { type: b.type, b64 }; }
     await state.downloads.save({ filename: "jobello-donnees.json", data: new Blob([JSON.stringify(out)], { type: "application/json" }) });
     meta.textContent = `Fichier prêt : ${Object.keys(out.docs).length} fiches et ${Object.keys(out.blobs).length} PDF. Dans Jobolino, ouvre ⚙︎ puis Importer.`;
-  } catch (x) { meta.textContent = "Export impossible : " + (x.message || x); }
+  } catch (x) { meta.textContent = jbSansReseau(x) ? MSG_HORS_LIGNE : "L'export n'a pas abouti. Réessaie."; }
 });
 const liUrl = () => { const l = String(state.profil?.linkedin || "").trim(); return l ? (/^https?:/i.test(l) ? l : "https://www." + l.replace(/^www\./i, "")) : ""; };
 const liBtns = (sfx) => liUrl() ? `<span id="li-url-${sfx}" hidden>${esc(liUrl())}</span><button type="button" class="small primary" data-copy="li-url-${sfx}">Copier le lien</button><a class="btn small" href="${esc(liUrl())}" target="_blank" rel="noopener">Ouvrir</a>` : "";
@@ -1616,7 +1623,7 @@ function renderHomeDay(evs) {
   box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? plusTard("hd", `Voir les ${more.length} autres`, () => more.map(it).join("")) : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
 }
 // Lignes grises à la forme des tâches, le temps que le carnet s'ouvre.
-function skelRows(n) { return `<div role="status"><span class="skel-sr">On ouvre ton carnet…</span>${Array.from({ length: n }, () => `<div class="skel-row" aria-hidden="true"><span class="skel-b skel-dot"></span><span><span class="skel-b skel-t"></span><span class="skel-b skel-s"></span></span></div>`).join("")}</div>`; }
+function skelRows(n, dit = "On ouvre ton carnet…") { if (state.erreurCharge) return ""; return `<div role="status"><span class="skel-sr">${dit}</span>${Array.from({ length: n }, () => `<div class="skel-row" aria-hidden="true"><span class="skel-b skel-dot"></span><span><span class="skel-b skel-t"></span><span class="skel-b skel-s"></span></span></div>`).join("")}</div>`; }
 function renderHome() {
   const all = state.cands, today = todayISO();
   $("#hello").textContent = ((d) => d[0].toUpperCase() + d.slice(1))(new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })); if ($("#hm-hello")) $("#hm-hello").textContent = $("#hello").textContent;
@@ -1625,7 +1632,7 @@ function renderHome() {
   const aToi = state.cands.some((c) => c.statut === "a_envoyer" && c.envoi?.statut === "bloquee" && c.decision !== "stop" && !exclu(c));
   const enPauseN = state.cands.filter((c) => window.jobelloReprenable?.(c)).length; // même compte que « Tout reprendre » et « Mes agents » (postuler.js)
   const pausesTxt = enPauseN ? `${enPauseN} envoi${enPauseN > 1 ? "s" : ""} en pause` : "";
-  $("#hero-summary").textContent = !state.loaded ? "On ouvre ton carnet…" : !all.length ? "Ton carnet est prêt. Ajoute une candidature ou trouve une offre dans l'onglet Offres."
+  $("#hero-summary").textContent = !state.loaded ? (state.erreurCharge ? "Ton carnet ne se charge pas." : "On ouvre ton carnet…") : !all.length ? "Ton carnet est prêt. Ajoute une candidature ou trouve une offre dans l'onglet Offres."
     : !T.length ? (aToi ? "Ton agent attend un geste de toi, dans « Mes agents »." : pausesTxt ? pausesTxt + ". Rien ne part tant que tu ne reprends pas." : "Tout est à jour. Rien à faire aujourd'hui.") : urgent ? `${urgent} chose${urgent > 1 ? "s" : ""} urgente${urgent > 1 ? "s" : ""} aujourd'hui.` : "Rien d'urgent. Tu peux avancer tes candidatures.";
 
   const joinable = all.filter((c) => c.lienVisio && entretienAVenir(c) && c.dateEntretien <= addDays(today, 1)).sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || "")));
@@ -1716,7 +1723,7 @@ async function newsVu(id) {
   Object.entries(state.vus || {}).forEach(([k, v]) => { if (keep.has(k)) { const ev = newsEvent(state.cands.find((c) => c.id === k)); if (ev && ev.key === v) vus[k] = v; } });
   L.forEach(({ c, ev }) => { if (id === "*" || id === c.id) vus[c.id] = ev.key; });
   state.vus = vus; renderNews();
-  try { await state.db.doc("accueil/vus").set({ vus, updatedAt: new Date().toISOString() }); } catch { toast("Pas enregistré, réessaie."); }
+  try { await state.db.doc("accueil/vus").set({ vus, updatedAt: new Date().toISOString() }); } catch (e) { toast(refusEcriture(e)); }
 }
 document.addEventListener("click", (e) => { const t = e.target.closest("[data-news-vu]"); if (!t) return; e.preventDefault(); e.stopPropagation(); newsVu(t.dataset.newsVu); }, true);
 setInterval(() => { try { renderNews(); } catch {} }, 10 * 60e3);
@@ -1790,6 +1797,8 @@ function renderCands() {
   $("#cands-plus").hidden = !hist && !all.length; // liste vide : un seul « Ajouter », celui du milieu
   const urg = (c) => { const k = nextOf(c)[1]; return k === "hot" ? 0 : k === "ent" ? 1 : 2; };
   if (!list.length) {
+    // carnet pas encore arrivé : des lignes grises, jamais « Aucune candidature »
+    if (!state.loaded) { $("#groups").innerHTML = skelRows(4); return; }
     if (hist) { $("#groups").innerHTML = `<div class="empty">L'historique est vide.<br>Quand tu arrêtes une candidature (« J'arrête », refus ou abandon), elle vient ici et ne te rappelle plus de relance.</div>`; return; }
     const passees = !all.length ? every.length : 0; // rien en cours, mais l'historique n'est pas vide
     if (passees) { $("#stage-tabs").innerHTML = ""; $("#filters").innerHTML = ""; }
@@ -2441,7 +2450,7 @@ ${profileText().slice(0, 7000)}`, { cache: false });
     if (!L.length) throw new Error("vide");
     entrGen = false;
     await saveEntr({ ...(state.entr || {}), questions: L.map((x, i) => ({ id: "g" + (i + 1), theme: String(x.theme || "Parcours"), q: String(x.q), a: String(x.a), tip: x.tip ? String(x.tip) : "" })), ok: [] }, "Tes questions d'entretien sont prêtes");
-  } catch (e) { entrGen = false; renderEntr(); toast((e && e.message && e.code) ? e.message : "Claude n'a pas pu préparer les questions : réessaie dans un instant"); }
+  } catch (e) { entrGen = false; renderEntr(); toast(jbSansReseau(e) ? MSG_HORS_LIGNE : (e && e.message && e.code) ? e.message : "Claude n'a pas pu préparer les questions : réessaie dans un instant"); }
 }
 /* Questions probables propres à une candidature (champ questionsEntretien) */
 function qPosteHTML(c) {
@@ -2783,7 +2792,7 @@ ${profileText().slice(0, 4000)}`, { cache: false });
       n++;
     }
     carGen = false; renderPlats(); toast(n ? `${n} sociétés ajoutées : ouvre « Trouver leur site carrière »` : "Rien de nouveau à ajouter");
-  } catch (e) { carGen = false; renderPlats(); toast((e && e.message && e.code) ? e.message : "Claude n'a pas pu chercher : réessaie dans un instant"); }
+  } catch (e) { carGen = false; renderPlats(); toast(jbSansReseau(e) ? MSG_HORS_LIGNE : (e && e.message && e.code) ? e.message : "Claude n'a pas pu chercher : réessaie dans un instant"); }
 }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-car-gen]")) carGenerer(); });
 function renderCareers(q) {
@@ -3288,7 +3297,7 @@ function fitSection(c) {
 async function aiFit() {
   readDossier();
   if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
-  const btn = $("#ai-fit-btn"), st = $("#fit-status"); btn.disabled = true; st.textContent = "Claude compare l'offre à ton CV…";
+  const btn = $("#ai-fit-btn"), st = $("#fit-status"); if (btn.disabled) return; btn.disabled = true; st.textContent = "Claude compare l'offre à ton CV…";
   aiCtl = new AbortController();
   try {
     const r = await state.sample.json(`Tu aides un candidat à juger une offre d'emploi. Compare l'OFFRE au CV du candidat.
@@ -3311,10 +3320,14 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false });
     editing.analyse = { competences: r.competences.slice(0, 14).map((x) => ({ nom: String(x.nom || ""), niveau: ["oui", "partiel", "non"].includes(x.niveau) ? x.niveau : "non", preuve: String(x.preuve || "") })), score: Math.round(+r.score || 0), verdict: ["fonce", "tente", "bof"].includes(r.verdict) ? r.verdict : "tente", resume: String(r.resume || ""), date: todayISO(), source: editing.description ? "d'après l'offre" : "sans texte d'offre" };
     if (r.poste && !editing.resume) editing.resume = String(r.poste);
     if (Array.isArray(r.motsCles) && !(editing.motsCles || []).length) editing.motsCles = r.motsCles.slice(0, 8).map(String);
-    if (editing.id) await saveCand(editing);
+    if (editing.id) { st.textContent = "Enregistrement de l'analyse…"; if (!(await saveCand(editing))) { drawDossier(false); return; } }
     drawDossier(!editing.id);
     toast("Analyse prête");
-  } catch (err) { if (err?.code !== "cancelled") toast(err?.code === "invalid_json" ? "L'analyse n'a pas abouti, réessaie." : aiError(err)); btn.disabled = false; st.textContent = ""; }
+  } catch (err) {
+    btn.disabled = false; st.textContent = "";
+    // le message reste à côté du bouton ; seul le texte du bouton change (la barre de anim.js reste en place)
+    if (err?.code !== "cancelled") { const m = err?.code === "invalid_json" ? "L'analyse n'a pas abouti, réessaie." : aiError(err); st.textContent = m; if (btn.firstChild) btn.firstChild.textContent = "Réessayer"; toast(m); }
+  }
 }
 // après un enregistrement raté, un 2e toucher ne doit pas ajouter la ligne une 2e fois
 function noterUneFois(o, texte) { const date = todayISO(); if (!(o.historique = o.historique || []).some((h) => h.date === date && h.texte === texte)) o.historique.push({ date, texte }); }
@@ -3437,7 +3450,7 @@ function cleLien(u) {
 const memeLien = (a, b) => !!a && !!b && (a === b || cleLien(a) === cleLien(b));
 const dejaSuivie = (o) => state.cands.find((c) => memeLien(c.lien, o.url) || (o.entreprise && o.titre && offerKey(c) === offerKey(o) && memeVille(c.ville, o.ville)));
 const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
-  : navigator.onLine === false || /hors ligne|failed to fetch|networkerror|load failed|network request failed/i.test(String(e && e.message)) ? "Pas de connexion : réessaie quand le réseau revient."
+  : jbSansReseau(e) ? MSG_HORS_LIGNE
   : "Enregistrement refusé, réessaie.");
 /* o.silencieux : écriture faite par l'appli toute seule (aucun message) ; o.si : ne l'écrire que si la version relue le demande encore */
 function saveCand(c, o = {}) {
@@ -3624,9 +3637,12 @@ function editDoc(id, type) {
 const lireDoc = () => ({ type: $("#d-type").value, nom: $("#d-nom").value, domaine: $("#d-domaine").value, contenu: $("#d-contenu").value });
 async function saveDoc(dup) {
   if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return; }
-  const btns = document.querySelectorAll("[data-act=save-doc],[data-act=dup-doc]"); btns.forEach((b) => b.disabled = true);
+  const btns = document.querySelectorAll("[data-act=save-doc],[data-act=dup-doc]"), lbls = [...btns].map((b) => b.textContent); btns.forEach((b) => b.disabled = true);
+  const actif = document.querySelector(dup ? "[data-act=dup-doc]" : "[data-act=save-doc]"), etape = (t) => { if (actif) actif.textContent = t; };
+  const rendre = () => btns.forEach((b, i) => { b.disabled = false; b.textContent = lbls[i]; });
   const doc = editing, form = lireDoc(), depart = bases.get(doc), file = $("#d-file").files[0];
-  if (!doc.id && !file && !doc.assetId && !form.contenu.trim()) { btns.forEach((b) => b.disabled = false); return toast("Écris d'abord le texte, ou joins un fichier"); }
+  if (!doc.id && !file && !doc.assetId && !form.contenu.trim()) { rendre(); return toast("Écris d'abord le texte, ou joins un fichier"); }
+  etape("Enregistrement…");
   try {
     let cur = doc, relu = false; // copie ou nouveau document : ce qui est à l'écran
     if (doc.id && !dup) {
@@ -3638,12 +3654,14 @@ async function saveDoc(dup) {
     const data = { ...cur, type: val("type"), domaine: val("domaine").trim(), contenu: val("contenu"), updatedAt: new Date().toISOString() };
     data.nom = val("nom").trim() || (data.type === "cv" ? "CV" : "Lettre");
     delete data.id; delete data.pourCand;
-    if (file) { if (!state.assets) throw { code: "no_assets" }; const up = await state.assets.upload(file); data.assetId = up.id; data.fichier = file.name; data.pdfGenere = false; data.pdfAJour = true; delete data.original; }
+    if (file) { if (!state.assets) throw { code: "no_assets" }; etape("Envoi du fichier…"); const up = await state.assets.upload(file); data.assetId = up.id; data.fichier = file.name; data.pdfGenere = false; data.pdfAJour = true; delete data.original; }
     else if (data.contenu.trim() && (data.contenu !== (cur.contenu || "") || !isPdf(cur))) {
+      etape("Mise en forme du PDF…");
       try { const f = await makePdfFor(data); if (data.assetId && !data.pdfGenere && !data.original) data.original = { assetId: data.assetId, fichier: data.fichier || "" }; Object.assign(data, f, { pdfGenere: true, pdfAJour: true, pdfDate: data.updatedAt }); }
       catch { if (data.assetId) data.pdfAJour = false; }
     }
     if (dup) { data.nom = data.nom + " (copie)"; delete data.ordre; }
+    etape("Enregistrement…");
     if (doc.id && !dup) await state.db.collection("documents").doc(doc.id).set({ ...data, createdAt: data.createdAt || doc.createdAt || data.updatedAt });
     else { const ref = state.db.collection("documents").doc(); await ref.set({ ...data, createdAt: data.updatedAt }); if (dup) { toast("Copie créée"); closeSheet(); openDoc(ref.id); return; }
       if (doc.pourCand && data.type === "cv") {
@@ -3652,7 +3670,7 @@ async function saveDoc(dup) {
       } }
     toast(data.pdfAJour === false ? "Texte enregistré. Le PDF n'a pas pu être refait." : "Document enregistré");
     const id = doc.id; closeSheet(); if (id && !dup) viewDoc({ ...data, id, createdAt: data.createdAt || doc.createdAt });
-  } catch (e) { toast(e.code === "no_assets" ? "L'envoi de fichiers n'est pas disponible ici. Colle plutôt le texte." : refusEcriture(e)); btns.forEach((b) => b.disabled = false); }
+  } catch (e) { toast(e.code === "no_assets" ? "L'envoi de fichiers n'est pas disponible ici. Colle plutôt le texte." : refusEcriture(e)); rendre(); }
 }
 
 /* 25/12/2026 4e passe : joint un CV à une candidature qui n'en a pas, puis la rouvre */
@@ -3700,7 +3718,7 @@ function lireProfil() {
 let aiCtl = null;
 function aiError(e) {
   // coupure pendant la lecture ou la rédaction
-  if (e?.code !== "cancelled" && (navigator.onLine === false || /failed to fetch|load failed|networkerror|network request failed/i.test(e?.message || ""))) return "Connexion perdue, réessaie.";
+  if (e?.code !== "cancelled" && jbSansReseau(e)) return MSG_HORS_LIGNE;
   return ({ not_granted: window.jobelloStore ? (proprio() ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Claude n'est pas disponible pour le moment. Réessaie dans un instant.") : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
     cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: proprio() ? "Demande-le à Claude dans ton projet Jobello." : "Ta session a expiré : ferme et rouvre Jobolino, puis réessaie.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude et vie privée." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
 }
@@ -4138,7 +4156,7 @@ async function keepAiLetter() {
     c.historique.push({ date: todayISO(), texte: "Lettre rédigée pour cette offre" });
     if (c.id || c.poste || c.entreprise) { const id = await saveCand(c); if (id) c.id = id; }
     toast("Lettre enregistrée dans CV & lettres"); drawDossier(false);
-  } catch { toast("Enregistrement refusé, réessaie."); }
+  } catch (e) { toast(refusEcriture(e)); }
 }
 async function aiImproveDoc() {
   const out = $("#ai-doc-out"), txt = $("#d-contenu").value.trim(), instr = $("#ai-instr").value.trim();
@@ -6521,7 +6539,7 @@ Règles : marcheMin/marcheMax/proposeK en k€ brut annuel (nombres) ; le march�
     if (!r || (!r.marche && !r.reponse)) throw { code: "invalid_json" };
     c.offreAnalyse = { ...r, le: todayISO() };
     if (await saveCand(c)) { toast("Analyse prête"); drawCandSum(); }
-  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Est-ce une bonne offre ?"; }
+  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Réessayer"; }
 }
 function offreHTML(c) {
   if (c.statut !== "offre") return "";
@@ -6623,6 +6641,12 @@ function renderDash() {
 let alertBusy = false;
 function renderAlerts() {
   const el = $("#alerts"); if (!el) return;
+  // offres pas encore arrivées : lignes grises, ou le message d'échec avec « Réessayer »
+  if (!state.alertes && !state.alertesVu) {
+    $("#alerts-meta").textContent = "";
+    el.innerHTML = state.alertesErr ? `<p class="muted" style="margin:0">${esc(state.alertesErr)}</p><div class="row"><button type="button" class="small" data-recharger>Réessayer</button></div>` : skelRows(3, "Chargement des offres…");
+    return;
+  }
   const a = state.alertes || {}, isP = (o) => (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire", list = openOffers().sort((x, y) => sousMin(x) - sousMin(y) || isP(x) - isP(y) || (y.score ?? 0) - (x.score ?? 0));
   $("#alerts-meta").textContent = a.date ? `${list.length} nouvelle${list.length > 1 ? "s" : ""} · ${fmt(a.date).replace(/\.$/, "")}` : "À lancer";
   el.innerHTML = prestaToggle() + (list.length ? list.map((o) => `<div class="offer"><a class="title" href="${esc(offerHref(o))}" target="_blank" rel="noopener">${esc(o.titre)}</a>
@@ -7493,19 +7517,25 @@ ${liEnvoi}
     ${c.inviteRecruteur ? `<details class="sec"><summary>Bonus : écrire au recruteur sur LinkedIn</summary><div class="body"><textarea id="ap-inv" rows="4">${esc(c.inviteRecruteur)}</textarea><div class="row">${copyBtn("ap-inv", "Copier l'invitation")}<a class="btn small" href="${esc(liPeople(`"${c.groupe || c.entreprise}" talent acquisition OR recrutement OR RH`))}" target="_blank" rel="noopener">Trouver le recruteur</a></div></div></details>` : ""}
   </div>`;
 }
-async function alertMark(url, keep) {
-  const a = state.alertes || { offres: [], vus: [] }, o = offerByUrl(url), cles = [url, ...(o ? [offerKey(o)] : [])];
+const gardes = new Set(); // offres en cours d'enregistrement : pas de doublon
+async function alertMark(url, keep, btn) {
+  const o = offerByUrl(url), cles = [url, ...(o ? [offerKey(o)] : [])];
+  if (keep && o) {
+    if (gardes.has(url)) return; gardes.add(url);
+    if (btn) { btn.disabled = true; btn.textContent = "Enregistrement…"; }
+    const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, canal: "plateforme", source: o.source || (isIndeed(o.url) ? "Indeed" : ""), lien: o.url, lienPostuler: o.lienPostuler || "", ...(o.lienOrigine ? { lienOrigine: o.lienOrigine } : {}), jobId: o.jobId || "", contrat: o.type === "Permanent" ? "CDI" : o.type || "", description: String(o.description || "").slice(0, 8000), salaire: o.salaire && o.salaire !== "N/A" ? o.salaire : "", mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre gardée depuis les alertes du jour" }], ...(o.score != null ? { analyse: { score: o.score, verdict: o.verdict, resume: o.pourquoi, competences: [], date: todayISO(), source: "d'après le titre de l'offre" } } : {}) }));
+    gardes.delete(url);
+    if (!id) { if (btn) { btn.disabled = false; btn.textContent = "Garder"; } return; } // échec déjà dit par saveCand : l'offre reste dans la liste
+    toast("Ajoutée à tes candidatures, statut « À envoyer »");
+  }
+  const a = state.alertes || { offres: [], vus: [] };
   a.vus = [...(a.vus || []), ...cles].slice(-400); state.alertes = a; renderAlerts(); renderPicks();
   if (!keep) toastAnnuler("Offre retirée de ta liste", async () => {
     const sans = (l) => (l || []).filter((x) => !cles.includes(x));
     state.alertes.vus = sans(state.alertes.vus); renderAlerts(); renderPicks();
-    try { if (state.db) await enListe(async () => { const b = (await relireListe("alertes/jour")) || { offres: [], ...(state.alertes || {}) }; b.vus = sans(b.vus); await state.db.doc("alertes/jour").set(b); state.alertes = b; }); renderAlerts(); renderPicks(); } catch { toast("Enregistrement refusé, réessaie."); }
+    try { if (state.db) await enListe(async () => { const b = (await relireListe("alertes/jour")) || { offres: [], ...(state.alertes || {}) }; b.vus = sans(b.vus); await state.db.doc("alertes/jour").set(b); state.alertes = b; }); renderAlerts(); renderPicks(); } catch (e) { toast(refusEcriture(e)); }
   });
-  if (keep && o) {
-    const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, canal: "plateforme", source: o.source || (isIndeed(o.url) ? "Indeed" : ""), lien: o.url, lienPostuler: o.lienPostuler || "", ...(o.lienOrigine ? { lienOrigine: o.lienOrigine } : {}), jobId: o.jobId || "", contrat: o.type === "Permanent" ? "CDI" : o.type || "", description: String(o.description || "").slice(0, 8000), salaire: o.salaire && o.salaire !== "N/A" ? o.salaire : "", mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre gardée depuis les alertes du jour" }], ...(o.score != null ? { analyse: { score: o.score, verdict: o.verdict, resume: o.pourquoi, competences: [], date: todayISO(), source: "d'après le titre de l'offre" } } : {}) }));
-    if (id) toast("Ajoutée à tes candidatures, statut « À envoyer »");
-  }
-  try { if (state.db) await noterVus(cles); } catch { toast("Enregistrement refusé, réessaie."); }
+  try { if (state.db) await noterVus(cles); } catch (e) { toast(refusEcriture(e)); }
 }
 async function autoAlerts() {
   if (state.alertes?.date === todayISO()) return;
@@ -7593,7 +7623,7 @@ $("#overlay").addEventListener("click", async (e) => {
       const change = !!av && f.dateEntretien !== av.dateEntretien && f.statut === av.statut;
       let passe = change && !!f.dateEntretien && ACTIVE.includes(f.statut);
       let retour = change && !f.dateEntretien && f.statut === "entretien" && !!auto && auto.date === av.dateEntretien;
-      t.disabled = true;
+      const lblSave = t.textContent; t.disabled = true; t.textContent = "Enregistrement…";
       if (passe || retour) {
         let cur = null; try { const s = await relire(state.db.collection("candidatures").doc(f.id)); cur = s.exists ? s.data() : null; } catch {}
         passe = passe && !!cur && ACTIVE.includes(cur.statut);
@@ -7601,11 +7631,11 @@ $("#overlay").addEventListener("click", async (e) => {
         if (passe) { const avant = { avant: cur.statut, date: f.dateEntretien, dateReponse: f.dateReponse || "", prochaineRelance: f.prochaineRelance || "" }; setStatut("entretien", f); f.entretienAuto = avant; }
         if (retour) { setStatut(auto.avant, f); f.dateReponse = auto.dateReponse; f.prochaineRelance = auto.prochaineRelance || f.prochaineRelance; }
       } else if (change && auto && f.statut === "entretien" && f.dateEntretien) f.entretienAuto = { ...auto, date: f.dateEntretien };
-      if (await saveCand(f)) { oublierSaisie(); toast(passe ? "Entretien noté : la candidature passe en « Entretien »" : retour ? `Date effacée : la candidature repasse en « ${LABEL[auto.avant]} »` : "Dossier enregistré"); if (editing === f) closeSheet(); } else t.disabled = false; return; }
+      if (await saveCand(f)) { oublierSaisie(); toast(passe ? "Entretien noté : la candidature passe en « Entretien »" : retour ? `Date effacée : la candidature repasse en « ${LABEL[auto.avant]} »` : "Dossier enregistré"); if (editing === f) closeSheet(); else { t.disabled = false; t.textContent = lblSave; } } else { t.disabled = false; t.textContent = lblSave; } return; }
     if (act === "dup-ouvrir") { oublierSaisie(); closeSheet(); return openCand(t.dataset.id); }
     if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.dataset.quand = Date.now(); t.textContent = "Confirmer la suppression"; proposerAvec(editing.id); return; }
       if (Date.now() - t.dataset.quand < 600 || t.disabled) return; // 25/12/2026 4e passe : un double appui ne supprime pas
-      t.disabled = true; const coche = (n) => [...document.querySelectorAll(`#suppr-avec [name=${n}]:checked`)].map((x) => x.value); try { await supprimerCand(editing.id, { documents: coche("sdoc"), contacts: coche("scontact") }); closeSheet(); } catch (e) { t.disabled = false; toast(e.copie ? e.message : "Suppression refusée"); } return; }
+      t.disabled = true; t.textContent = "Suppression…"; const coche = (n) => [...document.querySelectorAll(`#suppr-avec [name=${n}]:checked`)].map((x) => x.value); try { await supprimerCand(editing.id, { documents: coche("sdoc"), contacts: coche("scontact") }); closeSheet(); } catch (e) { t.disabled = false; t.textContent = "Confirmer la suppression"; toast(refusSuppression(e)); } return; }
     if (act === "open-lettre") { const id = $("#f-lettre").value; closeSheet(); return openDoc(id); }
     if (act === "ai-letter") return aiLetter();
     if (act === "ai-fit") return aiFit();
@@ -7702,16 +7732,17 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ma-sent") {
       const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
       const a = ($("#ma-a")?.value || "").trim(), txt = ($("#ma-txt")?.value || "").trim();
+      if (t.disabled) return; t.disabled = true;
       c.mailAuto = { ...c.mailAuto, a, texte: txt, statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() }; c.messageMerci = txt; c.remerciement = todayISO();
       c.historique.push({ date: todayISO(), texte: "Remerciement envoyé par toi" });
-      if (await saveCand(c)) { toast("Remerciement noté"); drawCandSum(); } else remettre();
+      if (await saveCand(c)) { toast("Remerciement noté"); drawCandSum(); } else { remettre(); t.disabled = false; }
       return;
     }
     if (act === "mc-sent") {
-      const c = editing, m = c.mailCandidature; if (!m) return; const remettre = garderAvant(c, "mailCandidature");
+      const c = editing, m = c.mailCandidature; if (!m || t.disabled) return; t.disabled = true; const remettre = garderAvant(c, "mailCandidature");
       c.mailCandidature = { ...m, a: ($("#mc-a")?.value || "").trim(), objet: ($("#mc-obj")?.value || "").trim(), texte: ($("#mc-txt")?.value || "").trim(), statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() };
       if (c.statut === "a_envoyer") setStatut("envoyee", c);
-      if (await saveCand(c)) { toast("Candidature notée comme envoyée"); drawCandSum(); } else remettre();
+      if (await saveCand(c)) { toast("Candidature notée comme envoyée"); drawCandSum(); } else { remettre(); t.disabled = false; }
       return;
     }
     if (act === "ma-cancel" || act === "ma-retry" || act === "ma-ok") {
@@ -7906,7 +7937,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ai-doc-drop") { $("#ai-doc-out").hidden = true; return; }
     if (act === "delete-doc") {
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer la suppression"; return; }
-      try { await state.db.collection("documents").doc(editing.id).delete(); toast("Document supprimé"); closeSheet(); } catch (e) { toast(e.copie ? e.message : "Suppression refusée"); } return;
+      if (t.disabled) return; t.disabled = true; try { await state.db.collection("documents").doc(editing.id).delete(); toast("Document supprimé"); closeSheet(); } catch (e) { t.disabled = false; toast(refusSuppression(e)); } return;
     }
   }
   if (sheetKind === "contact") {
@@ -7918,15 +7949,15 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "save-contact") {
       readContact();
       if (!editing.nom && !editing.email && !editing.telephone && !editing.linkedin) return toast("Indique au moins un nom");
-      t.disabled = true;
-      const id = await saveContact(editing);
+      const lblC = t.textContent; t.disabled = true; t.textContent = "Enregistrement…";
+      const id = await saveContact(editing); t.textContent = lblC;
       if (id && editing._forCand) { try { await state.db.collection("candidatures").doc(editing._forCand).update({ relancePar: id, updatedAt: new Date().toISOString() }); toast("Contact enregistré et lié à la candidature : envoie-lui l'invitation"); } catch {} delete editing._forCand; editing.id = id; liTpl = tplFor(editing); return drawContact(); }
       if (id) { const wasNew = !editing.id; editing.id = id; toast("Contact enregistré"); if (wasNew) { liTpl = tplFor(editing); drawContact(); } else closeSheet(); } else t.disabled = false;
       return;
     }
     if (act === "delete-contact") {
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer la suppression"; return; }
-      try { await state.db.collection("contacts").doc(editing.id).delete(); toast("Contact supprimé"); closeSheet(); } catch (e) { toast(e.copie ? e.message : "Suppression refusée"); } return;
+      if (t.disabled) return; t.disabled = true; try { await state.db.collection("contacts").doc(editing.id).delete(); toast("Contact supprimé"); closeSheet(); } catch (e) { t.disabled = false; toast(refusSuppression(e)); } return;
     }
   }
   if (sheetKind === "cible") {
@@ -7940,12 +7971,13 @@ $("#overlay").addEventListener("click", async (e) => {
       else delete data.carriere;
       if (!data.nom && data.carriere) { try { data.nom = new URL(data.carriere).hostname.replace(/^(www|careers?|jobs?|emplois?|recrutement)\./, "").split(".")[0].replace(/^./, (x) => x.toUpperCase()); } catch {} }
       if (!data.nom) return toast("Indique le nom de la société");
-      try { if (editing.id) await state.db.collection("cibles").doc(editing.id).set(data); else await state.db.collection("cibles").doc().set(data); toast("Société enregistrée"); closeSheet(); } catch { toast("Enregistrement refusé, réessaie."); }
+      if (t.disabled) return; t.disabled = true;
+      try { if (editing.id) await state.db.collection("cibles").doc(editing.id).set(data); else await state.db.collection("cibles").doc().set(data); toast("Société enregistrée"); closeSheet(); } catch (e) { t.disabled = false; toast(refusEcriture(e)); }
       return;
     }
     if (act === "delete-cible") {
       if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer"; return; }
-      try { await state.db.collection("cibles").doc(editing.id).delete(); toast("Société retirée"); closeSheet(); } catch { toast("Suppression refusée"); } return;
+      try { await state.db.collection("cibles").doc(editing.id).delete(); toast("Société retirée"); closeSheet(); } catch (e) { t.disabled = false; toast(refusSuppression(e)); } return;
     }
   }
   if (sheetKind === "bulk" && act === "bulk-save") {
@@ -7961,11 +7993,11 @@ $("#overlay").addEventListener("click", async (e) => {
     toast(`${ok} personne${ok > 1 ? "s" : ""} ajoutée${ok > 1 ? "s" : ""}`); closeSheet(); return;
   }
   if (sheetKind === "profil" && act === "save-profil") {
-    if (t.disabled) return; t.disabled = true;
+    if (t.disabled) return; t.disabled = true; const lblP = t.textContent; t.textContent = "Enregistrement…";
     const form = lireProfil();
     // seuls les champs touchés (tout, s'il n'y avait pas encore de profil)
     const patch = state.profil ? Object.fromEntries(Object.entries(form).filter(([k, v]) => !memeJ(v, profilDepart?.[k]))) : form;
-    if (await saveProfil(patch, "Profil enregistré")) closeSheet(); else t.disabled = false;
+    if (await saveProfil(patch, "Profil enregistré")) closeSheet(); else { t.disabled = false; t.textContent = lblP; }
   }
 });
 /* Cases des créneaux : « change » en plus de « input » pour les anciens Safari (sans effet si déjà traité) */
@@ -8012,7 +8044,7 @@ document.addEventListener("click", (e) => {
   if (t.dataset.action === "import-mail") return openMail();
   if (t.dataset.action === "li-maj") return openLiMaj();
   if (t.dataset.action === "alerts-run") return veilleArretee() ? toast("La veille est arrêtée : reprends-la d'abord.") : runAlerts();
-  if (t.dataset.alertKeep) return alertMark(t.dataset.alertKeep, true);
+  if (t.dataset.alertKeep) return alertMark(t.dataset.alertKeep, true, t);
   if (t.dataset.alertSkip) return alertMark(t.dataset.alertSkip, false);
   if (t.dataset.cible) return openCible(t.dataset.cible);
   if (t.dataset.action === "new-contact") return openContact(null, t.dataset.ent ? { entreprise: t.dataset.ent } : null);
@@ -8084,9 +8116,9 @@ function renderOffers() {
   }).join("");
 }
 async function addOffer(b) {
-  const o = lastOffers[+b.dataset.addoffer]; b.disabled = true;
+  const o = lastOffers[+b.dataset.addoffer], lbl = b.textContent; b.disabled = true; b.textContent = "Ajout…";
   const id = await saveCand(Object.assign(blankCand(), { poste: o.titre, entreprise: o.entreprise, ville: o.ville, source: "Indeed", lien: o.url, mode: o.mode === "prestataire" ? "prestataire" : "", historique: [{ date: todayISO(), texte: "Offre trouvée sur Indeed" }] }));
-  if (id) toast("Ajoutée. Ouvre-la pour préciser le domaine et la lettre."); else b.disabled = false;
+  if (id) { b.textContent = "Dans mes candidatures"; toast("Ajoutée. Ouvre-la pour préciser le domaine et la lettre."); } else { b.disabled = false; b.textContent = lbl; }
 }
 $("#search-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -8116,7 +8148,7 @@ $("#search-form").addEventListener("submit", async (e) => {
   } catch (err) {
     st.textContent = ({ server_not_connected: "Indeed n'est pas connecté : ajoute-le dans claude.ai, Paramètres, Connecteurs.", needs_reauth: "Reconnecte Indeed dans claude.ai, Paramètres, Connecteurs.",
       not_in_manifest: "Accès à Indeed refusé pour cette appli. Réactive-le dans le menu Autorisations.", approval_required: "Relance la recherche et accepte la demande d'accès à Indeed.",
-      server_unavailable: "Indeed ne répond pas. Réessaie dans un instant." }[err.code]) || "La recherche n'a pas abouti. Réessaie.";
+      server_unavailable: "Indeed ne répond pas. Réessaie dans un instant." }[err.code]) || (jbSansReseau(err) ? MSG_HORS_LIGNE : "La recherche n'a pas abouti. Réessaie.");
   }
   go.disabled = false;
 });
@@ -8125,17 +8157,19 @@ $("#search-form").addEventListener("submit", async (e) => {
 render();
 (async () => {
   const db = await use("db");
-  if (!db) { state.loaded = true; banner("Connecte-toi pour retrouver tes candidatures."); render(); return; }
+  if (!db) { state.loaded = true; state.alertesVu = true; banner("Connecte-toi pour retrouver tes candidatures."); render(); return; }
   state.db = db;
   use("assets").then((a) => { state.assets = a; });
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
-  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || ""); banner(/abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas : tes candidatures ne se chargent pas. Vérifie ta connexion puis recharge." : "Tes candidatures ne se chargent pas (" + (e?.message || "erreur") + "). Recharge la page."); });
+  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); if (state.erreurCharge) { state.erreurCharge = false; banner(""); } renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || "");
+    const quoi = jbSansReseau(e) ? MSG_HORS_LIGNE : /abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas. Vérifie ton Wi-Fi ou tes données, puis réessaie." : "Tes candidatures ne se chargent pas. Réessaie dans un instant.";
+    state.erreurCharge = true; render(); banner(quoi + " "); $("#banner").insertAdjacentHTML("beforeend", `<button type="button" class="small" data-recharger>Réessayer</button>`); });
   db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; renderBientot(); }, () => {});
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
-  db.doc("alertes/jour").onSnapshot((snap) => { if (alertBusy) return false; state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, () => {});
+  db.doc("alertes/jour").onSnapshot((snap) => { state.alertesVu = true; if (alertBusy) return false; state.alertes = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, (e) => { if (state.alertesVu) return; state.alertesErr = jbSansReseau(e) ? MSG_HORS_LIGNE : "Tes offres ne se chargent pas. Réessaie dans un instant."; renderAlerts(); });
   db.doc("demandes/dossiers").onSnapshot((snap) => { state.demandes = snap.exists ? snap.data() : null; renderPrep(); renderAlerts(); renderPicks(); try { renderOffers(); } catch {} }, () => {});
   db.doc("demandes/ia").onSnapshot((snap) => { state.ia = snap.exists ? snap.data() : null; iaRafraichir(); iaAuto(); }, () => {});
   db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, () => {});

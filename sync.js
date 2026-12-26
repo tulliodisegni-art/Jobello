@@ -315,14 +315,15 @@
   let codeRecovery = false; // « mot de passe oublié » par code : l'écran du code demande lui-même le nouveau mot de passe
   const isMail = (m) => /.+@.+\..+/.test(m);
   const tooSoon = (m) => /security purposes|only request this after|rate limit|too many/i.test(m || "");
-  const offline = (m) => /network|fetch|abort/i.test(m || "");
+  const offline = (m) => navigator.onLine === false || /network|fetch|abort|load failed/i.test(m || "");
+  const HORS_LIGNE = "Pas de connexion. Vérifie ton Wi-Fi ou tes données, puis réessaie.";
   const dejaEnvoye = (m) => /security purposes|only request this after/i.test(m || ""); // Supabase : un code vient de partir à cette adresse
   const mailInvalide = (m) => /validate email|invalid (e-?mail|format)|email[^.]*is invalid|email_address_invalid/i.test(m || "");
   // Erreurs courantes de Supabase (en anglais) dites en français
   const enFrancais = (m) => /Invalid login/i.test(m) ? "E-mail ou mot de passe incorrect. Pas sûr de ton mot de passe ? Touche « Me connecter sans mot de passe » : tu recevras un code par e-mail."
     : /not confirmed/i.test(m) ? "Confirme d'abord ton adresse avec le code reçu par mail"
     : tooSoon(m) ? "Trop de demandes d'un coup. Attends une minute avant de redemander un code."
-    : offline(m) ? "Pas de connexion. Réessaie avec du réseau."
+    : offline(m) ? HORS_LIGNE
     : mailInvalide(m) ? "Cette adresse e-mail n'est pas valide. Vérifie-la."
     : /already (been )?registered|already exists/i.test(m) ? "Ce compte existe déjà : connecte-toi, ou reçois un code de connexion."
     : /password should|weak password/i.test(m) ? "Ce mot de passe est trop faible : choisis-en un plus long, avec des lettres et des chiffres."
@@ -342,11 +343,12 @@
       let pris = false;
       const occupe = async (btn, fn) => {
         if (pris) return; pris = true;
-        const texte = btn && btn.textContent;
+        const texte = btn && (btn.dataset.lbl || btn.textContent);
+        if (btn) btn.dataset.lbl = texte;
         if (btn) { btn.disabled = true; btn.textContent = "Un instant…"; }
         try { await fn(); }
         catch (e) { const s = $(d, "#jb-err"); if (s) { s.className = "err"; s.textContent = enFrancais(String((e && e.message) || "")); } }
-        finally { pris = false; if (btn) { btn.disabled = false; btn.textContent = texte; } }
+        finally { pris = false; if (btn) { const err = $(d, "#jb-err"); btn.disabled = false; btn.textContent = err && err.textContent === HORS_LIGNE ? "Réessayer" : texte; } }
       };
       const finish = (u) => { try { localStorage.setItem("td.deja", "1"); } catch (e) {} d.remove(); res(u); };
       let lastMail = "";
@@ -410,10 +412,11 @@
             box.innerHTML = ps.map((p) => p === "apple" ? '<button type="button" class="jb-soc" id="jb-apple">' + ASVG + 'Continuer avec Apple</button>' : '<button type="button" class="jb-soc" id="jb-google">' + GSVG + 'Continuer avec Google</button>').join("") + '<div class="jb-or">ou avec ton e-mail</div>';
             const gb = $(d, "#jb-google");
             if (gb) gb.onclick = async () => {
-              say("Un instant…", true);
+              gb.disabled = true; say("Un instant…", true);
               if (!window.JB_NATIVE) {
                 const r = await sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
-                if (r.error) say("Connexion avec Google impossible pour l'instant.");
+                if (r.error) { gb.disabled = false; say(offline(r.error.message) ? HORS_LIGNE : "Connexion avec Google impossible pour l'instant."); }
+                else setTimeout(() => (gb.disabled = false), 8000); // retour en arrière depuis la page de Google
                 return;
               }
               try {
@@ -423,13 +426,14 @@
                 try { window.mesure && mesure("connexion"); } catch (e) {}
                 finish(r.data.user);
               } catch (e) {
+                gb.disabled = false;
                 const m = String((e && (e.code || e.message)) || "");
-                say(/ANNULE/.test(m) ? "" : offline(m) ? "Pas de connexion. Réessaie avec du réseau." : "Connexion avec Google impossible pour l'instant.");
+                say(/ANNULE/.test(m) ? "" : offline(m) ? HORS_LIGNE : "Connexion avec Google impossible pour l'instant.");
               }
             };
             const ab = $(d, "#jb-apple");
             if (ab) ab.onclick = async () => {
-              say("Un instant…", true);
+              ab.disabled = true; say("Un instant…", true);
               try {
                 const brut = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
                 const a = await AppleCo.connecter({ nonce: brut });
@@ -440,8 +444,9 @@
                 try { window.mesure && mesure("connexion"); } catch (e) {}
                 finish(r.data.user);
               } catch (e) {
+                ab.disabled = false;
                 const m = String((e && (e.code || e.message)) || "");
-                say(/ANNULE/.test(m) ? "" : offline(m) ? "Pas de connexion. Réessaie avec du réseau." : "Connexion avec Apple impossible pour l'instant.");
+                say(/ANNULE/.test(m) ? "" : offline(m) ? HORS_LIGNE : "Connexion avec Apple impossible pour l'instant.");
               }
             };
           } catch (e) { const box = $(d, "#jb-soc"); if (box && !box.children.length) box.style.minHeight = "0"; }
@@ -526,9 +531,10 @@
     const ok = async () => {
       err.className = "err";
       if (inp.value.length < 8) { err.textContent = "8 caractères minimum."; return; }
+      const b = $(d, "#jb-nok"); if (b.disabled) return; b.disabled = true;
       err.textContent = "Un instant…";
-      const r = await sb.auth.updateUser({ password: inp.value });
-      if (r.error) { err.textContent = "Impossible de changer le mot de passe. Réessaie."; return; }
+      let r; try { r = await sb.auth.updateUser({ password: inp.value }); } catch (e) { r = { error: e }; }
+      if (r.error) { b.disabled = false; err.textContent = offline(r.error.message) ? HORS_LIGNE : "Impossible de changer le mot de passe. Réessaie."; return; }
       err.className = "err ok"; err.textContent = "Mot de passe changé ✓"; setTimeout(() => d.remove(), 1200);
     };
     $(d, "#jb-nok").onclick = ok; inp.onkeydown = (e) => { if (e.key === "Enter") ok(); };
