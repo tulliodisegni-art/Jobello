@@ -82,3 +82,56 @@ assert.deepEqual(villesDe(ines), ["Bordeaux", "Toulouse"]); assert.equal(villeDe
 assert.deepEqual(villesDe({ fiche: { ville: "Lille (59)" } }), ["Lille"]);
 
 console.log("✓ essai-avis : avertissement au partage, salaire minimum, société du mail");
+
+/* 26/12/2026, revérification 18 : intitulés, société lue, titre partagé, trous, villes, relance sans société */
+const CV_METIERS = new Function(bloc(app, "const CV_METIERS", "function cvEstMetier") + "return CV_METIERS;")();
+const BV = (s) => bloc(s, "// villes : début", "// villes : fin");
+for (const f of ["agents-serveur/src/chercheur.mjs", "supabase/functions/offres/index.ts"]) assert.equal(BV(lire(f)), BV(app), f + " : découpe des villes différente");
+const { villesEcrites, estZone } = new Function(BV(app) + "return { villesEcrites, estZone };")();
+for (const [t, v] of [["Lot et Garonne", []], ["Lot-et-Garonne, Agen", ["Agen"]], ["Seine et Marne", []], ["Maine et Loire ou Angers", ["Angers"]], ["Ille et Vilaine et Rennes", ["Rennes"]], ["Saône et Loire", []],
+  ["Tarn et Garonne; Loir et Cher; Eure et Loir", []], ["Indre et Loire / Meurthe et Moselle / Seine et Oise", []], ["Gironde", []], ["Bretagne, Occitanie", []], ["autour de Nantes", ["Nantes"]], ["Nantes et alentours", ["Nantes"]],
+  ["Lyon et Grenoble", ["Lyon", "Grenoble"]], ["les alentours de Lille", ["Lille"]], ["Bordeaux (33), Toulouse ou Pau", ["Bordeaux", "Toulouse", "Pau"]], ["Vienne", ["Vienne"]]]) assert.deepEqual(villesEcrites(t).villes, v, t);
+assert.deepEqual(villesDe({ ville: "Lille", fiche: { villeRecherche: "Gironde" } }), []);
+assert.deepEqual(villesDe({ ville: "Lille", fiche: { villeRecherche: "les alentours" } }), ["Lille"]);
+
+// intitulés : le filtre « phrase SMS » ne vaut que pour la fiche, et laisse passer les vrais titres
+const sms = new Function("state", "window", bloc(app, "/* 26/12/2026 : un intitulé écrit comme un SMS", "const estTechnique") + "return { posteEnPhrase, posteSur, intitulePropose, domaineSMS };")(state, {});
+for (const t of ["Alternance - Marketing digital H/F", "Alternance BTS MCO", "Alternance BTS NDRC", "Apprentissage boulangerie", "Alternance Data Analyst", "Alternance Contrôle de gestion", "Alternance Ressources Humaines", "Alternance QHSE",
+  "Alternance Achats", "Recherche et développement", "Recherche clinique", "Chargé de recherche de fonds", "Travail social", "Emploi à domicile", "Stage développeur web"]) assert.equal(sms.posteEnPhrase(t), false, t);
+for (const t of ["jcherche alternance elec", "je recherche un emploi", "recherche un stage", "Recherche une alternance", "recherche d'emploi", "recherche de stage", "à la recherche d’un job", "cherche alternance", "Alternance", "un stage en compta", "CDI", "Travail"]) assert.equal(sms.posteEnPhrase(t), true, t);
+assert.equal(sms.intitulePropose("Alternance Contrôle de gestion H", "", ""), "Alternance Contrôle de gestion H"); // non reconnu : texte saisi, pas vide
+assert.equal(sms.intitulePropose("jcherche alternance elec", "", ""), "Électricien en alternance");
+
+// le message rendu pour le poste d'une offre
+const msg = new Function("state", "window", "genreMoi", "reconversion", "villeProfil", "piecesMsg", "annonceEn", "casseTitre", "metierProfil", "dispo", "tempsPartiel", "partielPct", "recoPhrase", "dePoste",
+  bloc(app, "/* 26/12/2026 : un intitulé écrit comme un SMS", "const estTechnique") + bloc(app, "function candMessage(c) {", "const letterMetaFields") + "return { candMessage, letterObjet };")(
+  state, {}, () => "", () => null, () => "", () => ({ cv: true, fr: "Mon CV est joint.", en: "" }), () => false, (x) => x, () => "Comptable", () => "", () => false, () => "", () => "", (x) => (/^[aeiouyéèêàâîôûh]/i.test(x) ? "d'" : "de ") + x);
+state.profil = { nom: "Inès Martel", titre: "Comptable" };
+const offre = { poste: "Alternance - Marketing digital H/F", entreprise: "Decathlon" };
+assert.match(msg.candMessage(offre), /ma candidature au poste d'Alternance - Marketing digital H\/F chez Decathlon/);
+assert.doesNotMatch(msg.candMessage(offre), /en comptabilité/);
+assert.equal(msg.letterObjet(offre), "Candidature au poste d'Alternance - Marketing digital H/F");
+
+// société lue dans un texte d'annonce collé
+const psd = new Function("CV_METIERS", "normTxt", "state", "window", BV(app) + bloc(app, "function posteSocieteDuTexte", "const nonLueBox") + "return posteSocieteDuTexte;")(CV_METIERS, normTxt, state, { jbVilles: "Nantes,Lyon,Boulogne-Billancourt" });
+for (const l of ["Nantes", "Vendeur / Nantes", "Boulogne-Billancourt, Île-de-France", "Mission d'intérim", "Intérim", "CDI", "CDD", "Alternance", "Profil recherché", "Missions", "CACES 1 3 5", "Gironde", "Saint-Herblain"])
+  assert.equal(psd("Vendeur\n" + l).entreprise, "", l);
+assert.equal(psd("Vendeur\nDecathlon · Nantes").entreprise, "Decathlon");
+assert.deepEqual(psd("Alternance - Comptable - Lyon"), { poste: "Alternance - Comptable", entreprise: "" });
+
+// titre partagé en morceaux « - »
+const lirePartage = new Function("CV_METIERS", bloc(post, "  function lirePartage(texte) {", "  // article de presse") + "return lirePartage;")(CV_METIERS);
+for (const [t, titre, entreprise] of [["Alternance - Comptable - Lyon (69)", "Alternance - Comptable", ""], ["SPIE - Electricien en alternance - Grenoble (38)", "Electricien en alternance", "SPIE"],
+  ["Electricien en alternance - SPIE - Grenoble (38)", "Electricien en alternance", "SPIE"], ["Stage - Communication", "Stage - Communication", ""], ["Marketing digital - Chargé de communication", "Marketing digital - Chargé de communication", ""],
+  ["Comptable - Mazars", "Comptable", "Mazars"]]) { const r = lirePartage(t); assert.deepEqual([r.titre, r.entreprise], [titre, entreprise], t); }
+
+// crochets : seuls les gabarits de l'appli ou de l'IA bloquent
+const TROU = new Function(bloc(app, "const TROU = ", "const TROU_DE") + "return TROU;")();
+for (const t of ["[à compléter : tes créneaux]", "[à compléter : jour et heure]", "[horaire à compléter]", "[tes créneaux]", "[time to fill in]", "[day and time to fill in]", "[Votre nom]", "[Prénom]", "[date]", "[...]"]) assert.ok(TROU.test(t), t);
+for (const t of ["Développeur web [H/F]", "Comptable [PDF]", "[F/H/X]", "[CDI]", "[Réf. 123]"]) assert.ok(!TROU.test(t), t);
+
+// relance du serveur sans société : ni « chez votre société » ni « at your company »
+const { texteRelance } = await import("../src/reponses.mjs");
+for (const c of [{ poste: "Comptable" }, { poste: "Comptable", historique: [{ texte: "Relance" }] }, { poste: "Accountant", langue: "en" }])
+  assert.doesNotMatch(texteRelance(c, { nom: "Inès" }), /chez|votre société|your company| at /);
+console.log("✓ revérification 18");

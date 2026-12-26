@@ -30,16 +30,34 @@ const cle = (o) => crypto.createHash("sha1").update(String(o.url || (o.titre + "
 const normSoc = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(sas|sa|sarl|group|groupe|france)\b/g, "").replace(/[^a-z0-9]/g, "");
 const jours = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? null : (Date.now() - t) / 864e5; };
 
-const villeNet = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
-/* Les villes où chercher : « Où tu cherches » (fiche.villeRecherche, jusqu'à 3) passe avant « Ta ville » */
-export function villesDe(profil) {
-  const cherchees = String(profil.fiche?.villeRecherche || "").split(/[,;\/]| ou | et /).map((v) => villeNet(v).replace(/^(autour|pr[èe]s|proche) (de |d['’])?/i, ""))
-    .filter((v) => v.length > 1 && !/^(les |ses )?(alentours|environs|p[ée]riph[ée]rie|banlieue)$/i.test(v)).slice(0, 3);
-  return cherchees.length ? cherchees : [villeNet(String(profil.fiche?.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])].filter(Boolean);
+// villes : début — bloc identique dans index.html, agents-serveur/src/chercheur.mjs et supabase/functions/offres/index.ts (essai-avis.mjs le vérifie)
+// « Lot et Garonne » n'est pas « Lot » et « Garonne »
+const DEPT_COMPOSES = /(lot[- ]+et[- ]+garonne|seine[- ]+et[- ]+marne|seine[- ]+et[- ]+oise|maine[- ]+et[- ]+loire|ille[- ]+et[- ]+vilaine|sa[oô]ne[- ]+et[- ]+loire|tarn[- ]+et[- ]+garonne|loir[- ]+et[- ]+cher|eure[- ]+et[- ]+loir|indre[- ]+et[- ]+loire|meurthe[- ]+et[- ]+moselle)/gi;
+// région, département ou « Télétravail » écrit seul : pas une commune (« Gironde » serait pris pour Gironde-sur-Dropt)
+const ZONES = /^(france|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest|partout|ile de france|idf|region parisienne|auvergne rhone alpes|bourgogne franche comte|bretagne|centre val de loire|corse|grand est|hauts de france|normandie|nouvelle aquitaine|occitanie|pays de la loire|provence alpes cote d azur|provence|paca|aquitaine|auvergne|rhone alpes|alsace|lorraine|champagne|champagne ardenne|picardie|cote d azur|bourgogne|franche comte|poitou charentes|limousin|languedoc roussillon|midi pyrenees|ain|aisne|allier|alpes de haute provence|hautes alpes|alpes maritimes|ardeche|ardennes|ariege|aube|aude|aveyron|bouches du rhone|calvados|cantal|charente|charente maritime|cher|correze|corse du sud|haute corse|cote d or|cotes d armor|creuse|dordogne|doubs|drome|eure|eure et loir|finistere|gard|haute garonne|gers|gironde|herault|ille et vilaine|indre|indre et loire|isere|jura|landes|loir et cher|loire|haute loire|loire atlantique|loiret|lot|lot et garonne|lozere|maine et loire|manche|marne|haute marne|mayenne|meurthe et moselle|meuse|morbihan|moselle|nievre|oise|orne|pas de calais|puy de dome|pyrenees atlantiques|hautes pyrenees|pyrenees orientales|bas rhin|haut rhin|rhone|haute saone|saone et loire|sarthe|savoie|haute savoie|seine maritime|seine et marne|seine et oise|yvelines|deux sevres|somme|tarn|tarn et garonne|var|vaucluse|vendee|haute vienne|vosges|yonne|territoire de belfort|essonne|hauts de seine|seine saint denis|val de marne|val d oise|guadeloupe|martinique|guyane|la reunion|mayotte)$/;
+const estZone = (v) => ZONES.test(String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-'’\s]+/g, " ").trim());
+const villeNette = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
+/* « Où tu cherches » : les communes (3 au plus), et à part les régions ou départements écrits */
+function villesEcrites(texte) {
+  const villes = [], zones = [];
+  String(texte || "").replace(DEPT_COMPOSES, (m) => m.replace(/\s+/g, "-")).split(/[,;\/]| ou | et /i).forEach((brut) => {
+    const v = villeNette(brut)
+      .replace(/^((à|a|aux|dans|les|la|en) )*(autour|pr[èe]s|proche|alentours|environs|banlieue|p[ée]riph[ée]rie|r[ée]gion) (de |d['’]|du )/i, "")
+      .replace(/ +(et )?((ses|les|aux) )?(alentours|environs)$/i, "").trim();
+    if (v.length < 2 || /^(et|aux|les|ses|((et|aux|les|ses) )*(alentours|environs|p[ée]riph[ée]rie|banlieue))$/i.test(v)) return;
+    (estZone(v) ? zones : villes).push(v);
+  });
+  return { villes: villes.slice(0, 3), zones };
 }
-// Région, département ou « Télétravail » écrit seul : pas une ville (« Gironde » serait pris pour Gironde-sur-Dropt)
-const PAS_UNE_COMMUNE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest|partout|gironde|isere|var|rhone|herault|savoie|haute[- ]savoie|vendee|dordogne|landes|gard|moselle|oise|somme|manche|drome|bretagne|normandie|occitanie|provence|paca|aquitaine|nouvelle[- ]aquitaine|auvergne|auvergne[- ]rhone[- ]alpes|rhone[- ]alpes|hauts[- ]de[- ]france|grand[- ]est|pays de la loire|centre[- ]val de loire|bourgogne|corse|alsace|lorraine|champagne|picardie|cote d'azur)$/;
-export const pasUneCommune = (v) => PAS_UNE_COMMUNE.test(String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+// villes : fin
+/* Les villes où chercher : « Où tu cherches » (fiche.villeRecherche, jusqu'à 3) passe avant « Ta ville ».
+   Seulement des régions ou départements : aucune ville, on cherche partout (pas retour à l'adresse). */
+export function villesDe(profil) {
+  const { villes, zones } = villesEcrites(profil.fiche?.villeRecherche);
+  if (villes.length || zones.length) return villes;
+  return [villeNette(String(profil.fiche?.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])].filter(Boolean);
+}
+export const pasUneCommune = estZone;
 /** Les villes de départ reconnues par `distance` ; liste vide : on ne filtre pas. */
 export async function villesConnues(villes, distance = distanceKm) {
   const out = [];

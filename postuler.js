@@ -537,7 +537,7 @@
     if (g && g.offre && !offerByUrl(url)) lastOffers.push({ ...g.offre, url });
     return offerByUrl(url) ? preparerNotee(url, document.createElement("button")).finally(majAttente) : toast("Offre introuvable : partage-la à nouveau.");
   };
-  document.addEventListener("click", (e) => { const b = e.target.closest("[data-gard]"); if (b) { b.disabled = true; window.jobelloReessayer(b.dataset.gard); } });
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-gard]"); if (b) { b.disabled = true; Promise.resolve(window.jobelloReessayer(b.dataset.gard)).finally(() => (b.disabled = false)); } }); // hors ligne ou échec : le bouton revient
   addEventListener("online", () => setTimeout(() => reprendreGardees().then(majAttente, majAttente), 2000));
   window.jobelloPreparerPartage = { noter: noterGardees, preparer: preparerNotee, demander: (o) => demanderDossier(o) };
   function closeDeck() {
@@ -1228,8 +1228,16 @@
       if (BAVARD.test(l) || /[?!]/.test(l)) continue;
       const p = l.split(/\s+[|\-–—]\s+/).map(net).filter(Boolean);
       // « Electricien en alternance - SPIE - Grenoble (38) » : le lieu à la fin n'est ni le poste ni la société
-      if (p.length === 3 && (/\(\d{2,3}\)$|^\d{5}\b/.test(p[2]) || LIEU.test(p[2])) && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1], ville: p[2] };
-      if (p.length === 2 && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1] };
+      const fin = p.length === 3 && (/\(\d{2,3}\)$|^\d{5}\b/.test(p[2]) || LIEU.test(p[2])) ? { ville: p[2] } : null;
+      if (p.length === 2 || fin) {
+        const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
+        // un contrat en premier n'est pas le poste à lui seul : « Alternance - Comptable », sans société
+        if (/^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|mission d['’]int[ée]rim|freelance|job|emploi)( [ée]tudiant| saisonnier| \d+ mois)?( h\s?\/\s?f)?$/i.test(p[0])) return { titre: p[0] + " - " + p[1], entreprise: "", ...fin };
+        // un métier n'est pas une société ; « SPIE - Electricien » : la société devant, seulement si c'est clairement un nom
+        if (metier.test(p[1])) return !metier.test(p[0]) && !LIEU.test(p[0]) && /^[A-Z0-9&.' ]{2,20}$/.test(p[0]) && !/^(URGENT|OFFRE|POSTE|JOB|EMPLOI|RH|IT|BTP|QHSE|HSE|SAV|BTS|BUT|BAC)$/.test(p[0])
+          ? { titre: p[1], entreprise: p[0], ...fin } : { titre: p.slice(0, 2).join(" - "), entreprise: "", ...fin };
+        if (!LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1], ...fin };
+      }
       return { titre: l.slice(0, 140), entreprise: "" };
     }
     return { titre: "", entreprise: "" };

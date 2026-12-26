@@ -65,7 +65,7 @@ const VILLES = { idf: "paris vincennes montreuil boulogne nanterre versailles sa
 export function regionDe(profil) {
   // « Où tu cherches » renseigné : la région vient de là seulement, pas de l'adresse
   const f = profil.fiche || {}, cherche = String(f.villeRecherche || "").trim() ? villesDe(profil)[0] || "" : ""; // la 1re ville donne la région
-  const texte = cherche || [f.codePostal, profil.codePostal, f.ville, profil.ville, profil.mobilite].filter(Boolean).join(" ");
+  const texte = cherche || String(f.villeRecherche || "").trim() || [f.codePostal, profil.codePostal, f.ville, profil.ville, profil.mobilite].filter(Boolean).join(" ");
   const cp = texte.match(/\b(\d{5})\b/);
   if (cp) { const d = Math.floor(+cp[1] / 1000); const r = Object.keys(DEPTS).find((k) => DEPTS[k].includes(d)); if (r) return r; }
   const t = norm(texte);

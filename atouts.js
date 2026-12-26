@@ -314,7 +314,7 @@
   const MAXI = 200; // sans abonnement payant, LinkedIn limite la note d'invitation à 200 caractères
   function couper(t, max) { if (t.length <= max) return t; return t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…"; }
   function messages(x) {
-    const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(window.jbPoste ? window.jbPoste.sur(x.poste || x.titre) : x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
+    const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
     const low = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
     const qui = [low(m.titre), m.ans && `${m.ans} an${m.ans > 1 ? "s" : ""} d'expérience`].filter(Boolean).join(", ");
     const jeSuis = qui ? `Je suis ${qui}.` : "";

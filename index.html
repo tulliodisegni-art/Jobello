@@ -1556,7 +1556,9 @@ function homeTasks() {
   });
   // entreprise exclue : ni « Postuler », ni « Relancer », ni mail à envoyer
   for (let i = T.length - 1; i >= 0; i--) if (T[i].c && ["val", "rel", "send", "merci", "agent"].includes(T[i].k) && exclu(T[i].c)) T.splice(i, 1);
-  const net = state.contacts.filter((p) => contactDue(p) && !exclu(p));
+  const dus = state.contacts.filter((p) => contactDue(p) && !exclu(p)), net = dus.filter((p) => p.etape !== "a_rappeler");
+  // un appel à passer n'est pas un message LinkedIn : sa ligne à lui
+  dus.filter((p) => p.etape === "a_rappeler").forEach((p) => T.push({ p: 2, k: "rel", t: `Rappeler ${firstName(p.nom) || p.nom || p.entreprise || "ce contact"}`, s: p.entreprise || "", contact: p.id }));
   if (net.length) T.push({ p: 4, k: "net", t: `${net.length} message${net.length > 1 ? "s" : ""} LinkedIn à envoyer`, s: `${sentToday()} / ${LI_LIMIT} envoyés aujourd'hui`, href: "#contacts" });
   // deux offres partagées sans société : jamais deux lignes identiques
   const vus = {}; T.filter((t) => t.k === "send" && t.c && !t.c.entreprise).forEach((t, _, L) => { const cle = t.s || ""; if (L.filter((x) => (x.s || "") === cle).length > 1) t.t += ` (${(vus[cle] = (vus[cle] || 0) + 1)})`; });
@@ -3000,7 +3002,6 @@ thanksText = ((f) => (...a) => accordeMoi(f(...a)))(thanksText);
 negoText = ((f) => (...a) => accordeMoi(f(...a)))(negoText);
 liTemplates = ((f) => (...a) => { const r = f(...a); if (r && typeof r === "object") for (const k of Object.keys(r)) r[k] = accordeMoi(r[k]); return r; })(liTemplates);
 function relanceText(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   if (relLang(c) === "en") return relanceTextEn(c);
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
@@ -3044,7 +3045,6 @@ function salutEn(c) {
   return c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Hello,";
 }
 function relanceTextEn(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   const salut = salutEn(c), sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
   const poste = posteNet(c) || "engineering", at = c.entreprise ? " at " + c.entreprise : "", ref = c.refOffre ? ` (ref. ${c.refOffre})` : "";
   const quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
@@ -3951,11 +3951,14 @@ const msgModele = () => String((state.profil || {}).modeleMessage || "").trim();
 /* Métier de l'utilisateur, d'après son profil (titre, fiche d'accueil ou premier poste visé) */
 const metierProfil = () => { const p = state.profil || {}; return posteSur(String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split(/\s+·\s+/)[0].trim()); }; // « Chargé·e de clientèle » reste entier
 /* 26/12/2026 : un intitulé écrit comme un SMS (« jcherche alternance elec ») ne part jamais dans un message tant que la
-   personne ne l'a pas validé (fiche.postesValides). Phrase : pronom ou « je cherche », ou un contrat sans nom de métier. */
+   personne ne l'a pas validé (fiche.postesValides). Phrase : pronom, « je cherche », « recherche un… », ou un contrat tout seul.
+   Ne s'applique qu'aux intitulés de la FICHE, jamais au poste d'une offre (c.poste). */
 function posteEnPhrase(t) {
   const x = String(t || "").trim().toLowerCase(); if (!x) return false;
-  if (/(^|[^\p{L}])(je|j['’]\p{L}*|j ?(cherche|recherche|suis|sui|veux|vais|voudrais|aimerais|souhaite)|moi|cherche|veux|voudrais|souhaite|aimerais|svp|stp|recherche (un|une|de l))(?![\p{L}])/u.test(x) || /^(à la |a la )?recherche /.test(x)) return true;
-  return /^((un|une|du) )?(alternance|apprentissage|stage|job|boulot|taf|travail|emploi|cdi|cdd|int[ée]rim)(?![\p{L}])/u.test(x) && !new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu").test(x);
+  if (/(^|[^\p{L}])(je|j['’]\p{L}*|j ?(cherche|recherche|suis|sui|veux|vais|voudrais|aimerais|souhaite)|moi|cherche|veux|voudrais|souhaite|aimerais|svp|stp|recherche (un|une))(?![\p{L}])/u.test(x)) return true;
+  // « recherche de stage » ; « Recherche et développement » et « Recherche clinique » sont des intitulés
+  if (/^((à|a) la )?recherche (de |des |d['’])/.test(x)) return true;
+  return /^(((un|une|du) )(alternance|apprentissage|stage|job|boulot|taf|travail|emploi|cdi|cdd|int[ée]rim)(?![\p{L}])|(boulot|taf)(?![\p{L}])|(alternance|apprentissage|stage|job|travail|emploi|cdi|cdd|int[ée]rim)[ .!]*$)/u.test(x);
 }
 const posteSur = (t) => !posteEnPhrase(t) || (state.profil?.fiche?.postesValides || []).includes(String(t).trim()) ? String(t || "") : "";
 // [mots reconnus, au masculin, au féminin, domaine]
@@ -3967,7 +3970,7 @@ const SMS_METIERS = [["[ée]lec", "Électricien", "Électricienne", "électricit
 const smsMetier = (t) => SMS_METIERS.find(([re]) => new RegExp("(^|[^\\p{L}])(" + re + ")", "iu").test(String(t || "")));
 const domaineSMS = (t) => smsMetier(t)?.[3] || "";
 function intitulePropose(t, genre, objectif) {
-  const m = smsMetier(t); if (!m) return "";
+  const m = smsMetier(t); if (!m) return String(t || "").trim(); // non reconnu : la case reprend le texte saisi, à corriger
   const x = String(t).toLowerCase(), suite = /altern|apprenti/.test(x) || objectif === "alternance" ? " en alternance" : /stage/.test(x) || objectif === "stage" ? " en stage" : "";
   return (genre === "f" ? m[2] : m[1]) + suite;
 }
@@ -3978,9 +3981,28 @@ const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profi
 const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.typeEntreprise ? p.fiche.typeEntreprise === "direct" : !!p.preferenceDirect; };
 const villeProfil = () => { const p = state.profil || {}; return String(p.mobilite || p.fiche?.ville || p.ville || "").split("·")[0].trim(); };
 /* « Où tu cherches » (fiche.villeRecherche, facultatif, jusqu'à 3 villes) : passe avant « Ta ville » pour tout ce qui cherche */
-const villesCherchees = () => String(state.profil?.fiche?.villeRecherche || "").split(/[,;\/]| ou | et /).map((v) => v.trim().replace(/^(autour|pr[èe]s|proche) (de |d['’])?/i, ""))
-  .filter((v) => v.replace(/\(.*?\)|\d/g, "").trim().length > 1 && !/^(les |ses )?(alentours|environs|p[ée]riph[ée]rie|banlieue)$/i.test(v)).slice(0, 5);
-const villeCherche = () => villesCherchees()[0] || villeProfil();
+// villes : début — bloc identique dans index.html, agents-serveur/src/chercheur.mjs et supabase/functions/offres/index.ts (essai-avis.mjs le vérifie)
+// « Lot et Garonne » n'est pas « Lot » et « Garonne »
+const DEPT_COMPOSES = /(lot[- ]+et[- ]+garonne|seine[- ]+et[- ]+marne|seine[- ]+et[- ]+oise|maine[- ]+et[- ]+loire|ille[- ]+et[- ]+vilaine|sa[oô]ne[- ]+et[- ]+loire|tarn[- ]+et[- ]+garonne|loir[- ]+et[- ]+cher|eure[- ]+et[- ]+loir|indre[- ]+et[- ]+loire|meurthe[- ]+et[- ]+moselle)/gi;
+// région, département ou « Télétravail » écrit seul : pas une commune (« Gironde » serait pris pour Gironde-sur-Dropt)
+const ZONES = /^(france|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest|partout|ile de france|idf|region parisienne|auvergne rhone alpes|bourgogne franche comte|bretagne|centre val de loire|corse|grand est|hauts de france|normandie|nouvelle aquitaine|occitanie|pays de la loire|provence alpes cote d azur|provence|paca|aquitaine|auvergne|rhone alpes|alsace|lorraine|champagne|champagne ardenne|picardie|cote d azur|bourgogne|franche comte|poitou charentes|limousin|languedoc roussillon|midi pyrenees|ain|aisne|allier|alpes de haute provence|hautes alpes|alpes maritimes|ardeche|ardennes|ariege|aube|aude|aveyron|bouches du rhone|calvados|cantal|charente|charente maritime|cher|correze|corse du sud|haute corse|cote d or|cotes d armor|creuse|dordogne|doubs|drome|eure|eure et loir|finistere|gard|haute garonne|gers|gironde|herault|ille et vilaine|indre|indre et loire|isere|jura|landes|loir et cher|loire|haute loire|loire atlantique|loiret|lot|lot et garonne|lozere|maine et loire|manche|marne|haute marne|mayenne|meurthe et moselle|meuse|morbihan|moselle|nievre|oise|orne|pas de calais|puy de dome|pyrenees atlantiques|hautes pyrenees|pyrenees orientales|bas rhin|haut rhin|rhone|haute saone|saone et loire|sarthe|savoie|haute savoie|seine maritime|seine et marne|seine et oise|yvelines|deux sevres|somme|tarn|tarn et garonne|var|vaucluse|vendee|haute vienne|vosges|yonne|territoire de belfort|essonne|hauts de seine|seine saint denis|val de marne|val d oise|guadeloupe|martinique|guyane|la reunion|mayotte)$/;
+const estZone = (v) => ZONES.test(String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-'’\s]+/g, " ").trim());
+const villeNette = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
+/* « Où tu cherches » : les communes (3 au plus), et à part les régions ou départements écrits */
+function villesEcrites(texte) {
+  const villes = [], zones = [];
+  String(texte || "").replace(DEPT_COMPOSES, (m) => m.replace(/\s+/g, "-")).split(/[,;\/]| ou | et /i).forEach((brut) => {
+    const v = villeNette(brut)
+      .replace(/^((à|a|aux|dans|les|la|en) )*(autour|pr[èe]s|proche|alentours|environs|banlieue|p[ée]riph[ée]rie|r[ée]gion) (de |d['’]|du )/i, "")
+      .replace(/ +(et )?((ses|les|aux) )?(alentours|environs)$/i, "").trim();
+    if (v.length < 2 || /^(et|aux|les|ses|((et|aux|les|ses) )*(alentours|environs|p[ée]riph[ée]rie|banlieue))$/i.test(v)) return;
+    (estZone(v) ? zones : villes).push(v);
+  });
+  return { villes: villes.slice(0, 3), zones };
+}
+// villes : fin
+const villesCherchees = () => villesEcrites(state.profil?.fiche?.villeRecherche).villes;
+const villeCherche = () => villesCherchees()[0] || villesEcrites(state.profil?.fiche?.villeRecherche).zones[0] || villeProfil();
 /* « Mon CV et ma lettre sont joints » seulement s'ils existent. c sans « lettre » ni « id » : la lettre est en train d'être écrite */
 function piecesMsg(c) {
   const cv = state.docs.some((d) => d.type === "cv"), lt = c && c.lettre === undefined && !c.id ? true : state.docs.some((d) => d.id === c?.lettre);
@@ -4009,7 +4031,7 @@ function candMessage(c) {
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const cible = `${c.domaine || ""} ${c.poste || ""}`;
   const vise = (f) => { try { return f.domaines && new RegExp(f.domaines, "i").test(cible); } catch { return false; } };
-  const poste = posteSur(c.poste), dom = domaineSMS(c.poste) || domaineSMS(p.titre || (p.postes || [])[0]), pj = piecesMsg(c);
+  const poste = c.poste, dom = domaineSMS(c.poste) || domaineSMS(p.titre || (p.postes || [])[0]), pj = piecesMsg(c);
   if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr") || annonceEn(c)) return `${c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Dear Sir or Madam,"}
 
 I would like to apply for the ${poste || "advertised"} position at ${c.entreprise || "your company"}${c.ref ? " (ref. " + c.ref + ")" : ""}.
@@ -4042,8 +4064,8 @@ ${g === "f" ? "Je serais ravie" : g === "m" ? "Je serais ravi" : "Je serais disp
 Bien cordialement,
 ${[p.nom, p.telephone, p.email].filter(Boolean).join("\n")}`;
 }
-const letterObjet = (c) => `${posteSur(c.poste) ? "Candidature au poste " + dePoste(c.poste) : "Candidature spontanée"}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
-const letterObjetEn = (c) => `${posteSur(c.poste) ? "Application for the " + c.poste + " position" : "Unsolicited application"}${c.ref ? " (ref. " + c.ref + ")" : ""}`;
+const letterObjet = (c) => `${c.poste ? "Candidature au poste " + dePoste(c.poste) : "Candidature spontanée"}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
+const letterObjetEn = (c) => `${c.poste ? "Application for the " + c.poste + " position" : "Unsolicited application"}${c.ref ? " (ref. " + c.ref + ")" : ""}`;
 const letterMetaFields = (c) => ({ societe: c.entreprise || "", poste: c.poste || "", ville: c.ville || "", objet: enCandidature(c) ? letterObjetEn(c) : letterObjet(c), ...(enCandidature(c) ? { langue: "en" } : {}) });
 function promptLettre(c, base) {
   return `Rédige en ${enCandidature(c) ? "anglais" : "français"} une lettre de motivation complète et prête à envoyer pour l'offre ci-dessous. Réponds uniquement avec le texte de la lettre, sans titre ni commentaire.\n\n${letterRules(c)}\n\nOFFRE :\nPoste : ${c.poste}\nSociété : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}\nDomaine : ${c.domaine}\nVille : ${c.ville}\nRecruteur : ${c.contact}\nNotes sur l'offre : ${(c.notes || "").slice(0, 2000)}\nRésumé : ${c.resume || ""}\nTexte de l'offre : ${(c.description || "").slice(0, 4000)}\n\n${socText(c)}\n\n${profileText()}\n\n${base?.contenu ? "LETTRE DE BASE (reprends ses faits, pas sa structure) :\n" + base.contenu.slice(0, 5000) : ""}`;
@@ -4091,10 +4113,10 @@ async function aiImproveDoc() {
   aiCtl = new AbortController();
   const kind = $("#d-type").value === "cv" ? "ce CV" : "cette lettre de motivation";
   // lettre vide : un 1er jet d'après la fiche et l'offre liée à cette lettre, s'il y en a une
-  const offre = vierge ? docBack?.c || state.cands.find((c) => editing.id && c.lettre === editing.id) || { poste: posteSur(editing.poste) || metierProfil(), entreprise: editing.societe || "", ville: editing.ville || "" } : null;
+  const offre = vierge ? docBack?.c || state.cands.find((c) => editing.id && c.lettre === editing.id) || { poste: editing.poste || metierProfil(), entreprise: editing.societe || "", ville: editing.ville || "" } : null;
   try {
     const langue = (kind.includes("lettre") ? letterEnglish : cvEnglish)({ langue: editing.langue, contenu: txt }) ? "anglais" : "français";
-    const { text } = await state.sample(vierge ? promptLettre({ ...offre, poste: posteSur(offre.poste), notes: [offre.notes, instr && "Consigne du candidat : " + instr].filter(Boolean).join("\n") }) + (state.docs.some((d) => d.type === "cv") ? "" : "\n\n" + fichePourIA()) : `Améliore ${kind} en ${langue}. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + humanStyle() : ""}${genreIA()}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
+    const { text } = await state.sample(vierge ? promptLettre({ ...offre, poste: offre.poste, notes: [offre.notes, instr && "Consigne du candidat : " + instr].filter(Boolean).join("\n") }) + (state.docs.some((d) => d.type === "cv") ? "" : "\n\n" + fichePourIA()) : `Améliore ${kind} en ${langue}. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + humanStyle() : ""}${genreIA()}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
       { signal: aiCtl.signal, cache: false, onText: ({ text }) => { const el = $("#ai-doc-text"); if (el) el.textContent = text; } });
     editing._aiDoc = text;
     $("#ai-doc-actions").innerHTML = `<button type="button" class="primary small" data-act="ai-doc-use">${vierge ? "Mettre dans ma lettre" : "Remplacer le texte"}</button><button type="button" class="small ghost" data-act="ai-doc-drop">Ignorer</button>`;
@@ -4974,7 +4996,7 @@ function rpCreneaux(c, pre = 0) { // 26/12/2026 : rien de coché à la place de 
   let k = 0; out.forEach((x) => { if (k < pre && !rpBusy(x.d, c).length && x.d !== c?.reponseMail?.dateProp) { x.on = true; k++; } });
   return out;
 }
-const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || R.dispos || (R.type === "entretien" && !R.dateProp)));
+const rpNeedsSlots = (R) => !!(R && R.mode !== "decliner" && (R.mode === "autre" || R.dispos || (R.type === "entretien" && !R.dateProp)));
 function rpSlotLabel(x, en) {
   const { soir } = dispoRule();
   if (en) { const day = new Date(x.d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -4985,11 +5007,16 @@ const rpJoin = (a, en) => a.length > 1 ? a.slice(0, -1).join(", ") + (en ? " or 
 function replyText(c) {
   const R = c.reponseMail, sig = [state.profil?.nom || "", state.profil?.telephone].filter(Boolean).join("\n"), en = rpEn(R);
   let body = R.texte;
-  if (R.dispos && R.mode !== "autre") {
+  if (R.mode === "decliner") {
+    const p = en ? (posteNet(c) ? ` for the ${posteNet(c)} position` : "") : c.poste ? " pour le poste " + dePoste(c.poste) : "";
+    body = en ? `Thank you very much for your message and for your interest in my profile. After careful thought, I have decided not to continue the process${p}.\n\nI wish you every success with this recruitment.`
+      : `Merci beaucoup pour votre message et pour l'intérêt que vous portez à mon profil. Après réflexion, j'ai choisi de ne pas poursuivre le processus${p}.\n\nJe vous souhaite pleine réussite dans ce recrutement.`;
+  } else if (R.dispos && R.mode !== "autre") {
     const list = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, en)), choix = rpJoin(list, en) || (en ? "[time to fill in]" : "[à compléter : tes créneaux]");
     const trou = /\[[^\]\n]*(cr[ée]neau|dispo|slot|availab)[^\]\n]*\]/i;
-    body = trou.test(R.texte) ? R.texte.replace(trou, choix) : en ? `Thank you for your message. I am available ${choix}. Please let me know which time suits you best.`
-      : `Merci beaucoup pour votre message. Je suis disponible ${choix}. Dites-moi le moment qui vous convient le mieux.`;
+    const phrase = en ? `I am available ${choix}. Please let me know which time suits you best.` : `Je suis disponible ${choix}. Dites-moi le moment qui vous convient le mieux.`;
+    // pas de trou dans le texte de Claude : on le garde et on ajoute les créneaux à la suite
+    body = trou.test(R.texte) ? R.texte.replace(trou, choix) : [R.texte || (en ? "Thank you for your message." : "Merci beaucoup pour votre message."), phrase].join("\n\n");
   } else if (rpNeedsSlots(R)) {
     const list = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, en)), dispo = rpJoin(list, en);
     const t = c.typeEntretien || "", via = /teams/i.test(t) ? (en ? " on Teams" : " sur Teams") : /zoom/i.test(t) ? (en ? " on Zoom" : " sur Zoom") : /meet/i.test(t) ? (en ? " on Google Meet" : " sur Google Meet") : /phone|t.l.phone/i.test(t) ? (en ? " by phone" : " par téléphone") : "";
@@ -5027,8 +5054,8 @@ function replyBoxHTML(c) {
   const txt = R.draft || replyText(c), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   return `<div class="relance-box reply-box"><span class="lbl" style="font-weight:600">Répondre au mail du ${esc(fmt(R.date))}</span>
     ${ent ? `<p class="muted" style="margin:0;font-size:.875rem">Ils proposent le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}. C'est déjà dans ton agenda.</p>
-    <div class="seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "autre"}">J'accepte</button><button type="button" data-act="rp-mode" data-m="autre" aria-pressed="${R.mode === "autre"}">Autre jour ou horaire</button></div>
-` : ""}
+    <div class="seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "autre" && R.mode !== "decliner"}">J'accepte</button><button type="button" data-act="rp-mode" data-m="autre" aria-pressed="${R.mode === "autre"}">Autre jour ou horaire</button><button type="button" data-act="rp-mode" data-m="decliner" aria-pressed="${R.mode === "decliner"}">Je décline</button></div>
+` : `<div class="seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "decliner"}">Répondre</button><button type="button" data-act="rp-mode" data-m="decliner" aria-pressed="${R.mode === "decliner"}">Décliner poliment</button></div>`}
     ${rpNeedsSlots(R) ? rpSlotsHTML(c) : ""}
     <textarea id="rp-msg" rows="9">${esc(txt)}</textarea>
     ${dest && !isRelay(dest) && gmailOk() ? `<button type="button" class="primary" data-act="rp-valider">✅ Valider et envoyer depuis mon Gmail</button>` : ""}
@@ -5071,7 +5098,8 @@ async function replyValider(btn) {
   btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
   const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
-  c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? (R.mode === "autre" ? `Réponse validée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` : `Réponse validée : entretien du ${fmt(R.dateProp)} accepté${slots.length ? ", autres moments proposés : " + slots.join(", ") : ""}`) : "Réponse validée" });
+  if (R.mode === "decliner") { c.reponseMail = { ...c.reponseMail, envoyeAuto: false, statutAvant: c.statut }; c.statut = "abandon"; }
+  c.historique.push({ date: todayISO(), texte: R.mode === "decliner" ? "Réponse validée : décliné poliment" : R.type === "entretien" ? (R.mode === "autre" ? `Réponse validée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` : `Réponse validée : entretien du ${fmt(R.dateProp)} accepté${slots.length ? ", autres moments proposés : " + slots.join(", ") : ""}`) : "Réponse validée" });
   if (await saveSiPasParti(c, "reponseMail")) { toast("Validé : le mail part dans l'heure"); drawCandSum(); } else { remettre(); btn.disabled = false; }
 }
 async function replySent(btn) {
@@ -5080,7 +5108,11 @@ async function replySent(btn) {
   btn.disabled = true;
   const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, draft: $("#rp-msg")?.value || R.draft || "", envoye: todayISO() };
-  if (R.mode === "autre") {
+  if (R.mode === "decliner") {
+    c.historique.push({ date: todayISO(), texte: "Réponse envoyée : décliné poliment" });
+    if (c.dateEntretien === R.dateProp) { c.dateEntretien = ""; c.heureEntretien = ""; }
+    c.statut = "abandon"; c.entretienAConfirmer = false;
+  } else if (R.mode === "autre") {
     c.historique.push({ date: todayISO(), texte: `Réponse envoyée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` });
     if (c.dateEntretien === R.dateProp) { c.dateEntretien = ""; c.heureEntretien = ""; }
     c.entretienAConfirmer = true;
@@ -5090,7 +5122,8 @@ async function replySent(btn) {
 }
 
 /* 26/12/2026 : tant qu'un [ … ] reste dans le texte, le mail ne s'ouvre pas et ne part pas */
-const TROU = /\[[^\]\n]{0,80}\]/;
+// seulement les gabarits de l'appli ou de l'IA : « [H/F] » ou « [PDF] » viennent de l'annonce
+const TROU = /\[\s*(?:[^\]\n]{0,60}(?:[àa] compl[ée]ter|[àa] pr[ée]ciser|to fill in)[^\]\n]{0,60}|(?:tes|vos|votre|ton|ta|mon|ma|mes|your) [^\]\n]{1,60}|(?:nom|pr[ée]nom|date|heure|horaire|jour|cr[ée]neaux?|disponibilit[ée]s?|soci[ée]t[ée]|entreprise|poste|ville|t[ée]l[ée]phone|num[ée]ro|adresse|e-?mail|name|company|position|slots?|availability)(?![\p{L}])[^\]\n]{0,40}|x{1,4}|…|\.\.\.)\s*\]/iu;
 const TROU_DE = { "rp-go": "#rp-msg", "rp-valider": "#rp-msg", "rr-go": "#rr-msg", "ma-open": "#ma-txt", "ma-ok": "#ma-txt", "mc-open": "#mc-txt", "mc-ok": "#mc-txt", "dc-open": "#dc-txt", "dc-ok": "#dc-txt" };
 document.addEventListener("click", (e) => {
   const b = e.target.closest?.("#rp-go,#rr-go,[data-act]"), ta = b && TROU_DE[b.id || b.dataset.act] && document.querySelector(TROU_DE[b.id || b.dataset.act]);
@@ -5198,7 +5231,6 @@ function rrFromMail(c) {
 const rrSlotsTxt = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayFr(x.d)} ${x.p ? x.p.trim() : "[horaire à compléter]"}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " ou " + s[s.length - 1] : s[0] || ""; };
 const rrN = () => rr.slots.filter((x) => x.d).length;
 function rrText(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   if (rr.lang === "en") return rrTextEn(c);
   const pr = state.profil || {}, tel = pr.telephone || "", poste = c.poste ? `au poste ${dePoste(c.poste)}` : "", soc = c.entreprise || "";
   const chez = soc ? ` chez ${soc}` : "", slots = rrSlotsTxt(rr.slots), dispo = `Je suis disponible ${slots || "[à compléter : jour et heure]"}.`;
@@ -5228,7 +5260,6 @@ function rrText(c) {
   return `${salut}\n\n${body}\n\n${fin}\n${[pr.nom || "", tel && !body.includes(tel) ? tel : ""].filter(Boolean).join("\n")}`.trim();
 }
 function rrSubject(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   if (rr.lang === "en") {
     const k = { merci: "Thank you for our conversation", confirmer: "Confirmation of our meeting", decaler: "Rescheduling our meeting" }[rr.type];
     return k ? `${k}${c.poste ? ": " + posteNet(c) : ""}` : `Re: Application for the ${posteNet(c) || (proprio() ? "engineering" : "open")} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`;
@@ -5244,7 +5275,6 @@ const plageEn = (p) => String(p || "").trim()
   .replace(/^dans la matinée$/i, "in the morning").replace(/^dans l'après-midi$/i, "in the afternoon").replace(/^toute la journée$/i, "all day");
 const rrSlotsTxtEn = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayEn(x.d)} ${x.p ? plageEn(x.p) : "[time to fill in]"}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " or " + s[s.length - 1] : s[0] || ""; };
 function rrTextEn(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   const pr = state.profil || {}, tel = pr.telephone || "", pn = posteNet(c), soc = c.entreprise || "";
   const P = pn ? ` for the ${pn} position` : "", at = soc ? ` at ${soc}` : "", the = pn ? `the ${pn} position` : "the position";
   const slots = rrSlotsTxtEn(rr.slots), dispo = `I am available ${slots || "[day and time to fill in]"}.`;
@@ -5390,7 +5420,7 @@ const dateEn = (d) => d === todayISO() ? "today" : d ? "on " + new Date(d + "T12
 function thanksTextEn(c, who) {
   const R = recruiterOf(c), civ = civEn(c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : ""));
   const salut = R.nom && civ ? `Dear ${civ} ${nameCase(rrLastName(R.nom))},` : "Hello,";
-  const poste = String(posteSur(c.poste)).replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
+  const poste = String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
   const sign = `Best regards,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
   const and = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
   if (who.length) return `${salut}\n\nThank you again for arranging my interview ${quand}${poste ? " for the " + poste + " position" : ""}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for the time and the conversation we shared.\n\nThis meeting strengthened my wish to join ${soc}. I remain very motivated by this role, curious to learn more, and available for the next steps.\n\n${sign}`;
@@ -5398,12 +5428,11 @@ function thanksTextEn(c, who) {
 }
 /* Corps du remerciement passé par la RH : remercie d'avoir organisé, demande de transmettre aux personnes rencontrées, redit la motivation */
 function merciViaRH(c, who, quand) {
-  const soc = c.entreprise || "", plur = who.length > 1, poste = String(posteSur(c.poste)).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
+  const soc = c.entreprise || "", plur = who.length > 1, poste = String(c.poste || "").replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
   return `Merci encore d'avoir organisé mon entretien ${quand}${poste ? " pour le poste " + dePoste(poste) : ""}. J'ai été très heureux de rencontrer ${listFr(who)}, et je vous serais reconnaissant de ${plur ? "leur" : "lui"} transmettre mes sincères remerciements pour le temps accordé et pour la qualité de notre échange.\n\nCette rencontre a renforcé mon envie de rejoindre ${soc ? soc : "votre équipe"}. Je reste très motivé par ce poste, curieux d'en découvrir davantage, et à votre disposition pour la suite du processus.`;
 }
 const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCase()) || norm(c.source).includes(p.id));
 function candInvite(c) {
-  c = { ...c, poste: posteSur(c.poste) };
   if (relLang(c) === "en") {
     const pr = state.profil || {}, quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
     const t = apresEntretien(c) ? `Hello, I recently had an interview for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}.${proprio() ? " I am a mechanical engineer (CNAM, 5 years in design and testing) and" : ""} the role still interests me very much. Thank you and have a nice day, ${pr.nom || ""}`.trim()
@@ -5411,7 +5440,7 @@ function candInvite(c) {
     return t.length <= 300 ? t : t.replace(/ \(ref\. [^)]*\)/, "").replace(" (CNAM, 5 years in design and testing)", "").slice(0, 300);
   }
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
-  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(posteSur(c.poste) || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ${accroche()} et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
+  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ${accroche()} et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
   return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(/ \([^)]*\)/g, "").slice(0, 300);
 }
 /* Adresse trouvée par Jobolino mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
@@ -6058,7 +6087,7 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false, modelTier: "complex" })
 /* ---------- Suivi après entretien ---------- */
 const afterInterview = (c) => c.dateEntretien && c.dateEntretien <= todayISO() && c.statut === "entretien";
 const needThanks = (c) => afterInterview(c) && !c.remerciement && !mailAutoActif(c) && c.dateEntretien >= addDays(todayISO(), -2);
-const merciObjet = (c) => (merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (posteSur(c.poste) || "");
+const merciObjet = (c) => (merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (c.poste || "");
 const mailPret = (a, objet, corps) => `mailto:${encodeURIComponent(String(a || "").trim()).replace(/%40/g, "@")}?subject=${enc(objet)}&body=${enc(corps)}`;
 function thanksText(c) {
   const R = recruiterOf(c), civ = c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : "");
@@ -6067,7 +6096,7 @@ function thanksText(c) {
   if (merciLang(c) === "en") return thanksTextEn(c, interviewersOf(c));
   const who = interviewersOf(c), sign = `Bien cordialement,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
   if (who.length) return `${salut}\n\n${merciViaRH(c, who, quand)}\n\n${sign}`;
-  return `${salut}\n\nMerci pour notre échange ${quand} au sujet du poste ${dePoste(posteSur(c.poste) || "…")}. Cet échange confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\n${sign}`;
+  return `${salut}\n\nMerci pour notre échange ${quand} au sujet du poste ${dePoste(c.poste || "…")}. Cet échange confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\n${sign}`;
 }
 function suiviHTML(c) {
   if (!afterInterview(c)) return "";
@@ -6385,7 +6414,7 @@ function roundsHTML(c, plat) {
 }
 function negoText(c) {
   const o = c.offre || {}, min = salaireMin() || "[montant]", pr = state.profil || {};
-  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${posteSur(c.poste) || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
+  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
 }
 /* Écran « Offre reçue » (évolution du 23/12/2026) : Claude compare le salaire proposé au marché, liste les points à négocier
    et rédige la réponse. Rien ne part tout seul : la réponse se copie. */
@@ -6861,16 +6890,21 @@ function posteSocieteDuTexte(texte) {
   const L = String(texte || "").split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
   const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
   const i = L.findIndex((l) => l.length <= 100 && metier.test(l) && !/[.!?:]$/.test(l) && !/^(nous|vous|je |notre|votre|rejoign|en tant|poste|à propos|[àa] pourvoir)/i.test(l) && !/(^| )(recherch|recrut)/i.test(l));
+  // dans le doute, rien : ni ville, ni contrat, ni rubrique, ni CACES ne sont une société
+  const villes = new Set([...String(window.jbVilles || "").split(","), state.profil?.ville, state.profil?.fiche?.ville].map((v) => normTxt(v)).filter(Boolean));
   const soc = (x) => { const s = String(x || "").split(/\s*[·•|]\s*|\s+[-–—]\s+/)[0].trim();
-    return s && s.length <= 40 && /^[\p{Lu}\d]/u.test(s) && s.split(" ").length <= 5 && !/[.!?:,]$/.test(s) && !metier.test(s) && !/^(cdi|cdd|stage|alternance|apprentissage|temps|postuler|enregistrer|à propos|description|il y a|france|sur site|hybride|à distance|offre|candidature)/i.test(s) ? s : ""; };
+    return s && s.length <= 40 && /^[\p{Lu}\d]/u.test(s) && s.split(" ").length <= 5 && !/[.!?:,\/]|\(\d|\d{5}/.test(s) && !metier.test(s)
+      && !villes.has(normTxt(s)) && !estZone(s) && !/-(sur|sous|l[eè]s|en)-|^(saint|sainte)-(?!gobain)/i.test(s)
+      && !/^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|missions?|contrat|freelance|saisonnier|temps|postuler|enregistrer|à propos|description|il y a|sur site|hybride|à distance|t[ée]l[ée]travail|offre|candidature|profil|poste|comp[ée]tences?|qualifications?|avantages|salaire|r[ée]mun[ée]ration|horaires|lieu|localisation|type|formation|exp[ée]rience|dipl[ôo]me|informations?|d[ée]tails|pr[ée]sentation|l['’]entreprise|qui sommes|votre|vos|nos|notre|les |ce que|caces|permis|habilitation)(?![\p{L}])/iu.test(s) && !/(^|[^\p{L}])caces(?![\p{L}])/iu.test(s) ? s : ""; };
+  const contratSeul = /^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|mission d['’]int[ée]rim|freelance|job|emploi)( [ée]tudiant| saisonnier| \d+ mois)?$/i;
   let poste = "", entreprise = "";
   if (i >= 0) {
     const m = L[i].match(/^(.*?)\s+(?:chez|@)\s+(.{2,40})$/i), p = L[i].split(/\s+[-–—|]\s+/);
-    poste = (m ? m[1] : p[0]).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
-    entreprise = m ? soc(m[2]) : p.length > 1 ? soc(p[1]) : soc(L[i + 1]) || (i > 0 ? soc(L[i - 1]) : "");
+    const contrat = !m && p.length > 1 && contratSeul.test(p[0]); // « Alternance - Comptable » : le contrat seul n'est pas le poste
+    poste = (m ? m[1] : contrat ? p[0] + " - " + p[1] : p[0]).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
+    entreprise = m ? soc(m[2]) : contrat ? "" : p.length > 1 ? soc(p[1]) : soc(L[i + 1]) || (i > 0 ? soc(L[i - 1]) : "");
   }
-  if (!entreprise) { const m = String(texte).match(/(?:^|\n)\s*(\p{Lu}[\p{L}\d&' .-]{1,30}?) (?:recrute|recherche)\b/u); if (m && !/^(nous|on|notre|l[ae]|elle|il)\b/i.test(m[1])) entreprise = m[1].trim(); }
-  if (entreprise && normTxt(entreprise) === normTxt(state.profil?.ville)) entreprise = "";
+  if (!entreprise) { const m = String(texte).match(/(?:^|\n)\s*(\p{Lu}[\p{L}\d&' .-]{1,30}?) (?:recrute|recherche)\b/u); if (m && !/^(nous|on|notre|l[ae]|elle|il)\b/i.test(m[1])) entreprise = soc(m[1]); }
   return { poste, entreprise };
 }
 const nonLueBox = (c) => !c.annonceNonLue || c.statut !== "a_envoyer" ? "" : `<div class="relance-box"><span class="lbl" style="font-weight:600">${NON_LUE}</span><textarea id="nl-texte" rows="6" placeholder="Colle ici le texte de l'annonce (missions, profil recherché)">${esc(brouillon("annonce." + c.id) || (String(c.description || "").split(/\s+/).length >= 20 ? c.description : ""))}</textarea><div class="row"><button type="button" class="small primary" data-act="nl-refaire">Réécrire ma lettre avec ce texte</button></div></div>`;
@@ -7483,7 +7517,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "rp-mode") { const R = editing.reponseMail; R.mode = t.dataset.m; R.draft = ""; if (R.mode === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing); return drawCandSum(); }
     if (act === "rp-sent") return replySent(t);
     if (act === "rp-valider") return replyValider(t);
-    if (act === "rp-annuler") { const R = { ...editing.reponseMail }; delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(editing)) { toast("Envoi annulé"); drawCandSum(); } return; }
+    if (act === "rp-annuler") { const R = { ...editing.reponseMail }; if (R.statutAvant) { editing.statut = R.statutAvant; delete R.statutAvant; } delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(editing)) { toast("Envoi annulé"); drawCandSum(); } return; }
     if (act === "rp-manual") { editing.reponseMail = { ...editing.reponseMail, auto: false }; if (await saveCand(editing)) drawCandSum(); return; }
   }
   if (sheetKind === "mail") {
