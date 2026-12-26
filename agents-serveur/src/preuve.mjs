@@ -1,7 +1,7 @@
 // « Envoyée » se prouve sur la page (26/12/2026). Une page « Thank you for applying » avec le statut « déjà postulé » n'est pas
 // un envoi : on regarde d'abord « déjà postulé », puis la confirmation. Les deux chemins (serveur et Chrome) passent ici.
 
-const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank(s| you) for (your )?(application|applying)|successfully (applied|submitted)/i;
+const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank(s| you) for (your )?(application|applying)|successfully (applied|submitted)|(bien )?re[cç]ue? (votre|ta) (candidature|dossier)/i;
 const ADRESSE_CONFIRMATION = /(apply|application|candidature|postuler)[-_\/]?(thank[-_]?you|thanks|success|confirmation|confirmed|submitted|complete|envoyee|merci)|thank[-_]?you[-_]?(for[-_]?)?(apply|applying|application)/i;
 
 const plat = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019]/g, "'").replace(/\s+/g, " ");
