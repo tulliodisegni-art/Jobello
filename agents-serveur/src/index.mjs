@@ -10,16 +10,18 @@
 //   SESSIONS_CLE            clé de chiffrement des connexions gardées (32 octets en base64 : openssl rand -base64 32)
 //   ADRESSE_PUBLIQUE        (facultatif) https://jobolino-agents.fly.dev, l'adresse que l'appli appelle pour « Prends la main »
 
-import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
+import { societeExclue } from "./exclusions.mjs";
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
 import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
-import { ouvrirNavigateur, lancerChromium, lienFichierAutorise } from "./navigateur.mjs";
+import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
-import { dejaPartie, RAISON_DOUBLON } from "./doublon.mjs";
+import { dejaPartie } from "./doublon.mjs";
+import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
+import { routesChrome, attenteNavigateur } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
@@ -27,7 +29,7 @@ import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
 import { veilleTous } from "./veille.mjs";
-import { lireArret, lireProfil, veilleDiscrete, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
+import { lireArret, lireProfil, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
 import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
 import { pageAppli, pdfCandidature } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
@@ -65,34 +67,6 @@ try {
   if (!process.env.JOOBLE_KEY && data && data.jooble) process.env.JOOBLE_KEY = data.jooble;
 } catch (e) { console.error("clés du coffre :", e.message || e); }
 
-const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
-const plusJours = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-
-async function telecharger(f, owner) {
-  if (!lienFichierAutorise(f.url, owner)) throw new Error("lien de fichier refusé");
-  const r = await fetch(f.url, { redirect: "error" });
-  if (!r.ok) throw new Error("PDF illisible (" + r.status + ")");
-  const buffer = Buffer.from(await r.arrayBuffer());
-  if (buffer.length > 15e6) throw new Error("PDF trop lourd");
-  return { nom: f.nom || (f.type === "cv" ? "CV.pdf" : "Lettre.pdf"), buffer };
-}
-
-// Écran « En direct » : docs path direct/<id> (même forme que les agents de Tullio, lue par direct.js)
-function directeur(owner, candId, c) {
-  const path = "direct/" + candId, journal = [];
-  const base = { entreprise: c.entreprise || "", poste: c.poste || "", agent: "coachplus" };
-  let n = 0, chaine = Promise.resolve(), main = null, url = "";
-  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, url, majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
-  return {
-    ligne: (t) => { journal.push({ le: new Date().toISOString(), qui: "postuleur", n: ++n, t: String(t).slice(0, 120) }); return ecrire(); },
-    // la page où est l'agent : l'appli peut ouvrir la même. Écrite seulement quand elle change.
-    adresse: (u) => (u === url ? chaine : ((url = u), ecrire())),
-    // « Prends la main » : { id, serveur, action, raison, jusqua } tant que la personne doit agir, sinon null
-    main: (m) => { main = m; return ecrire(); },
-    fin: () => { main = null; return ecrire({ fin: new Date().toISOString() }); },
-  };
-}
-
 // Notification sur le téléphone : la personne n'a peut-être pas l'appli ouverte quand l'agent a besoin d'elle
 async function notifier(owner, candId, c, raison) {
   const { error } = await sb.from("push_queue").upsert({
@@ -102,18 +76,6 @@ async function notifier(owner, candId, c, raison) {
     url: "./?direct=1",
   });
   if (error) console.error("notification :", error.message);
-}
-
-// 25/12/2026 4e passe : « En pause » ou « J'arrête » sur la fiche (decision) : comme les relances, rien ne part
-const decisionBloque = (d) => d === "pause" || d === "stop";
-const misEnPause = (le, avant) => ({ envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant } });
-const texteDecision = (d) => (d === "stop" ? "Rien n'est parti : tu as arrêté cette candidature" : "Rien n'est parti : tu as mis cette candidature en pause");
-
-// 25/12/2026 4e passe, tour 4 : réglages du moment (veille, « dernier OK ») ; null = illisibles, rien ne part
-async function reglagesEnvoi(owner) {
-  const profil = await lireProfil(sb, owner);
-  const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "demandes/envois").maybeSingle();
-  return profil === null || error ? null : { profil, valider: !!data?.data?.valider };
 }
 
 // La personne a touché « Annuler l'envoi » (envoi.statut = pause), l'a reprise, ou a supprimé la candidature : l'agent s'arrête.
@@ -140,58 +102,16 @@ async function traiterUne() {
   if (!job) return false;
   dernierTravail = Date.now();
   const { envoi_id, owner, path, data: c } = job, candId = path.split("/")[1];
-  const dir = directeur(owner, candId, c);
+  const dir = directeur(sb, owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res;
-  const demo = await estDemo(sb, owner);   // null = on ne sait pas : rien ne part, la personne relance
-  if (demo === null) {
-    await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }, p_histo: [], p_suivi: { resultat: "erreur", action: "", raison: "demo inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    await dir.fin(); dernierTravail = Date.now(); return true;
-  }
-  // 25/12/2026 4e passe : profil relu juste avant d'envoyer (pause, arrêt, accord IA retiré) ; illisible = rien ne part
-  const arret = await lireArret(sb, owner);
-  const reglages = arret === "" ? await reglagesEnvoi(owner) : null;
-  if (arret !== "" || !reglages) {
-    const le = new Date().toISOString(), inconnu = arret === null || arret === "";
-    const patch = inconnu
-      ? { envoi: { statut: "bloquee", fin: le, action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }
-      : { envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant: "valide" } };
-    const texte = inconnu ? [] : [{ date: today(), texte: arret === "accord" ? "Rien n'est parti : tu as retiré ton accord pour Claude" : "Rien n'est parti : ton agent Coach+ est arrêté" }];
-    const { error: e5 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: texte, p_suivi: { resultat: inconnu ? "erreur" : "annulee", action: "", raison: inconnu ? "profil illisible" : "agent arrêté : " + arret, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    if (e5) console.error(`[${envoi_id}] finir (arrêt) :`, e5.message);
-    await dir.fin(); dernierTravail = Date.now(); return true;
-  }
-  // 26/12/2026 : entreprise exclue par la personne (son employeur actuel…) : rien ne part, jamais
-  const exclue = societeExclue(reglages.profil, { entreprise: c.entreprise, groupe: c.groupe, titre: c.poste, url: c.lienPostuler || c.envoi.lienOffre || c.lien });
-  if (exclue) {
-    const le = new Date().toISOString(), raison = RAISON_EXCLUE(exclue);
-    const { error: e10 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "pause", pauseLe: le, annuleLe: le, avant: "valide", exclue: true, raison } }, p_histo: [{ date: today(), texte: raison }], p_suivi: { resultat: "annulee", action: "", raison: "entreprise exclue", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    if (e10) console.error(`[${envoi_id}] finir (exclue) :`, e10.message);
-    await dir.fin(); dernierTravail = Date.now(); return true;
-  }
-  if (decisionBloque(c.decision)) {
-    const { error: e6 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: misEnPause(new Date().toISOString(), "valide"), p_histo: [{ date: today(), texte: texteDecision(c.decision) }], p_suivi: { resultat: "annulee", action: "", raison: "candidature : " + c.decision, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    if (e6) console.error(`[${envoi_id}] finir (pause) :`, e6.message);
-    await dir.fin(); dernierTravail = Date.now(); return true;
-  }
-  // 25/12/2026 4e passe, tour 4 : « valide » depuis avant la veille ou le « dernier OK » : ne part que si demandé à la main
-  // (envoi.parMain : « Confier », « Envoyer », « Réessayer », « Reprendre » ; relanceLe : relancé par la personne)
-  const aLaMain = !!(c.envoi.parMain || c.envoi.relanceLe);
-  const retenue = aLaMain ? "" : veilleDiscrete(reglages.profil) ? "veille" : reglages.valider ? "ok" : "";
-  if (retenue) {
-    const patch = retenue === "veille" ? misEnPause(new Date().toISOString(), "valide") : { envoi: { statut: "a_valider" } };
-    const texte = retenue === "veille" ? "Rien n'est parti : ta recherche est en veille" : "Rien n'est parti : ton agent Coach+ attend ton OK pour l'envoyer";
-    const { error: e7 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: [{ date: today(), texte }], p_suivi: { resultat: "annulee", action: "", raison: retenue === "veille" ? "recherche en veille" : "dernier OK demandé", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
-    await dir.fin(); dernierTravail = Date.now(); return true;
-  }
-  // tour 11 : cette adresse a déjà reçu une candidature de ce compte : rien ne part
-  const lienVise = c.lienPostuler || c.envoi.lienOffre || c.lien;
-  const doublon = demo ? false : await dejaPartie(sb, owner, candId, [lienVise]);
-  if (doublon !== false) {
-    const raison = doublon ? RAISON_DOUBLON : "Problème technique passager : relance l'envoi dans quelques minutes.";
-    const { error: e9 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison } }, p_histo: doublon ? [{ date: today(), texte: raison }] : [], p_suivi: { resultat: doublon ? "annulee" : "erreur", action: "", raison: doublon ? "doublon" : "doublon inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
-    if (e9) console.error(`[${envoi_id}] finir (doublon) :`, e9.message);
+  const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
+  if (!controle) { dernierTravail = Date.now(); return true; }
+  const { demo, reglages } = controle;
+  // prise par le Chrome de la personne puis abandonnée (ordinateur éteint) : le site refuse le serveur, inutile d'essayer
+  if (c.envoi.par === "chrome") {
+    const { error: e11 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: new Date().toISOString(), par: "" } }, p_histo: [], p_suivi: { resultat: "annulee", action: "navigateur", raison: "attend Chrome", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e11) console.error(`[${envoi_id}] finir (navigateur) :`, e11.message);
     await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
@@ -256,7 +176,10 @@ async function traiterUne() {
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
   if (patch.envoi && !parToi) patch.envoi.parToi = false;
-  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
+  // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
+  const auNavigateur = !ok && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
+  if (auNavigateur) patch.envoi = { ...auNavigateur, fin: maintenant, page: res.page, reprise: res.page };
+  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
   if (res.employeur) {
     Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });
     histo.unshift({ date: d, texte: "Offre retrouvée sur le site de " + res.employeur.societe });
@@ -291,7 +214,7 @@ function outilsDossier(owner) {
       finally { await browser.close().catch(() => {}); }
     },
     async lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) {
-      const dir = directeur(owner, candId, { ...c, poste: "Dossier de compétences " + (plateforme || "") });
+      const dir = directeur(sb, owner, candId, { ...c, poste: "Dossier de compétences " + (plateforme || "") });
       const journal = [], ligne = (t) => { journal.push(String(t)); return dir.ligne(t); };
       let nav = null, res;
       try {
@@ -344,9 +267,16 @@ async function travailler() {
   return boucle;
 }
 
+// Candidatures faites par le Chrome de la personne (site qui refuse le serveur)
+const chrome = routesChrome({ sb, cp, actif: () => { dernierTravail = Date.now(); } });
+
 http.createServer(async (req, res) => {
   if ((req.url || "").startsWith("/main/")) {
     try { if (await routeMain(sb, req, res)) return; } catch (e) { console.error("main :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); return; }
+  }
+  if ((req.url || "").startsWith("/chrome/")) {
+    try { await chrome.route(req, res); } catch (e) { console.error("chrome :", e.message); if (!res.headersSent) res.writeHead(500).end(); }
+    return;
   }
   if (req.method === "POST" && req.url === "/reveil") {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
@@ -452,4 +382,4 @@ http.createServer(async (req, res) => {
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !veille && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!boucle && !recherche && !courrier && !veille && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !chrome.enCours() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

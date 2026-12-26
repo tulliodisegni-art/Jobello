@@ -49,12 +49,18 @@
   <p class="muted" id="f-texte">Elle est dans ton compte. Ton dossier se prépare dès que tu ouvres Jobolino.</p>
 </section>
 
+<section id="v-agent" hidden>
+  <label class="bascule"><input type="checkbox" id="agent"> <span>Laisser Jobolino postuler depuis ce Chrome</span></label>
+  <p class="muted petit">Quand un site refuse notre serveur, Jobolino ouvre la page de l'employeur dans un onglet, remplit le formulaire et envoie la candidature que tu as choisie. Ton ordinateur doit être allumé, avec Chrome ouvert.</p>
+  <p id="agent-etat" class="petit" role="status" hidden></p>
+</section>
+
 <p id="msg" role="alert" hidden></p>
 
 <footer id="pied" hidden>
   <span id="qui" class="muted"></span>
   <button class="lien" id="b-sortir" type="button">Se déconnecter</button>
 </footer>
-<script src="popup.js"></script>
+<script type="module" src="popup.js"></script>
 </body>
 </html>
