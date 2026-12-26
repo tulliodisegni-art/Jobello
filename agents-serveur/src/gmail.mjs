@@ -335,6 +335,9 @@ const pousser = (sb, owner, key, title, body, url) => sb.from("push_queue").upse
 
 export async function lireBoite(sb, cp, g, client, gm, opts) {
   if (!gm.peutLire) return { lus: 0, ranges: 0, auto: 0, coutUsd: 0 };
+  // lecture coupée (« Mes automatismes ») ou profil illisible : la boîte n'est pas ouverte, lu_jusqua ne bouge pas
+  const p = await lireProfil(sb, g.owner);
+  if (p === null || p.coachplus?.lectureMails === false) return { lus: 0, ranges: 0, auto: 0, coutUsd: 0 };
   const debut = new Date();
   const apres = Math.floor((Date.parse(g.lu_jusqua) - 3600e3) / 1000);
   const liste = await gm.lister(`after:${apres} -in:sent -in:chats -in:spam -category:promotions -category:social -category:forums`, MAX_MAILS);
@@ -402,6 +405,8 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
     const profil = prof?.data || {};
     // relecture 25/12 : base muette = on s'arrête AVANT de marquer les mails « traités » (lireBoite / reception les reliront)
     if (eProf) throw new Error("profil illisible : " + eProf.message);
+    // lecture des mails coupée par la personne : rien n'est lu, ni alertes ni recruteurs (arrivées par transfert comprises)
+    if (profil.coachplus?.lectureMails === false) return { lus: 0, ranges: 0, auto: 0, coutUsd: 0 };
     // 25/12/2026 4e passe : accord IA retiré = aucun mail n'est envoyé à Claude (ils restent dans la boîte de la personne)
     const iaPermise = !eProf && agentArrete(profil) !== "accord" && (abonne || profil.accordIA?.ok === true);
     const dejaDepense = iaPermise ? await coutMailsMois(cp, g.owner) : 0;
@@ -542,7 +547,9 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     if (seule && R.valide === true && !R.envoye) {
       const p = await lireProfil(sb, g.owner);
       bloque = p === null ? null : agentArrete(p) ? "ton agent est arrêté" : veilleDiscrete(p) ? "ta recherche est en veille"
-        : candidatureFermee(c) ? "cette candidature est en pause ou close" : "";
+        : candidatureFermee(c) ? "cette candidature est en pause ou close"
+        // « Répondre tout seul » éteint entre-temps : une réponse décidée par le serveur (seulLe) ne part plus
+        : R.seulLe && p.coachplus?.reponsesAuto === false ? "les réponses automatiques sont coupées" : "";
     }
     if (bloque) {
       const { envoyeAuto, auto, seulLe, enCours, erreur, ...reste } = R;

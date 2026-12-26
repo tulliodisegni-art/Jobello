@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ici = path.dirname(fileURLToPath(import.meta.url));
-const TOUS = ["local", "gmail", "reponses", "transfert", "dossier", "accord", "arret-t4", "horaire", "mails-tous", "veille", "site-employeur", "catalogue-auto", "plateformes", "tour-11", "tour-12", "exclusion", "voiture-notes", "cv", "avis", "chrome", "captures"];
+const TOUS = ["local", "gmail", "reponses", "transfert", "dossier", "accord", "arret-t4", "horaire", "mails-tous", "veille", "site-employeur", "catalogue-auto", "plateformes", "tour-11", "tour-12", "exclusion", "voiture-notes", "cv", "avis", "chrome", "captures", "automatismes"];
 const essais = process.argv.length > 2 ? process.argv.slice(2) : TOUS.map((n) => path.join(ici, `essai-${n}.mjs`));
 const journal = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "garde-")), "sorties.log");
 const noter = (s) => fs.appendFileSync(journal, s + "\n");
