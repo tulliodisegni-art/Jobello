@@ -4,7 +4,7 @@
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
 import { siteDAnnonces } from "./navigateur.mjs";
-import { societeExclue } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import fs from "node:fs";
 import { cleOffre, memeCle, liensDe } from "./doublon.mjs";
 
@@ -181,6 +181,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
     const type = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : /^appren/i.test(o.type) ? "Alternance" : o.type || "";
     const dit = type || (/\b(stage|stagiaire)\b/i.test(o.titre) ? "Stage" : /\b(alternance|alternant|apprenti)/i.test(o.titre) ? "Alternance" : "");
     if (dit && contrats.length && ["CDI", "CDD", "Intérim", "Stage", "Alternance", "Freelance"].includes(dit) && !contrats.includes(dit)) continue;
+    if (stageEnTrop(profil, { ...o, type })) continue;
     const mode = PRESTA.test(o.entreprise) ? "prestataire" : "direct";
     if (mode === "prestataire" && sansPresta) continue;
     const g = racine(o.entreprise, connus);
@@ -211,7 +212,7 @@ export async function ranger(sb, owner, profil, cands, site, offres, jour) {
   }
   const vus = new Set(doc.vus || []);
   const { error: e2 } = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", updated_at: new Date().toISOString(),
-    data: { ...doc, recues, date: jour, offres: neuves.concat((doc.offres || []).filter((o) => !vus.has(o.url))).slice(0, 40) } });
+    data: { ...doc, recues, date: jour, offres: neuves.concat((doc.offres || []).filter((o) => !vus.has(o.url) && !stageEnTrop(profil, o))).slice(0, 40) } });
   if (e2) throw e2;
   return neuves.length;
 }
