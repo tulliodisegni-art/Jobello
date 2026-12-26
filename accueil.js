@@ -94,7 +94,7 @@
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
   /* Brouillon de la fiche, pré-rempli avec ce qui existe déjà */
-  let F = null, step = 0, cvFile = null, cvText = "", busy = false, found = "";
+  let F = null, step = 0, cvFile = null, cvText = "", busy = false, found = "", scan = false;
   function depart() {
     const p = state.profil || {}, f = p.fiche || {}, c = p.conditions || {};
     const comp = (p.competencesDetail || []).filter((x) => x && x.nom && x.niveau !== 0); // jamais une compétence notée « jamais fait »
@@ -335,15 +335,16 @@ ${text.slice(0, 12000)}`, { cache: false });
   let rangement = Promise.resolve("");
   function rangerCV() {
     const file = cvFile, contenu = cvText, colonnes = !!file && enColonnes;
-    if (!state.db || !contenu) return;
+    if (!state.db || (!contenu && !file)) return;
     rangement = rangement.then(async () => {
-      const deja = state.docs.find((d) => d.type === "cv" && !d.adapte && d.contenu === contenu);
-      if (deja && (deja.assetId || !file)) return deja.id;
+      // PDF sans texte (scan) : reconnu à son nom de fichier ; le texte collé ensuite le complète
+      const deja = state.docs.find((d) => d.type === "cv" && !d.adapte && (contenu ? d.contenu === contenu || (file && !d.contenu && d.fichier === file.name) : !d.contenu && d.fichier === file.name));
+      if (deja && (deja.assetId || !file) && deja.contenu === contenu) return deja.id;
       const now = new Date().toISOString(), doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu, source: "fiche", createdAt: now, updatedAt: now, ...(colonnes ? { colonnes: true } : {}) };
       if (file && state.assets) { try { const up = await state.assets.upload(file); Object.assign(doc, { assetId: up.id, fichier: file.name, pdfAJour: true, pdfGenere: false }); } catch {} }
       const ref = deja ? state.db.collection("documents").doc(deja.id) : state.db.collection("documents").doc();
       // on ajoute seulement le PDF à un CV déjà là : son nom et son domaine restent ceux de la personne
-      if (deja) { const { id, ...d0 } = deja; Object.assign(doc, d0, { assetId: doc.assetId, fichier: doc.fichier, pdfAJour: true, pdfGenere: false, updatedAt: now }); if (!doc.assetId) return deja.id; }
+      if (deja) { const { id, ...d0 } = deja; const complete = !d0.contenu && contenu; Object.assign(doc, d0, { assetId: doc.assetId || d0.assetId, fichier: doc.fichier || d0.fichier, pdfAJour: true, pdfGenere: false, updatedAt: now, ...(complete ? { contenu } : {}) }); if (!doc.assetId) return deja.id; }
       await ref.set(doc);
       state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
       return ref.id;
@@ -358,7 +359,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     busy = true; found = "Je lis ton CV…"; draw();
     try {
       const text = await textePdf(file);
-      if (text.replace(/\s/g, "").length < 80) { busy = false; found = "Je n'arrive pas à lire le texte de ce PDF (CV scanné ou en image ?). Remplis la fiche à la main, ou colle le texte de ton CV ci-dessous."; step = 0; draw(); return; }
+      if (text.replace(/\s/g, "").length < 80) { busy = false; cvFile = file; cvText = ""; scan = true; rangerCV(); found = ""; step = 0; draw(); return; }
+      scan = false;
       cvFile = file; cvText = text; rangerCV();
       conseil = [enColonnes && "Ton CV est en colonnes : vérifie le texte lu (dans « Mes CV »). C'est ton PDF d'origine qui sera envoyé.", PRIVE(text) && "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever."].filter(Boolean).join(" ");
       const avant = JSON.stringify(F), avantF = JSON.parse(avant), devine = lireTexte(text);
@@ -377,7 +379,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   }
   function collerTexte(text) {
     if (String(text || "").trim().length < 80) return toast("Colle tout le texte de ton CV");
-    cvText = recoller(text.trim()); cvFile = null; rangerCV(); conseil = PRIVE(cvText) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : ""; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
+    cvText = recoller(text.trim()); if (!scan) cvFile = null; rangerCV(); scan = false; conseil = PRIVE(cvText) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : ""; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
   }
 
   /* ---------- La fiche ---------- */
@@ -411,7 +413,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="fi-cv"><b>Ajouter mon CV actuel</b><p>Je le lis et je remplis la fiche pour toi : tu n'as plus qu'à vérifier. Ton CV est aussi rangé dans « Mes CV ».</p>
         <div class="row"><label class="btn primary" for="fi-file">${busy ? "Lecture…" : "Choisir mon CV (PDF)"}</label><input type="file" id="fi-file" accept="application/pdf,.pdf" hidden></div></div>
       ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : state.docs.some((d) => d.type === "cv" && d.source === "fiche") ? `<p class="fi-found">Ton CV est déjà rangé dans « Mes CV » : pas besoin de le redonner.</p>` : ""}
-      <details><summary class="fi-note" style="cursor:pointer">Mon CV n'est pas en PDF : coller son texte</summary><textarea id="fi-paste" rows="6" placeholder="Colle ici tout le texte de ton CV"></textarea><div class="row" style="margin-top:6px"><button type="button" class="small" data-fi-paste>Lire ce texte</button></div></details>
+      ${scan ? `<p class="fi-found" role="status">Ton CV est une image : il est gardé et envoyé tel quel ; pour que Claude l'adapte, colle son texte ici.</p>` : ""}
+      <details${scan ? " open" : ""}><summary class="fi-note" style="cursor:pointer">${scan ? "Le texte de mon CV" : "Mon CV n'est pas en PDF : coller son texte"}</summary><textarea id="fi-paste" rows="6" placeholder="Colle ici tout le texte de ton CV"></textarea><div class="row" style="margin-top:6px"><button type="button" class="small" data-fi-paste>Lire ce texte</button></div></details>
       ${cvDonne() || F.nom || F.postes.length ? "" : `<p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`}`;
     if (st === 1) { const ph = state.profil?.photoAssetId;
       return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}${conseil ? `<p class="fi-note">${esc(conseil)}</p>` : ""}
@@ -876,7 +879,7 @@ ${texte}`, { cache: false });
       ['<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>', "3. Claude prépare ton dossier", `<p class="vi-t">Pour chaque offre gardée, Claude écrit la lettre et adapte ton CV au poste${!owner() && INVITE_AUTO ? ", si tu l'acceptes, tant que Jobolino reste ouvert : rien à copier, rien à coller. Tu le retrouves dans Candidatures." : ", avec ton compte Claude. Jobolino ouvre Claude, tu valides, et le dossier revient tout seul dans l'appli."} Il n'invente jamais une compétence que tu n'as pas.</p>`],
       appli ? (coachPlus() ? ["📨", "4. Coach+ postule pour toi", `<p class="vi-t">Ton dossier prêt, les agents de Coach+ remplissent le formulaire du site et envoient ta candidature, même téléphone éteint. Tu suis tout en direct dans Candidatures.</p>`] : ["📨", "4. Tu envoies en 1 minute", `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : « Postuler » ouvre le site, ton CV et ta lettre sont en PDF à joindre, ton message est prêt à copier. Puis touche « C'est envoyé » : Jobolino s'occupe des relances.</p>`])
         : chrome ? ["💻", "4. Claude postule à ta place", `<p class="vi-t">Sur ton ordinateur, dans la fiche de l'offre : « Copier la consigne pour Chrome », puis colle-la dans Claude (l'icône en haut à droite de Chrome). Il ouvre l'offre, se connecte avec ta session, remplit tout et joint ton CV. Toi, tu tapes seulement les codes reçus par e-mail.</p>`]
-        : ["📨", "4. L'envoi : toi en 1 minute, ou ton Claude Pro tout seul", owner() ? `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »).</p>` : `<p class="vi-t">Sans Claude Pro, c'est toi qui envoies, sur ton ordi : le favori « Remplir avec Jobolino » remplit le formulaire, tu joins CV et lettre et tu cliques sur « Envoyer ». Avec ton Claude Pro, son Claude dans Chrome envoie tout seul aux heures que tu choisis (CV & lettres, « Envoi automatique »). Dans les deux cas, tes comptes sur les sites, c'est toi qui les crées.</p>`],
+        : ["📨", "4. L'envoi : toi en 1 minute, ou ton Claude Pro tout seul", owner() ? `<p class="vi-t">Dans la fiche de l'offre, tout est prêt : CV et lettre à télécharger, message à copier, et le favori « Remplir avec Jobolino » qui remplit le formulaire du site d'un seul geste (Offres, « Kit d'inscription »).</p>` : `<p class="vi-t">Sans Claude Pro, c'est toi qui envoies, et tu peux le faire depuis cet appareil, tablette ou téléphone compris : « Postuler » ouvre le site, tu joins CV et lettre et tu touches « Envoyer ». Sur un ordinateur, le favori « Remplir avec Jobolino » remplit le formulaire à ta place. Avec ton Claude Pro, son Claude dans Chrome envoie tout seul aux heures que tu choisis (CV & lettres, « Envoi automatique »). Dans les deux cas, tes comptes sur les sites, c'est toi qui les crées.</p>`],
       ['<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>', "5. Jobolino suit tout", `<p class="vi-t">Relance proposée au bon moment, réponses des recruteurs, entretiens dans l'agenda, préparation d'entretien avec Claude, et « Qui contacter » pour écrire au bon recruteur sur LinkedIn. Tu vois où tu en es d'un coup d'œil.</p>`],
       ["✅", "Pour bien démarrer", `<ol><li>Ouvre « Offres » et garde tes 5 premières offres.</li>${appli ? "" : chrome ? `<li>Sur ton ordinateur, installe Claude dans Chrome et connecte-toi à tes sites d'emploi.</li>` : `<li>Sur ton ordinateur, installe le favori « Remplir avec Jobolino » (Offres, « Kit d'inscription »).</li>`}${!owner() && mobile() && !window.JB_NATIVE ? `<li>Installe aussi Jobolino sur ton ordinateur : je te donne le lien juste après.</li>` : ""}<li>Ajoute les candidatures que tu as déjà envoyées : Jobolino te dira quand relancer.</li></ol>`],
     ];
@@ -941,7 +944,7 @@ ${texte}`, { cache: false });
     if (!mobile()) return `<p class="fi-lead">Tu es déjà sur ton ordinateur. Pour garder Jobolino à portée de clic, installe-le comme une appli.</p>
       ${installEvt ? `<div class="row"><button type="button" class="primary" data-ordi="installer">Installer Jobolino sur cet ordi</button></div>` : `<p class="fi-note">Dans Chrome ou Edge : clique sur l'icône « Installer » au bout de la barre d'adresse. Sur Mac avec Safari : menu Fichier, « Ajouter au Dock ».</p>`}
       ${ordiPlus()}`;
-    return `<p class="fi-lead">Installe aussi Jobolino sur ton ordinateur. Tu retrouves tout, avec le même compte, et c'est sur grand écran que tu postules le plus vite.</p>
+    return `<p class="fi-lead">Installe aussi Jobolino sur ton ordinateur. Tu retrouves tout, avec le même compte, et c'est sur grand écran que tu postules le plus vite. Tu peux aussi envoyer depuis ta tablette ou ton téléphone.</p>
       <ul style="line-height:1.5;padding-left:20px;margin:0 0 10px"><li>Tu fais glisser tes offres et Claude prépare ton CV et ta lettre, comme sur le téléphone.</li><li>Tes CV et lettres se téléchargent d'un clic, prêts à joindre.</li><li>Le favori « Remplir avec Jobolino » remplit les formulaires des sites en un seul geste.</li></ul>
       ${bloque}
       <div class="row" style="gap:6px;flex-wrap:wrap">${mail ? `<button type="button" class="primary" data-ordi="mail"${l ? "" : " disabled"}>M'envoyer le lien par e-mail</button>` : ""}<button type="button" class="${mail ? "" : "primary"}" data-ordi="copier"${l ? "" : " disabled"}>Copier le lien</button>${navigator.share ? `<button type="button" class="ghost" data-ordi="partager"${l ? "" : " disabled"}>Envoyer autrement</button>` : ""}</div>
