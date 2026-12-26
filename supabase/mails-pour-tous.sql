@@ -24,7 +24,7 @@ begin
        exists (select 1 from coachplus.abonnes a where coachplus.abonne_actif(a.owner))
     or exists (select 1 from coachplus.gmail g, coachplus.config c where c.id = 1 and c.mails_pour_tous and g.jeton <> '' and g.erreur is null)
   ) then return; end if;
-  perform net.http_post(url := u || '/mails', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
+  perform net.http_post(url := u || '/mails', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 60000);
 end $$;
 revoke all on function coachplus.courrier() from public, anon, authenticated;
 grant execute on function coachplus.courrier() to service_role;

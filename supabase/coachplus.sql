@@ -123,7 +123,7 @@ begin
   select decrypted_secret into u from vault.decrypted_secrets where name = 'coachplus_url';
   select decrypted_secret into k from vault.decrypted_secrets where name = 'coachplus_cle';
   if u is null or k is null then return; end if;
-  perform net.http_post(url := u || '/reveil', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 4000);
+  perform net.http_post(url := u || '/reveil', headers := jsonb_build_object('x-cle', k, 'content-type', 'application/json'), body := '{}'::jsonb, timeout_milliseconds := 60000);
 end $$;
 revoke all on function coachplus.reveiller() from public, anon, authenticated;
 
