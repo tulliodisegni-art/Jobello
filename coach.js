@@ -39,7 +39,8 @@
   async function ecran(pourquoi) {
     if (ouvert) return; ouvert = true;
     await lire(true);
-    const A = window.jobelloAchats, prix = etat && etat.prix ? String(etat.prix).replace(".", ",") : "14,90";
+    // sans compte connecté, un paiement ne pourrait être rattaché à personne : pas de bouton d'achat
+    const su = supa(), A = su && su.user ? window.jobelloAchats : null, prix = etat && etat.prix ? String(etat.prix).replace(".", ",") : "14,90";
     const abonne = etat && etat.abonne;
     const f = feuille(`<h2 style="font-size:1.375rem">Coach</h2>
       ${pourquoi ? `<p class="muted" style="margin:0">${E(pourquoi)}</p>` : ""}
@@ -53,6 +54,7 @@
       ${A ? `${abonne ? "" : `<label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="co-debut" style="margin-top:3px"> Je demande que Coach commence tout de suite, sans attendre la fin des 14 jours pendant lesquels je peux renoncer à cet achat.</label>`}
         <div id="co-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement du prix…</p></div>
         <div class="row"><button type="button" class="ghost" style="font-size:.875rem" data-cox="restaurer">Restaurer mes achats</button></div>`
+        : !(su && su.user) ? `<p class="muted">Connecte-toi à ton compte Jobolino pour prendre Coach.</p>`
         : `<p class="muted">L'abonnement se prend dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
       <p class="muted" style="font-size:.8125rem">Abonnement de 1 mois à ${E(prix)} €, renouvelé automatiquement chaque mois au même prix, sauf si tu l'arrêtes au moins 24 heures avant la fin du mois en cours. Paiement par ton compte Apple ou Google ; tu l'arrêtes quand tu veux dans les réglages de ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="co-msg" class="muted" role="status"></p>`);
@@ -61,7 +63,7 @@
     const msg = f.$("#co-msg"), zone = f.$("#co-boutons"), debut = f.$("#co-debut");
     let prod = null;
     try {
-      const s = supa(); await A.preparer(etat && etat.cles, s && s.user && s.user.id);
+      await A.preparer(etat && etat.cles, su.user.id);
       prod = (await A.produits([ID], "SUBSCRIPTION")).find((x) => x.id === ID) || null;
     } catch { zone.innerHTML = `<p class="muted" style="margin:0">Les achats ne sont pas encore ouverts. Réessaie plus tard.</p>`; }
     if (zone.isConnected && !abonne) zone.innerHTML = prod ? `<button type="button" class="primary" data-cobuy disabled>Prendre Coach · ${E(prod.prix)} / mois</button>` : zone.innerHTML.includes("pas encore") ? zone.innerHTML : `<p class="muted" style="margin:0">Produit introuvable dans le store.</p>`;
