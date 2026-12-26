@@ -1,6 +1,6 @@
 // Coach+ : les achats faits dans l'appli (Apple / Google) arrivent ici par RevenueCat, qui appelle cette adresse
 // à chaque achat ou remboursement. La fonction vérifie le secret, puis écrit dans la base (coachplus.evenement) :
-// pass de 30 jours ouvert, recharge ajoutée, pass coupé si Apple ou Google rembourse.
+// pass de 30 jours ouvert, recharge ajoutée, pass coupé si Apple ou Google rembourse ; abonnement Coach (14,90 €/mois).
 // Fonction Supabase de la base Jobolino (plfxbkyxgjeovxlahasg), « Verify JWT » DÉCOCHÉ (RevenueCat n'a pas de jeton Supabase).
 // Mot de passe : dans le coffre de la base (coachplus_webhook, créé par coachplus-paiements.sql). Tullio le copie depuis
 // l'appli (Coach+ › tableau des coûts › Copier l'en-tête du webhook) et le colle dans RevenueCat › Webhooks › Authorization header.
@@ -50,9 +50,12 @@ Deno.serve(async (req) => {
     id: e.id, type: e.type, owner, produit: e.product_id, store: e.store, environnement: e.environment,
     prix_eur: prix == null ? "" : String(prix), motif: e.cancel_reason ?? "",
     transaction: e.transaction_id ?? "", // le remboursement porte le même numéro que l'achat
+    expiration: e.expiration_at_ms == null ? "" : String(e.expiration_at_ms), // abonnement Coach : fin de la période payée
   };
   if (e.type === "TEST") return reponse(200, { ok: true, resultat: "essai reçu" });
-  const r = await rpc("evenement", { p });
+  // Coach (abonnement mensuel, coach-abonnement.sql) a sa propre écriture ; le reste est Coach+ (pass, recharges)
+  const estCoach = String(e.product_id ?? "").split(":")[0] === "coach_mensuel";
+  const r = await rpc(estCoach ? "evenement_coach" : "evenement", { p });
   if (!r.ok) { console.error("evenement", r.status, await r.text()); return reponse(500, { ok: false }); } // RevenueCat réessaiera
   const resultat = await r.json();
   console.log(e.type, e.product_id, e.environment, resultat);
