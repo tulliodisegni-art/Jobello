@@ -32,6 +32,24 @@ for (const [p, entreprise] of [[PIERRE, "France Travail"], [PIERRE, "Nuit Blanch
   assert.equal(societeExclue(p, { entreprise }), "", entreprise);
 console.log("✓ Règle : nom exact, accents, SA / Group / France, employeur écrit dans « Ce que tu ne veux pas »");
 
+// relecture du 26/12 : ce qui ne doit plus être écarté
+for (const metierActuel of ["Aide à domicile chez des particuliers", "Vendeur chez un caviste", "Garde d'enfants chez moi", "Aide ménagère chez les particuliers", "Cuisinier chez le traiteur du coin"]) {
+  const p = { fiche: { metierActuel } };
+  for (const o of [{ entreprise: "Shiva", titre: "Aide ménagère chez des particuliers" }, { entreprise: "", titre: "Caviste", texte: "Poste chez un caviste, chez moi, chez le traiteur du coin" }])
+    assert.equal(societeExclue(p, o), "", metierActuel);
+}
+assert.ok(societeExclue({ fiche: { metierActuel: "Caissière chez Carrefour" } }, { entreprise: "Carrefour" }));
+assert.ok(societeExclue({ fiche: { metierActuel: "Vendeuse chez La Grande Récré" } }, { entreprise: "La Grande Récré" }));
+for (const [eviter, entreprise] of [["conseil", "Conseil départemental du Rhône"], ["sécurité", "Sécurité sociale"], ["public", "Public Sénat"], ["travail", "France Travail"]])
+  assert.equal(societeExclue({ fiche: { eviter } }, { entreprise }), "", eviter);
+assert.equal(societeExclue({ fiche: { eviter: "conseil" } }, { entreprise: "", titre: "Agent d'accueil", texte: "Au sein du pôle chez conseil départemental" }), "");
+assert.ok(societeExclue({ fiche: { eviter: "Sodexo" } }, { entreprise: "Sodexo SA" }));
+for (const eviter of ["boîte de nuit", "pas de boîtes de nuit", "bar (boîte de nuit)"])
+  assert.equal(societeExclue({ fiche: { eviter } }, { entreprise: "", titre: "Aide-soignant de nuit", texte: "Poste de nuit en EHPAD" }), "", eviter);
+for (const jamaisContacter of ["aucune", "Aucun", "rien", "non", "aucune pour le moment"])
+  assert.equal(societeExclue({ fiche: { jamaisContacter } }, { entreprise: "", titre: "Vendeur", texte: "Aucune expérience demandée, rien à prévoir, non cadre" }), "", jamaisContacter);
+console.log("✓ « chez des particuliers », mots de « Ce que tu ne veux pas », « boîte de nuit », « aucune » : rien d'écarté à tort");
+
 // les trois copies du bloc sont identiques (appli, serveur, fonction offres)
 const bloc = (f) => { const s = fs.readFileSync(new URL(f, import.meta.url), "utf8"); const x = s.slice(s.indexOf("// exclusions : début"), s.indexOf("// exclusions : fin")); assert.ok(x.length > 500, f); return x; };
 assert.equal(bloc("../../index.html"), bloc("../src/exclusions.mjs"), "index.html ≠ exclusions.mjs");

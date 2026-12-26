@@ -24,6 +24,15 @@
   ];
   const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau", "coachplus"]; // "offres" vient du serveur
   const prefs = () => { const p = ls.get("notifPrefs", {}), o = {}; KINDS.forEach((x) => (o[x.k] = p[x.k] ?? !x.off)); o.discret = !!ls.get("notifDiscret", false); return o; }; // « discret » : lu par supabase/mode-discret.sql
+  /* 26/12/2026 : « Mode discret » est rangé dans le profil synchronisé (profil/main) : un 2e appareil ne réécrit plus les rappels
+     avec les noms. La copie de cet appareil (notifDiscret) suit le profil ; elle sert au widget et à l'écran des Réglages. */
+  let discretEnvoye = false;
+  function majDiscret() {
+    const v = state.profil && state.profil.notifDiscret;
+    if (typeof v === "boolean") {
+      if (v !== !!ls.get("notifDiscret", false)) { ls.set("notifDiscret", v); lastHash = ""; currentSub().then((s) => s && enregistrer(s)).catch(() => {}); }
+    } else if (!discretEnvoye && state.loaded && state.profil && state.db && ls.get("notifDiscret", false)) { discretEnvoye = true; saveProfil({ notifDiscret: true }, false); }
+  }
   const heure = () => ls.get("notifHeure", "09:00");
 
   /* ---------- Calcul des rappels à venir ---------- */
@@ -36,11 +45,14 @@
   function planifier() {
     const now = Date.now(), today = todayISO(), H = heure(), items = [];
     // « Mode discret » (Réglages) : le titre « cache » remplace le texte, sans société ni nom (l'écran verrouillé est lisible par d'autres)
+    majDiscret();
     const discret = !!ls.get("notifDiscret", false);
     const add = (kind, key, date, title, body, url, cache) => { if (date.getTime() > now + 30000) items.push({ kind, key, send_at: date.toISOString(), title: discret && cache ? cache : title, body: discret && cache ? "" : body || "", url: url || "./" }); };
     const first = at(today, H).getTime() > now ? today : addDays(today, 1);
     const mornings = (n) => Array.from({ length: n }, (_, i) => addDays(first, i));
-    const cands = (state.cands || []).filter((c) => !archivedCand(c));
+    // 26/12/2026 : entreprise exclue après coup (employeur actuel…) : plus de rappel pour postuler, relancer ou remercier
+    const exc = (c) => !!(window.jobelloExclue && window.jobelloExclue(c));
+    const cands = (state.cands || []).filter((c) => !archivedCand(c) && !exc(c));
     const actif = (c) => c.decision !== "stop" && c.decision !== "pause";
 
     // Candidatures prêtes à envoyer, réponses à envoyer
@@ -72,7 +84,8 @@
         l.length === 1 ? (l[0].pc ? `Via ${l[0].pc.nom || "ton contact"}. ` : "") + "Le message de relance est prêt dans Jobolino." : `${names(l.map((x) => x.c))}. Les messages sont prêts dans Jobolino.`, l.length === 1 ? link(l[0].c) : "./#accueil", "Une relance à faire aujourd'hui");
     }
     // Entretiens : la veille, 1 h avant, après, puis le remerciement
-    cands.forEach((c) => {
+    // un rendez-vous déjà pris reste rappelé, même si l'entreprise a été exclue depuis ; pas le remerciement
+    (state.cands || []).filter((c) => !archivedCand(c)).forEach((c) => {
       if (!c.dateEntretien || c.dateEntretien < addDays(today, -1)) return;
       const d = c.dateEntretien, h = /^\d{1,2}:\d{2}$/.test(c.heureEntretien || "") ? c.heureEntretien : "", ty = typeOf(c), e = c.entreprise || "la société", id = `${c.id}:${d}${h}`;
       const deja = (c.entretiens || []).some((x) => x.date === d);
@@ -86,7 +99,7 @@
         `Entretien ${ty.adj ? ty.adj + " " : ""}à ${hh(h)}. L'essentiel à relire en 2 minutes.`, link(c, "antiseche"), `Entretien aujourd'hui à ${hh(h)}`);
       if (!deja) add("apres", "apres:" + id, h ? at(d, h, 120) : at(d, "18:30"), `Alors, ${ty.nom} chez ${e} ?`,
         "Note comment ça s'est passé et ce qui suit, tant que c'est frais.", link(c, "suite"), "Comment s'est passé ton entretien ?");
-      if (!c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
+      if (!exc(c) && !c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
         "Un mail de remerciement court fait la différence. Il est prêt dans Jobolino.", link(c), "Un remerciement à envoyer");
     });
     // Offre reçue avec une date limite : rappel la veille
@@ -110,7 +123,7 @@
     }
     // Réseau LinkedIn
     for (let i = 0; i < 7; i++) {
-      const d = addDays(first, i), l = (state.contacts || []).filter((p) => p.prochaineAction && (i === 0 ? p.prochaineAction <= d : p.prochaineAction === d) && contactDue({ ...p, prochaineAction: "0000-00-00" }));
+      const d = addDays(first, i), l = (state.contacts || []).filter((p) => !exc(p) && p.prochaineAction && (i === 0 ? p.prochaineAction <= d : p.prochaineAction === d) && contactDue({ ...p, prochaineAction: "0000-00-00" }));
       if (l.length) add("reseau", "reseau:" + d, at(d, H, 4), l.length === 1 ? `Un message LinkedIn à envoyer` : `${l.length} messages LinkedIn à envoyer`, names(l, (p) => p.nom || p.entreprise || "Contact"), "./#contacts", "Un message LinkedIn à envoyer");
     }
     // Coach+ : 3 jours avant la fin du pass, puis le lendemain de la fin
@@ -141,7 +154,7 @@
   let timerP = 0;
   const programmer = () => { clearTimeout(timer); timer = setTimeout(() => syncNow().catch(() => {}), 2500); if (window.JB_NATIVE) { clearTimeout(timerP); timerP = setTimeout(() => proposer().catch(() => {}), 4000); } };
   const _render = render;
-  render = function () { const r = _render.apply(this, arguments); programmer(); return r; };
+  render = function () { majDiscret(); const r = _render.apply(this, arguments); programmer(); return r; };
   // 25/12/2026 (audit externe) : appli mise de côté juste après un changement (entretien ou fiche supprimés) : les rappels du serveur suivent tout de suite
   document.addEventListener("visibilitychange", () => { if (!document.hidden) programmer(); else if (timer) { clearTimeout(timer); timer = 0; syncNow().catch(() => {}); } });
 
@@ -237,6 +250,7 @@
   // « Mode discret » : la liste des rappels repart, et le serveur le sait pour ses propres notifications
   window.jobelloDiscret = async (v) => {
     ls.set("notifDiscret", !!v); lastHash = ""; programmer();
+    if (state.db) saveProfil({ notifDiscret: !!v }, v ? "Mode discret activé" : "Mode discret désactivé");
     try { const sub = await currentSub(); if (sub) await enregistrer(sub); } catch (e) {}
   };
   window.jbNotifsCouper = couper; // déconnexion et suppression du compte (sync.js)

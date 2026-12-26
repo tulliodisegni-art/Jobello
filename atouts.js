@@ -69,7 +69,7 @@
     const rc = typeof reconversion === "function" ? reconversion() : null;
     if (rc) return { reco: true, titre: recoPhrase(rc), ans: "", nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
     const titre = String(p.titre || (p.postes || [])[0] || "").split(/\s*[·|,;]\s*/)[0].trim();
-    const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
+    const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (/moins d/i.test(f.experience || "") ? [] : String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
     return { titre, ans, nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
   };
   // Le mot qui décrit le métier, pour chercher le futur responsable (« responsable essais », « responsable bureau d'études »…)
@@ -251,6 +251,8 @@
     if (!od.description && o.statut) { const L = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])]; const og = L.find((x) => (o.lien && x.url === o.lien) || offerKey(x) === offerKey(o)); if (og) od = { ...o, titre: og.titre, description: og.description }; }
     const sansDiplome = diplomeManque(od);
     if (sansDiplome) n = Math.min(n, 2);
+    const sansVoiture = window.jobelloExigeVoiture?.(od);
+    if (sansVoiture) n = Math.min(n, 2);
     const label = ["", "Chances faibles", "Chances moyennes", "Bonnes chances", "Très bonnes chances"][n];
     // Ce qui ferait monter tes chances, le levier le plus fort d'abord (tournures sans il/elle : on ne devine pas le genre d'un contact)
     let conseil;
@@ -274,6 +276,7 @@
     if (partiel) { At = "Annonce à temps partiel. " + At; if (!sent) conseil = "Avant de postuler, vérifie que les heures proposées te conviennent."; }
     if (window.jobelloExclue?.(o)) conseil = "C'est une entreprise que tu as exclue : Jobolino ne la contacte pas.";
     if (sansDiplome) { At = "Diplôme demandé, et ta fiche ne le mentionne pas. " + At; if (!sent) conseil = "Diplôme demandé : si tu l'as, ajoute-le dans « Ma fiche ». Sinon, vérifie qu'on peut postuler sans."; }
+    if (sansVoiture) { At = "Annonce qui demande une voiture, et tu n'en as pas. " + At; if (!sent) conseil = "Voiture demandée : vérifie le trajet avant de postuler."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }
   const dots = (k) => `<span class="ch-dots" aria-label="${k} sur 4">${[1, 2, 3, 4].map((i) => `<i class="${i <= k ? "on" : ""}"></i>`).join("")}</span>`;
@@ -309,9 +312,9 @@
   function messages(x) {
     const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
     const low = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
-    const qui = [low(m.titre), m.ans && `${m.ans} ans d'expérience`].filter(Boolean).join(", ");
+    const qui = [low(m.titre), m.ans && `${m.ans} an${m.ans > 1 ? "s" : ""} d'expérience`].filter(Boolean).join(", ");
     const jeSuis = qui ? `Je suis ${qui}.` : "";
-    const quiCourt = m.reco ? "en reconversion" : low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} ans)` : ""}.` : "";
+    const quiCourt = m.reco ? "en reconversion" : low(m.titre).split(/\s+/).slice(0, 3).join(" "), jeSuisCourt = quiCourt ? `Je suis ${quiCourt}${m.ans ? ` (${m.ans} an${m.ans > 1 ? "s" : ""})` : ""}.` : "";
     const sig = m.prenom || "";
     // Une invitation tient en 200 caractères : on essaie la version complète, puis des versions plus courtes, sans jamais couper une phrase
     const inv = (f) => {

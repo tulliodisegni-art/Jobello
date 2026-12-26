@@ -15,13 +15,18 @@ function exclusTermes(profil) {
   const sans = (s) => String(s || "").replace(/\([^)]*\)?/g, " ");
   // sur : écrit comme une entreprise (champ dédié, employeur) ; sinon un mot de « Ce que tu ne veux pas » (4 lettres au moins)
   const ajoute = (brut, sur, nom) => { const v = exNet(brut); if (v.length >= (sur ? 2 : 4)) T.push({ v, sur, nom: String(nom || brut).replace(/\s+/g, " ").trim() }); };
-  [].concat(f.jamaisContacter || []).join("\n").split(/[,;\n]+/).forEach((x) => ajoute(sans(x), true));
-  [f.employeurActuel, p.employeurActuel].forEach((x) => { if (x) ajoute(sans(x), true); });
-  const chez = sans(f.metierActuel).match(/(?:\bchez |@)\s*(.+)$/i); if (chez) ajoute(chez[1], true);
+  const VIDE = /^(aucune?|rien|non|neant|personne|pas|ras|nc|na|n a|aucune? (entreprise|societe))( pour (le moment|l instant))?$/; // « aucune » n'est pas une société
+  const societe = (x) => { if (!VIDE.test(exNet(x))) ajoute(sans(x), true); };
+  [].concat(f.jamaisContacter || []).join("\n").split(/[,;\n]+/).forEach(societe);
+  [f.employeurActuel, p.employeurActuel].forEach((x) => { if (x) societe(x); });
+  // « chez » dans le métier actuel : seulement un nom propre (« chez Carrefour »), jamais « chez des particuliers », « chez moi », « chez un caviste »
+  const chez = sans(f.metierActuel).match(/(\bchez |@)\s*(.+)$/i);
+  if (chez && (chez[1] === "@" || (/^[A-ZÀ-Ý0-9]/.test(chez[2]) && !/^(moi|toi|lui|elle|eux|nous|vous|une?|des|mes|mon|ma|(les )?particuliers)(\s|$)/i.test(chez[2]) && !/^(Le|La|Les) +[a-zà-ÿ]+ +(de|du|des) /.test(chez[2])))) societe(chez[2]);
   // « Vinea Distribution (mon employeur actuel, ne jamais postuler) » : la parenthèse dit que c'est une entreprise
   const DIT = /employeur|entreprise|soci[eé]t[eé]|bo[iî]te|postuler|contacter/i;
-  String(f.eviter || "").replace(/\(([^)]*)\)?/g, (_, d) => (DIT.test(d) ? " \u0001 " : " ")).split(/[,;\n]+/).forEach((x) => {
-    const sur = x.indexOf("\u0001") >= 0 || DIT.test(x), brut = x.replace(/\u0001/g, " ");
+  const dit = (s) => DIT.test(s.replace(/bo[iî]tes? de nuit/gi, " ")); // « boîte de nuit » est un lieu, pas « ma boîte »
+  String(f.eviter || "").replace(/\(([^)]*)\)?/g, (_, d) => (dit(d) ? " \u0001 " : " ")).split(/[,;\n]+/).forEach((x) => {
+    const sur = x.indexOf("\u0001") >= 0 || dit(x), brut = x.replace(/\u0001/g, " ");
     if (!sur) return ajoute(brut, false);
     ajoute(exNet(brut).replace(/\b(mon|ma|mes|employeur|actuel|actuelle|entreprise|societe|boite|ne|pas|jamais|surtout|postuler|contacter|chez|a|mon)\b/g, " "), true, brut);
   });
@@ -36,10 +41,13 @@ function societeExclue(profil, o) {
   const hote = String(o.url || o.lien || "").replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0].toLowerCase().replace(/[^a-z0-9]/g, "");
   const t = T.find((t) => {
     const colle = t.v.replace(/ /g, "");
-    if (noms.some((n) => n.replace(/ /g, "") === colle || dans(n, t.v) || (n.length >= (t.sur ? 3 : 4) && dans(t.v, n)))) return true;
+    if (noms.some((n) => n.replace(/ /g, "") === colle)) return true;
+    // un mot de « Ce que tu ne veux pas » ne vise une société que si c'est son nom entier (« conseil » ≠ « Conseil départemental »)
+    if (!t.sur) return false;
+    if (noms.some((n) => dans(n, t.v) || (n.length >= 3 && dans(t.v, n)))) return true;
     if (dans(titre, "chez " + t.v) || dans(texte, "chez " + t.v)) return true;
     // société pas encore connue (offre partagée) : nom de l'entreprise dans l'intitulé, le texte partagé ou l'adresse du site
-    if (!t.sur || t.v.length < 4) return false;
+    if (t.v.length < 4) return false;
     return dans(texte, t.v) || (!noms.length && (dans(titre, t.v) || (colle.length >= 5 && hote.indexOf(colle) >= 0)));
   });
   return t ? t.nom : "";
