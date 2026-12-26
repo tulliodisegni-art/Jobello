@@ -26,9 +26,9 @@
   /* ========== 1. Envoyer mes dossiers à la suite ========== */
   const serie = { on: false, ids: [], i: 0, done: {} };
   // 25/12/2026 4e passe : la série ne compte que les dossiers vraiment prêts (lettre et CV), comme la phrase l'annonce
-  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send" && x.c.lettre && (x.c.cvAdapte || x.c.cv)).map((x) => x.c.id);
+  const aEnvoyer = () => homeTasks().filter((x) => x.k === "send" && !x.c.claudeLe && !x.c.annonceNonLue && x.c.lettre && (x.c.cvAdapte || x.c.cv)).map((x) => x.c.id);
   const candOf = (id) => state.cands.find((x) => x.id === id);
-  const reste = () => serie.ids.filter((id) => !serie.done[id] && candOf(id) && candOf(id).statut === "a_envoyer");
+  const reste = () => serie.ids.filter((id) => !serie.done[id] && candOf(id) && candOf(id).statut === "a_envoyer" && !tenuParAgent(candOf(id)));
 
   function serieStart() {
     const ids = aEnvoyer(); if (!ids.length) return toast("Aucun dossier à envoyer");

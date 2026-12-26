@@ -126,8 +126,8 @@ struct VueJob: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("TA PROCHAINE ACTION").font(.system(size: 10, weight: .bold)).foregroundColor(jbVert)
                     Text(a?.titre ?? (entree.donnees == nil ? "Ouvre Jobolino pour commencer" : "Tout est à jour"))
-                        .font(.system(size: 18, weight: .heavy)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.8)
-                    if let s = a?.sous, !s.isEmpty { Text(s).font(.system(size: 11)).foregroundColor(.white.opacity(0.75)).lineLimit(2) }
+                        .font(.system(size: 18, weight: .heavy)).foregroundColor(.white).lineLimit(3).minimumScaleFactor(0.8).privacySensitive()
+                    if let s = a?.sous, !s.isEmpty { Text(s).font(.system(size: 11)).foregroundColor(.white.opacity(0.75)).lineLimit(2).privacySensitive() }
                     Spacer(minLength: 0)
                     if let q = a?.quand, !q.isEmpty { Text(q.prefix(1).uppercased() + q.dropFirst()).font(.system(size: 12, weight: .bold)).foregroundColor(jbVert) }
                 }
@@ -142,7 +142,7 @@ struct VueJob: View {
                 ForEach(ents.prefix(2), id: \.self) { e in
                     Link(destination: lienCand(e.id)) {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Entretien " + e.societe).font(.system(size: 12.5, weight: .bold)).foregroundColor(.white).lineLimit(1)
+                            Text("Entretien " + e.societe).font(.system(size: 12.5, weight: .bold)).foregroundColor(.white).lineLimit(1).privacySensitive()
                             Text([jourLisible(e, entree.date), heureLisible(e)].filter { !$0.isEmpty }.joined(separator: ", "))
                                 .font(.system(size: 11.5)).foregroundColor(.white.opacity(0.75)).lineLimit(1)
                         }
@@ -166,7 +166,7 @@ struct VueJob: View {
                     Text("PROCHAIN ENTRETIEN").font(.system(size: 10, weight: .bold)).foregroundColor(jbBleu)
                     Text(jourLisible(e, entree.date)).font(.system(size: 26, weight: .heavy)).foregroundColor(jbViolet).lineLimit(1).minimumScaleFactor(0.6).padding(.top, 4)
                     if !heureLisible(e).isEmpty { Text(heureLisible(e)).font(.system(size: 16, weight: .bold)).foregroundColor(jbEncre) }
-                    Text(e.societe).font(.system(size: 13)).foregroundColor(jbGris).lineLimit(2).padding(.top, 2)
+                    Text(e.societe).font(.system(size: 13)).foregroundColor(jbGris).lineLimit(2).padding(.top, 2).privacySensitive()
                     Spacer(minLength: 0)
                     if offres > 0 { Text(texteOffres(offres)).font(.system(size: 11.5, weight: .bold)).foregroundColor(jbVertFonce) }
                 }
@@ -175,7 +175,7 @@ struct VueJob: View {
                 let a = entree.donnees?.action
                 VStack(alignment: .leading, spacing: 4) {
                     Text("PROCHAINE ACTION").font(.system(size: 10, weight: .bold)).foregroundColor(jbBleu)
-                    Text(a?.titre ?? "Tout est à jour").font(.system(size: 17, weight: .heavy)).foregroundColor(jbEncre).lineLimit(4).minimumScaleFactor(0.8)
+                    Text(a?.titre ?? "Tout est à jour").font(.system(size: 17, weight: .heavy)).foregroundColor(jbEncre).lineLimit(4).minimumScaleFactor(0.8).privacySensitive()
                     Spacer(minLength: 0)
                     if offres > 0 { Text(texteOffres(offres)).font(.system(size: 11.5, weight: .bold)).foregroundColor(jbVertFonce) }
                 }
@@ -192,14 +192,14 @@ struct VueJob: View {
             if let e = ents.first {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Entretien " + [jourLisible(e, entree.date).lowercased(), heureLisible(e)].filter { !$0.isEmpty }.joined(separator: " ")).font(.system(size: 13, weight: .bold)).lineLimit(1)
-                    Text(e.societe).font(.system(size: 14)).lineLimit(1)
+                    Text(e.societe).font(.system(size: 14)).lineLimit(1).privacySensitive()
                     if offres > 0 { Text(texteOffres(offres)).font(.system(size: 12)).lineLimit(1) }
                 }
                 .widgetURL(lienCand(e.id))
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Prochaine action").font(.system(size: 13, weight: .bold))
-                    Text(entree.donnees?.action?.titre ?? "Tout est à jour").font(.system(size: 14)).lineLimit(2)
+                    Text(entree.donnees?.action?.titre ?? "Tout est à jour").font(.system(size: 14)).lineLimit(2).privacySensitive()
                 }
                 .widgetURL(lienCand(entree.donnees?.action?.id ?? ""))
             }

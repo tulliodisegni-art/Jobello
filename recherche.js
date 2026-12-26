@@ -299,7 +299,7 @@
     window.homeTasks = homeTasks = function () {
       const T = _homeTasks.apply(this, arguments), m = mode();
       if (m === "active") return T;
-      const coupe = m === "pause" || m === "arret" ? ["send", "li", "net", "rel", "sn"] : ["send", "li", "net"];
+      const coupe = m === "pause" || m === "arret" ? ["send", "agent", "li", "net", "rel", "sn"] : ["send", "agent", "li", "net"];
       return T.filter((x) => !coupe.includes(x.k) && !(x.k === "offre" && x.c?.accepte));
     };
   }

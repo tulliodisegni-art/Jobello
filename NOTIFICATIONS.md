@@ -35,7 +35,7 @@ Tout se passe sur https://supabase.com/dashboard, dans le projet de Jobello.
 
 **2. Brancher la base**
 1. Menu de gauche : **SQL Editor** › **New query**.
-2. Coller tout le fichier [`supabase/notifications.sql`](supabase/notifications.sql) et cliquer **Run**.
+2. Coller tout le fichier [`supabase/notifications.sql`](supabase/notifications.sql) et cliquer **Run**. Faire pareil avec [`supabase/mode-discret.sql`](supabase/mode-discret.sql) (« Mode discret » pour les notifications du serveur).
 
 C'est tout. Dans Jobello : cloche 🔔 › **Activer les notifications** › **M'envoyer un essai** : la notification arrive dans la minute.
 

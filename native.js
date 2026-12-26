@@ -318,10 +318,12 @@
     const ents = state.cands.filter((c) => !archivedCand(c) && entretienAVenir(c))
       .sort((a, b) => (a.dateEntretien + (a.heureEntretien || "")).localeCompare(b.dateEntretien + (b.heureEntretien || ""))).slice(0, 4)
       .map((c) => ({ id: c.id, societe: c.entreprise || "", poste: c.poste || "", date: c.dateEntretien, heure: (c.heureEntretien || "").slice(0, 5), type: propre(c.typeEntretien) }));
+    // « Mode discret » (Réglages) : le widget ne nomme aucune société non plus
+    const discret = !!(window.jobelloStore && window.jobelloStore.get("notifDiscret", false));
     return {
       jour,
-      action: t ? { id: t.c.id, titre: propre(t.t), sous: propre(t.s || t.c.poste), quand: propre(quandDurable(t.w)) } : null,
-      entretiens: ents,
+      action: t ? { id: t.c.id, titre: discret ? "Une action à faire" : propre(t.t), sous: discret ? "" : propre(t.s || t.c.poste), quand: propre(quandDurable(t.w)) } : null,
+      entretiens: discret ? ents.map((e) => ({ ...e, societe: "", poste: "" })) : ents,
       offres: typeof window.jbOffresATrier === "function" ? window.jbOffresATrier() : 0,
       vide: !state.cands.length
     };

@@ -133,7 +133,7 @@
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
-    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "" };
+    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}) };
   }
   /* Langue de la candidature : "" = Claude choisit d'après le site (anglais si le site ou l'annonce est en anglais), "fr", "en" */
   const LANGS = [["", "Auto"], ["fr", "🇫🇷 Français"], ["en", "🇬🇧 English"]];
@@ -193,7 +193,7 @@
   const noteTard = (url) => { try { const l = tardLus().filter((u) => u !== url); l.push(url); localStorage.setItem(TARD_K, JSON.stringify(l.slice(-200))); } catch {} };
   // 25/12/2026 4e passe : compte neuf, il n'y a jamais eu d'offre : ne pas dire « plus »
   const plusRien = () => ((state.alertes?.offres || []).length ? "Plus d'offre à trier pour l'instant" : "Pas encore d'offre à trier");
-  const aDefiler = () => { const t = new Set(tardLus()); return openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => t.has(x.url) - t.has(y.url) || isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50)); };
+  const aDefiler = () => { const t = new Set(tardLus()); return openOffers().filter((o) => !demandeOf(o) && !enPrep.has(o.url)).sort((x, y) => t.has(x.url) - t.has(y.url) || sousMin(x) - sousMin(y) || isP(x) - isP(y) || (y.score ?? 50) - (x.score ?? 50)); };
   window.jbOffresATrier = () => (ready() ? aDefiler().length : 0); // widget de l'écran d'accueil (native.js)
 
   /* ---------- Le deck ---------- */
@@ -221,7 +221,7 @@
     if (!seulement) try { document.dispatchEvent(new CustomEvent("jobello:gardees", { detail: liste })); } catch {}
     // 11/12 : sans clé, chaque offre part dans la file ; Claude (tâche des invités) prépare les dossiers tout seul
     if (typeof sansCle === "function" && sansCle() && typeof demanderDossier === "function") {
-      for (const o of liste) { try { if (state.cands.some((c) => c.lien === o.url) || (await demanderDossier(o))) await oublierGardees([o]); } catch {} }
+      for (const o of liste) { try { if (state.cands.some((c) => memeLien(c.lien, o.url)) || (await demanderDossier(o))) await oublierGardees([o]); } catch {} }
       if (liste.length) toast(`C'est envoyé à Claude : ${liste.length > 1 ? "tes dossiers arriveront" : "ton dossier arrivera"} dans Candidatures d'ici une heure environ, rien d'autre à faire.`);
       return;
     }
@@ -323,7 +323,7 @@
     const dv = document.getElementById("dv-ov");
     if (dv && !dv.hidden) return true;
     if (!c) return false;
-    const titre = `Dossier prêt · ${c.entreprise || c.poste}`;
+    const titre = `${c.annonceNonLue ? "Annonce à coller" : "Dossier prêt"} · ${c.entreprise || c.poste}`;
     // pas confiée (pas de CV, doublon…) : la fiche, comme avant, pour voir pourquoi
     if (c.envoi && c.envoi.statut && window.jobelloDirect) ouvrirSansEcraser(() => window.jobelloDirect(), titre);
     else if (encore) return false;
@@ -442,8 +442,8 @@
     const sal = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
     return `<div class="sw-card${back ? " back" : ""}">
       ${back ? "" : `<span class="sw-stamp yes">${sansAgents() ? "GARDER" : "POSTULER"}</span><span class="sw-stamp no">NON</span><span class="sw-stamp tard">PLUS TARD</span>`}
-      <span class="inf">${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % pour toi</span>` : ""}${ageTag(o)}</span>
-      <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société ?")}</span></span>
+      <span class="inf">${modeTag(o.mode || guessMode(o.entreprise, o.titre) || "direct")}${o.score != null ? `<span class="fit-pill v-${esc(o.verdict || "tente")}">${o.score} % pour toi</span>` : ""}${sousMinTag(o)}${ageTag(o)}</span>
+      <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société non précisée")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
       <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
       <div class="sw-scroll">${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
@@ -567,8 +567,8 @@
       const recent = (iso) => iso && now - new Date(iso).getTime() < 3 * 864e5;
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Partie ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: "Envoi annulé : touche pour la reprendre ou la supprimer" });
-      if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "Une réponse à donner, une seule fois" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (e.page ? " · touche pour ouvrir la page à finir" : "") });
-      if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
+      if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "Une réponse à donner, une seule fois" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (e.page ? " · touche pour ouvrir la page à finir" : "") });
+      if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
       if (e.statut === "en_cours" && e.debut && now - new Date(e.debut).getTime() > 90 * 60e3) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: "Agent arrêté", d: "Plus rien ne bouge depuis longtemps : touche « Réessayer ⚡ » sur la fiche ou finis-la toi-même" });
       if (e.statut === "en_cours") return L.push({ k: "run", id: c.id, t: c.entreprise, s: c.poste, st: "Agent au travail", d: e.etape || "Remplit le formulaire sur le site", at: e.debut });
       if (e.statut === "a_valider") return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "À valider", d: "Touche pour relire et lancer l'envoi" });
@@ -736,7 +736,7 @@
       // en veille, rien ne la confie tout seul : le même bouton quand son dossier est prêt
       if (!e || (cpAttente && retenu() === "douce" && c.dossierPret && (c.cv || c.cvAdapte))) {
         const sh0 = document.querySelector("#overlay .sheet .sheet-head");
-        if (sh0 && c.statut === "a_envoyer" && c.dossierPret && (c.cv || c.cvAdapte) && c.lien && c.decision !== "pause" && c.decision !== "stop" && window.jobelloCoachPlus && window.jobelloCoachPlus() && !quotaVide() && !window.jobelloAgentArrete()) {
+        if (sh0 && c.statut === "a_envoyer" && c.dossierPret && (c.cv || c.cvAdapte) && c.lien && !c.annonceNonLue && c.decision !== "pause" && c.decision !== "stop" && window.jobelloCoachPlus && window.jobelloCoachPlus() && !quotaVide() && !window.jobelloAgentArrete()) {
           const b = document.createElement("div"); b.className = "relance-box";
           b.innerHTML = `<div class="row"><button type="button" class="small primary" data-ag="confier" data-id="${esc(c.id)}">Confier à mon agent</button></div>`;
           sh0.after(b);
@@ -843,7 +843,7 @@
         if (c.lien) try { await notePause(c.lien, false); } catch {}
         if (!(await saveCand(c))) return remettre();
         const confiee = await window.jobelloConfierAgent(c.id);
-        const double = c.lien && state.cands.some((x) => x.id !== c.id && x.lien === c.lien && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer"));
+        const double = c.lien && state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer"));
         if (!confiee) toast(double ? "Pas confiée : un envoi existe déjà pour cette offre." : retenu() ? "Envoi repris, mais pas encore confié : quand le dossier est prêt, touche « Confier à mon agent » sur cette fiche." : "Envoi repris : ton agent l'enverra quand le dossier sera prêt.");
         else if (cfg.valider) toast("Envoi repris : il attend ton OK (bouton « Envoyer » sur la fiche)");
         closeSheet(); render(); preparer(); return;
@@ -972,15 +972,44 @@
   { let h = ""; try { h = new URL(url).hostname; } catch {} if (!h.includes(".")) return fait(), setTimeout(() => toast("Ce lien est incomplet ou coupé : partage la page de l'offre elle-même."), 1500); }
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
-  function confirmerPartage(o, hote, cp, rate) {
+  /* 26/12/2026 : le texte du partage donne souvent « Intitulé chez Société » ; la phrase d'un message (« Regarde ce poste ») n'est pas un intitulé */
+  function lirePartage(texte) {
+    const BAVARD = /^(regarde[sz]?|check|voici|voil[aà]|tiens|hello|salut|coucou|bonjour|hey|look|have a look|see this|j['’ ]ai |je |j['’]|tu |[çc]a |d[ée]couvre[sz]?|postule[sz]?|apply)/i;
+    const LIEU = /^(cdi|cdd|stage|alternance|int[ée]rim|freelance|temps (plein|partiel)|t[ée]l[ée]travail|remote|hybride|france|paris|lyon|marseille|toulouse|bordeaux|nantes|lille|nice|rennes|strasbourg|montpellier|grenoble|rouen|dijon|angers|reims|tours|metz|nancy|toulon|[îi]le[- ]de[- ]france)\b|\d|\bh\s?\/\s?f\b/i;
+    const net = (s) => String(s || "").replace(/^[\s:;,.!\-–—|«"]+|[\s:;,.!\-–—|»"]+$/g, "").trim();
+    for (let l of String(texte || "").split(/\n+/)) {
+      l = net(l.replace(/\s*[|\-–—]\s*(linkedin|indeed(\.\w+)?|welcome to the jungle|hellowork|apec|france travail)\s*$/i, ""));
+      l = net(l.replace(/^(regarde[sz]?|check( out)?|voici|tiens|d[ée]couvre[sz]?)\s+((ce|cette|this|l['’])\s*)?(poste|offre( d['’]emploi)?|job|annonce)\b/i, ""));
+      if (!l) continue;
+      let m = l.match(/^(.{2,60}?)\s+(?:recrute(?: (?:pour (?:le |un |des )?postes? (?:de |d['’])?|un |une ))?|is hiring(?: an?)?|hiring(?: an?)?)\s*:?\s*(.{3,100}?)(?:\s+in\s+.*)?$/i);
+      if (m && !BAVARD.test(m[1])) return { titre: net(m[2]), entreprise: net(m[1]) };
+      m = l.match(/^(.*?)(?:^|\s+)(?:chez|at|@)\s+(.{2,60})$/i);
+      if (m) return { titre: BAVARD.test(m[1]) ? "" : net(m[1]).slice(0, 140), entreprise: net(m[2].split(/\s+[|\-–—(]\s*|\s*[,!?]/)[0].replace(/\s+(à|a|en)\s+[A-ZÉÎ].*$/, "")) };
+      if (BAVARD.test(l) || /[?!]/.test(l)) continue;
+      const p = l.split(/\s+[|\-–—]\s+/).map(net).filter(Boolean);
+      if (p.length === 2 && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1] };
+      return { titre: l.slice(0, 140), entreprise: "" };
+    }
+    return { titre: "", entreprise: "" };
+  }
+  // article de presse, encyclopédie, vidéo ou page d'accueil : on demande d'abord si c'est bien une offre
+  function pasUneOffre(u) {
+    try {
+      const x = new URL(u), h = x.hostname.replace(/^www\./, ""), p = x.pathname.toLowerCase();
+      if (/\/(offres?|jobs?|recrutement|recrute|careers?|carri[eè]res?)([-_/]|$)/.test(p)) return false;
+      if (/(^|\.)(lemonde|lefigaro|liberation|lesechos|leparisien|20minutes|ouest-france|sudouest|bfmtv|francetvinfo|franceinfo|huffingtonpost|lexpress|lepoint|nouvelobs|latribune|challenges|capital|wikipedia|youtube|youtu)\.[a-z]+$/.test(h)) return true;
+      return /\/(articles?|actualites?|news|blog)\//.test(p) || ((p === "/" || p === "") && !x.search && !x.hash);
+    } catch { return false; }
+  }
+  function confirmerPartage(o, hote, cp, rate, douteux) {
     return new Promise((fin) => {
-      openSheet(`<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>Postuler à cette offre ?</h2></div></div>
+      openSheet(`<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>${douteux ? "Est-ce bien une offre d'emploi ?" : "Postuler à cette offre ?"}</h2></div></div>
         ${rate ? `<p role="alert" style="margin:0 0 10px"><b>${esc(rate)}</b> Ton offre n'est pas encore enregistrée.</p>` : ""}
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
-        ${o.titre ? `<p style="margin:0 0 10px">${esc(o.titre)}</p>` : ""}
+        ${o.titre || o.entreprise ? `<p style="margin:0 0 10px">${esc([o.titre, o.entreprise].filter(Boolean).join(" · "))}</p>` : ""}
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? (window.jobelloAgentsValider && window.jobelloAgentsValider() ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ attend ton OK avant d'envoyer." : "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature.") : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
-        <div class="row"><button type="button" class="primary" data-partage="oui">${cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
+        <div class="row"><button type="button" class="primary" data-partage="oui">${douteux ? "Oui, c'est une offre" : cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");
       const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; clearInterval(veille); ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
       ov.addEventListener("click", clic, true);
@@ -994,10 +1023,12 @@
       if (k < 120 || garde) setTimeout(() => go(k + 1), 500);
       return;
     }
-    const dup = state.cands.find((c) => c.lien === url);
+    const dup = state.cands.find((c) => memeLien(c.lien, url));
     if (dup) { fait(); toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
     let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
-    const o = (typeof offerByUrl === "function" && offerByUrl(url)) || { url, titre: reste.split("\n")[0].slice(0, 140), entreprise: "", ville: "", source: hote || "Partage", description: reste.slice(0, 4000) };
+    const connue = typeof offerByUrl === "function" && offerByUrl(url);
+    const o = connue || { url, ...lirePartage(reste), ville: "", source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
+    const douteux = !connue && pasUneOffre(url);
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.
     // 25/12/2026 (4e passe) : le partage n'est effacé (et le ✓ affiché) qu'une fois l'offre enregistrée pour de vrai.
@@ -1010,7 +1041,7 @@
     let rate = "", cp = false;
     for (;;) {
       cp = coach();
-      const reponse = await confirmerPartage(o, hote, cp, rate);
+      const reponse = await confirmerPartage(o, hote, cp, rate, douteux);
       // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
       if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } window.jbPartageEnAttente = false; return; }
       if (ancienneFile()) { if (await P.demander(o)) break; rate = "La demande n'a pas pu être envoyée."; continue; }
@@ -1031,6 +1062,7 @@
     if (r === "attente" || r === "annule") return;
     if (r !== "ok") return toast("L'offre est gardée : Jobolino reprendra le dossier à sa prochaine ouverture.");
     const c = state.cands.find((x) => x.lien === url) || dejaSuivie(o);
+    if (c && c.annonceNonLue) { if (window.jbFenetreFin) window.jbFenetreFin(NON_LUE); return; }
     // 25/12/2026 4e passe : mode relu juste avant de confier (veille posée entre-temps sur un autre appareil ; illisible = on ne confie pas)
     let veille = true; try { const s = await state.db.doc("profil/main").get(); veille = ["douce", "oeil"].includes(((s.exists && s.data().recherche) || {}).mode); } catch {}
     if (cp && !veille && c && !(c.envoi && c.envoi.statut) && window.jobelloConfierAgent) { try { await window.jobelloConfierAgent(c.id); } catch {} }
