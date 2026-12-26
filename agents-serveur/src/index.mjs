@@ -221,7 +221,7 @@ function outilsDossier(owner) {
     },
     async lancerAgent({ c, candId, lien, plateforme, consigne, fichiers }) {
       const dir = directeur(sb, owner, candId, { ...c, poste: "Dossier de compétences " + (plateforme || "") });
-      const journal = [], ligne = (t) => { journal.push(String(t)); return dir.ligne(t); };
+      const journal = [], ligne = (t, etape) => { journal.push(String(t)); return dir.ligne(t, etape); };
       let nav = null, res;
       try {
         nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));

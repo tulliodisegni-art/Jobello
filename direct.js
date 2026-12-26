@@ -82,6 +82,7 @@
   .bu-w .pg p{margin:0 0 4px}.bu-w .pg .gap{height:3px}
   .bu-w .pg .nm{font-size:1.3em;font-weight:800}.bu-w .pg .ti{color:#1d4f91;font-weight:700}.bu-w .pg .h{color:#1d4f91;font-weight:800;border-bottom:1px solid #bed0e6;margin:4px 0 2px}.bu-w .pg .ro{font-weight:700}.bu-w .pg .or{font-style:italic;color:#5b6470}
   .bu-w .vide{position:absolute;inset:20px 0 0;display:grid;place-items:center;font:600 10px system-ui;color:#8a939d;text-align:center;padding:8px}
+  .bu-w .vide.hs{color:#1b1f24;font-size:12px;line-height:1.4;padding:8px 18px}
   .bu-w[data-dv="prendre"]{cursor:pointer}
   .bu-w[data-dv="prendre"] .pg{padding-bottom:52px}
   .bu-prendre{position:absolute;right:6px;bottom:6px;z-index:4;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#f2a65a;color:#2a1700;font:800 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
@@ -365,6 +366,8 @@
     }
     return m.url ? m : null;
   }
+  // le serveur n'a rien à montrer : page d'erreur ou blanche chez l'agent (capture.mjs)
+  const siteVide = (x) => !!(x.d.capture && x.d.capture.vide && !x.d.fin && ago(x.d.capture.le) <= 864e5);
   const ilYA = (iso) => { const s = Math.max(0, Math.round(ago(iso) / 1000)); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; };
   const legende = (iso) => "Ce que voit ton agent, il y a " + ilYA(iso);
   /* Candidature par e-mail : l'agent écrit le mail dans Gmail (fenêtre « Gmail » au lieu du site carrière) */
@@ -389,7 +392,9 @@
     let body = "", cur = "";
     const prendre = prenable(x); // toucher la fenêtre : le vrai site s'ouvre (l'agent se met en pause)
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
-    if (vrai) body = `<img class="bu-cap" src="${E(vrai.url)}" alt="La page que ton agent remplit">`;
+    const vide = (etat === "run" || etat === "ko") && siteVide(x);
+    if (vide) body = `<div class="vide hs" role="status">Le site de ${E(x.c.entreprise || "l'employeur")} ne s'affiche pas pour ton agent.${etat === "run" ? " Il réessaie…" : ""}</div>`;
+    else if (vrai) body = `<img class="bu-cap" src="${E(vrai.url)}" alt="La page que ton agent remplit">`;
     else if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
@@ -404,7 +409,7 @@
       cur = curHTML(a, lab);
     }
     // la barre dit ce qu'on regarde : la vraie page (avec son âge), ou un dessin en attendant, sans fausse adresse
-    const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : `<span>${etat === "run" ? "Aperçu en attente de la vraie page" : "Aperçu de l'agent"}</span>`;
+    const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : `<span>${etat === "run" && !vide ? "Aperçu en attente de la vraie page" : "Aperçu de l'agent"}</span>`;
     return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main sur le site</button>` : ""}</div>`;
   }
   function miniPaper(x, kind, ag, etat) {
@@ -452,7 +457,7 @@
     if (++brT % 3) return;
     let redraw = false;
     items().forEach((x, idx) => {
-      if (etatOf(x) !== "run" || x.e.attente || vraiePage(x)) return; const b = brState(x); if (b.n < 3 || !b.champs.length || isMail(x, b)) return;
+      if (etatOf(x) !== "run" || x.e.attente || siteVide(x) || vraiePage(x)) return; const b = brState(x); if (b.n < 3 || !b.champs.length || isMail(x, b)) return;
       const a = bro[x.id] || (bro[x.id] = { i: 0, c: 0 }), ch = b.champs.slice(0, 7), v = String((ch[a.i] || [])[1] || "");
       if (a.i >= ch.length - 1 && a.c >= v.length) return;
       if (a.c < v.length) a.c += Math.max(1, Math.ceil(v.length / 14)); else { a.i++; a.c = 0; }
@@ -473,8 +478,10 @@
   const mainOf = (x) => { const m = x && x.d && x.d.main; return m && m.id && m.serveur && new Date(m.jusqua) > new Date() ? m : null; };
   const besoin = (x) => etatOf(x) === "ko" || !!mainOf(x) || (etatOf(x) === "run" && !!x.e.attente);
   const nbEtapes = (x) => (x.dc ? ETAPES_DC : ETAPES).length;
-  // étape en cours (1 à N) d'après le journal de l'agent ; N si envoyée ; 0 si pas commencée
-  const avance = (x) => { const et = etatOf(x), N = nbEtapes(x); if (et === "ok") return N; return Math.min(N, brState(x).n || 0); };
+  // rien encore de l'agent Candidature (hors serveur) : la lettre et le CV se préparent
+  const enPrepa = (x) => x.e.agent !== "coachplus" && !brState(x).n && !brState(x).last.qui;
+  // étape en cours (1 à N) d'après le journal de l'agent ; N si envoyée ; 0 si pas commencée ; 1 dès que l'agent tourne
+  const avance = (x) => { const et = etatOf(x), N = nbEtapes(x); if (et === "ok") return N; return Math.min(N, brState(x).n || (et === "run" && !enPrepa(x) ? 1 : 0)); };
   const dernier = (x) => { const t0 = x.e.statut === "en_cours" && x.e.debut ? new Date(x.e.debut).getTime() - 5e3 : 0; const J = (x.d.journal || []).filter((j) => !t0 || new Date(j.le).getTime() >= t0); return J[J.length - 1]; };
   const court = (t) => String(t || "").replace(/[.\s]+$/, "");
   function raisonOf(x) {

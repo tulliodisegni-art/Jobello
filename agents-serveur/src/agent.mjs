@@ -20,7 +20,9 @@ export const MAX_MINUTES = +(process.env.AGENT_MAX_MINUTES || 9);
 
 const ref = { type: "string", description: "Référence de l'élément, par exemple e12 ou c1-4" };
 const journal = { type: "string", description: "Ce que tu fais, en français, en 3 à 8 mots, pour l'écran « En direct » (ex. « Je remplis ton e-mail »)" };
-const outil = (name, description, props, req) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, properties: { ...props, journal }, required: [...req, "journal"] } });
+// l'étape affichée (« Étape 3 sur 7 ») : les 7 de ETAPES (direct.js), jamais le nombre de lignes du journal
+const etape = { type: "integer", enum: [1, 2, 3, 4, 5, 6, 7], description: "Étape où tu en es VRAIMENT : 1 ouvrir l'annonce, 2 cliquer sur « Postuler », 3 remplir les informations, 4 télécharger le CV et la lettre, 5 les joindre au formulaire, 6 répondre aux questions, 7 envoyer. Dossier de compétences : 1 ouvrir le lien, 2 déposer le CV, 3 lancer l'analyse, 4 corriger les sections, 5 enregistrer, 6 répondre au recruteur" };
+const outil = (name, description, props, req) => ({ name, description, strict: true, input_schema: { type: "object", additionalProperties: false, properties: { ...props, journal, etape }, required: [...req, "journal", "etape"] } });
 export const OUTILS = [
   outil("remplir", "Écrire un texte dans un champ (remplace son contenu).", { ref, texte: { type: "string" } }, ["ref", "texte"]),
   outil("choisir", "Choisir une option dans une liste déroulante (select ou liste à suggestions).", { ref, valeur: { type: "string", description: "Texte exact de l'option" } }, ["ref", "valeur"]),
@@ -120,7 +122,7 @@ export function pasSurAnnonces(t, site, constat, chez) {
  *                  capture (facultatif) : (page) → image de la page après chaque étape (capture.mjs)
  * @param {object} nav  { page, context }
  *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un lien de site d'annonces
- * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
+ * @param {(ligne: string, etape?: number) => Promise<void>} direct  écrit une ligne dans l'écran « En direct » (etape absente : inchangée)
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
  */
 export async function envoyerCandidature(t, nav, direct, client = new Anthropic()) {
@@ -188,7 +190,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   };
   const voir = () => { const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
   const cliche = async () => { try { await t.capture?.(page); } catch {} };   // « En direct » : ce que voit l'agent
-  await direct("J'ouvre l'offre");
+  await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
   try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
@@ -243,7 +245,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
         if (x.resultat === "envoyee") await direct("Candidature envoyée ✓");
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.raison);
       }
-      if (a.input.journal) await direct(a.input.journal);
+      if (a.input.journal) await direct(a.input.journal, a.input.etape);
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
       if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
@@ -252,7 +254,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
       catch (e) { res = "ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160); if (++echecs >= 2) monter("Plusieurs actions ont échoué"); }
       if (res && typeof res === "object") { page = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
-      const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined });
+      const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined, etape: undefined });
       fait.push(`- ${a.name} ${resume} → ${res}`);
       await cliche();
       if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
