@@ -377,7 +377,7 @@
       const brief = sh.querySelector(".brief"); if (!brief) return r;
       // 17/12 : fiche rangée en tiroirs : « Mes chances » va dans « Préparer l'entretien », « Qui contacter » dans « Le poste et la société »
       const poser = (sel, html) => { const el = sh.querySelector(sel); if (el) el.insertAdjacentHTML("beforeend", html); else brief.insertAdjacentHTML("afterend", html); };
-      if (avecChances(c)) {
+      if (avecChances(c) && !window.jobelloExclue?.(c)) {
         const ch = chances(c);
         brief.querySelector(".fiche-acts") ? brief.querySelector(".fiche-acts").insertAdjacentHTML("beforebegin", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`)
           : brief.insertAdjacentHTML("beforeend", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`);
@@ -448,7 +448,7 @@
     const P = [];
     if (S.entretiens) P.push(`${pl(S.entretiens, "entretien")} cette semaine : c'est exactement ce que tes envois devaient produire.`);
     if (S.envois >= OBJ_ENVOIS) P.push(`${pl(S.envois, "candidature envoyée", "candidatures envoyées")} : c'est un très bon rythme, pas besoin d'en faire plus.`);
-    else if (S.envois && moy && S.envois >= moy) P.push(`${pl(S.envois, "envoi")}, au-dessus de ton rythme habituel (${String(moy).replace(".", ",")} par semaine).`);
+    else if (S.envois && moy && S.envois > moy) P.push(`${pl(S.envois, "envoi")}, au-dessus de ton rythme habituel (${String(moy).replace(".", ",")} par semaine).`);
     else if (S.envois) P.push(`${pl(S.envois, "envoi")} pour l'instant. Mieux vaut quelques dossiers soignés que beaucoup d'envois à la chaîne.`);
     else if (jour <= 1) P.push("La semaine commence : deux ou trois candidatures soignées suffisent pour avancer.");
     else P.push("Pas encore d'envoi cette semaine. Une seule candidature bien ciblée aujourd'hui, et la semaine est lancée.");

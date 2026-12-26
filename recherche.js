@@ -42,6 +42,8 @@
     oeil: { ic: "🔭", t: "Garder un œil sur mon évolution", s: "Une veille ciblée et plus poussée sur le poste d'après : intitulés, sociétés, salaire. Un point par semaine ou par mois." },
     arret: { ic: "⏹️", t: "Tout arrêter", s: "Plus aucune candidature, plus de veilles, d'agents ni de relances. Tes données restent là, tu reprends quand tu veux." },
   };
+  // un état se dit comme un état : « Tout arrêter » se lisait comme un bouton
+  const etatTxt = (m) => ({ arret: "Tout est arrêté", pause: "Recherche en pause" })[m] || MODES[m].t;
   const R = () => state.profil?.recherche || {};
   const today = () => todayISO();
   /* Mode qui s'applique vraiment : une pause dont la date est passée devient une veille douce, en attendant que l'utilisateur dise s'il reprend */
@@ -215,7 +217,7 @@
       <ul class="rj-recap">
         ${li("🔎", depuis ? `<b>La veille</b> reprend et ${depuis === min15 ? "revérifie les 15 derniers jours" : `rattrape les offres manquées depuis le ${esc(dayFr(depuis))}`}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
         ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
-        ${(() => { const n = state.cands.filter((c) => c.statut === "a_envoyer" && c.envoi?.statut === "pause" && c.envoi.parArret).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
+        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(c)).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
         ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
         ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
         ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}
@@ -250,15 +252,15 @@
     if (!el) { el = document.createElement("div"); el.id = "rj-ban"; home.querySelector(".home-head")?.insertAdjacentElement("afterend", el); }
     const m = mode(), r = R();
     // quand il y a de quoi « trouver » (un entretien ou une offre), ou pour un abonné qui veut pouvoir l'arrêter
-    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some((c) => c.statut === "offre" && !c.accepte) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")));
+    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some((c) => c.statut === "offre" && !c.accepte) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")) && !window.jobelloArretGroupe?.());
     const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
       const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);
       el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre ${offre.entreprise ? (/^[aeiouyàâéèêëîïôûh]/i.test(offre.entreprise) ? "d'" : "de ") + esc(offre.entreprise) : "de cette société"} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
       return;
     }
-    const titre = pauseFinie() ? "Ta pause est finie" : r.nouveauPoste?.entreprise ? `Bravo pour ${esc(r.nouveauPoste.entreprise)} !` : MODES[m].t;
-    el.innerHTML = `<div class="rj-ban"><span class="rj-ic">${pauseFinie() ? "⏰" : MODES[m].ic}</span><div class="rj-tx"><b>${titre}</b><span>${esc(resume())}</span></div><div class="rj-btns"><button type="button" class="small" data-rj="reprendre">▶ Je recherche à nouveau</button><button type="button" class="small rj-alt" data-rj="ouvrir">${pauseFinie() ? "Prolonger" : "Changer"}</button></div></div>`;
+    const titre = pauseFinie() ? "Ta pause est finie" : r.nouveauPoste?.entreprise ? `Bravo pour ${esc(r.nouveauPoste.entreprise)} !` : etatTxt(m);
+    el.innerHTML = `<div class="rj-ban"><span class="rj-ic">${pauseFinie() ? "⏰" : MODES[m].ic}</span><div class="rj-tx"><b>${titre}</b><span>${esc(resume())}</span></div><div class="rj-btns"><button type="button" class="small" data-rj="reprendre">▶ ${window.jobelloCoachPlus?.() && ["pause", "arret"].includes(r.mode) ? "Relancer mon agent" : "Je recherche à nouveau"}</button><button type="button" class="small rj-alt" data-rj="ouvrir">${pauseFinie() ? "Prolonger" : "Changer"}</button></div></div>`;
   }
   /* Un bouton toujours visible sur l'accueil pour dire qu'on a trouvé (17/12/2026) */
   function lienStop(home, voir) {
@@ -273,8 +275,8 @@
     let el = document.getElementById("rj-panel");
     if (!el) { el = document.createElement("details"); el.className = "fold rj-panel"; el.id = "rj-panel"; const p = document.getElementById("profile-card")?.closest("details"); (p || v.firstElementChild).insertAdjacentElement("beforebegin", el); }
     const ouvert = el.open, m = mode();
-    el.innerHTML = `<summary><span class="fold-t">Ma recherche</span><span class="fold-s">${esc(MODES[m].t)}</span></summary><div class="fold-b">
-      <div class="rj-etat"><span class="rj-ic">${MODES[m].ic}</span><div><b>${esc(MODES[m].t)}</b><p class="muted" style="margin:2px 0 0;font-size:.875rem">${esc(resume())}${posteTxt() && m !== "active" ? ` Nouveau poste : ${esc(posteTxt())}.` : ""}</p></div></div>
+    el.innerHTML = `<summary><span class="fold-t">Ma recherche</span><span class="fold-s">${esc(etatTxt(m))}</span></summary><div class="fold-b">
+      <div class="rj-etat"><span class="rj-ic">${MODES[m].ic}</span><div><b>${esc(etatTxt(m))}</b><p class="muted" style="margin:2px 0 0;font-size:.875rem">${esc(resume())}${posteTxt() && m !== "active" ? ` Nouveau poste : ${esc(posteTxt())}.` : ""}</p></div></div>
       <div class="row" style="margin-top:10px">${m === "active" ? `<button type="button" class="primary small" data-rj="ouvrir">J'ai trouvé un job</button>` : `<button type="button" class="small" data-rj="ouvrir">Changer</button><button type="button" class="primary small" data-rj="reprendre">Reprendre à fond</button>`}</div></div>`;
     el.open = ouvert;
   }

@@ -75,11 +75,12 @@
   drawCandSum = function () {
     const r = _drawCandSum.apply(this, arguments);
     try {
-      const c = editing && cand(editing.id); if (!c || c.statut !== "a_envoyer" || document.querySelector("#overlay .lg-box")) return r;
+      const c = editing && cand(editing.id); if (!c || c.statut !== "a_envoyer" || window.jobelloExclue?.(c) || document.querySelector("#overlay .lg-box")) return r;
       const sh = document.querySelector("#overlay .sheet .sheet-head"); if (!sh) return r;
       const box = document.createElement("div"); box.className = "lg-box"; box.innerHTML = boxHTML(c);
       const ag = sh.nextElementSibling && sh.nextElementSibling.classList.contains("relance-box") ? sh.nextElementSibling : sh;
-      ag.after(box);
+      const replie = document.querySelector("#overlay .autres-choix"); // fiche bloquée : avec les autres choix (postuler.js)
+      if (replie) replie.appendChild(box); else ag.after(box);
     } catch (e) {}
     return r;
   };

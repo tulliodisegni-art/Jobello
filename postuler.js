@@ -23,6 +23,7 @@
   .ag-it.run .dot{background:var(--accent);animation:agp 1.1s ease-in-out infinite}
   .ag-link{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 10px;padding:11px 14px;border-radius:12px;border:1.5px dashed var(--accent);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
   .ag-link.on{border-style:solid;border-color:var(--line)}.ag-link.ko{border-color:var(--s-follow)}
+  .autres-choix{margin-top:6px}.autres-choix>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.875rem;font-weight:600}.autres-choix .row{flex-wrap:wrap;gap:6px}.autres-choix .apply-box{margin-top:8px}
   a.ag-link{text-decoration:none}.ag-link.run{cursor:default;border-style:solid;border-color:var(--line)}.ag-link.run .ic{animation:agp 1.6s ease-in-out infinite}
   .sw-end .btn.primary{padding:12px 18px;font-size:1rem}
   .ag-link .ic{flex:none;font-size:1.25rem}.ag-link .tx{flex:1;min-width:0;display:flex;flex-direction:column}.ag-link small{color:var(--muted);font-size:.8125rem}.ag-link .ch{flex:none;font-size:1.3rem;color:var(--muted)}
@@ -107,8 +108,13 @@
   // demandes/envois (que seule l'appli écrit) : même si la préparation était déjà lancée, rien ne part ensuite.
   const enPause = (url) => !!url && (cfg.pauses || []).includes(url);
   window.jobelloEnPause = enPause;
+  /* 26/12/2026 : « Reprendre » (après « Arrêter mon agent ») ne concerne que les envois mis en pause par cet arrêt et pas
+     touchés depuis : jamais ceux que la personne a mis en pause ou arrêtés elle-même. */
+  window.jobelloReprenable = (c) => !!c && c.statut === "a_envoyer" && c.envoi?.statut === "pause" && !!c.envoi.parArret && !["pause", "stop"].includes(c.decision) && !c.sansEnvoi && !enPause(c.lien) && !window.jobelloRefusee?.(c.lien) && !window.jobelloExclue?.(c);
   /* 26/12/2026 : l'agent Coach+ envoie (file ou formulaire en cours) : la fiche ne propose pas d'envoyer à la main
      (double candidature). Agent arrêté, à toi, en attente de ton OK, pass terminé : "" (le bloc « Postuler » reste). */
+  // l'accueil montre déjà cette candidature dans « Mes agents » : pas une 2e fois dans « À faire » ni dans le bandeau
+  window.jobelloDansMesAgents = (c) => !!(c && c.envoi && c.envoi.auto !== false && cpCand(c.envoi) && window.jobelloCoachPlus && window.jobelloCoachPlus() && document.getElementById("ag-panel"));
   window.jobelloAgentEnvoie = (c) => {
     const e = c && c.envoi;
     if (!e || c.statut !== "a_envoyer" || !cpCand(e) || !["valide", "en_cours"].includes(e.statut)) return "";
@@ -127,7 +133,7 @@
   const passFini = () => !!(window.jobelloCoachPlusFini && window.jobelloCoachPlusFini());
   // pass en cours mais toutes ses candidatures utilisées (reste absent ou inconnu : on ne dit rien)
   const quotaVide = () => { const r = window.jobelloCoachPlus?.()?.reste; return typeof r === "number" && r <= 0; };
-  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK (il attend ton OK)" : retenu() && !e.parMain && !e.relanceLe ? "quand tu ne seras plus en veille" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
+  const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK" : retenu() && !e.parMain && !e.relanceLe ? "quand tu ne seras plus en veille" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
@@ -217,7 +223,7 @@
   /* Prépare un par un les dossiers des offres gardées, avec le Claude de la personne */
   async function preparerGardees(rester) { // rester : l'écran de fin du tri reste ouvert (préparation lancée d'elle-même)
     const liste = deck ? deck.garde.map((o) => (deck.langue[o.url] ? { ...o, langue: deck.langue[o.url] } : o)) : [];
-    if (rester) { deck.lance = true; document.documentElement.classList.add("sw-lance"); /* le panneau de préparation ne couvre pas les boutons */ liste.forEach((o) => annulees.delete(o.url)); } else closeDeck();
+    if (rester) { deck.lance = true; document.documentElement.classList.add("sw-lance"); /* le panneau de préparation ne couvre pas les boutons */ accepter(liste.map((o) => o.url)); } else closeDeck();
     // Coach+ : ces offres, une fois leur dossier prêt, partent chez l'agent sur serveur (coachplus.js)
     // 25/12/2026 4e passe : agent arrêté ou veille douce / « œil » : dossier seulement, rien ne partira tout seul ensuite
     const seulement = !!retenu();
@@ -257,7 +263,7 @@
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
   // enTri (25/12/2026, 4e passe) : noté pendant le tri ; « pris » par cet appareil, les autres attendent la fin du tri
-  const noterGardees = (liste, sansEnvoi, enTri) => ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } });
+  const noterGardees = (liste, sansEnvoi, enTri) => (accepter(liste.map((o) => o?.url)), ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } }));
   // « ↶ » ou « Plus tard » : l'offre notée pendant le tri est retirée, elle reviendra dans les offres
   const oublierGardees = (liste) => ecrireGardees((L) => { for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && aFaire(g)); if (i >= 0) L.splice(i, 1); enPrep.delete(o.url); } });
   /* 25/12/2026 4e passe (tour 8) : agent arrêté, « Tout arrêter », pause ou accord retiré : toute offre gardée pas encore
@@ -301,7 +307,7 @@
   };
   setInterval(renouveler, 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) renouveler(); });
-  window.jobelloEnvoyerAussi = (url) => ecrireGardees((L) => L.forEach((g) => { if (g.url === url) { delete g.sansEnvoi; delete g.abandon; } }));
+  window.jobelloEnvoyerAussi = (url) => (accepter([url]), ecrireGardees((L) => L.forEach((g) => { if (g.url === url) { delete g.sansEnvoi; delete g.abandon; } })));
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
   // ouverture). Un bouton « Préparer » reste dans « Mes agents » ; lui seul (manuel) repose la question.
@@ -312,30 +318,62 @@
   const enTri = (url) => !!deck && !deck.lance && deck.garde.some((o) => o.url === url); // encore dans le tri (↶ possible) : pas préparée
   /* « Ne rien envoyer » (fin du tri) : les offres pas commencées reviennent dans le tri, le dossier en cours ou déjà prêt reste
      « dossier seulement » ; un envoi déjà confié mais pas parti passe en pause. */
-  const annulees = new Set();
-  async function neRienEnvoyer() {
-    const urls = deck ? deck.garde.map((o) => o.url) : []; if (deck) deck.oui = 0; closeDeck();
+  /* 26/12/2026 (soir) : l'intention est retenue tout de suite sur l'appareil (coupure, appli fermée), vérifiée par
+     coachplus.js au moment d'écrire chaque envoi, et écrite dans la base dès que possible. Un nouveau geste explicite
+     (nouveau « oui », « Confier à mon agent », « Reprendre ») la lève. */
+  const annulees = new Set(), RK = "jb.rienEnvoyer";
+  const rienEnAttente = () => { try { return JSON.parse(localStorage.getItem(RK) || "[]"); } catch { return []; } };
+  const garderRien = (L) => { try { localStorage.setItem(RK, JSON.stringify([...new Set(L)].slice(-600))); } catch {} };
+  const accepter = (urls) => { urls.forEach((u) => annulees.delete(u)); if (rienEnAttente().some((u) => urls.includes(u))) garderRien(rienEnAttente().filter((u) => !urls.includes(u))); };
+  window.jobelloAccepterEnvoi = (url) => accepter([url]);
+  window.jobelloRefusee = (url) => !!url && (annulees.has(url) || rienEnAttente().includes(url));
+  let file = Promise.resolve();
+  const appliquerRien = (urls) => (file = file.then(() => appliquer(urls)).catch(() => false));
+  window.jobelloAppliquerRien = appliquerRien;
+  async function appliquer(liste) { // vrai : tout est écrit dans la base
+    const urls = (liste || rienEnAttente()).filter((u) => liste || rienEnAttente().includes(u));
+    if (!urls.length) return true;
     urls.forEach((u) => annulees.add(u));
+    let ok = false;
     try {
+      if (!ready()) return false;
       await ecrireGardees((L) => { const le = new Date().toISOString(); for (const u of urls) {
         const g = L.find((x) => x.url === u), c = state.cands.find((x) => x.lien === u);
         if (g && !g.cand && !c && u !== ecrit) { L.splice(L.indexOf(g), 1); enPrep.delete(u); }
         else if (g) g.sansEnvoi = true; else L.push({ url: u, le, cand: c?.id, sansEnvoi: true });
       } });
       if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(urls);
-      let parties = 0;
-      for (const c of state.cands.filter((x) => urls.includes(x.lien))) {
-        if (c.envoi?.statut === "envoyee" || c.statut !== "a_envoyer") { parties++; continue; }
-        const copie = structuredClone(c); copie.historique = copie.historique || [];
-        if (window.jobelloSuspendreEnvoi?.(copie)) await saveCand(copie);
+      ok = true;
+      for (const c of (state.cands || []).filter((x) => urls.includes(x.lien))) {
+        // fiche relue dans la base : un envoi écrit à l'instant passe en pause, et la fiche reste « dossier seulement »
+        const r = await surFiche(c, (cur) => {
+          if (cur.statut !== "a_envoyer") return null;
+          const copie = { ...cur }, pause = window.jobelloSuspendreEnvoi?.(copie);
+          return pause ? { sansEnvoi: true, envoi: copie.envoi, historique: copie.historique } : cur.sansEnvoi ? null : { sansEnvoi: true };
+        });
+        if (r === null) ok = false;
       }
-      drawPanel();
-      direLong(parties ? `${parties > 1 ? `${parties} candidatures étaient déjà parties` : "Une candidature était déjà partie"}. Pour les autres, rien ne sera envoyé.` : "D'accord : rien ne sera envoyé. Un dossier déjà commencé reste dans Candidatures.");
-    } catch { toast("Pas enregistré : vérifie ta connexion"); }
+      return ok;
+    } catch { ok = false; return false; } finally {
+      if (ok) garderRien(rienEnAttente().filter((u) => !urls.includes(u))); else garderRien([...rienEnAttente(), ...urls]);
+    }
+  }
+  const retourRien = () => { if (!document.hidden && rienEnAttente().length) appliquerRien().then(() => { try { render(); } catch {} }); };
+  addEventListener("online", retourRien);
+  document.addEventListener("visibilitychange", retourRien);
+  async function neRienEnvoyer() {
+    const urls = deck ? deck.garde.map((o) => o.url) : []; if (deck) deck.oui = 0; closeDeck();
+    if (!urls.length) return;
+    urls.forEach((u) => annulees.add(u)); garderRien([...rienEnAttente(), ...urls]); // avant tout réseau
+    const parties = state.cands.filter((c) => urls.includes(c.lien) && (c.envoi?.statut === "envoyee" || c.statut !== "a_envoyer")).length;
+    direLong(parties ? `${parties > 1 ? `${parties} candidatures étaient déjà parties` : "Une candidature était déjà partie"}. Pour les autres, rien ne sera envoyé.` : "D'accord : rien ne sera envoyé. Un dossier déjà commencé reste dans Candidatures.");
+    const ok = await appliquerRien();
+    drawPanel();
+    if (!ok) direLong("Noté : rien ne partira. Ce sera enregistré dès que le réseau revient.");
   }
   /* 26/12/2026 (Tullio) : quand Coach+ va envoyer le dossier, pas de fiche après la préparation : on arrive sur « Mes agents ».
      « Dossier seulement », agent arrêté ou veille : la fiche s'ouvre comme avant. */
-  const partira = (g) => !!(g && !g.sansEnvoi && window.jobelloCoachPlus && window.jobelloCoachPlus() && !retenu() && !(window.jobelloAgentArrete && window.jobelloAgentArrete()));
+  const partira = (g) => !!(g && !g.sansEnvoi && !window.jobelloRefusee?.(g.url) && window.jobelloCoachPlus && window.jobelloCoachPlus() && !retenu() && !(window.jobelloAgentArrete && window.jobelloAgentArrete()));
   let versDirect = ""; // lien du dernier dossier prêt à montrer en direct
   /* « Mes agents » s'ouvre dès le premier dossier confié (26/12/2026) : les suivants s'y affichent « en préparation ».
      encore : d'autres dossiers suivent, une candidature pas confiée n'ouvre alors pas sa fiche. Renvoie vrai si c'est montré. */
@@ -371,6 +409,7 @@
   };
   const majDirect = () => { try { window.jobelloDirectMaj && window.jobelloDirectMaj(); } catch {} };
   async function reprendreGardees(manuel) {
+    if (rienEnAttente().length) await appliquerRien();
     if (reprend || !ready() || document.hidden || typeof prepDossier !== "function") return;
     if (typeof sansCle === "function" && sansCle()) { // sans clé : la file demandes/dossiers s'en charge
       // 25/12/2026 4e passe : offres notées pendant un tri interrompu : elles rejoignent cette file
@@ -599,7 +638,7 @@
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Partie ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause" && (e.exclue || window.jobelloExclue?.(c))) return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "Exclue par toi", d: "Rien n'est envoyé à cette entreprise" });
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: "Envoi annulé : touche pour la reprendre ou la supprimer" });
-      if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "À répondre" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (e.page ? " · touche pour ouvrir la page à finir" : "") });
+      if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "À répondre" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (window.jobelloMainOuverte?.(c.id) ? " · touche pour faire l'étape" : e.page ? " · touche pour ouvrir la page à finir" : "") });
       if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
       if (e.statut === "en_cours" && e.debut && now - new Date(e.debut).getTime() > 90 * 60e3) return L.push({ k: "ko", id: c.id, t: c.entreprise, s: c.poste, st: "Agent arrêté", d: "Plus rien ne bouge depuis longtemps : touche « Réessayer ⚡ » sur la fiche ou finis-la toi-même" });
       if (e.statut === "en_cours" && cpCand(e) && window.jobelloMainOuverte?.(c.id)) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: "À toi", d: "Ton agent garde la page ouverte : touche pour finir l'étape" });
@@ -607,7 +646,7 @@
       if (e.statut === "a_valider") return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "À valider", d: "Touche pour relire et lancer l'envoi" });
       L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: "Prête", d: `CV et lettre prêts${e.fichiers?.length ? "" : " (PDF en cours)"} · envoi ${quand(e)}` });
     });
-    const ord = { run: 0, ko: 1, wait: 2, pause: 3, ok: 4 };
+    const ord = { ko: 0, run: 1, wait: 2, pause: 3, ok: 4 }; // ce qui t'attend d'abord
     return L.sort((a, b) => ord[a.k] - ord[b.k]);
   }
   function panelHTML() {
@@ -617,8 +656,8 @@
     const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() || sansAgents() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const stop = !!(window.jobelloAgentArrete && window.jobelloAgentArrete()), ng = sansAccord() || stop ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>${stop ? "Ton agent est arrêté : " : ""}Claude prépare CV et lettre seulement quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
-    const restes = stop ? [] : state.cands.filter((c) => c.statut === "a_envoyer" && c.envoi?.statut === "pause" && c.envoi.parArret && !window.jobelloExclue?.(c));
-    const pauses = restes.length ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${restes.length} envoi${restes.length > 1 ? "s restent" : " reste"} en pause</b><small>${esc(restes.map((c) => c.entreprise || c.poste || "Offre").join(", "))} : arrêté avec ton agent, rien ne part sans ça</small></span><button type="button" class="small primary" data-sw="relancer-pauses">Reprendre</button></div>` : "";
+    const restes = stop ? [] : state.cands.filter(window.jobelloReprenable);
+    const pauses = restes.length ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${restes.length} envoi${restes.length > 1 ? "s restent" : " reste"} en pause</b><small>${esc(restes.map((c) => c.entreprise || c.poste || "Offre").join(", "))}  : arrêté${restes.length > 1 ? "s" : ""} avec ton agent. Rien ne part si tu ne touches pas Reprendre.</small></span><button type="button" class="small primary" data-sw="relancer-pauses">Reprendre</button></div>` : "";
     const caseOk = sansAgents() ? "" : `<label class="ag-set"><input type="checkbox" data-sw="valider" ${cfg.valider ? "checked" : ""}> Me demander un dernier OK avant chaque envoi</label>`;
     if (!L.length) return go + pauses + prep + lienHTML() + caseOk + (ok ? `<p class="ag-meta ag-sent">✓ ${ok} candidature${ok > 1 ? "s" : ""} envoyée${ok > 1 ? "s" : ""} par tes agents ces derniers jours : tu les suis plus bas.</p>` : "");
     // 25/12/2026 4e passe (tour 8) : tout abonné Coach+ (pas seulement le propriétaire) envoie depuis le serveur
@@ -627,7 +666,7 @@
     const chrome = chromeAuto(), proprio = !!(window.jobelloIsOwner && window.jobelloIsOwner());
     const qui = passFini() ? (window.jobelloCoachPlusEu() ? "Ton pass Coach+ est terminé : aucun envoi ne part. Tu peux envoyer toi-même depuis chaque fiche." : "")
       : serveur ? "Ton agent Coach+ envoie depuis le serveur : pendant l’envoi, ton ordinateur et ton téléphone peuvent rester éteints."
-      : relie() ? "Les agents partent dès que tu swipes et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."
+      : relie() ? "Les agents partent dès que tu fais glisser une offre et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."
       : chrome ? `Ton Claude dans Chrome passe à ${(chrome.heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.`
       : proprio ? "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "";
     return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
@@ -640,9 +679,9 @@
   function lienHTML() {
     if (lancerMode()) return lancerHTML();
     if (cpMoi() || !lien || !lien.disponible) return "";
-    if (!relie()) return `<button type="button" class="ag-link" data-sw="lier"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span><span class="tx"><b>Relier mon téléphone et mon ordi</b><small>Une seule fois : ensuite chaque swipe part tout de suite</small></span><span class="ch">›</span></button>`;
+    if (!relie()) return `<button type="button" class="ag-link" data-sw="lier"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span><span class="tx"><b>Relier mon téléphone et mon ordi</b><small>Une seule fois : ensuite chaque offre gardée part tout de suite</small></span><span class="ch">›</span></button>`;
     const ko = lien.statut && lien.statut >= 400;
-    const sub = ko ? "La clé ne marche plus : touche ici pour la remplacer" : lien.enCours ? "Les agents travaillent sur ton ordi en ce moment" : "Chaque swipe part tout de suite" + (lien.dernier ? " · dernier départ " + heure(lien.dernier) : "");
+    const sub = ko ? "La clé ne marche plus : touche ici pour la remplacer" : lien.enCours ? "Les agents travaillent sur ton ordi en ce moment" : "Chaque offre gardée part tout de suite" + (lien.dernier ? " · dernier départ " + heure(lien.dernier) : "");
     return `<button type="button" class="ag-link on${ko ? " ko" : ""}" data-sw="lier"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span><span class="tx"><b>Téléphone et ordi reliés</b><small>${esc(sub)}</small></span><span class="ch">›</span></button>`;
   }
   const tacheURL = () => lien && /^trig_[A-Za-z0-9]+$/.test(lien.tache || "") ? "https://claude.ai/code/routines/" + lien.tache : "https://claude.ai/code/routines";
@@ -680,7 +719,7 @@
         const v = (document.getElementById("lien-tok")?.value || "").trim();
         if (!v) return toast("Colle d'abord le jeton");
         await window.jobelloRpc("agents_set_token", { p_token: v });
-        closeSheet(); toast("C'est relié : chaque swipe part tout de suite sur ton ordi");
+        closeSheet(); toast("C'est relié : chaque offre gardée part tout de suite sur ton ordi");
         await majLien(); reveil(true);
       } else if (a === "lien-off") {
         await window.jobelloRpc("agents_unlink");
@@ -717,7 +756,8 @@
   async function surFiche(c, champs) {
     const f = { ...c }; noterBase(f); let ecrit = null;
     const id = await saveCand(f, { silencieux: true, sansSuite: true, si: (cur) => { const x = champs(cur); if (!x) return false; Object.assign(f, x); ecrit = x; return true; } });
-    if (!id || !ecrit) return false;
+    if (!id) return null; // écriture ratée (réseau)
+    if (!ecrit) return false;
     Object.assign(c, ecrit); return true;
   }
   window.jobelloSurFiche = surFiche;
@@ -760,11 +800,13 @@
   /* ---------- Fiche d'une candidature suivie par les agents ---------- */
   /* Le site bloque l'agent (anti-robot, accès refusé…) : la personne finit en copiant-collant. */
   window.jobelloSiteProtege = (raison) => /robot|captcha|contr[ôo]le (d.)?acc[eè]s|acc[eè]s (refus|interdit)|interdit les agents|access denied|forbidden|\b403\b|protection|bloque l.agent/i.test(raison || "");
-  const _openCand = openCand;
-  openCand = function (id) {
-    const r = _openCand.apply(this, arguments);
+  // posé à chaque dessin de la fiche (pas seulement à l'ouverture) : « Pause ou arrêter » ou un enregistrement ne l'efface plus
+  const _drawSum = drawCandSum;
+  drawCandSum = function () {
+    const ouvertes = !!document.querySelector("#overlay .autres-choix[open]");
+    const r = _drawSum.apply(this, arguments);
     try {
-      const c = cand(id); if (!c) return r;
+      const c = editing && editing.id ? cand(editing.id) || editing : null; if (!c || sheetKind !== "candsum") return r;
       // 26/12/2026 : entreprise exclue (employeur actuel…) : on le dit en haut de la fiche, aucun bouton d'envoi par l'agent
       const nomExclu = window.jobelloExclue?.(c);
       if (nomExclu && (c.statut === "a_envoyer" || c.envoi?.exclue)) {
@@ -803,21 +845,21 @@
       const laMain = cpCand(e) && window.jobelloMainOuverte && window.jobelloMainOuverte(c.id);
       const quoi = e.action === "compte" || e.attente?.action === "compte" ? "de créer ton compte" : e.action === "connexion" || e.attente ? "de te connecter" : "une étape de ta part";
       const bloqueCp = laMain ? `Le site ${site} demande ${quoi} : ton agent garde sa page ouverte. Touche « Faire l'étape », fais-le depuis ton téléphone : il continue ensuite.`
-        : `Le site ${site} demande ${quoi}. Touche « Réessayer », ou termine-la toi-même : « Ouvrir la page à finir », envoie, puis « Je l'ai envoyée moi-même ».`;
+        : `Le site ${site} demande ${quoi}. Touche « Réessayer », ou termine-la toi-même : « Ouvrir la page à finir », envoie, puis « Je l'ai envoyée moi-même » (dans « Autres choix »).`;
       const etape = laMain ? `<button type="button" class="small primary" data-cpm="${cid}">Faire l'étape</button>` : "";
       const bloque = cpCand(e) && (e.action === "compte" || e.action === "connexion") ? bloqueCp
-        : cpCand(e) && e.action === "main" && !protege ? `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « C'est envoyé ✓ ».`
+        : cpCand(e) && e.action === "main" && !protege ? `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « Je l'ai envoyée moi-même », dans « Autres choix ».`
         : {
         compte: `Le site ${site} demande de créer ton compte. L'agent a déjà rempli tes informations (nom, e-mail, téléphone, adresse…) dans l'onglet resté ouvert dans Chrome sur ton ordi. Toi, tu écris seulement ton mot de passe, tu coches les conditions et tu cliques sur « Créer un compte » (coche « Rester connecté » si on te le propose). Si l'onglet n'est plus là, touche « Ouvrir la page à finir » sur ton ordi, puis le favori « Remplir avec Jobolino ». Ensuite, touche « Réessayer » : l'agent reprend sur cette page, connecté, et envoie ta candidature.${apres}`,
         connexion: `Le site ${site} demande de te reconnecter. Sur ton ordi, touche « Ouvrir la page à finir », connecte-toi en cochant « Rester connecté », puis touche « Réessayer » : l'agent reprend sur cette page.${apres}`,
         mail: `Cette offre se postule uniquement par e-mail. Ton mail de candidature est prêt juste en dessous : relis-le et touche « ${window.jobelloIsOwner?.() || window.jobelloGmailEtat?.() !== "non" ? "Valider et envoyer" : "Ouvrir le mail prêt"} ». Rien ne part sans ton accord.`,
         main: protege
-          ? `Le site ${site} ne veut pas : il a des protections qui empêchent l'agent d'opérer (${raison}). L'agent a essayé, c'est toi qui finis. Tout est prêt plus bas, dans « Postuler » : copie-colle ta lettre, ton message et tes infos sur le site, joins ton CV, envoie, puis touche « C'est envoyé ✓ ».`
-          : `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Sur ton ordi, ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « C'est envoyé ✓ ».`
-      }[e.action] || (go || (lancerMode() && !cpCand(e)) ? `L'agent a besoin de toi : ${raison}. ${page ? "Sur ton ordi, touche « Ouvrir la page à finir »" : "Va sur ce site dans Chrome sur ton ordi"} : fais ce qui manque (créer ton compte ou te reconnecter), puis touche « Réessayer ».${apres}` : `L'agent n'a pas pu finir : ${raison}. ${page ? "Ouvre la page à finir" : "Va sur le site"}, fais ce qui manque, puis touche « Réessayer », ou termine-la toi-même avec « Postuler » plus bas.`);
+          ? `Le site ${site} ne veut pas : il a des protections qui empêchent l'agent d'opérer (${raison}). L'agent a essayé, c'est toi qui finis. Tout est prêt dans « Autres choix » : copie-colle ta lettre, ton message et tes infos sur le site, joins ton CV, envoie, puis touche « Je l'ai envoyée moi-même ».`
+          : `L'agent ne peut pas finir celle-ci tout seul : ${raison}. Sur ton ordi, ouvre la page, joins ton CV et ta lettre (boutons ci-dessous), envoie, puis touche « Je l'ai envoyée moi-même », dans « Autres choix ».`
+      }[e.action] || (go || (lancerMode() && !cpCand(e)) ? `L'agent a besoin de toi : ${raison}. ${page ? "Sur ton ordi, touche « Ouvrir la page à finir »" : "Va sur ce site dans Chrome sur ton ordi"} : fais ce qui manque (créer ton compte ou te reconnecter), puis touche « Réessayer ».${apres}` : `L'agent n'a pas pu finir : ${raison}. ${page ? "Ouvre la page à finir" : "Va sur le site"}, fais ce qui manque, puis touche « Réessayer », ou termine-la toi-même (« Autres choix »).`);
       // 25/12/2026 4e passe : agent arrêté ou veille douce : ne pas promettre un envoi qui n'aura pas lieu
       const arretCp = (cpCand(e) || e.statut === "preparation") && window.jobelloAgentArrete && window.jobelloAgentArrete();
-      const retenue = arretCp && ["a_valider", "valide", "preparation"].includes(e.statut) ? "Ton agent est arrêté : cette candidature ne part pas. Tu peux le relancer dans la carte Coach+."
+      const retenue = arretCp && ["a_valider", "valide", "preparation"].includes(e.statut) ? "Ton agent est arrêté : cette candidature ne part pas. Tu peux le relancer depuis l'accueil."
         : e.statut === "preparation" && retenu() ? "Ton dossier se prépare. Tu es en veille : rien ne part tout seul. Une fois prêt, tu pourras la confier à ton agent depuis cette fiche." : "";
       const fini = passFini() && cpCand(e) && ["a_valider", "valide", "en_cours"].includes(e.statut) ? "Ton pass Coach+ est terminé : cette candidature ne part pas. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : "";
       const plein = quotaVide() && ["a_valider", "valide", "preparation"].includes(e.statut) && (cpCand(e) || e.statut === "preparation")
@@ -826,20 +868,40 @@
         valide: (e.etape && /ordinateur|ordi\b/i.test(e.etape) && !cpCand(e) ? `Au dernier passage, ton ordinateur ne répondait pas. Laisse-le allumé avec Chrome ouvert : prochain essai vers ${nextSlot()}${lancerMode() && !occupe() ? ", ou touche « Lancer maintenant »" : ""}.` : (e.reprise ? "L'agent va reprendre sur la page où il s'était arrêté. " : "") + (attendOk(e) ? "Prête : ton agent Coach+ attend ton OK avant de l'envoyer." : cpCand(e) && retenu() && !e.parMain && !e.relanceLe ? "Prête, mais tu es en veille : rien ne part tout seul. Tu peux l'envoyer toi-même, avec « Postuler » plus bas." : cpCand(e) ? "Prête : ton agent Coach+ l'envoie depuis le serveur, tout de suite. Ton ordinateur peut rester éteint." : relie() ? "Prête : un agent l'envoie tout de suite si ton ordinateur est allumé avec Chrome ouvert." : occupe() ? "Prête : tes agents sont au travail sur ton ordi et la prennent pendant ce passage." : go ? `Prête : touche « Lancer maintenant » pour que tes agents l'envoient tout de suite, sinon elle partira au prochain passage (vers ${nextSlot()}).` : `Prête : un agent l'enverra au prochain passage (vers ${nextSlot()}).`)),
         en_cours: e.attente && cpCand(e) ? (laMain ? bloqueCp : `Le site ${site} demande ${quoi} : ton agent est arrêté à cette étape. Pour la finir toi-même : « Annuler l'envoi », puis « Postuler » plus bas.`) : e.attente ? `Ton agent attend que tu ${e.attente.action === "compte" ? "crées ton compte" : "te connectes"} sur ${e.attente.site || site}. Sur ton ordi, l'onglet est ouvert dans Chrome${e.attente.action === "compte" ? " avec tout rempli sauf le mot de passe" : " (Chrome remplit tes codes, coche « Rester connecté »)"}. Dès que c'est fait, il continue tout seul jusqu'à l'envoi : rien d'autre à toucher.` : e.reprise ? "Un agent reprend la candidature sur la page où il s'était arrêté." : "Un agent est en train de remplir le formulaire sur le site.",
         envoyee: `Envoyée${e.via === "toi" ? " par toi" : " par un agent"}${e.fin ? " le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) : ""}${e.via && e.via !== "toi" ? " via " + e.via : ""}.`,
-        bloquee: e.parToi ? raison + ". Joins ton CV et ta lettre sur la page de l'offre, envoie, puis touche « C'est envoyé ✓ »." : bloque,
+        bloquee: e.parToi ? raison + ". Joins ton CV et ta lettre sur la page de l'offre, envoie, puis touche « Je l'ai envoyée moi-même », dans « Autres choix »." : bloque,
         preparation: c.dossierPret && !c.cv && !c.cvAdapte && !aUnCV() ? "Il me manque ton CV : dès qu'il est enregistré, ton agent enverra la candidature." : "Ton dossier se prépare, puis ton agent enverra la candidature.",
         pause: "Envoi annulé : rien ne part. Elle reste en pause ici tant que tu veux : tu peux la reprendre ou la supprimer." }[e.statut] || "";
-      const B = e.statut !== "bloquee" || e.action === "mail" ? "" : e.parToi
-        ? `${ouvrir.replace("à finir", "de l'offre")}${pj}<button type="button" class="small primary" data-ag="fait" data-id="${cid}">C'est envoyé ✓</button>`
-        : e.action === "main"
-        ? `${ouvrir}${pj}<button type="button" class="small primary" data-ag="fait" data-id="${cid}">C'est envoyé ✓</button>${retry("Réessayer quand même ⚡")}`
-        : `${etape}${laMain ? ouvrir.replace(" primary", "") + retry("Réessayer ⚡").replace(" primary", "") : ouvrir + retry("Réessayer ⚡")}<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
+      // 26/12/2026 (Tullio : un bouton = une utilité) : bloquée = une action selon le blocage, le reste sous « Autres choix »
+      const bloquee = e.statut === "bloquee";
+      let B = "", autres = "";
+      if (bloquee && e.action !== "mail") {
+        const faite = `<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
+        const re = retry("Réessayer ⚡").replace(" primary", ""), aLaMain = e.parToi || e.action === "main", ouvre = e.parToi ? ouvrir.replace("à finir", "de l'offre") : ouvrir;
+        const q = window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e); // la réponse se donne sur la fiche (reponses.js)
+        if (q) autres = ouvre.replace(" primary", "") + re + faite + pj;
+        else if (laMain) { B = etape; autres = ouvre.replace(" primary", "") + re + faite + pj; }
+        else if (page) { B = ouvre + (aLaMain ? pj : ""); autres = (e.parToi ? "" : re) + faite + (aLaMain ? "" : pj); }
+        else { B = e.parToi ? pj : retry("Réessayer ⚡").replace('class="small"', 'class="small primary"'); autres = faite + (e.parToi ? "" : pj); }
+      }
+      const annuler = ["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : "";
       box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>
-        <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : ""}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>`;
+        <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${bloquee ? "" : annuler}${e.statut === "pause" ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>${bloquee ? `<details class="autres-choix"><summary>Autres choix</summary><div class="row">${autres}${annuler}</div></details>` : ""}`;
       sh.after(box);
+      if (bloquee) replier(box, ouvertes);
     } catch (err) {}
     return r;
   };
+  // « Postuler » à la main et « Pause ou arrêter » rejoignent « Autres choix » ; « Je l'ai envoyée moi-même » y est le seul « c'est envoyé »
+  function replier(box, ouvertes) {
+    const d = box.querySelector(".autres-choix"), sheet = box.closest(".sheet"); if (!d || !sheet) return;
+    sheet.querySelector('.fiche-acts [data-act="go-post"]')?.remove();
+    const stop = sheet.querySelector('.fiche-acts [data-act="go-stop"]'), panneau = sheet.querySelector("#stop-box"), post = sheet.querySelector(".apply-box");
+    if (stop) d.querySelector(".row").appendChild(stop);
+    if (panneau) d.appendChild(panneau);
+    if (post) { post.querySelectorAll('[data-act="ap-sent"]').forEach((b) => { const li = b.closest("li"); if (li && /C.est envoyé \?/.test(li.textContent)) li.remove(); else b.remove(); }); d.appendChild(post); }
+    d.open = ouvertes || !!panneau;
+  }
+
   // lance = « Réessayer ⚡ » : la page de la tâche Claude s'ouvre en même temps (lien), la fiche repasse en « valide »
   async function agAction(a, id, lance, btn, adresse) {
     const c = cand(id); if (!c) return;
@@ -863,7 +925,7 @@
     const avant = c.envoi ? c.envoi.statut : "";
     // 25/12/2026 (audit externe) : si l'enregistrement échoue (coupure), la fiche reprend son état d'avant au lieu d'afficher « envoyée »
     const copie = structuredClone(c), remettre = () => { Object.keys(c).forEach((k) => delete c[k]); Object.assign(c, copie); try { render(); } catch {} };
-    if (["ok", "retry", "reprendre"].includes(a)) c.decision = "continuer"; // 25/12/2026 4e passe : relancée à la main
+    if (["ok", "retry", "reprendre"].includes(a)) { c.decision = "continuer"; accepter([c.lien]); if (c.sansEnvoi) c.sansEnvoi = false; } // 25/12/2026 4e passe : relancée à la main
     // 26/12/2026 : adresse collée par la personne : l'agent repartira de cette page (l'ancienne est gardée)
     if (a === "retry" && adresse) {
       c.lienOrigine = c.lienOrigine || c.lienPostuler || c.lien || "";
@@ -962,7 +1024,7 @@
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "preparer") return preparerGardees();
     if (a === "gardees") return reprendreGardees(true);
-    if (a === "relancer-pauses") { s.disabled = true; return (async () => { for (const c of state.cands.filter((x) => x.statut === "a_envoyer" && x.envoi?.statut === "pause" && x.envoi.parArret && !window.jobelloExclue?.(x))) await agAction("reprendre", c.id); drawPanel(); })(); }
+    if (a === "relancer-pauses") { s.disabled = true; return (async () => { for (const c of state.cands.filter(window.jobelloReprenable)) await agAction("reprendre", c.id); drawPanel(); })(); }
     if (a === "retirer") { const u = s.dataset.url; s.disabled = true; return retirerDemande(u).then(() => notePause(u, false)).then(() => { toast("Supprimée : les agents n'y toucheront pas"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "annuler" || a === "reprendre") { const u = s.dataset.url, on = a === "annuler"; s.disabled = true; return pauseDemande(u, on).then(() => { toast(on ? "Annulée : rien ne se prépare ni ne part. Elle reste en pause." : "Reprise : elle repart chez tes agents"); drawPanel(); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); }); }
     if (a === "yes") return decide(true);

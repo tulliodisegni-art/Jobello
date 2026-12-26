@@ -1355,7 +1355,7 @@ function showTab(t) {
   let focus = "";
   if (t.startsWith("agenda:")) { focus = t.slice(7); t = "agenda"; }
   // tuile « urgente » de l'accueil : descend jusqu'à « À faire » (jugement du 23/12/2026 : elle ne menait nulle part)
-  if (t === "accueil:a-faire") { t = "accueil"; setTimeout(() => { document.getElementById("todo-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", "#accueil"); }, 60); }
+  if (t === "accueil:a-faire") { t = "accueil"; setTimeout(() => { const t = document.getElementById("todo-panel"); (t && !t.hidden ? t : document.getElementById("ag-panel"))?.scrollIntoView({ behavior: "smooth", block: "start" }); history.replaceState(null, "", "#accueil"); }, 60); }
   if (!TABS.includes(t)) t = "accueil";
   TABS.forEach((x) => { $("#v-" + x).hidden = x !== t; });
   rattraperOnglet(t);
@@ -1581,7 +1581,7 @@ function renderHomeDay(evs) {
     if (e.p) return `<button type="button" class="pl-it li" data-contact="${esc(e.p.id)}"><b>${esc(e.p.nom || e.p.entreprise || "Contact")}</b><span>${esc(e.kind)}${late ? " · en retard" : ""}</span></button>`;
     return `<button type="button" class="pl-it rel${late ? " late" : ""}" data-open="${esc(e.c.id)}"${e.task ? ` data-task="${e.task}"` : ""}><b>${esc(e.c.entreprise || "")}</b><span>${esc(e.kind === "Relance" ? "Relancer" : e.kind)}${late ? " · en retard" : ""}</span></button>`;
   };
-  if (homeDay === today) { box.innerHTML = `<div class="hd-none">Touche un jour pour voir ce qui est prévu. Pour aujourd'hui, c'est la liste « À faire ».</div>`; return; }
+  if (homeDay === today) { box.innerHTML = `<div class="hd-none">Touche un jour pour voir ce qui est prévu. Pour aujourd'hui, ${$("#todo-panel")?.hidden ? "regarde en haut de l'accueil" : "c'est la liste « À faire »"}.</div>`; return; }
   const shown = list.slice(0, 5), more = list.slice(5);
   box.innerHTML = `<div class="hd-h">${esc(head)}</div>` + (list.length ? shown.map(it).join("") + (more.length ? plusTard("hd", `Voir les ${more.length} autres`, () => more.map(it).join("")) : "") : `<div class="hd-none">Rien de prévu ce jour-là.</div>`);
 }
@@ -1607,11 +1607,11 @@ function renderHome() {
   const U = homeUpcoming(), jourFr = (d) => d === addDays(today, 1) ? "demain" : fmt(d, { weekday: "long", day: "numeric", month: "long" });
   $("#venir-panel").hidden = !U.length;
   $("#venir").innerHTML = U.map((c) => `<div class="pj-card venir-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien chez ${esc(c.entreprise || "")} · ${esc(jourFr(c.dateEntretien))}${c.heureEntretien ? " à " + esc(hFr(c.heureEntretien)) : ""}</button>${[c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).length ? `<span class="venir-s">${esc([c.typeEntretien, c.poste, c.avecQui && "avec " + c.avecQui].filter(Boolean).join(" · "))}</span>` : ""}${c.dateEntretien <= addDays(today, 7) ? venirInfos(c) + piecesHTML(c, true) : ""}</div>`).join("");
-  const shown = rest.slice(0, 6), more = rest.slice(6);
-  $("#todo-n").textContent = rest.length ? `${rest.length} action${rest.length > 1 ? "s" : ""}` : "";
-  $("#todo-panel").hidden = false;
+  const liste = rest.filter((x) => !(x.k === "agent" && window.jobelloDansMesAgents?.(x.c))), shown = liste.slice(0, 6), more = liste.slice(6);
+  $("#todo-n").textContent = liste.length ? `${liste.length} action${liste.length > 1 ? "s" : ""}` : "";
+  $("#todo-panel").hidden = !!rest.length && !liste.length;
   if (!rest.length && state.loaded) $("#todo").innerHTML = `<div class="empty" style="padding:18px">Tout est à jour. Profites-en pour regarder les offres du jour.</div>`;
-  if (rest.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? plusTard("todo", `Voir les ${more.length} autres`, () => more.map(row).join("")) : "");
+  if (liste.length) $("#todo").innerHTML = shown.map(row).join("") + (more.length ? plusTard("todo", `Voir les ${more.length} autres`, () => more.map(row).join("")) : "");
   if (!state.loaded) $("#todo").innerHTML = skelRows(3);
 
   const sentN = all.filter(estEnvoyee).length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
@@ -1755,7 +1755,9 @@ function renderCands() {
   const urg = (c) => { const k = nextOf(c)[1]; return k === "hot" ? 0 : k === "ent" ? 1 : 2; };
   if (!list.length) {
     if (hist) { $("#groups").innerHTML = `<div class="empty">L'historique est vide.<br>Quand tu arrêtes une candidature (« J'arrête », refus ou abandon), elle vient ici et ne te rappelle plus de relance.</div>`; return; }
-    $("#groups").innerHTML = `<div class="empty">${all.length ? "Aucune candidature ne correspond." : "Aucune candidature pour l'instant.<br>Ajoute celles que tu as déjà envoyées pour suivre les réponses et les relances."}<button class="primary" type="button" data-action="new-cand">+ Ajouter une candidature</button></div>`;
+    const passees = !all.length ? every.length : 0; // rien en cours, mais l'historique n'est pas vide
+    if (passees) { $("#stage-tabs").innerHTML = ""; $("#filters").innerHTML = ""; }
+    $("#groups").innerHTML = `<div class="empty">${all.length ? "Aucune candidature ne correspond." : passees ? `Aucune candidature en cours : ${passees} dans l'historique.<br>` : "Aucune candidature pour l'instant.<br>Ajoute celles que tu as déjà envoyées pour suivre les réponses et les relances."}<button class="primary" type="button" data-action="new-cand">+ Ajouter une candidature</button></div>`;
     return;
   }
   const key = state.groupBy;
@@ -2520,7 +2522,7 @@ document.addEventListener("click", (e) => { if (e.target.closest("a[data-fav]"))
 /* Kit d'inscription : chaque texte se modifie sur place (clé = où il est rangé dans profil/main) */
 /* ---------- Mes compétences : niveaux 0-3, servent à noter les offres ---------- */
 const COMP_LV = ["Jamais fait", "Notions", "Pratiqué", "Maîtrisé"];
-const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
+const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "45 min", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
 const compList = () => (state.profil?.competencesDetail || []).filter((x) => x && x.nom);
 function compText() {
   const L = compList(); if (!L.length) return "";
@@ -2548,7 +2550,7 @@ function renderComp() {
     ${L.length ? "" : `<div class="row"><button type="button" class="small primary" data-comp-ai>Remplir depuis mon CV</button></div>`}
     ${todo.length ? `<details class="sec" ${op("todo")}><summary>À me dire <small>${todo.length}</small></summary><div class="body">${todo.map(row).join("")}</div></details>` : ""}
     ${cats.map((c) => { const xs = L.filter((x) => (x.categorie || "Autres") === c && x.niveau != null); return xs.length ? `<details class="sec" ${op("c:" + c)}><summary>${esc(c)} <small>${xs.length}</small></summary><div class="body">${xs.map(row).join("")}</div></details>` : ""; }).join("")}
-    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
+    <details class="sec" ${op("cond")}><summary>Conditions de poste <small>${COMP_COND.filter(([k]) => cond[k]).length}/${COMP_COND.length}</small></summary><div class="body comp-cond">${COMP_COND.map(([k, l, o0]) => [k, l, k === "trajetMax" && cond[k] === "40 min à 1 h" ? ["", cond[k], ...o0.slice(1)] : o0]).map(([k, l, opts]) => `<div class="field"><label for="cc-${k}">${l}</label><select id="cc-${k}" data-comp-cond="${k}">${opts.map((o) => `<option value="${esc(o)}"${(cond[k] || "") === o ? " selected" : ""}>${o || "À préciser"}</option>`).join("")}</select></div>`).join("")}${rayonField("cc")}</div></details>
     <div class="row"><input id="comp-new" placeholder="Ajouter une compétence (ex. Excel, Anglais)" style="flex:1 1 200px"><select id="comp-cat" style="flex:0 1 200px">${(cats.length ? cats : ["Autres"]).map((c) => `<option>${esc(c)}</option>`).join("")}</select><button type="button" class="small" data-comp-add>Ajouter</button></div>`;
 }
 async function compSave(list, msg) { const ok = await saveProfil({ competencesDetail: list }, msg); renderComp(); return ok; }
@@ -4613,7 +4615,7 @@ function rpCreneaux(c, pre = 3) {
   let k = 0; out.forEach((x) => { if (k < pre && !rpBusy(x.d, c).length && x.d !== c?.reponseMail?.dateProp) { x.on = true; k++; } });
   return out;
 }
-const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || R.type === "entretien"));
+const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || (R.type === "entretien" && !R.dateProp)));
 function rpSlotLabel(x, en) {
   const { soir } = dispoRule();
   if (en) { const day = new Date(x.d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -4690,7 +4692,7 @@ async function replyValider(btn) {
   if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
   if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
   btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
-  const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
+  const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
   c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? (R.mode === "autre" ? `Réponse validée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` : `Réponse validée : entretien du ${fmt(R.dateProp)} accepté${slots.length ? ", autres moments proposés : " + slots.join(", ") : ""}`) : "Réponse validée" });
   if (await saveSiPasParti(c, "reponseMail")) { toast("Validé : le mail part dans l'heure"); drawCandSum(); } else { remettre(); btn.disabled = false; }
@@ -4698,7 +4700,7 @@ async function replyValider(btn) {
 async function replySent(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
   btn.disabled = true;
-  const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
+  const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, draft: $("#rp-msg")?.value || R.draft || "", envoye: todayISO() };
   if (R.mode === "autre") {
     c.historique.push({ date: todayISO(), texte: `Réponse envoyée : autre créneau proposé${slots.length ? " (" + slots.join(", ") + ")" : ""}` });
@@ -5109,6 +5111,8 @@ function drawCandSum() {
   let ouTitre = LABEL[c.statut] || "Candidature";
   const agentEnvoie = window.jobelloAgentEnvoie ? window.jobelloAgentEnvoie(c) : "";
   if (agentEnvoie) ouTitre = agentEnvoie === "en_cours" ? "Ton agent l'envoie en ce moment : ne l'envoie pas toi-même" : "Ton agent va l'envoyer : rien à faire de ton côté";
+  else if (c.statut === "a_envoyer" && exclu(c)) ouTitre = "Entreprise exclue : rien ne part";
+  else if (c.statut === "a_envoyer" && c.envoi?.statut === "bloquee") ouTitre = "Ton agent est bloqué : il reste une étape pour toi";
   else if (c.statut === "a_envoyer" && c.annonceNonLue) ouTitre = "Annonce non lue : colle son texte avant d'envoyer";
   else if (c.statut === "a_envoyer") ouTitre = c.dossierPret && (c.cv || c.cvAdapte || aUnCV()) ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
@@ -5159,7 +5163,7 @@ function drawCandSum() {
     ${merciFait ? "" : mailAutoHTML(c)}${mailCandHTML(c)}${dcRepHTML(c)}${md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? dcAskHTML(c) : ""}
     ${c.statut === "a_envoyer" && exigeVoiture(c) ? `<div class="tip warn-tip" role="note"><b>Cette annonce demande une voiture</b> (ou le lieu n'est pas desservi), et ta fiche dit que tu n'en as pas. Vérifie le trajet avant de postuler.</div>` : ""}
     ${nonLueBox(c)}
-    ${agentEnvoie ? "" : applyBoxHTML(c)}
+    ${agentEnvoie || (c.statut === "a_envoyer" && exclu(c)) ? "" : applyBoxHTML(c)}
     ${offreHTML(c)}
     ${nextRoundHTML(c)}
     ${entAVenir ? visioBox(c) : ""}
@@ -5800,7 +5804,7 @@ function dcAskHTML(c) {
   const d = c.dossierCompetences || null, st = d && d.statut, ent = esc(c.entreprise || "la société");
   if (["reponse_a_valider", "reponse_validee", "envoi_en_cours"].includes(st)) return "";
   const voir = d && d.lien ? ` <a href="${esc(safeUrl(d.lien))}" target="_blank" rel="noopener">Ouvrir le dossier</a>` : "";
-  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui ${deSoc(ent)} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « En direct »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
+  if (DC_EN_COURS.includes(st)) return `<div class="tip">📋 <b>${st === "a_chercher" ? `Je cherche dans tes mails celui ${deSoc(ent)} qui demande le dossier de compétences` : st === "a_repondre" ? "Dossier enregistré, j'écris ta réponse" : `Je remplis ton dossier de compétences ${esc(d.plateforme || "")}`}</b>${st === "en_cours" ? (dcServeur() ? " en ce moment : regarde-le dans « Mes agents »." : " en ce moment, dans ton Chrome.") : `, ${dcNextRun()}.`} Ensuite tu relis ta réponse ici et tu touches « Valider et envoyer » : rien ne part sans toi.${voir}<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-stop">Annuler</button></div></div>`;
   if (st === "cv_a_deposer") return `<div class="tip warn-tip">📋 <b>À toi de jouer : dépose ton CV dans l'onglet du dossier</b>${proprio() ? " (CV_Tullio_Disegni_general.pdf, sur ton Bureau)" : ""}, je fais le reste au passage suivant.${voir}</div>`;
   if (st === "bloque") return `<div class="tip warn-tip">📋 <b>Ton dossier ${ent} t'attend</b> : ${esc(d.raison || "je n'ai pas pu le finir")}.${d.pageAFinir ? ` <a href="${esc(safeUrl(window.jobelloPageAFinir ? window.jobelloPageAFinir(d.pageAFinir, d.lien) : d.pageAFinir))}" target="_blank" rel="noopener">Ouvrir la page à finir</a>` : voir}<div class="row" style="margin-top:6px"><button type="button" class="small" data-act="dc-ask">C'est fait, reprends</button></div></div>`;
   const ko = st === "introuvable" ? `<p class="muted" style="margin:0 0 6px;font-size:.875rem">⚠️ ${esc(d.raison || `Je n'ai pas trouvé de mail ${deSoc(c.entreprise || "cette société")} qui demande un dossier de compétences`)}${dcServeur() ? "" : ". Vérifie qu'il est bien arrivé dans ton Gmail, puis réessaie"}.</p>` : "";
@@ -5840,7 +5844,10 @@ function rdvDansTexte(texte, maintenant = new Date()) {
   const DATE = `(?:${JS} )?(?:\\d{1,2}(?: ?er)? [a-z]{3,}\\.?(?: 20\\d\\d)?|\\d{1,2}\\/\\d{1,2}(?:\\/\\d{2,4})?|apres[- ]demain|demain|${JS})`;
   // jours travaillés, horaires du poste (5 h et plus), prise de poste, date limite : ce ne sont pas des rendez-vous
   n = n.replace(new RegExp(`\\b(?:du )?${JS} au ${JS}\\b`, "g"), blanc)
-    .replace(/\bde (\d{1,2}) ?h(?: ?\d\d)? a (\d{1,2}) ?h(?: ?\d\d)?/g, (x, a, b) => (+b - +a >= 5 ? blanc(x) : x))
+    // une longue plage juste après le jour ou « rdv » (« rdv demain de 9h à 16h ») reste un rendez-vous ; ailleurs, ce sont des horaires
+    .replace(/\bde (\d{1,2}) ?h(?: ?\d\d)? a (\d{1,2}) ?h(?: ?\d\d)?/g, (x, a, b, i, tout) => (+b - +a >= 5 && !new RegExp(`(?:\\brdv|rendez[- ]vous|${DATE}),?(?: matin)? ?$`).test(tout.slice(0, i)) ? blanc(x) : x))
+    // « absent jusqu'au 4 janvier », « de retour le 4 » : une absence, pas un rendez-vous
+    .replace(new RegExp(`\\b(?:jusqu['’ ]?(?:au|a)|de retour(?: le)?) ${DATE}`, "g"), blanc)
     .replace(new RegExp(`\\b(?:prise de poste|reponse(?: attendue| souhaitee)? (?:avant|pour)|repondre avant|a pourvoir|avant le|demarrage|debut (?:du contrat|de (?:la )?mission))(?: (?:le|au|du|des|a partir du|a partir de|vers le|prevue?|:))* ${DATE}`, "g"), blanc);
   const iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
   const MOIS = ["janv", "fevr", "mars", "avr", "mai", "juin", "juil", "aout", "sept", "oct", "nov", "dec"], JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
@@ -6325,6 +6332,7 @@ function renderVeille() {
   const html = state.profil ? veilleBar() : "";
   const off = veilleArretee(); // arrêtée : bandeau en haut de l'accueil ; active : petite ligne au-dessus des offres
   [["#veille-top", off], ["#veille-home", !off], ["#veille-offres", true]].forEach(([sel, voir]) => { const el = $(sel); if (!el) return; const h = voir ? html : ""; el.hidden = !h; el.className = "veille-bar" + (off ? " off" : ""); el.innerHTML = h; });
+  if (window.jobelloArretGroupe?.()) $('#veille-home [data-veille="arreter"]')?.remove(); // Coach+ : dans « Arrêter… » (coachplus.js)
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-veille]"); if (!b) return;
