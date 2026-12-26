@@ -113,7 +113,7 @@ for (const mode of ["douce", "oeil"]) {
 // ---------- mails validés, agent arrêté ----------
 {
   globalThis.fetch = async () => new Response("%PDF-1.4 faux");
-  const pdfs = ["cv", "lettre"].map((type) => ({ type, url: `https://plfxbkyxgjeovxlahasg.supabase.co/storage/v1/object/sign/fichiers/${O}/envois/a-${type}.pdf?token=x` }));
+  const pdfs = ["cv", "lettre"].map((type) => ({ type, url: `https://x.supabase.co/storage/v1/object/sign/fichiers/${O}/envois/a-${type}.pdf?token=x` }));
   const t = new Date().toISOString();
   const rm = (x) => ({ valide: true, draft: "Bonjour", a: "rh@acme.fr", valideLe: t, ...x });
   const fiches = () => [

@@ -221,10 +221,10 @@ console.log("Chercheur : tous les essais sont passés ✓");
 {
   const { lienFichierAutorise, adresseInterne } = await import("../src/navigateur.mjs");
   const moi = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2", autre = "11111111-2222-3333-4444-555555555555";
-  const lien = (o) => `https://plfxbkyxgjeovxlahasg.supabase.co/storage/v1/object/sign/fichiers/${o}/envois/a-cv.pdf?token=x`;
+  const lien = (o) => `https://x.supabase.co/storage/v1/object/sign/fichiers/${o}/envois/a-cv.pdf?token=x`;
   assert.equal(lienFichierAutorise(lien(moi), moi), true);
   assert.equal(lienFichierAutorise(lien(autre), moi), false);
-  assert.equal(lienFichierAutorise(`https://plfxbkyxgjeovxlahasg.supabase.co/storage/v1/object/sign/fichiers/${moi}/../${autre}/cv.pdf`, moi), false);
+  assert.equal(lienFichierAutorise(`https://x.supabase.co/storage/v1/object/sign/fichiers/${moi}/../${autre}/cv.pdf`, moi), false);
   assert.equal(lienFichierAutorise("http://169.254.169.254/latest/meta-data", moi), false);
   assert.equal(lienFichierAutorise(`https://exemple.com/storage/v1/object/sign/fichiers/${moi}/cv.pdf`, moi), false);
   for (const u of ["http://127.0.0.1:8080/", "http://10.0.0.5/", "http://169.254.169.254/", "http://_api.internal:4280/", "file:///etc/passwd", "http://[::1]/"]) assert.equal(adresseInterne(u), true, u);
