@@ -450,7 +450,7 @@
   const QUOI = { connexion: "te connecter", compte: "créer ton compte", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
   /* 26/12/2026 (Tullio) : agent bloqué sans page gardée sur le serveur (ex. France Travail en erreur) : toucher la carte ouvre
      la page dans l'appli, la personne fait l'étape, puis « J'ai envoyé moi-même » ou « Relancer l'agent ». */
-  const pageIci = (x) => [x.e.reprise, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
+  const pageIci = (x) => [x.e.reprise, x.e.parToi && x.e.page, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
   const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée/i.test(x.e.raison || "");
   // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
