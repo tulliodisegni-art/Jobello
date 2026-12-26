@@ -406,7 +406,8 @@
   });
 
   /* ========== 1 bis. Mes chances là où tu passes : suivi, accueil ========== */
-  const avecChances = (c) => !!c && !archivedCand(c) && ["a_envoyer", "envoyee", "relancee"].includes(c.statut);
+  // annonce non lue : ni chances ni « Postule vite » (rien n'a été comparé)
+  const avecChances = (c) => !!c && !c.annonceNonLue && !archivedCand(c) && ["a_envoyer", "envoyee", "relancee"].includes(c.statut);
   // Suivi : une pastille sur chaque carte de candidature en cours (la carte ouvre la fiche, où tout est expliqué)
   const _item = itemHTML;
   itemHTML = function (c) {

@@ -573,7 +573,12 @@
       b.disabled = true;
       const err = $(d, "#jb-err"); err.className = "err info"; err.textContent = "Déconnexion…";
       voulu = true;
-      let echec; try { echec = (await delai(sb.auth.signOut({ scope: "global" }), 8000))?.error; } catch (x) { echec = x; }
+      // les notifications de tous les appareils du compte sont retirées AVANT : la base ne l'accepte que d'une personne connectée
+      let echec; try {
+        const r = await delai(sb.from("push_subs").delete().eq("user_id", user.id), 8000);
+        echec = r?.error && !["42P01", "PGRST205"].includes(r.error.code) ? r.error : null; // pas de table : rien à retirer
+        if (!echec) echec = (await delai(sb.auth.signOut({ scope: "global" }), 8000))?.error;
+      } catch (x) { echec = x; }
       if (echec) { voulu = false; b.disabled = false; err.className = "err"; err.textContent = "Impossible pour l'instant : vérifie ta connexion et réessaie. Aucun appareil n'est déconnecté."; return; }
       await couperNotifs(); await nettoyerAppareil(); location.reload();
     };

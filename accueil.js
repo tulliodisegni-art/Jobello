@@ -313,7 +313,13 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (!F.reconversion || etu() || !v || v === F.viseAjoute) return;
     F.postes = uniq([v, ...F.postes.filter((x) => x !== F.viseAjoute)]); F.viseAjoute = v;
   }
-  const viseManque = () => !!F.reconversion && !etu() && !String(F.titre || "").trim();
+  // un poste visé déjà ajouté (autre que le métier exercé) vaut réponse : on ne le redemande pas
+  const viseManque = () => {
+    if (!F.reconversion || etu() || String(F.titre || "").trim()) return false;
+    const deja = F.postes.find((x) => normTxt(x) !== normTxt(F.metierActuel));
+    if (deja) { F.titre = deja; F.viseAjoute = deja; }
+    return !deja;
+  };
   function demanderVise() {
     const k = PAGES.findIndex((pg) => pg.includes(2)); if (k >= 0) step = k;
     else { PAGES = [[1, 2], [8]]; step = 0; }
@@ -394,14 +400,15 @@ ${text.slice(0, 12000)}`, { cache: false });
   const lignesJobs = (l) => (l || []).filter((j) => j && (String(j.quoi || "").trim() || String(j.ou || "").trim())).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · "));
   const blocJobs = () => `<div class="field"><span class="lbl">Expériences, jobs, bénévolat (si tu en as)</span><p class="fi-note">Seulement ce que tu as vraiment fait : « Refaire mon CV » l'écrit dans la rubrique Expérience.</p>
       ${[0, 1, 2].map((i) => { const j = (F.jobs || [])[i] || {}, c = (k, label, ph) => `<input data-fi-job="${i}:${k}" value="${esc(j[k] || "")}" placeholder="${ph}" aria-label="${label} (expérience ${i + 1})"${k === "quoi" ? ' style="grid-column:1/-1"' : ""}>`;
-        return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">${c("quoi", "Quoi", ["Quoi (ex. vendeur, job d'été)", "Quoi (ex. trésorerie d'une association, bénévolat)", "Quoi (ex. stage d'observation)"][i])}${c("ou", "Où", "Où")}${c("quand", "Quand", "Quand (ex. été 2025)")}</div>`; }).join("")}</div>`;
+        return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">${c("quoi", "Quoi", ["Quoi (ex. vendeur, job d'été)", "Quoi (ex. trésorier d'un club)", "Quoi (ex. stage d'observation)"][i])}${c("ou", "Où", "Où")}${c("quand", "Quand", "ex. été 2025")}</div>`; }).join("")}</div>`;
+  const cvDonne = () => !!(cvFile || cvText || state.docs.some((d) => d.type === "cv" && d.source === "fiche"));
   function corpsEtape(st) {
-    if (st === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes, prépare tes candidatures avec Claude${owner() || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " et les envoie pour toi" : ""}. Ça prend 5 minutes, et tout reste modifiable.</p>
+    if (st === 0) return `<p class="fi-lead">Quelques questions pour que Jobolino te propose les bons postes${owner() || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? ", prépare tes candidatures avec Claude et les envoie pour toi" : " et prépare tes candidatures avec Claude"}. Ça prend 5 minutes, et tout reste modifiable.</p>
       <div class="fi-cv"><b>Ajouter mon CV actuel</b><p>Je le lis et je remplis la fiche pour toi : tu n'as plus qu'à vérifier. Ton CV est aussi rangé dans « Mes CV ».</p>
         <div class="row"><label class="btn primary" for="fi-file">${busy ? "Lecture…" : "Choisir mon CV (PDF)"}</label><input type="file" id="fi-file" accept="application/pdf,.pdf" hidden></div></div>
       ${found ? `<p class="fi-found" role="status">${esc(found)}</p>` : state.docs.some((d) => d.type === "cv" && d.source === "fiche") ? `<p class="fi-found">Ton CV est déjà rangé dans « Mes CV » : pas besoin de le redonner.</p>` : ""}
       <details><summary class="fi-note" style="cursor:pointer">Mon CV n'est pas en PDF : coller son texte</summary><textarea id="fi-paste" rows="6" placeholder="Colle ici tout le texte de ton CV"></textarea><div class="row" style="margin-top:6px"><button type="button" class="small" data-fi-paste>Lire ce texte</button></div></details>
-      <p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`;
+      ${cvDonne() || F.nom || F.postes.length ? "" : `<p class="fi-note">Pas de CV sous la main ? Appuie sur « Remplir à la main ».</p>`}`;
     if (st === 1) { const ph = state.profil?.photoAssetId;
       return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}${conseil ? `<p class="fi-note">${esc(conseil)}</p>` : ""}
       <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobolino prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
@@ -413,22 +420,22 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><label for="fi-genre">Pour les textes (facultatif)</label><select id="fi-genre" data-fi="genre">${[["", "À préciser"], ["f", "au féminin"], ["m", "au masculin"], ["n", "neutre"]].map(([v, l]) => `<option value="${v}"${F.genre === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <p class="fi-note">Les formulaires de candidature demandent souvent l'adresse : Claude la recopie pour toi. Elle n'est jamais montrée ailleurs.</p>`; }
     if (st === 2) return `${!owner() && PE() ? PE().choixHTML(F.objectif || "emploi") : ""}
-      <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Technicien méthodes, assistant RH, développeur web…")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP, Master génie mécanique")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${F.reconversion ? champ("metierActuel", "Ton métier actuel ou ton dernier métier", "ex. Serveuse") + champ("titre", "Le métier que tu vises", "ex. Assistante dentaire") : champ("titre", "Ton métier", "ex. Ingénieur mécanique, comptable, aide-soignante…")}${choix("experience", F.reconversion ? "Ton expérience dans ton métier actuel" : "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
+      <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Assistant RH")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${F.reconversion ? champ("metierActuel", "Ton métier actuel ou ton dernier métier", "ex. Serveuse") + champ("titre", "Le métier que tu vises", "ex. Assistante dentaire") : champ("titre", "Ton métier", "ex. Comptable")}${choix("experience", F.reconversion ? "Ton expérience dans ton métier actuel" : "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
       ${etu() ? "" : `<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" data-fi-coche="reconversion"${F.reconversion ? " checked" : ""} style="width:auto;min-height:0;flex:none"> Je me reconvertis (je vise un autre métier que le mien)</label>`}
-      <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Vendeuse, comptable, ingénieur d'études")}</div>
+      <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Vendeuse")}</div>
       ${propZone(2)}
       ${blocJobs()}
-      <div class="field"><label for="fi-interruption">Une pause dans ton parcours ? (congé parental, maladie, voyage…)</label><input id="fi-interruption" data-fi="interruption" value="${esc(F.interruption)}" placeholder="Facultatif, ex. congé parental de 2019 à 2025"><p class="fi-note">Si tu l'écris, tes lettres et tes entretiens en tiennent compte.</p></div>
+      <div class="field"><label for="fi-interruption">Une pause dans ton parcours ? (congé parental, maladie, voyage…)</label><input id="fi-interruption" data-fi="interruption" value="${esc(F.interruption)}" placeholder="ex. congé parental"><p class="fi-note">Si tu l'écris, tes lettres et tes entretiens en tiennent compte.</p></div>
       <div class="field"><span class="lbl">Les secteurs qui t'intéressent</span>${chips("secteurs", SECTEURS, "Autre secteur")}</div>`;
     if (st === 3) return `<p class="fi-lead">Garde seulement ce que tu sais vraiment faire : l'appli ne t'attribuera jamais une compétence que tu n'as pas. Tu pourras préciser ton niveau dans « Mes compétences ».</p>
-      <div class="field"><span class="lbl">Ce que tu sais faire</span>${chips("competences", [], "ex. Accueil des clients, gestion des stocks")}</div>
-      <div class="field"><span class="lbl">Les logiciels et outils que tu utilises</span>${chips("logiciels", [], "ex. Excel, logiciel de caisse, SAP…")}</div>
+      <div class="field"><span class="lbl">Ce que tu sais faire</span>${chips("competences", [], "ex. Accueil des clients")}</div>
+      <div class="field"><span class="lbl">Les logiciels et outils que tu utilises</span>${chips("logiciels", [], "ex. Excel, SAP")}</div>
       <div class="field"><span class="lbl">Tes langues</span>${chips("langues", ["Anglais (courant)", "Anglais (notions)", "Espagnol (notions)", "Allemand (notions)"], "ex. Italien (courant)")}</div>`;
     if (st === 4) return `<div class="field"><span class="lbl">Type de contrat</span>${toggles("contrats", CONTRATS)}
         <label style="display:flex;gap:10px;align-items:center;margin-top:10px;min-height:44px;cursor:pointer"><input type="checkbox" data-fi-coche="tempsPartiel"${F.tempsPartiel ? " checked" : ""} style="width:auto;min-height:0;flex:none"> Je cherche un temps partiel</label>${F.tempsPartiel ? champ("tempsPartielPct", "Pourcentage du temps partiel (facultatif)", "ex. 80 %") : ""}</div>
       <div class="field"><label for="fi-typeEntreprise">Type d'employeur</label><select id="fi-typeEntreprise" data-fi="typeEntreprise">${TYPES.map(([v, l]) => `<option value="${v}"${F.typeEntreprise === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       ${etu() && PE() ? `<div class="field"><span class="lbl">${F.objectif === "stage" ? "Ton stage" : "Ton alternance"} : quand, combien de temps, à quel rythme</span><p class="fi-note">Tes CV et tes lettres le diront tout seuls, et se mettront à jour si tu changes les dates.</p>${PE().html(F.periodes, () => { garder(); draw(); }, F.objectif)}</div>` : ""}
-      <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", F.trajetMax === "40 min à 1 h" ? ["", F.trajetMax, ...TRAJET.slice(1)] : TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 1 900 € net par mois, ou 30 000 € brut par an")}</div>
+      <div class="grid2">${choix("trajetMax", "Trajet maximum depuis chez toi", F.trajetMax === "40 min à 1 h" ? ["", F.trajetMax, ...TRAJET.slice(1)] : TRAJET)}${choix("deplacements", "Déplacements", DEPL)}${choix("teletravail", "Télétravail", TELE)}${etu() ? champ("salaire", "Rémunération visée (facultatif)", "ex. gratification légale, % du SMIC") : choix("disponibilite", "Disponible", DISPO) + champ("salaire", "Salaire visé", "ex. 1 900 € net par mois")}</div>
       ${champ("eviter", "Ce que tu ne veux pas (métiers, secteurs, mots dans les annonces)", "ex. travail de nuit, démarchage")}
       <div class="field"><label for="fi-jamaisContacter">Entreprises à ne jamais contacter</label><textarea id="fi-jamaisContacter" data-fi="jamaisContacter" rows="2" placeholder="ex. une société à éviter">${esc(F.jamaisContacter)}</textarea><p class="fi-note">Une par ligne, ou séparées par des virgules. Leurs offres ne te seront pas proposées, et ton agent ne leur enverra rien. Ton employeur actuel n'est pas exclu tout seul : ajoute-le ici si tu veux.</p></div>`;
     if (st === I_COMPTES) return `<p class="fi-lead">${appliMobile() ? "Coche les sites où tu as déjà un compte : Jobolino s'en sert pour te proposer les bonnes offres et te rappeler où postuler. Il ne te demande jamais tes mots de passe." : "Coche les sites où tu as déjà un compte. Jobolino ne te demande jamais tes mots de passe : quand Claude postule, il passe par les connexions déjà ouvertes dans ton navigateur."}</p>
@@ -446,7 +453,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
       ${propZone(0)}
-      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${F.reconversion && !etu() ? L("Métier actuel", [F.metierActuel, F.experience].filter(Boolean).join(" · ")) + L("Métier visé", F.titre) + L("Études", F.etudes) : F.titre ? L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · ")) : L("Expérience", F.experience) + L("Études", F.etudes)}${L("Postes visés", F.postes.join(", ") || F.titre.trim())}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Voiture", F.voiture === true ? "Oui" : F.voiture === false ? "Non" : "")}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel"].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Déplacements", F.deplacements)}${L("Télétravail", F.teletravail)}${etu() ? "" : L("Disponible", F.disponibilite)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Jamais contacter", String(F.jamaisContacter || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(", "))}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
+      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${F.reconversion && !etu() ? L("Métier actuel", [F.metierActuel, F.experience].filter(Boolean).join(" · ")) + L("Métier visé", F.titre) + L("Études", F.etudes) : F.titre ? L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · ")) : L("Expérience", F.experience) + L("Études", F.etudes)}${L("Postes visés", F.postes.join(", ") || F.titre.trim())}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Voiture", F.voiture === true ? "Oui" : F.voiture === false ? "Non" : "")}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel" + (String(F.tempsPartielPct || "").trim() ? " à " + String(F.tempsPartielPct).trim().replace(/\s*%$/, "") + " %" : "")].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Déplacements", F.deplacements)}${L("Télétravail", F.teletravail)}${etu() ? "" : L("Disponible", F.disponibilite)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Jamais contacter", String(F.jamaisContacter || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(", "))}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
       ${!claudeOk() ? `<p class="fi-found">Il te manque Claude (étape « Ton Claude ») : c'est lui qui prépare et envoie tes candidatures.</p>` : ""}
       ${!F.postes.length && !F.titre.trim() ? `<p class="fi-found">Ajoute au moins un poste visé (écran « Toi et ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
       ${cvFile || cvText ? `<p class="fi-note">Ton CV est rangé dans « Mes CV ».</p>` : ""}`;
@@ -468,7 +475,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     ovEl.innerHTML = `<div class="sheet fi" role="dialog" aria-modal="true" aria-label="Ma fiche">
       <div class="sheet-head"><div style="min-width:0;flex:1"><span class="label">Ma fiche · ${step + 1} / ${PAGES.length}</span><h2>${TITRE(PAGES[step])}</h2><div class="fi-steps" aria-hidden="true">${PAGES.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div></div><button type="button" class="ghost" data-fi-go="fermer">Plus tard</button></div>
       ${corps()}
-      <div class="sheet-foot"><div class="row">${PAGES[step][0] === 0 ? `<button type="button" class="ghost" data-fi-go="+1"${busy ? " disabled" : ""}>${F.nom || F.postes.length ? "Continuer sans CV" : "Remplir à la main"}</button>` : `<button type="button" class="ghost" data-fi-go="-1">Retour</button>`}
+      <div class="sheet-foot"><div class="row">${PAGES[step][0] === 0 ? `<button type="button" class="ghost" data-fi-go="+1"${busy ? " disabled" : ""}>${cvDonne() ? "Reprendre" : F.nom || F.postes.length ? "Continuer sans CV" : "Remplir à la main"}</button>` : `<button type="button" class="ghost" data-fi-go="-1">Retour</button>`}
         ${PAGES[step][0] !== 0 && step < PAGES.length - 1 ? `<button type="button" class="primary" data-fi-go="+1"${PAGES[step].includes(I_CLAUDE) && !claudeOk() ? " disabled" : ""}>Continuer</button>` : ""}${step === PAGES.length - 1 ? `<button type="button" class="primary" data-fi-go="enregistrer"${claudeOk() ? "" : " disabled"}>Enregistrer ma fiche</button>` : ""}</div></div></div>`;
     const ns = ovEl.querySelector(".sheet"); if (ns && y) ns.scrollTop = y;
     if ((PAGES[step] || []).includes(2)) metiersEcrits().forEach(verifierMetier);
@@ -488,13 +495,19 @@ ${text.slice(0, 12000)}`, { cache: false });
     ovEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset?.fiNew) { e.preventDefault(); ajout(e.target.dataset.fiNew); } });
   }
   function fermer() { if (!ovEl) return; garder(); ovEl.remove(); ovEl = null; unlockScroll(); }
+  // le champ en cours de frappe est gardé sans attendre qu'on le quitte (appli rechargée)
+  let minuterie = 0;
+  const garderBientot = () => { clearTimeout(minuterie); minuterie = setTimeout(() => { if (ovEl) garder(); }, 400); };
+  addEventListener("pagehide", () => { if (ovEl) garder(); });
   function saisie(e) {
     const t = e.target;
     if (t.id === "fi-file" && e.type === "change") return ajouterCV(t.files[0]);
     if (t.id === "fi-photo-in" && e.type === "change") return photo(t.files[0]);
+    if (t.dataset?.fi === "email" && e.type === "change") t.value = t.value.trim().toLowerCase();
     if (t.dataset?.fi) { F[t.dataset.fi] = t.dataset.fi === "voiture" ? (t.value === "oui" ? true : t.value === "non" ? false : null) : t.value; if (e.type === "change") { garder(); if (["titre", "metierActuel"].includes(t.dataset.fi)) verifierMetier(t.value); majProps(); } }
     if (t.dataset?.fi === "telephone") { const n = ovEl.querySelector("#fi-tel-note"); if (n && (e.type === "change" || !telDouteux(t.value))) n.hidden = !telDouteux(t.value); }
     if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); if (t.dataset.fiCoche === "reconversion" && e.type === "change") { reconvertir(t.checked); garder(); draw(); } if (t.dataset.fiCoche === "tempsPartiel" && e.type === "change") draw(); }
+    if (e.type === "input" && (t.dataset?.fi || t.dataset?.fiJob)) garderBientot();
     if (t.dataset?.fiJob) { const [i, k] = t.dataset.fiJob.split(":"), L = [0, 1, 2].map((n) => ({ ...(F.jobs || [])[n] })); L[+i][k] = t.value; F.jobs = L; if (e.type === "change") garder(); }
   }
   async function photo(file) {
@@ -549,7 +562,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     if (viseManque()) return demanderVise();
     viser();
-    btn.disabled = true; btn.textContent = "Enregistrement…";
+    clearTimeout(minuterie); btn.disabled = true; btn.textContent = "Enregistrement…";
     const now = new Date().toISOString(), p = state.profil || {}, f0 = p.fiche || {};
     try {
       // le CV importé est déjà rangé (rangerCV) ; on le relance si le rangement avait échoué
@@ -569,7 +582,9 @@ ${text.slice(0, 12000)}`, { cache: false });
       const comptes = { ...(p.comptes || {}) };
       plats().forEach((x) => { if (F.comptes.includes(x.id)) comptes[x.id] = comptes[x.id] || todayISO(); else delete comptes[x.id]; });
       const patch = { fiche, comptes, prestataires: F.typeEntreprise === "jamais" ? "non" : "oui", competencesDetail: comp, postes: F.postes.length ? F.postes : (F.titre || "").trim() ? [F.titre.trim().split(/\s[|·•–—-]\s/)[0].trim()] : [], conditions: { ...(p.conditions || {}), trajetMax: F.trajetMax, deplacements: F.deplacements } };
-      F.nom = casseNom(F.nom); F.titre = casseTitre(F.titre);
+      // ce qui est tapé n'est jamais retouché, sauf écrit tout en majuscules ; l'e-mail en minuscules
+      if (F.nom === String(F.nom).toUpperCase()) F.nom = casseNom(F.nom);
+      F.titre = casseTitre(F.titre); F.email = String(F.email || "").trim().toLowerCase();
       [["nom", "nom"], ["email", "email"], ["telephone", "telephone"], ["linkedin", "linkedin"], ["titre", "titre"], ["salaire", "salaire"], ["adresse", "adresse"], ["codePostal", "codePostal"]].forEach(([k, pk]) => { if (String(F[k] || "").trim() || !p[pk]) patch[pk] = String(F[k] || "").trim(); });
       if (F.ville && !p.mobilite) patch.mobilite = F.ville;
       if (F.ville && !p.ville) patch.ville = F.ville.replace(/\s*\(.*\)\s*/g, "").trim();
@@ -630,7 +645,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     // la rubrique Compétences écrite dans le CV prime sur celle déduite de la fiche (on n'y ajoute que logiciels et permis absents)
     const cvComp = bloc("competences"), dejaDit = normTxt([cvComp, mixte].join(" "));
     const logAbsents = (f.logiciels || []).filter((x) => !dejaDit.includes(normTxt(x)));
-    const competences = !cvComp ? comp : [cvComp, !mixte && logAbsents.length && "Logiciels : " + logAbsents.join(", "), f.permis && !/permis|caces/.test(dejaDit) && "Permis et CACES : " + f.permis].filter(Boolean).join("\n");
+    const compAbsentes = (f.competences || []).filter((x) => !dejaDit.includes(normTxt(x)));
+    const competences = !cvComp ? comp : [cvComp, compAbsentes.length && "Savoir-faire : " + compAbsentes.join(", "), !mixte && logAbsents.length && "Logiciels : " + logAbsents.join(", "), f.permis && !/permis|caces/.test(dejaDit) && "Permis et CACES : " + f.permis].filter(Boolean).join("\n");
     const langues = mixte ? "" : (f.langues || []).join(" · ") || bloc("langues");
     const exp = bloc("experience"), experiences = [exp, ...lignesJobs(f.jobs).filter((l) => !exp.includes(l))].filter(Boolean).join("\n");
     // la rubrique Projets du CV (le site fait en formation…) est gardée

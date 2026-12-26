@@ -1171,6 +1171,8 @@
     for (let l of String(texte || "").split(/\n+/)) {
       l = l.replace(/^\s*(urgent|[àa] pourvoir|recrutement|offre d['’]emploi|info|bonjour [àa] tous)\s*(?:[!:.]+|[\-–—]\s)\s*/i, ""); // « Urgent ! » n'est ni un poste ni une entreprise
       l = net(l.replace(/\s*[|\-–—]\s*(linkedin|indeed(\.\w+)?|welcome to the jungle|hellowork|apec|france travail)\s*$/i, ""));
+      // titre de page France Travail : « … (H/F) - 93 - BOBIGNY - 189ABCD » (département, ville, numéro d'offre)
+      l = net(l.replace(/\s+[-–—]\s+(\d{2,3}|2[AB])\s+[-–—]\s+[A-ZÀ-Ý0-9'’ .\-–—]+$/, "").replace(/\s+[-–—]\s+\d{3}[A-Z]{4}$/, ""));
       if (/^urgent$/i.test(l)) continue;
       l = net(l.replace(/^(regarde[sz]?|check( out)?|voici|tiens|d[ée]couvre[sz]?)\s+((ce|cette|this|l['’])\s*)?(poste|offre( d['’]emploi)?|job|annonce)\b/i, ""));
       if (!l) continue;
@@ -1199,6 +1201,21 @@
       return /\/(articles?|actualites?|news|blog)\//.test(p) || ((p === "/" || p === "") && !x.search && !x.hash);
     } catch { return false; }
   }
+  /* « Ce que tu ne veux pas » ou des horaires contraires à la fiche : dit en une ligne avant le « oui » */
+  function aPrevenir(o) {
+    const f = state.profil?.fiche || {}, t = " " + normTxt([o.titre, o.description].join(" ")).replace(/boites? de nuit|(pas|sans|aucune?)( de| d)?( travail)?( de)? nuits?/g, " ") + " ";
+    const VIDES = /^(travail|travailler|de|d|des|du|la|le|les|l|un|une|en|pas|jamais|sans|eviter|surtout|horaires?|postes?)$/;
+    const veux = String(f.eviter || "").replace(/\([^)]*\)?/g, " ").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => {
+      const m = normTxt(x).split(" ").filter((w) => w && !VIDES.test(w));
+      return m.join("").length >= 3 && t.includes(" " + m.join(" ") + " ");
+    });
+    const points = veux.map((x) => `« ${x} » (dans ce que tu ne veux pas)`), dit = normTxt(veux.join(" "));
+    const vise = normTxt([state.profil?.titre, ...(state.profil?.postes || [])].join(" "));
+    if (/ nuits? /.test(t) && !/nuit/.test(dit) && !/nuit/.test(vise)) points.push("des horaires de nuit");
+    if (f.faite && !f.tempsPartiel && / (temps partiel|mi temps) /.test(t) && !/partiel|mi temps/.test(dit)) points.push("un temps partiel, que ta fiche ne demande pas");
+    if (f.tempsPartiel && / temps (plein|complet) /.test(t)) points.push("un temps plein, alors que tu cherches un temps partiel");
+    return points.length ? "Attention, l'annonce parle de : " + points.join(" · ") + "." : "";
+  }
   /* Entreprise exclue : « Ne rien faire » d'abord ; on peut au plus préparer le dossier, rien n'est envoyé */
   function confirmerPartage(o, hote, cp, rate, douteux, exclue) {
     return new Promise((fin) => {
@@ -1211,6 +1228,7 @@
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
         ${o.titre || o.entreprise ? `<p style="margin:0 0 10px">${esc([o.titre, o.entreprise].filter(Boolean).join(" · "))}</p>` : ""}
+        ${aPrevenir(o) ? `<p class="tip warn-tip" role="alert" style="margin:0 0 10px">${esc(aPrevenir(o))}</p>` : ""}
         <p class="muted" style="margin:0 0 14px">Vérifie que c'est bien le site de l'entreprise ou d'un site d'emploi que tu connais. ${cp ? (window.jobelloAgentsValider && window.jobelloAgentsValider() ? "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ attend ton OK avant d'envoyer." : "Si tu dis oui, ton dossier se prépare puis ton agent Coach+ envoie la candidature.") : "Si tu dis oui, ton dossier se prépare dans Candidatures."}</p>
         <div class="row"><button type="button" class="primary" data-partage="oui">${douteux ? "Oui, c'est une offre" : cp ? "Oui, je postule" : "Oui, prépare mon dossier"}</button><button type="button" class="ghost" data-partage="non">Annuler</button></div>`, "partage");
       const ov = document.getElementById("overlay");

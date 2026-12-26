@@ -13,10 +13,15 @@
     acceptee: `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="#fff1dc"/><path d="M40 30h40v18a20 20 0 0 1-40 0z" fill="#e9b949"/><path d="M40 36H28a12 12 0 0 0 12 14M80 36h12a12 12 0 0 1-12 14" fill="none" stroke="#e9b949" stroke-width="5"/><rect x="54" y="66" width="12" height="14" fill="#c99a2e"/><rect x="42" y="80" width="36" height="10" rx="3" fill="#0d3a63"/></svg>`,
   };
 
+  // sans société connue : « l'employeur », avec sa majuscule en début de phrase
   function texte(type, c0, premier) {
+    const [titre, phrase] = texte0(type, c0, premier);
+    return [titre, phrase.charAt(0).toUpperCase() + phrase.slice(1)];
+  }
+  function texte0(type, c0, premier) {
     const minus = (x) => /^\p{Lu}\p{Ll}/u.test(x || "") ? x.charAt(0).toLowerCase() + x.slice(1) : x; // « comme commerciale terrain », pas « comme Commerciale terrain »
     const c = { ...c0, poste: /^offre partagée/i.test(c0.poste || "") ? "" : minus(String(c0.poste || "").trim()) }; // anciennes fiches sans poste
-    const e = c.entreprise || "la société";
+    const e = c.entreprise || "l'employeur";
     if (type === "acceptee") return ["Poste accepté !", `Félicitations : tu rejoins ${e}${c.poste ? " comme " + c.poste : ""}. Tout ce travail a payé.`];
     if (type === "offre") return [premier ? "Ta première offre !" : "Une offre !", `${e} veut te recruter${c.poste ? " pour le poste " + (/^[aeiouyàâéèêëîïôûh]/i.test(c.poste) ? "d'" : "de ") + c.poste : ""}. Prends le temps de bien répondre : Claude peut comparer le salaire au marché.`];
     // appel ou entretien déjà passé, noté après coup : ni « veut te rencontrer » ni « prépare-toi »

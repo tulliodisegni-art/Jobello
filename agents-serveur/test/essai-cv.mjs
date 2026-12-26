@@ -41,7 +41,11 @@ const CAS = [
   ["âge et célibataire sans enfant", "Ana Diaz", "Ana DIAZ\n56 ans – Célibataire sans enfant\nNationalité : Française\nPermis B – véhiculée\nana@mail.fr\nFORMATION\nBTS", ["Permis B – véhiculée", "ana@mail.fr"], ["56 ans", "Célibataire", "Nationalité"]],
   ["nationalité et bilingue", "Ana Diaz", "Ana Diaz\nNationalité : espagnole et française, bilingue\nana@mail.fr\nFORMATION\nBTS", ["ana@mail.fr", "BTS"], ["bilingue", "Nationalité"]],
   ["nom à particule, métier après le téléphone", "Jean de La Fontaine", "Jean DE LA FONTAINE\n06 12 34 56 78\njean@mail.fr\nAuteur\nEXPÉRIENCES\nFables", ["Jean DE LA FONTAINE", "06 12 34 56 78", "Auteur", "Fables"]],
-  ["ville après le métier sur la même ligne", "Emma Blanc", "Emma Blanc\nGraphiste · Nantes\nemma@mail.fr\nFORMATION\nBAC", ["Emma Blanc", "Nantes", "emma@mail.fr"], ["Graphiste"]],
+  ["ville après le métier sur la même ligne", "Emma Blanc", "Emma Blanc\nGraphiste · Nantes\nemma@mail.fr\nFORMATION\nBAC", ["Emma Blanc", "Graphiste · Nantes", "emma@mail.fr"]],
+  // revérification 14 : « Divers » dans la rubrique Expérience, et naissance sur une ou deux lignes
+  ["poste « Divers » dans l'expérience", "Eva Lune", "Eva Lune\neva@mail.fr\nEXPÉRIENCE\nDivers\n• Situation familiale des bénéficiaires : suivi\n• État civil : accueil du public", ["Situation familiale des bénéficiaires : suivi", "État civil : accueil du public"]],
+  ["« Naissance : » avec la date", "Luc Bon", "Luc Bon\nluc@mail.fr\nFORMATION\nCAP\nNaissance : 12/05/1980\nPermis B", ["CAP", "Permis B"], ["Naissance", "1980"]],
+  ["date de naissance à la ligne suivante", "Luc Bon", "Luc Bon\nluc@mail.fr\nDate de naissance\n12 mai 1980\nFORMATION\nCAP\nLOISIRS\nDate de naissance :\n12/05/1980\nVélo", ["luc@mail.fr", "CAP", "Vélo"], ["naissance", "1980"]],
 ];
 for (const [nom, fiche, cv, gardes, partis = []] of CAS) {
   state.profil = { nom: fiche };
@@ -56,6 +60,17 @@ for (const [nom, fiche, cv, gardes, partis = []] of CAS) {
 state.profil = { nom: "Clara Martin" };
 assert.equal(tailorCV("Clara MARTIN\nCHARGÉE DE COMMUNICATION\nclara@mail.fr\n" + EXP, T, P).split("\n")[1], T);
 for (const l of ["Montpellier", "Permis B", "Recherche une alternance"]) assert.ok(tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).includes(l), l);
+// revérification 14 : une ligne sous le nom qui n'est pas QUE un intitulé reste, et le titre adapté est ajouté
+for (const l of ["Graphiste, Nantes", "Vendeuse à Nantes", "Vendeuse, Permis B", "Infirmière (Toulouse)", "Quartier des Chartrons", "Secteur Grand Lyon", "Travailleur handicapé (RQTH)", "Meilleur ouvrier de France", "Fumeur non"]) {
+  const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
+  assert.ok(r.split("\n").includes(l), l + "\n" + r);
+  assert.ok(r.includes(T), l);
+}
+for (const l of ["Infirmière", "Assistante de direction", "Office assistant"]) assert.ok(!tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).split("\n").includes(l), l);
+/* Majuscules : sigles gardés, un seul mot non touché */
+const casseTitre = new Function("state", bloc("const CV_SIGLES", "/* Qui je suis, en une") + "return casseTitre;")(state);
+for (const [a, b] of [["CHU DE NICE", "CHU de Nice"], ["CHARGÉE DE COMMUNICATION", "Chargée de communication"], ["AGENT SNCF", "Agent SNCF"], ["AIDE-SOIGNANTE EN EHPAD", "Aide-soignante en EHPAD"],
+  ["DÉVELOPPEUR PHP", "Développeur PHP"], ["CHARGÉ DE MISSION RSE", "Chargé de mission RSE"], ["PDG", "PDG"], ["AESH", "AESH"], ["McDonald équipier", "McDonald équipier"]]) assert.equal(casseTitre(a), b, a);
 // PDF : la première réalisation n'est pas prise pour la société
 const { docBlocks } = new Function("normTxt", "state", bloc("const CV_RUB1", "/* Ce qu'on sait de la société") + bloc("const CV_ACTION", "function paperHTML(") + "return { docBlocks };")(normTxt, state);
 const styles = (role, l1) => docBlocks("Clara\nMétier\nEXPÉRIENCE PROFESSIONNELLE\n" + role + "\n" + l1 + "\nSuivi du budget", "cv").slice(-2).map((b) => b.k);
@@ -64,6 +79,11 @@ assert.deepEqual(styles("Vendeuse chez Fnac · 2015 - 2020", "Caisse et rayon"),
 assert.deepEqual(styles("Chargée de communication · 2015 - 2020", "Rédaction de communiqués"), ["li", "li"]);
 assert.deepEqual(styles("Chargée de communication · janvier 2015 - mars 2020", "Agence X, Lyon"), ["org", "li"]);
 assert.deepEqual(styles("Assistante · 2015 - 2020", "Société Générale"), ["org", "li"]);
+// revérification 14 : les 4 sociétés du rapport, et un nom commun sans majuscule propre
+assert.deepEqual(styles("Cuisinier - Chef de partie · 2015 - 2020", "Le Bistrot du Port, Nice"), ["org", "li"]);
+for (const soc of ["Aide à domicile du Var (ADMR)", "Entretien Services Plus", "Accueil et Vie"]) assert.deepEqual(styles("Aide à domicile - Auxiliaire de vie · 2015 - 2020", soc), ["org", "li"], soc);
+assert.deepEqual(styles("Chargée de communication · 2015 - 2020", "Communiqués de presse"), ["li", "li"]);
+assert.deepEqual(styles("Comptable - paie · 2015 - 2020", "Gestion du logiciel SAP"), ["li", "li"]);
 // le titre déjà écrit dans l'en-tête n'est pas répété
 state.profil = { nom: "Emma Blanc" };
 assert.equal(tailorCV("Emma Blanc\n" + T + "\nemma@mail.fr\n" + EXP, T, P).split(T).length, 2);
