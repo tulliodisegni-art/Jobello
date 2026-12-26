@@ -61,6 +61,7 @@ try {
   if (!process.env.SESSIONS_CLE && data && data.sessions) process.env.SESSIONS_CLE = data.sessions;
   if (!process.env.GOOGLE_CLIENT_ID && data && data.google_id) process.env.GOOGLE_CLIENT_ID = data.google_id;
   if (!process.env.GOOGLE_CLIENT_SECRET && data && data.google_secret) process.env.GOOGLE_CLIENT_SECRET = data.google_secret;
+  if (!process.env.JOOBLE_KEY && data && data.jooble) process.env.JOOBLE_KEY = data.jooble;
 } catch (e) { console.error("clés du coffre :", e.message || e); }
 
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
