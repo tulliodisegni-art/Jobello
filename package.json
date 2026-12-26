@@ -9,10 +9,12 @@
     "icones": "node scripts/make_app_assets.mjs && capacitor-assets generate --ios --android --assetPath assets --iconBackgroundColor \"#105179\" --iconBackgroundColorDark \"#105179\" --splashBackgroundColor \"#f4f8f7\" --splashBackgroundColorDark \"#0e191e\""
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "^8.0.1",
     "@capacitor/android": "^8.7.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.6",
     "@capacitor/core": "^8.7.1",
+    "@capacitor/device": "^8.0.4",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/inappbrowser": "^4.1.2",
     "@capacitor/ios": "^8.7.1",
