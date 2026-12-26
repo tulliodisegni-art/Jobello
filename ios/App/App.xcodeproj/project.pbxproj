@@ -23,6 +23,7 @@
 		B74B9090394B308BDF7F50EE /* Partage.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FBE5BD69F19FEC3F6B918930 /* Partage.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2040AFFA33D272D72E8003CE /* WidgetJobolino.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51514FD89CC7E67C6D58CF8 /* WidgetJobolino.swift */; };
 		90C21138E382C37D7D3906D9 /* WidgetAccueil.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F3AFD0D1F1A91105DAA23C07 /* WidgetAccueil.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1C0FFEE00000000000000A1 /* AgentPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE00000000000000A2 /* AgentPage.swift */; };
 		814B6B4DA3DC45489C271D57 /* WidgetPont.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DCD131BB754140D9DC9B4F /* WidgetPont.swift */; };
 /* End PBXBuildFile section */
 
@@ -79,6 +80,7 @@
 		170DEF0D5B97A62F61940DDD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E846E5DDA3B47A3211944269 /* WidgetAccueil.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WidgetAccueil.entitlements; sourceTree = "<group>"; };
 		F3AFD0D1F1A91105DAA23C07 /* WidgetAccueil.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WidgetAccueil.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1C0FFEE00000000000000A2 /* AgentPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPage.swift; sourceTree = "<group>"; };
 		A7DCD131BB754140D9DC9B4F /* WidgetPont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPont.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -144,6 +146,7 @@
 				A1C0FFEE0000000000000012 /* AppleConnexion.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A1C0FFEE00000000000000A2 /* AgentPage.swift */,
 				A7DCD131BB754140D9DC9B4F /* WidgetPont.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -322,6 +325,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
+				A1C0FFEE00000000000000A1 /* AgentPage.swift in Sources */,
 				814B6B4DA3DC45489C271D57 /* WidgetPont.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A1C0FFEE0000000000000011 /* AppleConnexion.swift in Sources */,

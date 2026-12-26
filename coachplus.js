@@ -62,8 +62,9 @@
   window.jobelloReglagesAgent = { lectureOn, envoisOn, chromeOn, chromeRelie: () => chromeRelie() };
   const chromeRelie = () => { const p = profilLu(); return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
   const chromeVu = () => chromeOn() && chromeRelie();
-  window.jobelloTexteNavigateur = () => (!chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
-  window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && chromeVu();
+  // dans l'appli (telephone.js), le téléphone peut aussi la faire
+  window.jobelloTexteNavigateur = () => (window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone);
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
     if (chromeRelie() || !chromeOn()) return "";

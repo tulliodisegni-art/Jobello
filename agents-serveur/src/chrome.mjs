@@ -4,6 +4,7 @@
 //
 //   POST /chrome/prendre  → au plus UNE candidature de CETTE personne (coachplus.prendre_chrome : verrou dans la base)
 //   POST /chrome/pas      → la page que voit l'extension → les actions de Claude (mêmes outils, même consigne), ou la fin
+// Les mêmes routes servent au téléphone (appli ouverte à l'écran, corps.client = "telephone", telephone.js).
 //
 // Ce que l'extension envoie n'est jamais cru sur parole : les garde-fous (site d'annonces, captcha, mot de passe, carte,
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
@@ -25,6 +26,8 @@ export function idsExtension(env = process.env) {
 }
 export const EXTENSION_IDS = idsExtension();
 const SESSION_MS = 20 * 60e3;
+// Les pages de l'appli des stores (Capacitor) : iPhone, puis Android. Le jeton du compte reste exigé.
+export const ORIGINES_APPLI = ["capacitor://localhost", "https://localhost"];
 // Le navigateur de la personne est connecté à ses comptes : jamais d'action sur sa messagerie, sa banque, ses impôts…
 const SITES_PERSONNELS = /(^|\.)(mail\.google\.com|accounts\.google\.com|drive\.google\.com|myaccount\.google\.com|outlook\.(live|office|office365)\.com|mail\.yahoo\.com|messagerie\.orange\.fr|paypal\.com|impots\.gouv\.fr|ameli\.fr|franceconnect\.gouv\.fr)$/i;
 const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank you for (your )?(application|applying)|successfully (applied|submitted)/i;
@@ -71,7 +74,7 @@ export function nettoyerPage(p) {
 export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {}, ids = EXTENSION_IDS }) {
   const sessions = new Map(); // envoi_id → la candidature en cours dans le Chrome de la personne
   const claude = () => client || (client = new Anthropic());
-  const origines = ids.map((id) => "chrome-extension://" + id);
+  const origines = [...ids.map((id) => "chrome-extension://" + id), ...ORIGINES_APPLI];
   const entetesDe = (origine) => ({ "Access-Control-Allow-Origin": origine || origines[0], "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600", vary: "origin" });
   const perimer = () => { for (const [id, s] of sessions) if (Date.now() - s.vu > SESSION_MS) sessions.delete(id); };
 
@@ -85,8 +88,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (resultat === "annulee") patch = s.encoreEnCours ? misEnPause(maintenant, "valide") : {};
     else if (resultat === "attente") patch = { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: maintenant, par: "" } };
     else if (ok) {
-      patch = { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+ (ton Chrome)", par: "" } };
-      histo = "Candidature envoyée par ton agent Coach+ depuis ton Chrome";
+      patch = { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+ (" + s.ou + ")", par: "" } };
+      histo = "Candidature envoyée par ton agent Coach+ depuis " + s.ou;
     } else {
       if (s.risque && ["site", "toi"].includes(action)) { action = "site"; raison = "À vérifier par toi : l'agent a cliqué, ta candidature est peut-être déjà partie. " + raison; }
       const parToi = action === "toi";
@@ -95,7 +98,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     }
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
-    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true }, cout_usd: usd } });
+    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
     if (error) console.error(`[${s.id}] chrome finir :`, error.message);
     if (resultat !== "envoyee" && resultat !== "annulee" && resultat !== "attente") await s.dir.ligne("Arrêt : " + raison);
     if (ok) await s.dir.ligne("Candidature envoyée ✓");
@@ -104,7 +107,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     return { fin: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison } };
   }
 
-  async function prendre(owner) {
+  async function prendre(owner, tel) {
     perimer();
     if ([...sessions.values()].some((s) => s.owner === owner && Date.now() - s.vu < 2 * 60e3)) return { rien: true };
     // « Mes automatismes » : agent dans Chrome éteint (ou profil illisible) : on ne prend rien
@@ -116,7 +119,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (job.owner !== owner) throw new Error("prendre_chrome : propriétaire inattendu");
     const { envoi_id, path, data: c } = job, candId = path.split("/")[1];
     const dir = directeur(sb, owner, candId, c);
-    const s = { id: envoi_id, owner, path, candId, c, dir, debut: Date.now(), vu: Date.now(), etapes: 0, parModele: {}, fait: [], attente: [], modele: MODELE_RAPIDE, monte: MODELE_RAPIDE === MODELE, echecs: 0, vides: 0, rempli: false, risque: false, refusConfirmation: 0, enCours: false, lien: "", page: "" };
+    const s = { tel, ou: tel ? "ton téléphone" : "ton Chrome", id: envoi_id, owner, path, candId, c, dir, debut: Date.now(), vu: Date.now(), etapes: 0, parModele: {}, fait: [], attente: [], modele: MODELE_RAPIDE, monte: MODELE_RAPIDE === MODELE, echecs: 0, vides: 0, rempli: false, risque: false, refusConfirmation: 0, enCours: false, lien: "", page: "" };
     const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
     if (!controle) return { rien: true };
     const arreter = async (action, raison, page) => { await finir(s, "bloquee", action, raison, { page }); return { rien: true }; };
@@ -133,8 +136,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     s.fichiers = fichiers;
     s.tache = tacheDe({ poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
     sessions.set(envoi_id, s);
-    await dir.ligne("J'ouvre l'offre dans ton Chrome");
-    console.log(`[${envoi_id}] chrome : ${c.entreprise} · ${c.poste}`);
+    await dir.ligne("J'ouvre l'offre " + (tel ? "sur ton téléphone" : "dans ton Chrome"));
+    console.log(`[${envoi_id}] ${tel ? "téléphone" : "chrome"} : ${c.entreprise} · ${c.poste}`);
     return { envoiId: envoi_id, url: lien, entreprise: c.entreprise || "", poste: c.poste || "" };
   }
 
@@ -154,11 +157,21 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     return true;
   }
 
+  // La personne a pris la main, ou a fermé l'onglet (la page sur téléphone, ou quitté l'appli). Sinon null.
+  function fermeture(s, corps) {
+    // prise en main : jamais remise à un autre navigateur, c'est la personne qui finit (ou relance)
+    if (corps.main) return finir(s, "bloquee", "site", "Tu as pris la main sur le site : finis toi-même, ou relance l'agent.");
+    // fermé : la candidature retourne attendre (sauf si un clic a pu l'envoyer)
+    const quoi = s.tel ? "La page" : "L'onglet";
+    if (corps.abandon) return finir(s, s.risque ? "bloquee" : "attente", s.risque ? "site" : "navigateur", s.risque ? quoi + " a été fermé" + (s.tel ? "e." : ".") : "Fermé.");
+    return null;
+  }
+
   async function pas(s, corps) {
     noterResultats(s, corps.resultats);
-    // l'onglet a été fermé par la personne : la candidature retourne attendre (sauf si un clic a pu l'envoyer)
-    if (corps.abandon) return finir(s, s.risque ? "bloquee" : "attente", s.risque ? "site" : "navigateur", s.risque ? "L'onglet a été fermé." : "Onglet fermé.");
-    if (corps.erreur) return finir(s, "bloquee", "site", "La page ne s'ouvre pas dans ton Chrome.");
+    const arret = fermeture(s, corps);
+    if (arret) return arret;
+    if (corps.erreur) return finir(s, "bloquee", "site", "La page ne s'ouvre pas " + (s.tel ? "sur ton téléphone." : "dans ton Chrome."));
     const { data, error } = await lireEnvoi(sb, s.owner, s.path);
     if ((await lireArret(sb, s.owner)) || (!error && travailCoupe(data, s.c.envoi.debut))) { s.encoreEnCours = data?.statut === "en_cours"; return finir(s, "annulee", "aucune", "Envoi annulé par la personne."); }
 
@@ -188,6 +201,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
         r = await appelAgent(claude(), { modele: s.modele, systeme: SYSTEME_CHROME, tache: s.tache, texte: `Actions déjà faites :\n${s.fait.length ? s.fait.slice(-40).join("\n") : "aucune"}\n\nPage actuelle (étape ${s.etapes}/${MAX_ETAPES}) :\n${decrirePage(page.cadres.length ? page : { ...page, cadres: [{ url: page.url, titres: [], texte: "", elements: [] }] })}` });
       } catch (e) { s.fait.push(`(erreur passagère de Claude : ${String(e.message || e).slice(0, 80)})`); return { actions: [] }; }
       compter(s.parModele, s.modele, r.usage);
+      // arrêt arrivé pendant que Claude réfléchissait : plus aucune action, aucun clic noté
+      if (s.stop) return fermeture(s, s.stop);
       if (r.stop_reason === "refusal") { if (monter(s, "Page refusée par le petit agent")) continue; return finir(s, "bloquee", "site", "L'agent n'a pas pu traiter cette page."); }
       const demandes = r.content.filter((b) => b.type === "tool_use");
       if (!demandes.length) { s.fait.push("(aucune action proposée : choisis une action ou termine)"); if (++s.vides >= 2) monter(s, "Le petit agent ne sait pas quoi faire"); return { actions: [] }; }
@@ -241,13 +256,22 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     actif();
     let corps;
     try { corps = await lireCorps(req, 700_000); } catch { return json(res, 400, { ok: false }); }
-    if (req.url === "/chrome/prendre") return json(res, 200, await prendre(owner));
+    if (req.url === "/chrome/prendre") return json(res, 200, await prendre(owner, corps.client === "telephone"));
     const s = sessions.get(corps.envoiId);
     if (!s) return json(res, 410, { ok: false });
     if (s.owner !== owner) return json(res, 403, { ok: false });
-    if (s.enCours) return json(res, 409, { ok: false });
+    if (s.enCours) {
+      // « j'arrête » pendant un pas : retenu, appliqué dès que ce pas revient
+      if (!corps.abandon && !corps.main) return json(res, 409, { ok: false });
+      s.stop ||= { abandon: corps.abandon, main: corps.main };
+      return json(res, 200, { ok: true });
+    }
     s.enCours = true; s.vu = Date.now();
-    try { return json(res, 200, await pas(s, corps)); }
+    try {
+      let r = await pas(s, corps);
+      if (s.stop && sessions.has(s.id)) r = await fermeture(s, s.stop);
+      return json(res, 200, r);
+    }
     finally { s.enCours = false; s.vu = Date.now(); actif(); }
   }
 

@@ -654,12 +654,21 @@
   const arreterHTML = () => window.jobelloCoachPlus?.() && window.jobelloArreterAgent && !window.jobelloAgentArrete?.() ? `<div><button type="button" class="ghost small danger" data-dv="arreter-agent" style="margin:0 0 10px">Arrêter mon agent</button></div>` : "";
   // aucun CV : des dossiers attendent et rien ne part : on le dit, avec le bouton
   const cvHTML = () => window.jobelloSansCv && window.jobelloSansCv() && (state.cands.some((c) => c.statut === "a_envoyer" && !(c.envoi && c.envoi.statut) && !c.cv && !c.cvAdapte && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop") || (window.jobelloEnPreparation?.() || []).length) ? `<div class="tl-stop"><div class="t">Il manque ton CV</div><p>Ajoute-le, tes candidatures partiront.</p><button type="button" data-dv="cv">Ajouter mon CV</button></div>` : "";
+  /* 26/12/2026 : l'ordinateur ne donne plus signe de vie depuis 10 minutes : la candidature qui l'attend (ou restée en
+     plan depuis 15 minutes) peut être faite par ce téléphone, sur un toucher (telephone.js, appli seulement). */
+  const ordiLa = () => { const p = state.profil || {}; return p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 10 * 60e3; };
+  const pourTelephone = (x) => !x.file && !x.dc && !x.prep && x.c.statut === "a_envoyer" && (auNavigateur(x) || (x.e.statut === "en_cours" && x.e.par === "chrome" && ago(x.e.debut) > 15 * 60e3));
+  const telephoneHTML = (L) => {
+    const T = window.jobelloTelephone;
+    if (!T || T.enCours() || ordiLa() || window.jobelloAgentArrete?.() || !L.some(pourTelephone)) return "";
+    return `<div class="tl-stop jb-ici"><div class="t">Attend ton ordinateur ou ton téléphone</div><p>Garde Jobolino ouvert pendant que ton agent remplit le formulaire.</p><button type="button" data-dv="sur-telephone">La faire maintenant sur ce téléphone</button></div>`;
+  };
   function telListe(L, lancer) {
     const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(reprise), mc = L.filter(deCote), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
     const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`, pz.length && `${pz.length} en pause`, mc.length && `${mc.length} mis de côté`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
-      <div class="tl-scroll">${arretHTML()}${arreterHTML()}${cvHTML()}${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("En pause", pz)}${sec("Mis de côté", mc)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+      <div class="tl-scroll">${arretHTML()}${arreterHTML()}${cvHTML()}${accordHTML(L)}${telephoneHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("En pause", pz)}${sec("Mis de côté", mc)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
   }
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
@@ -682,7 +691,7 @@
     const retour = L.length > 1 ? `<button type="button" class="ghost dv-back" data-dv="bureau">‹ Tous</button>` : "";
     return `<div class="dv-top">${retour}${pillHTML([x])}<span style="flex:1"></span><button type="button" class="ghost" data-dv="close">Fermer</button></div><h2 class="tl-h">${E(x.c.entreprise || "Offre")}</h2>
       <div class="tl-sub">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}${tm ? " · " + tm : ""}</div>
-      <div class="tl-scroll">${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : attendChrome(x) ? E(window.jobelloTexteNavigateur()) : "Pas encore commencée"}</span></div>
+      <div class="tl-scroll">${telephoneHTML([x])}${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : attendChrome(x) ? E(window.jobelloTexteNavigateur()) : "Pas encore commencée"}</span></div>
       <div class="tl-seg">${O.map(([k, l]) => `<button type="button" class="${onglet === k ? "on" : ""}" data-dv="onglet" data-o="${k}">${E(l)}</button>`).join("")}</div>
       <div class="tl-view">${vueH}</div>
       <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div></div>`;
@@ -732,7 +741,7 @@
       const vieux = (i) => enPause(i) || (etatOf(i) === "ok" && ago(i.e.fin) > FINI_MS);
       const lignes = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
       const reste = lignes("Envoyées", L.filter((i) => vieux(i) && !enPause(i))) + lignes("En pause", L.filter(reprise)) + lignes("Mis de côté", L.filter(deCote));
-      ov.innerHTML = head + arretHTML() + cvHTML() + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L.filter((i) => !vieux(i)), L) + (reste ? `<div>${reste}</div>` : "") + `<div class="dv-foot">${lancer}</div>`;
+      ov.innerHTML = head + arretHTML() + cvHTML() + accordHTML(L) + telephoneHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L.filter((i) => !vieux(i)), L) + (reste ? `<div>${reste}</div>` : "") + `<div class="dv-foot">${lancer}</div>`;
       const w = ov.querySelector(".bu-wall"); if (w) w.scrollTop = yW; ov.scrollTop = yO;
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
@@ -818,6 +827,7 @@
     if (a === "accord") { window.jobelloReprendreGardees?.(true); return; }
     if (a === "arreter-agent") { if (window.jbTropTot?.("arreter")) return; return Promise.resolve(window.jobelloArreterAgent?.()).then(() => draw()); }
     if (a === "relancer-agent") { closeDirect(); window.jobelloRelancerAgent?.(); return; }
+    if (a === "sur-telephone") { window.jobelloTelephone?.lancer(); return; }
     if (a === "feuille-x") return fermerFeuille();
     if (a === "main") { const id = s.dataset.id; fermerFeuille(); const x = items().find((i) => i.id === id), m = x && mainOf(x); if (window.jobelloPrendsLaMain && m) window.jobelloPrendsLaMain(id, { main: m, entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); else { try { toast(m ? "Mets l'appli à jour pour faire l'étape toi-même." : "La page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); } catch {} } return; }
     if (a === "fiche") { fermerFeuille(); closeDirect(); try { openCand(s.dataset.id); } catch {} return; }
