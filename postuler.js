@@ -148,7 +148,7 @@
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
-    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}), ...(o.contact ? { contact: o.contact } : {}) };
+    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}), ...(o.contact ? { contact: o.contact } : {}), ...(o.socConfirmee ? { socConfirmee: true } : {}) };
   }
   /* Langue de la candidature : "" = Claude choisit d'après le site (anglais si le site ou l'annonce est en anglais), "fr", "en" */
   const LANGS = [["", "Auto"], ["fr", "🇫🇷 Français"], ["en", "🇬🇧 English"]];
@@ -274,7 +274,7 @@
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
   // enTri (25/12/2026, 4e passe) : noté pendant le tri ; « pris » par cet appareil, les autres attendent la fin du tri
-  const noterGardees = (liste, sansEnvoi, enTri) => (accepter(liste.map((o) => o?.url)), ((le) => ecrireGardees((L) => { for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) { delete deja.sansEnvoi; deja.ouiLe = le; } if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : { ouiLe: le }), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } }))(new Date().toISOString())); // heure du geste, pas de l'écriture
+  const noterGardees = (liste, sansEnvoi, enTri) => (accepter(liste.map((o) => o?.url)), ((le) => ecrireGardees((L) => { for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) { delete deja.sansEnvoi; deja.ouiLe = le; } if (o.langue) deja.langue = o.langue; if (o.socConfirmee) deja.offre = offreOf(o); continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : { ouiLe: le }), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } }))(new Date().toISOString())); // heure du geste, pas de l'écriture
   // « ↶ » ou « Plus tard » : l'offre notée pendant le tri est retirée, elle reviendra dans les offres
   const oublierGardees = (liste) => ecrireGardees((L) => { for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && aFaire(g)); if (i >= 0) L.splice(i, 1); enPrep.delete(o.url); } });
   /* 25/12/2026 4e passe (tour 8) : agent arrêté, « Tout arrêter », pause ou accord retiré : toute offre gardée pas encore
@@ -1295,7 +1295,7 @@
       const ov = document.getElementById("overlay");
       const clic = (e) => { const b = e.target.closest("[data-partage]"); if (!b) return; clearInterval(veille);
         // ce que la personne confirme (ou corrige) est ce qui est enregistré
-        if (b.dataset.partage === "oui") for (const [id, k] of [["pa-titre", "titre"], ["pa-soc", "entreprise"]]) { const c = ov.querySelector("#" + id); if (c) o[k] = c.value.replace(/\s+/g, " ").trim(); } ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
+        if (b.dataset.partage === "oui") for (const [id, k] of [["pa-titre", "titre"], ["pa-soc", "entreprise"]]) { const c = ov.querySelector("#" + id); if (c) { o[k] = c.value.replace(/\s+/g, " ").trim(); if (k === "entreprise") o.socConfirmee = true; } } ov.removeEventListener("click", clic, true); e.stopPropagation(); closeSheet(); fin(b.dataset.partage === "oui"); };
       ov.addEventListener("click", clic, true);
       const veille = setInterval(() => { if (ov.hidden || !ov.querySelector("[data-partage]")) { clearInterval(veille); ov.removeEventListener("click", clic, true); fin(ov.hidden ? false : null); } }, 500); // null : remplacée par une autre fenêtre, pas de réponse
     });

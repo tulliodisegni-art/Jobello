@@ -7275,7 +7275,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     const plat = siteEmploi(o);
     const c = Object.assign(blankCand(), {
       // inconnu = vide : « Offre partagée » ne doit jamais se retrouver dans un message
-      poste: o.titre || String(r.poste || "").trim().slice(0, 120), contact: o.contact || "", entreprise: o.entreprise || String(r.entreprise || "").trim().slice(0, 80), ville: o.ville || r.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
+      poste: o.titre || String(r.poste || "").trim().slice(0, 120), contact: o.contact || "", entreprise: o.entreprise || (o.socConfirmee ? "" : String(r.entreprise || "").trim().slice(0, 80)), ville: o.ville || r.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: nonLue ? "" : String(r.resume || ""), motsCles: nonLue ? [] : (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       // sans l'annonce : ni note ni résumé inventés, et rien ne part tout seul
@@ -7843,7 +7843,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "chrome-copy" || act === "chrome-see") { const txt = chromePrompt(editing, $("#ch-stop")?.checked !== false), ta = $("#ch-prompt"); ta.value = txt; if (act === "chrome-see") { ta.hidden = !ta.hidden; return; } markLancee(editing); return copyText(txt, ta, t, "Consigne copiée : colle-la dans Claude, dans Chrome"); }
     if (act === "ap-sent") { // 25/12/2026 (4e passe) : un double appui n'écrit qu'une fois
       const c = editing; if (apEnCours === c.id || (c.statut === "envoyee" && c.dateEnvoi)) return; apEnCours = c.id;
-      const avant = { statut: c.statut, dateEnvoi: c.dateEnvoi, prochaineRelance: c.prochaineRelance, historique: c.historique };
+      const avant = { statut: c.statut, dateEnvoi: c.dateEnvoi, prochaineRelance: c.prochaineRelance, historique: c.historique, envoi: c.envoi ? JSON.parse(JSON.stringify(c.envoi)) : c.envoi };
       c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique = [...c.historique, { date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }];
       try { if (await saveCand(c)) { toastAnnuler("Envoyée. Je te rappelle de relancer dans 7 jours.", async () => {
         const x = editing?.id === c.id ? editing : state.cands.find((y) => y.id === c.id); if (!x) return;
