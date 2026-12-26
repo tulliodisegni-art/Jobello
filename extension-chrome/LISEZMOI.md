@@ -27,15 +27,16 @@ Deux choses, pour les gens qui ont un ordinateur :
 
 ## Avant de l'utiliser
 Base Jobolino : lancer `supabase/agent-chrome.sql`, puis redéployer le serveur des agents.
-Le serveur n'accepte que l'identifiant d'extension `ddoahnegfdahekkbjlfjdfnbaljgdmge` (variable `EXTENSION_ID`).
+Le serveur n'accepte que l'identifiant d'extension `ddoahnegfdahekkbjlfjdfnbaljgdmge` (variable `EXTENSION_IDS`, liste séparée par des virgules).
 
 ## Essayer sans le Chrome Web Store
 1. `chrome://extensions` → activer « Mode développeur » (en haut à droite).
 2. « Charger l'extension non empaquetée » → choisir ce dossier `extension-chrome`.
 3. Épingler l'icône Jobolino (pièce de puzzle → épingle).
-Une extension non empaquetée a un autre identifiant : mettre `EXTENSION_ID` sur un serveur d'essai.
+Une extension non empaquetée a un autre identifiant : mettre son identifiant dans `EXTENSION_IDS` sur un serveur d'essai.
 
 ## Publier (pas fait)
 Compte développeur Chrome Web Store : 5 $ une fois (prix annoncé par Google, vérifier à la caisse), validation
 en 2 étapes du compte Google, puis fiche (captures, politique de confidentialité : confidentialite.html).
-Ensuite, mettre l'adresse de la fiche dans `LIEN_EXTENSION` (coachplus.js).
+Ensuite, mettre l'adresse de la fiche dans `LIEN_EXTENSION` (coachplus.js) et ajouter l'identifiant de la boutique à
+`EXTENSION_IDS` sur le serveur (`ddoahnegfdahekkbjlfjdfnbaljgdmge,<id de la boutique>`), sinon il la refuse.

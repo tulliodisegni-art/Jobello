@@ -185,7 +185,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   const voir = () => { const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
   await direct("J'ouvre l'offre");
   suivreStatuts(nav.context);
-  try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas.", lien, true); }
+  try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
   voir();
 
@@ -224,7 +224,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
         if (x.resultat === "bloquee" && ["site", "question", "case"].includes(x.action) && monter("Le petit agent s'est arrêté (" + x.raison + ")")) break;
         if (x.resultat === "bloquee" && await prendreLaMain(x.action, x.raison)) break;
         if (x.resultat === "envoyee") await direct("Candidature envoyée ✓");
-        return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.raison, undefined, x.resultat === "bloquee" && x.action === "site");
+        return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.raison);
       }
       if (a.input.journal) await direct(a.input.journal);
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »

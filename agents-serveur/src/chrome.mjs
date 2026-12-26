@@ -16,9 +16,14 @@ import { proprietaire, lireCorps } from "./main.mjs";
 import { lireArret, lireEnvoi, travailCoupe } from "./arret.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { consignesPerso } from "./chercheur.mjs";
-import { lienSansPartenaire } from "./site-employeur.mjs";
+import { lienSansPartenaire, pagesConnues } from "./site-employeur.mjs";
 
-export const EXTENSION_ID = process.env.EXTENSION_ID || "ddoahnegfdahekkbjlfjdfnbaljgdmge";
+// Extensions acceptées : EXTENSION_IDS (liste séparée par des virgules), plus l'ancienne EXTENSION_ID si elle est mise.
+export function idsExtension(env = process.env) {
+  const L = [...String(env.EXTENSION_IDS || "").split(","), env.EXTENSION_ID || ""].map((x) => x.trim()).filter(Boolean);
+  return L.length ? [...new Set(L)] : ["ddoahnegfdahekkbjlfjdfnbaljgdmge"];
+}
+export const EXTENSION_IDS = idsExtension();
 const SESSION_MS = 20 * 60e3;
 // Le navigateur de la personne est connecté à ses comptes : jamais d'action sur sa messagerie, sa banque, ses impôts…
 const SITES_PERSONNELS = /(^|\.)(mail\.google\.com|accounts\.google\.com|drive\.google\.com|myaccount\.google\.com|outlook\.(live|office|office365)\.com|mail\.yahoo\.com|messagerie\.orange\.fr|paypal\.com|impots\.gouv\.fr|ameli\.fr|franceconnect\.gouv\.fr)$/i;
@@ -26,6 +31,16 @@ const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|m
 
 const hote = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/\.+$/, ""); } catch { return ""; } };
 const urlSure = (u) => /^https:\/\//i.test(u || "") && !adresseInterne(u);
+
+// Le navigateur de la personne ne va que chez l'employeur : le domaine de départ, son site carrière connu, ou un hébergeur
+// de candidatures. « Domaine » = les deux derniers morceaux du nom (trois pour « co.uk », « gouv.fr »…).
+export function domaine(u) {
+  const L = hote(u).split(".");
+  const n = L.at(-1).length === 2 && /^(co|com|org|net|gov|edu|ac|gouv|asso|nom|tm|or|ne)$/.test(L.at(-2) || "") ? 3 : 2;
+  return /^[0-9.]+$/.test(hote(u)) ? hote(u) : L.slice(-n).join(".");
+}
+const HEBERGEURS = new Set(("myworkdayjobs.com workday.com greenhouse.io lever.co smartrecruiters.com taleo.net successfactors.com successfactors.eu sapsf.com sapsf.eu "
+  + "icims.com teamtailor.com workable.com recruitee.com personio.de personio.com jobvite.com oraclecloud.com softgarden.io welcomekit.co flatchr.io cornerstoneondemand.com csod.com taleez.com").split(" "));
 
 /** Le serveur a été refusé et rien n'a pu partir : la candidature peut attendre le Chrome de la personne. Sinon null. */
 export function attenteNavigateur(res, lien) {
@@ -53,11 +68,11 @@ export function nettoyerPage(p) {
   };
 }
 
-export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {} }) {
+export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {}, ids = EXTENSION_IDS }) {
   const sessions = new Map(); // envoi_id → la candidature en cours dans le Chrome de la personne
   const claude = () => client || (client = new Anthropic());
-  const entetes = { "Access-Control-Allow-Origin": "chrome-extension://" + EXTENSION_ID, "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600", vary: "origin" };
-  const json = (res, code, o) => res.writeHead(code, { ...entetes, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
+  const origines = ids.map((id) => "chrome-extension://" + id);
+  const entetesDe = (origine) => ({ "Access-Control-Allow-Origin": origine || origines[0], "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Max-Age": "600", vary: "origin" });
   const perimer = () => { for (const [id, s] of sessions) if (Date.now() - s.vu > SESSION_MS) sessions.delete(id); };
 
   /** Fin : la fiche, l'écran « En direct » et le coût (coachplus.envois), comme le serveur. */
@@ -106,6 +121,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     const cibles = ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
     const lien = lienSansPartenaire(c, cibles);
     s.lien = lien;
+    s.domaines = new Set([lien, ...pagesConnues(c.entreprise, cibles)].map(domaine).filter(Boolean));
     if (siteDAnnonces(lien)) return arreter("toi", pasSurAnnonces(c, nomSiteDAnnonces(lien), "L'offre est sur un site d'annonces."), lien);
     if (!urlSure(lien)) return arreter("main", "Le lien de l'offre n'est pas une adresse sûre.", lien);
     const fichiers = {};
@@ -149,6 +165,10 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (annonce) return finir(s, "bloquee", "toi", pasSurAnnonces(s.c, nomSiteDAnnonces(annonce), "La candidature renvoie vers " + nomSiteDAnnonces(annonce) + "."), { page: s.lien });
     if (!urlSure(page.url)) return finir(s, "bloquee", "site", "La page n'est pas une adresse sûre.", { page: s.lien });
     if (SITES_PERSONNELS.test(hote(page.url))) return finir(s, "bloquee", "site", "La page mène à un de tes comptes personnels : l'agent n'y touche pas.", { page: s.lien });
+    const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
+    if (!autorise(page.url)) return finir(s, "bloquee", "toi", "La candidature mène à un autre site (" + hote(page.url) + ") : l'agent n'y va pas, à toi de finir.", { page: s.lien });
+    // un cadre venu d'un autre domaine n'est ni lu par Claude ni rempli
+    page.cadres = page.cadres.filter((c, i) => !i || autorise(c.url));
     if (signaux.captcha) return finir(s, "bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir.");
     const champs = signaux.champsSensibles || {};
     if (champs.carte) return finir(s, "bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
@@ -208,7 +228,9 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
 
   async function route(req, res) {
     const origine = req.headers.origin;
-    if (origine && origine !== entetes["Access-Control-Allow-Origin"]) { res.writeHead(403).end(); return; }
+    if (origine && !origines.includes(origine)) { res.writeHead(403).end(); return; }
+    const entetes = entetesDe(origine);
+    const json = (r, code, o) => r.writeHead(code, { ...entetes, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(o));
     if (req.method === "OPTIONS") { res.writeHead(204, entetes).end(); return; }
     if (req.method !== "POST" || !["/chrome/prendre", "/chrome/pas"].includes(req.url)) { res.writeHead(404, entetes).end(); return; }
     const owner = await proprietaire(sb, req);

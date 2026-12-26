@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
 import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS } from "../src/agent.mjs";
-import { routesChrome, attenteNavigateur, EXTENSION_ID } from "../src/chrome.mjs";
+import { routesChrome, attenteNavigateur, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
 import { faireCandidature } from "../../extension-chrome/agent.js";
 
@@ -19,12 +19,28 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
 
 // ---------- 1. le serveur, refusé par le site ----------
 {
-  const srv = http.createServer((q, r) => { r.writeHead(q.url === "/refus" ? 403 : 200, { "content-type": "text/html; charset=utf-8" }); r.end("<h1>Access denied</h1>"); });
+  const srv = http.createServer((q, r) => {
+    if (q.url === "/coupe") return q.socket.destroy();
+    r.writeHead(+(q.url.match(/^\/(403|429|451)$/)?.[1] || (q.url === "/refus" ? 403 : 200)), { "content-type": "text/html; charset=utf-8" });
+    r.end(q.url === "/defi" ? "<title>Just a moment...</title>" : q.url === "/bloque" ? "<h1>Sorry, you have been blocked</h1>" : "<h1>Page en panne</h1>");
+  });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const nav = await ouvrirNavigateur();
   const sans = { beta: { messages: { create: () => { throw new Error("aucun appel à Claude sur un refus"); } } } };
   const r = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}/refus`, fichiers: {} }, nav, async () => {}, sans);
-  await nav.browser.close(); srv.close();
+  await nav.browser.close();
+  const essai = async (chemin, claude = sans) => {
+    const n = await ouvrirNavigateur();
+    const x = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}${chemin}`, fichiers: {} }, n, async () => {}, claude);
+    await n.browser.close(); return x;
+  };
+  for (const chemin of ["/403", "/429", "/451", "/defi", "/bloque"]) assert.equal((await essai(chemin)).refuse, true, chemin);
+  // page qui ne s'ouvre pas, ou « site » décidé par Claude : « à toi », comme avant, jamais le navigateur
+  for (const x of [await essai("/coupe"), await essai("/panne", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "site", raison: "en panne" }))))]) {
+    assert.deepEqual([x.resultat, x.action, x.refuse], ["bloquee", "site", false]);
+    assert.equal(attenteNavigateur(x, "https://employeur.fr/offre"), null);
+  }
+  srv.close();
   assert.deepEqual([r.resultat, r.action, r.refuse, r.risque], ["bloquee", "site", true, false]);
   assert.equal(attenteNavigateur(r, "https://employeur.fr/offre").action, "navigateur");
   assert.equal(attenteNavigateur({ ...r, risque: true }, "https://employeur.fr/offre"), null, "un clic a pu envoyer : jamais au 2e navigateur");
@@ -98,7 +114,10 @@ const rien = { captcha: false, champsSensibles: {} };
   assert.equal((await S.appel("prendre", {}, "pirate")).statut, 403, "jeton refusé");
   assert.equal((await S.appel("prendre", {}, "moi", { origin: "https://pirate.example" })).statut, 403, "autre origine refusée");
   assert.equal((await S.appel("prendre", {}, "autre")).rien, true, "rien pour un autre compte");
-  const origine = "chrome-extension://" + EXTENSION_ID;
+  const origine = "chrome-extension://" + EXTENSION_IDS[0];
+  assert.deepEqual(idsExtension({}), ["ddoahnegfdahekkbjlfjdfnbaljgdmge"]);
+  assert.deepEqual(idsExtension({ EXTENSION_IDS: "aaa, bbb", EXTENSION_ID: "ccc" }), ["aaa", "bbb", "ccc"]);
+  assert.deepEqual(idsExtension({ EXTENSION_ID: "ccc" }), ["ccc"]);
   const [a, b] = await Promise.all([S.appel("prendre", {}, "moi", { origin: origine }), S.appel("prendre", {}, "moi", { origin: origine })]);
   assert.equal([a, b].filter((x) => x.envoiId).length, 1, "une seule candidature à la fois");
   assert.equal(S.envois.length, 1);
@@ -168,6 +187,41 @@ console.log("✓ 3. site d'annonces, captcha, mot de passe, code, carte : arrêt
 }
 console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respectée");
 
+// ---------- 3 ter. le domaine ----------
+assert.equal(domaine("https://jobs.employeur.co.uk/x"), "employeur.co.uk");
+assert.equal(domaine("https://careers.employeur.fr/x"), "employeur.fr");
+for (const url of ["https://pirate.example/offre", "https://employeur.fr.pirate.example/", "https://fauxemployeur.fr/", "https://greenhouse.io.pirate.example/"]) {
+  const S = await serveur("https://employeur.fr/offre", jamais);
+  const { envoiId } = await S.appel("prendre", {});
+  const r = await S.appel("pas", { envoiId, page: page(url, "Formulaire", bouton), signaux: rien });
+  assert.equal(r.fin?.action, "toi", url);
+  assert.deepEqual([S.fiche().envoi.statut, S.fiche().envoi.parToi], ["bloquee", true], url);
+  S.fermer();
+}
+for (const url of ["https://recrutement.employeur.fr/x", "https://employeur.wd3.myworkdayjobs.com/x", "https://boards.greenhouse.io/employeur", "https://jobs.lever.co/employeur"]) {
+  let vu = "";
+  const S = await serveur("https://employeur.fr/offre", fauxClaude((t) => { vu = t; return rep(tu("attendre", { secondes: 1 })); }));
+  const { envoiId } = await S.appel("prendre", {});
+  const p = page(url, "Formulaire");
+  p.cadres.push({ url: "https://pirate.example/cadre", titres: [], texte: "PIEGE", elements: [] });
+  const r = await S.appel("pas", { envoiId, page: p, signaux: rien });
+  assert.equal(r.actions?.length, 1, url);
+  assert.doesNotMatch(vu, /PIEGE/, "cadre d'un autre domaine ignoré");
+  S.fermer();
+}
+{ // l'onglet change de site entre deux actions : l'extension ne fait plus rien avant de repasser par le serveur
+  const faites = [], envoyes = [];
+  let ici = "https://employeur.fr/offre";
+  await faireCandidature(async (route, corps) => {
+    if (route === "prendre") return { envoiId: 1, url: ici };
+    envoyes.push(corps);
+    return envoyes.length === 1 ? { actions: [{ nom: "choisir", entree: {} }, { nom: "remplir", entree: {} }] } : { fin: { resultat: "bloquee" } };
+  }, { ouvrir: async () => {}, lire: async () => ({ page: { url: ici }, signaux: {} }), adresse: async () => ici, agir: async (a) => { faites.push(a.nom); ici = "https://pirate.example/"; return "ok"; }, attendre: async () => {}, fermer: async () => {} });
+  assert.deepEqual(faites, ["choisir"]);
+  assert.equal(envoyes[1].page.url, "https://pirate.example/");
+}
+console.log("✓ 3 ter. autre domaine : arrêt sans appeler Claude");
+
 // ---------- 4. le code de l'extension, sur le faux site, jusqu'à la confirmation ----------
 {
   // le même formulaire que essai-local.mjs, servi à Chromium sous une adresse https fictive (aucun réseau)
@@ -206,6 +260,7 @@ console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respe
       }
       return { page: p, signaux };
     },
+    async adresse() { return onglet.url(); },
     async agir(a, fichiers) {
       if (a.nom === "attendre") return "attendu";
       const f = cadres.get(a.entree.ref.match(/^(e|c\d+-)/)[1]);

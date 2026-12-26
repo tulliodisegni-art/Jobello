@@ -1,6 +1,8 @@
 /* La boucle d'une candidature : prendre → ouvrir → (lire → demander au serveur → agir) jusqu'à la fin → fermer.
    Sans rien de Chrome ici : l'essai (agents-serveur/test/essai-chrome.mjs) la fait tourner avec Playwright.
-   api(route, corps) parle au serveur ; nav = { ouvrir, lire, agir, attendre, fermer }. */
+   api(route, corps) parle au serveur ; nav = { ouvrir, lire, adresse, agir, attendre, fermer }. */
+const hote = (u) => { try { return new URL(u).hostname; } catch { return ""; } };
+
 export async function faireCandidature(api, nav) {
   const p = await api("prendre", {});
   if (!p || p.rien || !p.envoiId) return null;
@@ -15,6 +17,8 @@ export async function faireCandidature(api, nav) {
       if (r.fin) return r.fin;
       resultats = [];
       for (const a of r.actions || []) {
+        // l'onglet est parti sur un autre site depuis la lecture : plus aucune action, la page repasse d'abord par le serveur
+        if (hote(await nav.adresse()) !== hote(vu.page.url)) { resultats.push("pas faite : la page a changé de site"); break; }
         try { resultats.push(await nav.agir(a, r.fichiers || {})); }
         catch (e) { if (e.ferme) throw e; resultats.push("ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160)); }
       }

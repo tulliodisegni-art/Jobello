@@ -51,7 +51,8 @@
   /* 26/12/2026 : un site refuse notre serveur → l'extension Chrome « Jobolino » fait la candidature sur l'ordinateur de la
      personne. LIEN_EXTENSION : adresse de la fiche Chrome Web Store (vide tant qu'elle n'est pas publiée). */
   const LIEN_EXTENSION = "";
-  const chromeVu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !!(p && p.coachplusChrome === true && p.coachplusChromeVu); };
+  // « vu » : l'extension a donné signe de vie il y a moins de 3 jours (sinon on ne promet pas qu'elle enverra)
+  const chromeVu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
   window.jobelloTexteNavigateur = () => (chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && chromeVu();
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)

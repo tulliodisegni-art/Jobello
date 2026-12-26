@@ -66,6 +66,7 @@ function onglet() {
       }
       return { page, signaux };
     },
+    async adresse() { const t = await info(); return t.pendingUrl || t.url || ""; },
     async agir(a, fichiers) {
       if (a.nom === "attendre") { await dormir(Math.min(8000, Math.max(1000, (+a.entree.secondes || 3) * 1000))); return "attendu"; }
       await info();
