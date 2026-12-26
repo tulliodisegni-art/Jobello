@@ -513,7 +513,7 @@
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
     } else if (prise || aFaireIci(x)) {
       const seul = sansRobot(x);
-      quoi = prise ? `Ton agent est en pause : rien ne part.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
+      quoi = prise ? `Ton agent s'arrête à sa prochaine étape.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
         : `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : "Ouvrir la page"}</button>` + pdfHTML(x)
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
@@ -572,7 +572,9 @@
     let ok = false; try { ok = await window.jobelloPauseSite(id); } catch {}
     if (!ok || feuilleId !== id) { onglet?.close(); bouton.disabled = false; if (!ok && feuilleId === id) fermerFeuille(); draw(); return; }
     priseEtat = "faite"; notee(url); draw();
-    if (onglet) onglet.location.href = url; else ouvrirPage(url);
+    if (onglet) onglet.location.href = url;
+    else if (window.jobelloOuvrirPage) ouvrirPage(url);
+    else { try { toast("Ton navigateur a bloqué la fenêtre : autorise les fenêtres, ou touche « Rouvrir le site »."); } catch {} }
   }
   // coupe au mot, avec « … »
   const couper = (t, n) => { t = court(t); if (t.length <= n) return t; const s = t.slice(0, n + 1), i = s.lastIndexOf(" "); return (i > n / 2 ? s.slice(0, i) : t.slice(0, n)).replace(/[\s,;:(]+$/, "") + "…"; };

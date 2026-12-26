@@ -1101,7 +1101,7 @@
         d = await lue();
       }
       const ok = !!d && d.statut === "a_envoyer" && d.envoi?.statut === "pause";
-      toast(ok ? "Ton agent est en pause : rien ne part." : "Pas mis en pause : le site ne s'ouvre pas. Vérifie ta connexion et réessaie.");
+      toast(ok ? "Ton agent s'arrête à sa prochaine étape." : "Pas mis en pause : le site ne s'ouvre pas. Vérifie ta connexion et réessaie.");
       return ok;
     } catch { toast("Pas mis en pause : vérifie ta connexion"); return false; } finally { enBouton.delete(id); }
   };
