@@ -1030,7 +1030,7 @@
     const copie = structuredClone(c), remettre = () => { Object.keys(c).forEach((k) => delete c[k]); Object.assign(c, copie); try { render(); } catch {} };
     if (["ok", "retry", "reprendre"].includes(a)) { c.decision = "continuer"; c.ouiLe = new Date().toISOString(); accepter([c.lien]); if (c.sansEnvoi) c.sansEnvoi = false; } // 25/12/2026 4e passe : relancée à la main
     // 26/12/2026 : adresse collée par la personne : l'agent repartira de cette page (l'ancienne est gardée)
-    if (a === "retry" && adresse) {
+    if ((a === "retry" || a === "reprendre") && adresse) {
       c.lienOrigine = c.lienOrigine || c.lienPostuler || c.lien || "";
       c.lienPostuler = adresse;
       c.envoi = { ...c.envoi, page: adresse, reprise: adresse, parToi: false };
@@ -1086,11 +1086,31 @@
   // même liste que le serveur (agents-serveur/src/navigateur.mjs)
   const SANS_ROBOT = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
   const enBouton = new Set();
-  window.jobelloApresBlocage = async (a, id, saisie) => {
+  /* 26/12/2026 : « Prendre la main sur le site » (direct.js) : même pause que « Annuler l'envoi ». Vrai seulement si la base
+     la confirme (le serveur la relit avant chaque clic) : sinon le site ne s'ouvre pas, rien ne part deux fois. */
+  window.jobelloPauseSite = async (id) => {
+    if (enBouton.has(id) || !cand(id)) return false;
+    enBouton.add(id);
+    try {
+      const lue = async () => { const s = await relire(state.db.collection("candidatures").doc(id)); return s.exists ? s.data() : null; };
+      let d = await lue();
+      if (!d || d.statut !== "a_envoyer" || !d.envoi || !["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(d.envoi.statut)) { toast("Cette candidature a changé entre-temps : regarde sa fiche."); return false; }
+      if (d.envoi.statut !== "pause") {
+        const c = cand(id); c.envoi = d.envoi; // la fiche de l'appli peut être en retard sur celle de l'agent
+        await agAction("pause", id);
+        d = await lue();
+      }
+      const ok = !!d && d.statut === "a_envoyer" && d.envoi?.statut === "pause";
+      toast(ok ? "Ton agent est en pause : rien ne part." : "Pas mis en pause : le site ne s'ouvre pas. Vérifie ta connexion et réessaie.");
+      return ok;
+    } catch { toast("Pas mis en pause : vérifie ta connexion"); return false; } finally { enBouton.delete(id); }
+  };
+  window.jobelloApresBlocage = async (a, id, saisie, apresPause) => {
     if (enBouton.has(id) || !cand(id)) return false;
     enBouton.add(id);
     try {
       let adresse = String((a === "retry" && saisie) || "").trim();
+      const attendu = apresPause ? "pause" : "bloquee"; // « apresPause » : la personne a pris la main sur le site
       if (adresse) {
         let u = null; try { u = /^https?:\/\/\S+$/i.test(adresse) ? new URL(adresse) : null; } catch {}
         if (!u) { toast("Cette adresse n'est pas valable : elle doit commencer par https://"); return false; }
@@ -1098,10 +1118,11 @@
         adresse = u.href;
       }
       let d = null; try { const s = await relire(state.db.collection("candidatures").doc(id)); d = s.exists ? s.data() : null; } catch { toast("Pas enregistré : vérifie ta connexion"); return false; }
-      if (!d || d.statut !== "a_envoyer" || !d.envoi || d.envoi.statut !== "bloquee") { toast("Cette candidature a changé entre-temps : regarde sa fiche."); return false; }
-      await agAction(a, id, false, null, adresse);
+      if (!d || d.statut !== "a_envoyer" || !d.envoi || d.envoi.statut !== attendu) { toast("Cette candidature a changé entre-temps : regarde sa fiche."); return false; }
+      if (apresPause) cand(id).envoi = d.envoi;
+      await agAction(apresPause && a === "retry" ? "reprendre" : a, id, false, null, adresse);
       const c = cand(id);
-      return !!c && (a === "fait" ? c.statut === "envoyee" : !c.envoi || c.envoi.statut !== "bloquee");
+      return !!c && (a === "fait" ? c.statut === "envoyee" : !c.envoi || c.envoi.statut !== attendu);
     } finally { enBouton.delete(id); }
   };
 

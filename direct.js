@@ -82,6 +82,9 @@
   .bu-w .pg p{margin:0 0 4px}.bu-w .pg .gap{height:3px}
   .bu-w .pg .nm{font-size:1.3em;font-weight:800}.bu-w .pg .ti{color:#1d4f91;font-weight:700}.bu-w .pg .h{color:#1d4f91;font-weight:800;border-bottom:1px solid #bed0e6;margin:4px 0 2px}.bu-w .pg .ro{font-weight:700}.bu-w .pg .or{font-style:italic;color:#5b6470}
   .bu-w .vide{position:absolute;inset:20px 0 0;display:grid;place-items:center;font:600 10px system-ui;color:#8a939d;text-align:center;padding:8px}
+  .bu-w[data-dv="prendre"]{cursor:pointer}
+  .bu-w[data-dv="prendre"] .pg{padding-bottom:52px}
+  .bu-prendre{position:absolute;right:6px;bottom:6px;z-index:4;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#f2a65a;color:#2a1700;font:800 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
   .bu-f{font:9px system-ui;display:flex;flex-direction:column;gap:5px;padding:8px 10px}
   .bu-gm .pg{padding:0;font:8px/1.4 system-ui,sans-serif}
   .gm{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -349,17 +352,18 @@
     else if (!ecrit && etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : le mail s'écrira ici" : x.file ? "En file : part au prochain « Exécuter »" : "Le mail s'écrira ici"}</div>`;
     else body = `<div class="gm"><div class="gm-h">Nouveau message</div><div class="gm-l"><span>À</span><b ${!ecrit ? "data-tg" : ""}>${E(a_)}</b></div><div class="gm-l"><span>Objet</span><b>${E(objet)}</b></div>${ecrit && texte ? `<div class="gm-b dv-paper-mini" data-k="${E(k)}"></div>` : `<div class="gm-b"><span class="dv-dots">${E(b.last.t || "Ouvre Gmail")}</span></div>`}<div class="gm-f">${pj}<span class="gm-send"${b.n >= 6 && !ok ? " data-tg" : ""}>${ok ? "Envoyé ✓" : "Envoyer"}</span></div>${ok ? `<div class="gm-ok">✓ Mail envoyé</div>` : ""}</div>`;
     const cur = etat === "run" ? curHTML(a, "E-mail") : "";
-    return `<div class="bu-w bu-br bu-gm" data-br="${E(x.id)}" data-mail="1"><div class="bar"><i></i><i></i><i></i><span>✉️ Gmail · ${E(a_)}</span></div><div class="pg">${body}</div>${cur}</div>`;
+    return `<div class="bu-w bu-br bu-gm" data-br="${E(x.id)}" data-mail="1"><div class="bar"><i></i><i></i><i></i><span>✉️ Aperçu de l'agent · ${E(a_)}</span></div><div class="pg">${body}</div>${cur}</div>`;
   }
   function browserHTML(x, ag, etat) {
     const b = brState(x), anim = bro[x.id] || (bro[x.id] = { i: 0, c: 0 });
     if (isMail(x, b)) return gmailHTML(x, ag, etat, b);
     let body = "", cur = "";
+    const prendre = prenable(x); // toucher la fenêtre : le vrai site s'ouvre (l'agent se met en pause)
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
     if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
-    else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
+    else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ${prendre ? "prends la main" : "ouvre la fiche"}</em></div></div>`;
     else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
     else if (etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : ton agent postulera quand le dossier sera prêt" : x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
     else if (!b.n && !b.last.qui) body = `<div class="vide">Le site s'ouvrira ici quand la lettre et le CV seront prêts</div>`;
@@ -369,7 +373,8 @@
       body = `<div class="bu-f"><div class="t">${E(b.last.t || "Formulaire")}</div>${ch.map(([l, v], j) => `<label>${E(l)}<span class="in${j === i ? " on" : ""}" ${j === i ? "data-tg" : ""} style="--cc:${a.c}">${E(j < i ? v : j === i ? String(v || "").slice(0, anim.c) : "")}</span></label>`).join("")}</div>`;
       cur = curHTML(a, lab);
     }
-    return `<div class="bu-w bu-br" data-br="${E(x.id)}"><div class="bar"><i></i><i></i><i></i><span>${E(b.site)}</span></div><div class="pg">${body}</div>${cur}</div>`;
+    // ce n'est pas la vraie page (l'agent travaille sur un serveur) : la barre le dit, sans fausse adresse
+    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i><span>Aperçu de l'agent</span></div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main sur le site</button>` : ""}</div>`;
   }
   function miniPaper(x, kind, ag, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), a = ag[kind];
@@ -453,6 +458,13 @@
   const pageIci = (x) => [x.e.reprise, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
   const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée/i.test(x.e.raison || "");
+  /* 26/12/2026 (Tullio) : « Prendre la main sur le site » : la page où en est l'agent (direct/<id>.url), sinon celle gardée
+     sur la fiche, sinon l'annonce. Jamais un site qui refuse les robots (PAS_ICI). */
+  const permise = (u) => { if (!/^https?:\/\//i.test(u || "")) return false; try { return !PAS_ICI.test(new URL(u).hostname.replace(/\.+$/, "")); } catch { return false; } };
+  const urlSite = (x) => [x.d.url, x.e.page, x.c.lienPostuler, x.c.lien].find(permise) || "";
+  // seulement les envois de l'agent Coach+ (serveur) : la pause l'arrête avant son prochain clic, rien ne part deux fois
+  const prenable = (x) => !x.file && !x.prep && !x.dc && x.e.agent === "coachplus" && x.c.statut === "a_envoyer" && ["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(x.e.statut)
+    && x.e.action !== "mail" && x.c.canal !== "email" && !exclueX(x) && (!!mainOf(x) || !!urlSite(x));
   // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
   let tape = false;
   // pages qu'on ne garde pas : sites qui refusent les robots (même liste que postuler.js) et pages de connexion
@@ -489,16 +501,23 @@
   function feuilleHTML(x) {
     const m = mainOf(x), q = /question/i.test(x.e.raison || ""), site = siteOf(x), nomSite = (() => { try { return new URL(site).hostname.replace(/^www\./, ""); } catch { return "le site"; } })();
     let quoi, boutons;
-    if (m) {
+    const prise = priseEtat && x.id === feuilleId ? priseEtat : ""; // "demande" (avant la pause) puis "faite"
+    if (prise === "demande") {
+      return `<div class="ts-poignee"></div><h3>Prendre la main sur le site ?</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
+        <div class="ts-quoi">L'agent se met en pause. Tu ouvres le vrai site, tu fais ce que tu veux, puis tu relances l'agent.</div>
+        <button type="button" class="ts-go" data-dv="prendre-ok" data-id="${E(x.id)}">Mettre en pause et ouvrir le site</button><button type="button" class="ts-non" data-dv="feuille-x">Annuler</button>`;
+    }
+    if (m && !prise) {
       quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
-    } else if (aFaireIci(x)) {
+    } else if (prise || aFaireIci(x)) {
       const seul = sansRobot(x);
-      quoi = `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
-      boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">Ouvrir la page</button>` + pdfHTML(x)
+      quoi = prise ? `Ton agent est en pause : rien ne part.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
+        : `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
+      boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : "Ouvrir la page"}</button>` + pdfHTML(x)
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
-        + (doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
+        + (!prise && doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
           + `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`
           + `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
         + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
@@ -511,14 +530,14 @@
         + (q ? "" : pdfHTML(x))
         + (q ? "" : `<button type="button" class="${site ? "ts-2" : "ts-go"}" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`);
     }
-    return `<div class="ts-poignee"></div><span class="ts-tag">À TOI</span>
+    return `<div class="ts-poignee"></div><span class="ts-tag">${prise ? "EN PAUSE" : "À TOI"}</span>
       <h3>${E(x.c.entreprise || "Offre")}</h3><p class="ts-poste">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}</p>
-      <div class="ts-quoi">${quoi}</div>${boutons}<button type="button" class="ts-non" data-dv="feuille-x">Plus tard</button>`;
+      <div class="ts-quoi">${quoi}</div>${boutons}<button type="button" class="ts-non" data-dv="feuille-x">${prise ? "Plus tard (l'agent reste en pause)" : "Plus tard"}</button>`;
   }
-  let feuilleId = null;
-  function ouvrirFeuille(id) {
+  let feuilleId = null, priseEtat = "";
+  function ouvrirFeuille(id, prise) {
     const x = items().find((i) => i.id === id); if (!x) return;
-    fermerFeuille(); feuilleId = id; collee = ""; tape = false;
+    fermerFeuille(); feuilleId = id; priseEtat = prise || ""; collee = ""; tape = false;
     const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
@@ -535,11 +554,26 @@
   function majFeuille(L) {
     const f = document.getElementById("ts-fond"); if (!f || !feuilleId) return;
     const x = L.find((i) => i.id === feuilleId);
-    if (!x || !besoin(x)) return fermerFeuille();
+    if (!x || !(priseEtat ? prenable(x) : besoin(x))) return fermerFeuille();
     const h = feuilleHTML(x), fe = f.firstElementChild;
     if (fe && fe.dataset.h !== h) { fe.innerHTML = h; fe.dataset.h = h; const i = fe.querySelector("#ts-adr"); if (i) i.value = collee; }
   }
-  function fermerFeuille() { feuilleId = null; document.getElementById("ts-fond")?.remove(); }
+  function fermerFeuille() { feuilleId = null; priseEtat = ""; document.getElementById("ts-fond")?.remove(); }
+  /* La pause d'abord (même « Annuler l'envoi » que la fiche), relue dans la base ; le site ne s'ouvre qu'ensuite. */
+  async function prendreLaMain(id, bouton) {
+    const x = items().find((i) => i.id === id);
+    if (!x || !prenable(x) || bouton.disabled) return fermerFeuille();
+    if (!window.jobelloPauseSite) { try { toast("Mets l'appli à jour, puis réessaie."); } catch {} return; }
+    const url = urlSite(x); if (!url) return;
+    bouton.disabled = true;
+    // navigateur web : l'onglet s'ouvre pendant le toucher (après l'attente, il serait bloqué)
+    const onglet = window.jobelloOuvrirPage ? null : window.open("", "_blank");
+    if (onglet) onglet.opener = null;
+    let ok = false; try { ok = await window.jobelloPauseSite(id); } catch {}
+    if (!ok || feuilleId !== id) { onglet?.close(); bouton.disabled = false; if (!ok && feuilleId === id) fermerFeuille(); draw(); return; }
+    priseEtat = "faite"; notee(url); draw();
+    if (onglet) onglet.location.href = url; else ouvrirPage(url);
+  }
   // coupe au mot, avec « … »
   const couper = (t, n) => { t = court(t); if (t.length <= n) return t; const s = t.slice(0, n + 1), i = s.lastIndexOf(" "); return (i > n / 2 ? s.slice(0, i) : t.slice(0, n)).replace(/[\s,;:(]+$/, "") + "…"; };
   function arretLigne(x) {
@@ -727,14 +761,17 @@
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
     if (a === "atoi") { ouvrirFeuille(s.dataset.id); const x = items().find((i) => i.id === s.dataset.id); if (x && aFaireIci(x) && !doublon(x)) ouvrirPage(pageIci(x)); return; }
-    if (a === "page") { const x = items().find((i) => i.id === s.dataset.id); if (x && pageIci(x)) ouvrirPage(pageIci(x)); return; }
+    // l'agent garde déjà la page ouverte sur le serveur : on passe par là (même page), sans le mettre en pause
+    if (a === "prendre") { const x = items().find((i) => i.id === s.dataset.id); if (x && prenable(x)) ouvrirFeuille(x.id, mainOf(x) ? "" : "demande"); return; }
+    if (a === "prendre-ok") return prendreLaMain(s.dataset.id, s);
+    if (a === "page") { const x = items().find((i) => i.id === s.dataset.id), u = x && (priseEtat ? urlSite(x) : pageIci(x)); if (u) ouvrirPage(u); return; }
     if (a === "envoye" || a === "relancer") {
       const id = s.dataset.id, x = items().find((i) => i.id === id);
       if (!x || s.disabled) return;
       if (!window.jobelloApresBlocage) { try { toast("Mets l'appli à jour, puis réessaie."); } catch {} return; }
       if (a === "relancer" && /peut-être déjà parti/i.test(x.e.raison || "") && !confirm("Ta candidature est peut-être déjà partie. Tu as regardé tes mails ? Relancer quand même ?")) return;
       s.disabled = true;
-      return window.jobelloApresBlocage(a === "envoye" ? "fait" : "retry", id, collee).then((ok) => { if (ok) { if (feuilleId === id) fermerFeuille(); draw(); } else s.disabled = false; }, () => { s.disabled = false; });
+      return window.jobelloApresBlocage(a === "envoye" ? "fait" : "retry", id, collee, priseEtat === "faite").then((ok) => { if (ok) { if (feuilleId === id) fermerFeuille(); draw(); } else s.disabled = false; }, () => { s.disabled = false; });
     }
     if (a === "pdf") { if (typeof downloadDoc === "function") downloadDoc(s.dataset.doc, s); return; }
     if (a === "cv") { closeDirect(); openDoc(null, "cv"); return; }
