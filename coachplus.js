@@ -562,9 +562,9 @@
   // Transfert (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
   // pour lire les réponses des recruteurs, la boîte de la personne (Gmail ou autre) transfère ses mails vers SON adresse
   // Jobolino (gmail.adresse), une fois. Sans Gmail : POST /gmail/adresse crée l'adresse (gmail.email reste vide).
-  const NOMS = { gmail: "Gmail", icloud: "iCloud", outlook: "Outlook / Hotmail", orange: "Orange", sfr: "SFR", free: "Free", yahoo: "Yahoo", autre: "mail" };
+  const NOMS = { gmail: "Gmail", icloud: "iCloud", outlook: "Outlook / Hotmail", orange: "Orange", sfr: "SFR", free: "Free", yahoo: "Yahoo", laposte: "La Poste", autre: "mail" };
   const domaineSource = () => { const m = String((state.profil && state.profil.email) || "").toLowerCase().split("@")[1] || "";
-    return /gmail|googlemail/.test(m) ? "gmail" : /icloud|me\.com|mac\.com/.test(m) ? "icloud" : /outlook|hotmail|live|msn/.test(m) ? "outlook" : /orange|wanadoo/.test(m) ? "orange" : /sfr|neuf/.test(m) ? "sfr" : /free\.fr/.test(m) ? "free" : /yahoo/.test(m) ? "yahoo" : m ? "autre" : ""; };
+    return /gmail|googlemail/.test(m) ? "gmail" : /icloud|me\.com|mac\.com/.test(m) ? "icloud" : /outlook|hotmail|live|msn/.test(m) ? "outlook" : /orange|wanadoo/.test(m) ? "orange" : /sfr|neuf/.test(m) ? "sfr" : /free\.fr/.test(m) ? "free" : /yahoo|ymail/.test(m) ? "yahoo" : /laposte/.test(m) ? "laposte" : m ? "autre" : ""; };
   // la boîte d'où partent les mails : ce que la personne a choisi, sinon Gmail s'il est branché, sinon d'après l'e-mail du profil
   const source = () => (gmail && gmail.transfert && gmail.transfert.source) || (gmail && gmail.email ? "gmail" : "") || choixBoite || domaineSource();
   let choixBoite = (() => { try { return localStorage.getItem("cp-boite") || ""; } catch { return ""; } })();
@@ -575,6 +575,7 @@
     return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
       <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, ${E(nom === "mail" ? "ta boîte" : nom)} doit m'en transférer une copie. Ça se règle une seule fois. Claude (Anthropic) lit ces mails pour repérer ceux des recruteurs : je ne garde que ceux-là.</p>
       <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
+      <p style="margin:6px 0 2px">Ta messagerie :</p><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${["gmail", "icloud", "outlook", "yahoo", "orange", "sfr", "free", "laposte", "autre"].map((k) => `<button type="button" class="small${k === source() ? "" : " ghost"}" data-cpp="boite" data-boite="${k}" aria-pressed="${k === source()}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>
       ${etapes()}</details>`;
   }
   // les gestes du transfert, boîte par boîte (servent dans le panneau et dans le guide « Branche tes mails »)
@@ -584,6 +585,7 @@
     const colle = "colle ton adresse Jobolino";
     if (src === "icloud") return li([`Sur un ordinateur (ou dans Safari en « site pour ordinateur »), ouvre ${lien("https://www.icloud.com/mail", "iCloud Mail")}.`, "Touche la roue dentée (Réglages), puis « Réexpédition ».", `Coche « Réexpédier mes e-mails à », ${colle}, et laisse décochée « Supprimer les messages après réexpédition ».`, "Touche « Enregistrer ». Tes mails restent dans iCloud, j'en reçois une copie."]);
     if (src === "outlook") return li([`Ouvre ${lien("https://outlook.live.com/mail/0/options/mail/forwarding", "Outlook › Paramètres › Courrier › Transfert")}.`, `Active « Activer le transfert », ${colle}.`, "Coche « Conserver une copie des messages transférés », puis « Enregistrer ».", "Si Outlook te demande de vérifier ton compte (code par SMS), fais-le : c'est une protection de Microsoft."]);
+    if (src === "yahoo") return li(["Yahoo ne fait plus suivre les mails gratuitement : il faut l'option payante Yahoo Mail Plus.", `Avec Yahoo Mail Plus : ouvre tes mails Yahoo sur un ordinateur, Paramètres › Plus de paramètres › Boîtes aux lettres › ton adresse, puis « Transfert » : ${colle}.`, "Sans payer : choisis « Gmail » plus haut. Tu crées un Gmail gratuit, tes candidatures partent de lui, et les réponses des recruteurs y arrivent."]);
     if (src === "orange") return li([`Ouvre ${lien("https://messagerie.orange.fr", "la messagerie Orange")} sur un ordinateur.`, "Va dans les Réglages (roue dentée), rubrique « Transfert » ou « Redirection des mails ».", `Active le transfert, ${colle} et garde une copie dans ta boîte.`, "Enregistre."]);
     if (src === "gmail") return li([`Ouvre ${lien("https://mail.google.com/mail/" + (gmail && gmail.email ? "?authuser=" + encodeURIComponent(gmail.email) : "u/0/") + "#settings/fwdandpop", "Gmail › Paramètres › Transfert et POP/IMAP")} (sur un ordinateur, ou dans le navigateur du téléphone en « version ordinateur »).`, `Touche « Ajouter une adresse de transfert », ${colle}, puis « Suivant » et « Continuer ».`, t.code ? `Si Gmail te demande un code, colle celui-ci : <b class="mono">${E(t.code)}</b> puis « Valider ».` : "Je confirme tout seul. Si Gmail te demande un code, il s'affichera ici dans une minute.", "Coche « Transférer une copie des messages reçus à » ton adresse Jobolino, laisse « conserver la copie dans la boîte de réception », puis « Enregistrer les modifications »."]);
     return li([`Ouvre ta messagerie ${E(NOMS[src] && src !== "autre" ? NOMS[src] : "")} sur un ordinateur, puis ses Réglages (ou Préférences).`, "Cherche « Transfert », « Redirection » ou « Réexpédition ».", `Active-le, ${colle} et garde une copie dans ta boîte.`, "Enregistre. Si ta messagerie ne sait pas transférer, choisis « Gmail » plus haut : tu crées un Gmail gratuit et c'est lui qui me fait suivre tes mails."]);
@@ -625,7 +627,7 @@
     const src = source(), g1 = gmailOk(), g2 = transfertOk(), t = (gmail && gmail.transfert) || {};
     const coche = (ok, n) => `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;flex:none;font-weight:700;${ok ? "background:var(--ok,#1f8a5b);color:#fff" : "border:2px solid currentColor;opacity:.6"}">${ok ? "✓" : n}</span>`;
     const carte = (ok, n, corps, terne) => `<div class="cp-card" style="display:flex;gap:10px;${terne ? "opacity:.55" : ""}"><div>${coche(ok, n)}</div><div style="flex:1;min-width:0">${corps}</div></div>`;
-    const choix = `<div class="cp-card"><b>Où arrivent tes mails ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>${src && src !== "gmail" ? `<p class="muted" style="margin:6px 0 0;font-size:.875rem">Pas besoin de Gmail : ta boîte me fait suivre tes mails directement.</p>` : ""}</div>`;
+    const choix = `<div class="cp-card"><b>Où arrivent tes mails ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "laposte", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>${src && src !== "gmail" ? `<p class="muted" style="margin:6px 0 0;font-size:.875rem">Pas besoin de Gmail : ta boîte me fait suivre tes mails directement.</p>` : ""}</div>`;
     const connecter = (facultatif) => `
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
           ${facultatif ? `<li>Pas encore de Gmail ? ${`<a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a>`} (2 minutes, choisis « Pour mon usage personnel »).</li>` : ""}
@@ -1235,6 +1237,7 @@
     if (b.dataset.cpp === "renoncer") renoncer();
     if (b.dataset.cpp === "accuses") accuses();
     if (b.dataset.cpp === "gmail-on") gmailOn();
+    if (b.dataset.cpp === "boite" && b.dataset.boite) { choisirBoite(b.dataset.boite); return; }
     if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
     if (b.dataset.cpp === "gmail-off") gmailOff();
     if (b.dataset.cpp === "guide-mails") guide(false);

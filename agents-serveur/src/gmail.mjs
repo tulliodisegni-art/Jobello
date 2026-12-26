@@ -129,7 +129,7 @@ export async function confirmerConnexion(cp, corps) {
 // Testeurs sans Gmail (22/12/2026, Tullio) : leur boîte (iCloud, Outlook, Orange…) transfère ses mails vers leur adresse
 // Jobolino. On crée la ligne sans jeton (email vide, jeton vide) : la lecture passe par le transfert, rien ne part de chez eux
 // tant qu'ils n'ont pas branché un Gmail (retourConnexion remplit alors email et jeton, et garde adresse et transfert).
-export const SOURCES = ["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "autre"];
+export const SOURCES = ["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "laposte", "autre"];
 export async function adresseSansGmail(cp, owner, source) {
   const src = SOURCES.includes(source) ? source : "autre";
   const { data: avant } = await cp.from("gmail").select("owner,adresse,transfert").eq("owner", owner).maybeSingle();
