@@ -969,7 +969,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
   nav.tabs { position: fixed; top: auto; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); margin: 0; z-index: 35; padding: 6px; gap: 2px;
     background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
     border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px color-mix(in srgb, #0b2e4a 22%, transparent), 0 2px 6px color-mix(in srgb, #000 8%, transparent); }
-  nav.tabs a { padding: 7px 2px 6px; border-radius: 18px; }
+  nav.tabs a { padding: 7px 0 6px; border-radius: 18px; font-size: min(.75rem, 3.3vw); } /* grande police : « Candidatures » reste dans sa pastille */
   nav.tabs a[aria-current="page"] { color: #fff; background: var(--hero); }
   .wrap { padding-top: calc(14px + env(safe-area-inset-top, 0px)); padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
   .hero-mini { padding-top: env(safe-area-inset-top, 0px); }
@@ -1137,6 +1137,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 <div id="overlay" class="overlay" hidden></div>
 <div class="hero-mini" id="hero-mini" aria-hidden="true"><div class="in"><div class="bar"><b class="hm-t" id="hm-hello">Bonjour</b><div class="hero-stats stats" id="hm-stats"></div><div class="row"><button class="primary" type="button" data-action="new-cand" tabindex="-1">+ Ajouter</button><button type="button" data-action="import-mail" tabindex="-1" aria-label="Importer un mail"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span class="hm-mail"> Mail</span></button></div></div></div></div>
 <div id="toast" class="toast" hidden role="status"></div>
+<div id="zone-annuler" role="status" aria-live="polite"></div>
 <section id="live" class="live" hidden aria-live="polite" aria-label="Préparation du dossier en direct"></section>
 
 <script>
@@ -1257,20 +1258,23 @@ const initials = (s) => String(s || "?").split(/[\s-]+/).filter(Boolean).slice(0
 function toast(t) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 /* Message avec « Annuler », à part : un autre message ne l'efface pas. 26/12/2026 (Tullio) : il restait 20 s et cachait ce qu'il y a
    dessous. Maintenant : 6 s ; seul le bouton capte le doigt (le reste du message laisse passer le toucher) ; et il s'en va dès qu'on
-   touche ailleurs. Doigt ou focus sur « Annuler » : il reste le temps du geste. */
+   touche ailleurs. Lecteur d'écran : il est écrit dans une zone « status » déjà présente, le focus va sur « Annuler », et les 6 s ne
+   comptent qu'une fois le focus parti (un toucher ou un défilement ailleurs le fait partir). */
 function toastAnnuler(t, annuler) {
   document.getElementById("toast-annuler")?.__fermer?.();
-  const el = document.createElement("div"); el.id = "toast-annuler"; el.className = "toast"; el.setAttribute("role", "status");
+  const el = document.createElement("div"); el.id = "toast-annuler"; el.className = "toast";
   el.style.cssText = "display:flex;align-items:center;gap:12px;width:max-content;z-index:10000;padding:4px 6px 4px 15px;pointer-events:none";
   el.innerHTML = `<span></span><button type="button" class="small" style="min-height:44px;pointer-events:auto">Annuler</button>`;
   el.firstChild.textContent = t;
   const btn = el.lastChild;
   let fin;
   const ailleurs = (e) => { if (!el.contains(e.target)) fermer(); };
-  const fermer = () => { clearTimeout(fin); document.removeEventListener("click", ailleurs, true); el.remove(); };
+  const lacher = (e) => { if (!el.contains(e.target) && document.activeElement === btn) btn.blur(); };
+  const GESTES = ["pointerdown", "wheel"];
+  const fermer = () => { clearTimeout(fin); document.removeEventListener("click", ailleurs, true); GESTES.forEach((n) => document.removeEventListener(n, lacher, true)); el.remove(); };
   el.__fermer = fermer;
   const attendre = () => { clearTimeout(fin); };
-  const compter = () => { clearTimeout(fin); if (!btn.disabled) fin = setTimeout(fermer, 6000); };
+  const compter = () => { clearTimeout(fin); if (!btn.disabled) fin = setTimeout(() => { if (document.activeElement !== btn) fermer(); }, 6000); };
   ["pointerdown", "focusin"].forEach((n) => btn.addEventListener(n, attendre));
   ["pointerup", "pointercancel", "focusout"].forEach((n) => btn.addEventListener(n, compter));
   compter();
@@ -1279,10 +1283,11 @@ function toastAnnuler(t, annuler) {
     try { await annuler(); fermer(); }
     catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); btn.disabled = false; compter(); }
   };
-  document.body.appendChild(el);
+  ($("#zone-annuler") || document.body).appendChild(el);
+  setTimeout(() => { if (el.isConnected) btn.focus({ preventScroll: true }); }, 100); // le temps que le message soit annoncé
   // Le toucher qui a lancé la suppression est déjà passé : on n'écoute les suivants qu'après.
   // « click » et pas « pointerdown » : faire défiler la liste du doigt ne doit pas faire partir « Annuler »
-  setTimeout(() => { if (el.isConnected) document.addEventListener("click", ailleurs, true); }, 0);
+  setTimeout(() => { if (el.isConnected) { document.addEventListener("click", ailleurs, true); GESTES.forEach((n) => document.addEventListener(n, lacher, { capture: true, passive: true })); } }, 0);
 }
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
 /* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
@@ -1505,7 +1510,7 @@ function homeTasks() {
   state.cands.filter((c) => !archivedCand(c)).forEach((c) => {
     const ent = c.entreprise || "Société ?", base = { c, s: c.poste || "" };
     const pc = viaContact(c);
-    const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", t: `Valider ${av[0]} à ${ent}`, s: "Prêt à partir de ton Gmail, rien ne part sans ton accord", w: "à valider", hot: true });
+    const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", t: `${gmailOk() ? "Valider" : "Envoyer"} ${av[0]} à ${ent}`, s: gmailOk() ? "Prêt à partir de ton Gmail, rien ne part sans ton accord" : "Le mail est prêt : relis-le, puis envoie-le toi-même", w: gmailOk() ? "à valider" : "à envoyer", hot: true });
     if (c.reponseMail && !c.reponseMail.envoye && !repAuto(c.reponseMail)) return T.push({ ...base, p: 0, k: "rep", t: `Répondre à ${ent}`, s: c.reponseMail.type === "entretien" && c.reponseMail.dateProp ? `Entretien proposé le ${dayFr(c.reponseMail.dateProp)}${c.reponseMail.heureProp ? " à " + hFr(c.reponseMail.heureProp) : ""}` : (MAILTYPES[c.reponseMail.type] || "Mail reçu"), w: "réponse prête", hot: true });
     if (c.statut === "offre") return T.push({ ...base, p: 0, k: "offre", t: `Répondre à l'offre ${deSoc(ent)}` });
     if (entretienAVenir(c) && c.dateEntretien > today) return; // entretien des jours suivants : bloc « À venir », pas une action
@@ -2265,7 +2270,19 @@ function platsMetier() {
     return window.jbPlateformesPour(state.profil).une.filter((p) => !deja.has(net(p.id)) && !deja.has(net(p.nom)));
   } catch { return []; }
 }
+/* Temps partiel : le filtre du site quand son adresse le permet (Indeed, LinkedIn), sinon ajouté aux mots cherchés */
+function typeSelonFiche() { // fiche « temps partiel » : présélectionné tant que la personne n'a pas choisi elle-même
+  const st = $("#s-type");
+  if (!st.dataset.choisi) st.value = state.profil?.fiche?.tempsPartiel ? "parttime" : "";
+}
+function lienPlat(p, q, l) {
+  if ($("#s-type").value !== "parttime") return p.search(q, l);
+  if (p.id === "indeed") return p.search(q, l) + "&jt=parttime";
+  if (p.id === "linkedin") return p.search(q, l) + "&f_JT=P";
+  return p.search(q + " temps partiel", l);
+}
 function renderPlats() {
+  typeSelonFiche();
   const q = $("#s-q").value.trim() || (state.profil?.postes || [])[0] || "";
   const acc = state.profil?.comptes || {};
   const need = PLATS.filter((p) => !p.nocompte);
@@ -2280,7 +2297,7 @@ function renderPlats() {
   $("#plat-grid").innerHTML = (siennes.length ? titre("Pour ton métier") + siennes.map((p) => `<div class="plat"><span class="mono-tile">${initials(p.nom)}</span><strong>${esc(p.nom)}</strong>
     <div class="links"><a href="${esc(p.alerte_url)}" target="_blank" rel="noopener">Ouvrir le site</a></div></div>`).join("") + titre("Grands sites généralistes") : "") + PLATS.filter((p) => p.id !== "linkedin").map((p) => `<div class="plat ${acc[p.id] ? "done" : ""}"><span class="mono-tile">${initials(p.nom)}</span><strong>${esc(p.nom)}</strong><small>${esc(p.desc)}</small>
     ${p.nocompte ? `<small>Pas de compte à créer : ton compte Google suffit.</small>` : `<label class="acc"><input type="checkbox" data-acc="${p.id}" ${acc[p.id] ? "checked" : ""}> ${acc[p.id] ? "Compte créé" : "Compte à créer"}</label>`}
-    <div class="links">${!p.nocompte && !acc[p.id] ? `<a href="${esc(p.signup || p.home)}" target="_blank" rel="noopener" style="background:var(--accent-soft);color:var(--accent)">Créer mon compte</a>` : ""}${p.search && q ? `<a href="${esc(p.search(q, $("#s-loc").value.trim()))}" target="_blank" rel="noopener">Chercher « ${esc(q.length > 18 ? q.slice(0, 17) + "…" : q)} »</a>` : ""}
+    <div class="links">${!p.nocompte && !acc[p.id] ? `<a href="${esc(p.signup || p.home)}" target="_blank" rel="noopener" style="background:var(--accent-soft);color:var(--accent)">Créer mon compte</a>` : ""}${p.search && q ? `<a href="${esc(lienPlat(p, q, $("#s-loc").value.trim()))}" target="_blank" rel="noopener">Chercher « ${esc(q.length > 18 ? q.slice(0, 17) + "…" : q)} »</a>` : ""}
     ${p.mine ? `<a href="${esc(p.mine)}" target="_blank" rel="noopener">Mes candidatures</a>` : ""}<a href="${esc(p.home)}" target="_blank" rel="noopener">Ouvrir le site</a></div></div>`).join("");
   $("#s-suggest").innerHTML = (state.profil?.postes || []).map((x) => `<button type="button" class="small" data-suggest="${esc(x)}">${esc(x)}</button>`).join("");
 }
@@ -2484,7 +2501,7 @@ document.addEventListener("click", (e) => { if (e.target.closest("a[data-fav]"))
 /* Kit d'inscription : chaque texte se modifie sur place (clé = où il est rangé dans profil/main) */
 /* ---------- Mes compétences : niveaux 0-3, servent à noter les offres ---------- */
 const COMP_LV = ["Jamais fait", "Notions", "Pratiqué", "Maîtrisé"];
-const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "40 min à 1 h", "45 min", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
+const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
 const compList = () => (state.profil?.competencesDetail || []).filter((x) => x && x.nom);
 function compText() {
   const L = compList(); if (!L.length) return "";
@@ -2785,10 +2802,17 @@ function valeursSheet() {
 function fermerSheet() {
   const ov = $("#overlay");
   if (SHEETS_GARDEES.has(sheetKind) && ov.__vals !== undefined && valeursSheet() !== ov.__vals && !confirm("Fermer sans enregistrer tes changements ?")) return false;
+  if (saisieAppel() && !confirm("Fermer sans enregistrer ?")) return false;
   if (sheetKind === "dossier" && !editing?.id) oublierSaisie();
   closeSheet(); return true;
 }
 window.fermerSheet = fermerSheet;
+// « J'ai eu un appel / un entretien » : quelque chose a-t-il été tapé ou choisi ?
+function saisieAppel() {
+  return [...document.querySelectorAll("#overlay #hc-box input, #overlay #hc-box textarea, #overlay #hc-box select")].some((el) =>
+    el.type === "checkbox" ? el.checked !== el.defaultChecked : el.tagName === "SELECT" ? !!el.selectedOptions[0] && !el.selectedOptions[0].defaultSelected : el.value !== el.defaultValue);
+}
+window.jobelloSaisieAppel = saisieAppel;
 var SIGNALABLES = new Set(["dossier", "doc", "docview", "mail", "limaj"]);
 /* 25/12/2026 4e passe : pas de « Signaler ce texte » sous un formulaire encore vide. Le texte de Claude peut arriver après
    (écrit dans un champ, sans évènement) : on regarde chaque seconde tant que la fiche est ouverte. */
@@ -3204,14 +3228,15 @@ function garderSaisie() {
 }
 function oublierSaisie() { try { localStorage.removeItem(SAISIE); } catch {} }
 function lireSaisie() { try { return JSON.parse(localStorage.getItem(SAISIE) || "null"); } catch { return null; } }
-function setStatut(s) {
-  if (s === editing.statut) return;
-  if (editing.refusAuto && s !== "refus") { editing.refusAuto = null; editing.refusAutoRepris = todayISO(); }
-  editing.historique.push({ date: todayISO(), texte: "Statut : " + LABEL[s], manuel: true });
-  if (s === "envoyee" && !editing.dateEnvoi) editing.dateEnvoi = todayISO();
-  if (ACTIVE.includes(s) && !editing.prochaineRelance) editing.prochaineRelance = addDays(editing.dateEnvoi || todayISO(), 7);
-  if (["entretien", "offre", "refus"].includes(s) && !editing.dateReponse) editing.dateReponse = todayISO();
-  editing.statut = s;
+function setStatut(s, f = editing) {
+  if (s === f.statut) return;
+  if (f.entretienAuto) f.entretienAuto = null;
+  if (f.refusAuto && s !== "refus") { f.refusAuto = null; f.refusAutoRepris = todayISO(); }
+  f.historique.push({ date: todayISO(), texte: "Statut : " + LABEL[s], manuel: true });
+  if (s === "envoyee" && !f.dateEnvoi) f.dateEnvoi = todayISO();
+  if (ACTIVE.includes(s) && !f.prochaineRelance) f.prochaineRelance = addDays(f.dateEnvoi || todayISO(), 7);
+  if (["entretien", "offre", "refus"].includes(s) && !f.dateReponse) f.dateReponse = todayISO();
+  f.statut = s;
 }
 /* Fiche ouverte pendant qu'un agent ou l'autre appareil la modifie (jugement du 23/12/2026) : on garde la version de départ.
    À l'enregistrement, la fiche est relue au serveur (le temps réel peut être coupé sans le savoir) et seuls les champs que la
@@ -4185,9 +4210,9 @@ function viewDoc(d) {
   const used = state.cands.filter((c) => c.cv === d.id || c.lettre === d.id);
   openSheet(`
     ${docBack ? `<button type="button" class="back-btn" data-act="cand-back">← Retour à la candidature ${esc(docBack.c.entreprise || docBack.c.poste || "")}</button>` : ""}
-    <div class="sheet-head"><div style="min-width:0"><span class="label">${tLabel}${d.domaine ? " · " + esc(d.domaine) : ""}</span><h2>${esc(d.nom || tLabel)}</h2></div><button type="button" class="ghost" data-act="${docBack ? "cand-back" : "close"}">${docBack ? "Retour" : "Fermer"}</button></div>
+    <div class="sheet-head"><div style="min-width:0"><span class="label">${tLabel}${d.domaine ? " · " + esc(d.domaine) : ""}</span><h2>${esc(d.nom || tLabel)}</h2></div>${docBack ? "" : `<button type="button" class="ghost" data-act="close">Fermer</button>`}</div>
     <div class="row">${(d.contenu || "").trim() || pdfOk ? dlBtn(d, "primary") : ""}<button type="button"${(d.contenu || "").trim() || pdfOk ? "" : ' class="primary"'} data-act="edit-doc">Modifier</button>
-      ${pdfOk ? `<a class="btn" href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">Ouvrir le PDF</a>` : `<button type="button" data-act="make-pdf">Enregistrer en PDF</button>`}
+      ${pdfOk ? `<a class="btn" href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">Ouvrir le PDF</a>` : d.pdfAJour === false ? `<button type="button" data-act="make-pdf">Enregistrer en PDF</button>` : ""}
       <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button></div>
     ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.875rem">Le PDF n'a pas encore été refait : appuie sur « Enregistrer en PDF ».</p>` : ""}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.875rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
@@ -5450,6 +5475,8 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false, modelTier: "complex" })
 /* ---------- Suivi après entretien ---------- */
 const afterInterview = (c) => c.dateEntretien && c.dateEntretien <= todayISO() && c.statut === "entretien";
 const needThanks = (c) => afterInterview(c) && !c.remerciement && !mailAutoActif(c) && c.dateEntretien >= addDays(todayISO(), -2);
+const merciObjet = (c) => (merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (c.poste || "");
+const mailPret = (a, objet, corps) => `mailto:${encodeURIComponent(String(a || "").trim()).replace(/%40/g, "@")}?subject=${enc(objet)}&body=${enc(corps)}`;
 function thanksText(c) {
   const R = recruiterOf(c), civ = c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : "");
   const salut = R.nom && civ ? `Bonjour ${civ} ${rrLastName(R.nom)},` : "Bonjour,";
@@ -5468,10 +5495,10 @@ function suiviHTML(c) {
     <details class="sec"${c.notesEntretien || needThanks(c) ? " open" : ""}><summary>Mes notes et le remerciement <small>${c.remerciement ? "remerciement envoyé" : c.notesEntretien ? "notes prises" : ""}</small></summary><div class="body">
     <div class="field"><label for="ni-qui">Qui t'a fait passer l'entretien ? <small class="muted">(prénom nom, séparés par « et » : le remerciement part à la RH, qui le leur transmet)</small></label><input id="ni-qui" value="${esc(c.avecQui || "")}" placeholder="ex. Cédric Martin et Sophie Leroy"></div>
     <div class="field"><label for="ni-notes">Ce qui s'est dit (questions posées, prochaines étapes, noms)</label><textarea id="ni-notes" rows="4">${esc(c.notesEntretien || "")}</textarea></div>
-    ${c.remerciement ? `<p class="muted" style="margin:0">Remerciement envoyé le ${fmt(c.remerciement)}.</p>` : mailAutoActif(c) ? `<p class="muted" style="margin:0">${merciAValider(c) ? "Ton remerciement t'attend en haut de la fiche : relis-le et valide-le." : "Le remerciement est validé (voir en haut de la fiche)."}</p>` : `<span class="lbl">Message de remerciement, à envoyer le jour même</span><p class="muted" style="margin:0;font-size:.8125rem">Si tu ne l'envoies pas toi-même, je te le prépare dès que tu me dis la suite (« Et ensuite ? ») : il ne part de ton Gmail qu'après ton « Valider et envoyer ».</p>
+    ${c.remerciement ? `<p class="muted" style="margin:0">Remerciement envoyé le ${fmt(c.remerciement)}.</p>` : mailAutoActif(c) ? `<p class="muted" style="margin:0">${!gmailOk() ? "Ton remerciement t'attend en haut de la fiche : relis-le, puis envoie-le." : merciAValider(c) ? "Ton remerciement t'attend en haut de la fiche : relis-le et valide-le." : "Le remerciement est validé (voir en haut de la fiche)."}</p>` : `<span class="lbl">Message de remerciement, à envoyer le jour même</span><p class="muted" style="margin:0;font-size:.8125rem">Si tu ne l'envoies pas toi-même, je te le prépare dès que tu me dis la suite (« Et ensuite ? ») : ${gmailOk() ? "il ne part de ton Gmail qu'après ton « Valider et envoyer »." : "tu le relis et tu l'envoies toi-même."}</p>
     <div class="row" style="gap:6px;align-items:center"><span class="muted" style="font-size:.8125rem">Langue :</span><button type="button" class="small${merciLang(c) === "fr" ? " primary" : " ghost"}" data-act="ni-lang" data-v="fr">🇫🇷 Français</button><button type="button" class="small${merciLang(c) === "en" ? " primary" : " ghost"}" data-act="ni-lang" data-v="en">🇬🇧 English</button></div>
     <textarea id="ni-msg" rows="7">${esc(msg)}</textarea>
-    <div class="row">${copyBtn("ni-msg")}${mail ? `<a class="btn primary" data-relance="mail" href="mailto:${esc(mail[0])}?subject=${enc((merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (c.poste || ""))}&body=${enc(msg)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}
+    <div class="row">${copyBtn("ni-msg")}${mail ? `<a class="btn primary" data-relance="mail" href="${esc(mailPret(mail[0], merciObjet(c), msg))}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}
       <button type="button" class="small" data-act="ni-ai">Personnaliser avec mes notes</button><button type="button" data-act="ni-sent">C'est envoyé</button></div>`}
     <div class="row"><button type="button" class="small" data-act="ni-save">Enregistrer mes notes</button></div></div></details></div>`;
 }
@@ -5528,6 +5555,13 @@ function liAutoDoneHTML(c) {
 function mailAutoHTML(c) {
   const m = c.mailAuto; if (!m || m.statut === "annule" || (m.appelLe && c.dateEntretien && m.appelLe < c.dateEntretien)) return "";
   const qui = m.a ? ` à ${esc(m.a)}` : "";
+  if (m.statut !== "envoye" && !gmailOk()) { // sans Gmail relié, rien ne partirait : mail prêt à ouvrir
+    const a = m.a || recruiterOf(c).email || "", txt = m.texteVoulu || c.messageMerci || thanksText(c);
+    return `<div class="tip warn-tip" id="ma-box">✉️ <b>Ton mail de remerciement est prêt : relis-le, puis envoie-le.</b> Rien ne part tout seul.
+    <div class="field" style="margin-top:6px"><label for="ma-a">À</label><input id="ma-a" type="email" value="${esc(a)}" placeholder="prenom.nom@societe.com"></div>
+    <div class="field"><label for="ma-txt">Le mail</label><textarea id="ma-txt" rows="9">${esc(txt)}</textarea></div>
+    <div class="row"><a class="btn small primary" data-act="ma-open" href="${esc(mailPret(a, merciObjet(c), txt))}" target="_blank" rel="noopener">Ouvrir le mail prêt</a><button type="button" class="small" data-act="ma-sent">Je l'ai envoyé moi-même</button><button type="button" class="small ghost" data-act="ma-cancel">Je ne l'envoie pas</button></div></div>`;
+  }
   if (m.statut === "envoye") return `<div class="tip ok-tip">✉️ <b>Mail de remerciement envoyé</b>${qui}${m.envoyeLe ? " le " + esc(fmt(m.envoyeLe.slice(0, 10))) + " à " + esc(new Date(m.envoyeLe).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })) : ""}.${m.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(m.texte)}</p></details>` : ""}</div>`;
   if (m.statut === "a_envoyer" && m.valide) return `<div class="tip">✉️ <b>Validé : ton remerciement part</b>${qui}, depuis ton Gmail, dans l'heure (entre 8 h et 21 h), tel que tu l'as relu.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="ma-cancel">Annuler l'envoi</button></div></div>`;
   if (merciAValider(c)) {
@@ -5545,7 +5579,16 @@ function mailAutoHTML(c) {
    c.mailCandidature = { statut: a_valider | valide | envoi_en_cours | envoye | annule | erreur, a, objet, texte, pj: [noms], prepareLe, valide, valideLe, envoyeLe, raison } */
 function mailCandHTML(c) {
   const m = c.mailCandidature; if (!m || m.statut === "annule") return "";
-  if (m.statut === "envoye") return `<div class="tip ok-tip">✉️ <b>Candidature envoyée par e-mail</b> à ${esc(m.a || "")}${m.envoyeLe ? " le " + esc(fmt(m.envoyeLe.slice(0, 10))) : ""}, depuis ton Gmail.</div>`;
+  if (m.statut === "envoye") return `<div class="tip ok-tip">✉️ <b>Candidature envoyée par e-mail</b> à ${esc(m.a || "")}${m.envoyeLe ? " le " + esc(fmt(m.envoyeLe.slice(0, 10))) : ""}${m.parToi ? "" : ", depuis ton Gmail"}.</div>`;
+  if (!gmailOk() && ["a_valider", "valide", "envoi_en_cours", "erreur"].includes(m.statut)) {
+    const txt = m.texte || c.messageCandidature || "";
+    return `<div class="tip warn-tip" id="mc-box">✉️ <b>Ta candidature par e-mail est prête : relis-la, puis envoie-la.</b> Rien ne part tout seul.
+    <div class="field" style="margin-top:6px"><label for="mc-a">À</label><input id="mc-a" type="email" value="${esc(m.a || "")}"></div>
+    <div class="field"><label for="mc-obj">Objet</label><input id="mc-obj" value="${esc(m.objet || "")}"></div>
+    <div class="field"><label for="mc-txt">Le mail</label><textarea id="mc-txt" rows="9">${esc(txt)}</textarea></div>
+    <p class="muted" style="margin:0;font-size:.875rem">Ajoute toi-même ton CV et ta lettre en pièces jointes (« Télécharger le PDF »).</p>
+    <div class="row"><a class="btn small primary" data-act="mc-open" href="${esc(mailPret(m.a || "", m.objet || "", txt))}" target="_blank" rel="noopener">Ouvrir le mail prêt</a><button type="button" class="small" data-act="mc-sent">Je l'ai envoyé moi-même</button><button type="button" class="small ghost" data-act="mc-cancel">Je ne l'envoie pas</button></div></div>`;
+  }
   if (m.statut === "valide" || m.statut === "envoi_en_cours") return `<div class="tip">✉️ <b>Validé : ta candidature part par e-mail</b> à ${esc(m.a || "")}, depuis ton Gmail, dans l'heure, avec ton CV et ta lettre.${m.statut === "valide" ? `<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="mc-cancel">Annuler l'envoi</button></div>` : ""}</div>`;
   if (m.statut !== "a_valider" && m.statut !== "erreur") return "";
   const ko = m.statut === "erreur" ? `<p class="muted" style="margin:4px 0 0;font-size:.875rem">⚠️ La dernière tentative n'est pas partie : ${esc(m.raison || "erreur")}.</p>` : "";
@@ -5559,6 +5602,9 @@ function mailCandHTML(c) {
 /* Dossier de compétences d'un prestataire : rempli par Claude, la réponse au mail attend la validation de Tullio (c.dossierCompetences.statut reponse_a_valider → reponse_validee) */
 function dcRepHTML(c) {
   const d = c.dossierCompetences; if (!d) return "";
+  if (!gmailOk() && ["reponse_validee", "reponse_a_valider"].includes(d.statut)) return `<div class="tip warn-tip" id="dc-box">✉️ <b>Ton dossier de compétences ${esc(d.plateforme || "")} est rempli. Ta réponse à ${esc(d.demandePar || d.a || "la personne")} est prête : relis-la, puis envoie-la.</b> Rien ne part tout seul.${d.lien ? `<p style="margin:4px 0 0;font-size:.875rem"><a href="${esc(safeUrl(d.lien))}" target="_blank" rel="noopener">Relire le dossier rempli</a></p>` : ""}
+    <div class="field" style="margin-top:6px"><label for="dc-txt">Le mail à ${esc(d.a || "")}</label><textarea id="dc-txt" rows="8">${esc(d.reponse || "")}</textarea></div>
+    <div class="row"><a class="btn small primary" data-act="dc-open" href="${esc(mailPret(d.a || "", "Dossier de compétences" + (c.poste ? " : " + c.poste : ""), d.reponse || ""))}" target="_blank" rel="noopener">Ouvrir le mail prêt</a><button type="button" class="small" data-act="dc-no">Je l'ai envoyé moi-même</button></div></div>`;
   if (d.statut === "reponse_validee") return `<div class="tip">✉️ <b>Validé : ta réponse pour le dossier de compétences part</b> à ${esc(d.a || "")}, depuis ton Gmail, dans l'heure.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="dc-cancel">Annuler l'envoi</button></div></div>`;
   if (d.statut !== "reponse_a_valider") return "";
   return `<div class="tip warn-tip" id="dc-box">✉️ <b>Ton dossier de compétences ${esc(d.plateforme || "")} est rempli. Ta réponse à ${esc(d.demandePar || d.a || "la personne")} est prête : relis-la et valide-la.</b> Rien ne part sans ton accord.${d.resume ? `<p class="muted" style="margin:4px 0 0;font-size:.875rem">${esc(d.resume)}</p>` : ""}${d.lien ? `<p style="margin:4px 0 0;font-size:.875rem"><a href="${esc(safeUrl(d.lien))}" target="_blank" rel="noopener">Relire le dossier rempli</a></p>` : ""}
@@ -5603,8 +5649,8 @@ function hadCallHTML(c) {
       <div class="field"><label for="hc-type">Comment</label><select id="hc-type">${opts(["Téléphone", "Visio", "Sur place"], "Téléphone")}</select></div></div>
     <div class="field"><label for="hc-qui">Avec qui</label><textarea id="hc-qui" class="short" rows="2" placeholder="ex. Mme Martin, recrutement, 06 12 34 56 78">${esc(c.contact || "")}</textarea><span class="muted" style="font-size:.75rem">Cette personne sera ajoutée à ton réseau.</span></div>
     <div class="field"><label for="hc-notes">Ce qui s'est dit (facultatif)</label><textarea id="hc-notes" rows="3" placeholder="questions posées, prochaines étapes…"></textarea></div>
-    <label class="check" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="hc-mail" style="width:auto;flex:none;margin-top:3px" checked><span>Me préparer le mail de remerciement (tu le relis et le valides avant qu'il parte)</span></label>
-    <div class="field"><label for="hc-a">À l'adresse</label><input id="hc-a" type="email" value="${esc(recruiterOf(c).email || "")}" placeholder="prenom.nom@societe.com"><span class="muted" style="font-size:.75rem">Vide, je la cherche dans tes mails.</span></div>
+    <label class="check" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="hc-mail" style="width:auto;flex:none;margin-top:3px" checked><span>Me préparer le mail de remerciement (${gmailOk() ? "tu le relis et le valides avant qu'il parte" : "tu le relis et tu l'envoies toi-même"})</span></label>
+    <div class="field"><label for="hc-a">À l'adresse</label><input id="hc-a" type="email" value="${esc(recruiterOf(c).email || "")}" placeholder="prenom.nom@societe.com"><span class="muted" style="font-size:.75rem">${gmailOk() ? "Vide, je la cherche dans tes mails." : "Facultatif : tu peux aussi l'ajouter au moment d'envoyer."}</span></div>
     <div class="row"><button type="button" class="primary" data-act="hc-save">Enregistrer et passer à la suite</button><button type="button" class="ghost" data-act="hc-cancel">Annuler</button></div></div>`;
 }
 const ROUND_TYPES = ["Téléphone", "Visio", "Sur place", "Technique sur place", "Avec le manager", "Avec les dirigeants", "RH / dernier entretien"];
@@ -6422,7 +6468,7 @@ function chromePrompt(c, stop = true) {
   if (c.lienPostuler && c.lienPostuler !== url) L.push(`Lien direct pour postuler (site de l'employeur) : ${c.lienPostuler}\n(Si la page de l'offre ne s'ouvre pas ou refuse l'accès, va directement sur ce lien.)`);
   L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
-  L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France${dispo() ? ` ; availability: ${dispo()}, traduit en anglais` : ""}${salaireMin() ? " ; salary expectations: annual gross" : ""}${contrat ? ` ; contract: ${contrat}` : ""}). Mon CV et ma lettre sont en anglais.` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
+  L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France${dispo() ? ` ; availability: ${dispo()}, traduit en anglais` : ""}${salaireMin() ? " ; salary expectations: annual gross" : ""}${contrat ? ` ; contract: ${contrat}` : ""}). ${c.langueDocs !== "en" && !proprio() ? "Mon CV et ma lettre sont en français : joins-les tels quels." : "Mon CV et ma lettre sont en anglais."}` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
   L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}${reconversion() ? `\n- Poste actuel : ${reconversion().actuel || "non précisé"}\n- Métier visé (reconversion, jamais exercé) : ${reconversion().vise}` : `\n- Poste actuel / titre : ${p.titre || ""}`}${dispo() ? "\n- Disponibilité : " + dispo() : ""}${salaireMin() ? "\n- Prétentions : " + (/brut|net|mois|heure|jour/i.test(salaireMin()) ? salaireMin() + " minimum" : salaireMin() + " brut annuel minimum") : ""}${contrat ? "\n- Type de contrat recherché : " + contrat : ""}${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
   const sit = situationIA(); if (sit) L.push(sit.slice(1));
   L.push(`\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
@@ -6448,22 +6494,13 @@ function applyBoxHTML(c) {
   if (c.statut !== "a_envoyer" || archivedCand(c)) return "";
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre), ca = state.docs.find((d) => d.id === c.cvAdapte);
   const msg = c.messageCandidature || candMessage(c);
-  return `<div class="relance-box apply-box"><span class="lbl" style="font-weight:600">${c.claudeLe ? "Lancée avec Claude " + lanceeFr(c) : "Postuler" + (!c.dossierPret ? "" : ca || cv || aUnCV() ? " : ton dossier est prêt" : " : il te manque un CV")}</span>
-    ${c.claudeLe ? `<p style="margin:0">Elle est partie ? Dis-le à Jobolino pour qu'il arrête de te la proposer et prévoie la relance.</p><div class="row"><button type="button" class="small primary" data-act="ap-sent">C'est envoyé</button><button type="button" class="small ghost" data-act="ap-notyet">Pas encore</button></div>` : ""}
-    ${c.resume ? `<p style="margin:0"><b>Le poste.</b> ${esc(c.resume)}</p>` : ""}${c.analyse?.resume ? `<p class="muted" style="margin:0;font-size:.875rem">${esc(c.analyse.resume)}</p>` : ""}
-    <ol class="apply-steps">
-      <li><b>Télécharge ton CV</b> ${ca ? `<span class="muted" style="font-size:.8125rem">Version adaptée à ${esc(c.entreprise || "cette offre")} : titre et profil réécrits pour le poste, le reste est ton CV.</span><div class="row">${dlBtn(ca, "small primary")}<button type="button" class="small" data-doc="${esc(ca.id)}">Voir</button></div>${cv ? `<span class="muted" style="font-size:.8125rem">Ou ton CV d'origine : <button type="button" class="linkish" data-doc="${esc(cv.id)}">${esc(cv.nom)}</button></span>` : ""}`
-        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : aUnCV() ? `<div class="row"><button type="button" class="small primary" data-act="cv-choisir">Choisir mon CV</button></div><div class="row" id="cv-choix" hidden>${state.docs.filter((d) => d.type === "cv" && !d.adapte && (String(d.contenu || "").trim() || d.assetId)).map((d) => `<button type="button" class="small" data-act="cv-prendre" data-id="${esc(d.id)}">${esc(d.nom || "CV")}</button>`).join("")}</div>` : `<span class="muted" style="font-size:.8125rem">tu n'as pas encore de CV</span><div class="row">${fabriquerCV()}<button type="button" class="small" data-action="new-doc" data-type="cv">L'ajouter</button></div>`}</li>
-      <li><b>Ta lettre</b> ${lt ? `<span class="muted" style="font-size:.8125rem">${esc(lt.nom || "Lettre")}</span><span id="ap-lettre-top" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button><button type="button" class="small copy-btn" data-copy="ap-lettre-top">Copier</button></div>` : `<span class="muted" style="font-size:.8125rem">pas encore de lettre pour cette offre</span>`}</li>
-      ${liUrl() ? `<li><b>Ton LinkedIn</b> <span class="muted" style="font-size:.8125rem">si le site demande le lien</span><div class="row">${liBtns("a")}</div></li>` : ""}
+  const liCV = `      <li><b>Télécharge ton CV</b> ${ca ? `<span class="muted" style="font-size:.8125rem">Version adaptée à ${esc(c.entreprise || "cette offre")} : titre et profil réécrits pour le poste, le reste est ton CV.</span><div class="row">${dlBtn(ca, "small primary")}<button type="button" class="small" data-doc="${esc(ca.id)}">Voir</button></div>${cv ? `<span class="muted" style="font-size:.8125rem">Ou ton CV d'origine : <button type="button" class="linkish" data-doc="${esc(cv.id)}">${esc(cv.nom)}</button></span>` : ""}`
+        : cv ? `<span class="muted">${esc(cv.nom)}</span><div class="row">${dlBtn(cv, "small primary")}<button type="button" class="small" data-doc="${esc(cv.id)}">Voir</button><button type="button" class="small" data-act="cv-adapt">L'adapter à cette offre</button></div>${c.choixCV ? `<span class="muted" style="font-size:.8125rem">${esc(c.choixCV)}</span>` : ""}` : aUnCV() ? `<div class="row"><button type="button" class="small primary" data-act="cv-choisir">Choisir mon CV</button></div><div class="row" id="cv-choix" hidden>${state.docs.filter((d) => d.type === "cv" && !d.adapte && (String(d.contenu || "").trim() || d.assetId)).map((d) => `<button type="button" class="small" data-act="cv-prendre" data-id="${esc(d.id)}">${esc(d.nom || "CV")}</button>`).join("")}</div>` : `<span class="muted" style="font-size:.8125rem">tu n'as pas encore de CV</span><div class="row">${fabriquerCV()}<button type="button" class="small" data-action="new-doc" data-type="cv">L'ajouter</button></div>`}</li>`;
+  const liExtra = `      ${liUrl() ? `<li><b>Ton LinkedIn</b> <span class="muted" style="font-size:.8125rem">si le site demande le lien</span><div class="row">${liBtns("a")}</div></li>` : ""}
       ${window.jobelloPortfolioLi ? window.jobelloPortfolioLi(c) : ""}
-      ${state.profil?.photoAssetId ? `<li><b>Ta photo</b> <span class="muted" style="font-size:.8125rem">si le site la demande</span><div class="row">${photoBtns()}</div></li>` : ""}
-      ${surTelephone() ? "" : `<li><b>Candidate avec Claude</b> <span class="muted" style="font-size:.8125rem">il remplit tout, tu tapes juste les codes et tu valides</span>${chromeBoxHTML(c, true)}</li>`}
-      <li><b>C'est envoyé ?</b><div class="row"><button type="button" data-act="ap-sent">C'est envoyé</button></div></li>
-    </ol>
-    <details class="sec"${surTelephone() || (c.envoi && c.envoi.statut === "bloquee" && c.envoi.action === "main" && !!window.jobelloSiteProtege && window.jobelloSiteProtege(c.envoi.raison)) ? " open" : ""}><summary>${surTelephone() ? "Postuler depuis ton téléphone" : "Ou postuler toi-même (iPhone, sans Claude)"}</summary><div class="body"><ol class="apply-steps">
-      <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>
-      ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.8125rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire pour cette offre</button></div></li>` : ""}
+      ${state.profil?.photoAssetId ? `<li><b>Ta photo</b> <span class="muted" style="font-size:.8125rem">si le site la demande</span><div class="row">${photoBtns()}</div></li>` : ""}`;
+  const liLettre = `      <li><b>Ta lettre</b> ${lt ? `<span id="ap-lettre" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small copy-btn" data-copy="ap-lettre">Copier la lettre</button><button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button></div>` : `<div class="row"><button type="button" class="small primary" data-act="one-click">Écrire la lettre</button></div>`}</li>`;
+  const liEnvoi = `      ${msg ? `<li><b>Message au recruteur</b> <span class="muted" style="font-size:.8125rem">pour le champ « message » de la plateforme ou un e-mail</span><textarea id="ap-msg" rows="14">${esc(msg)}</textarea><div class="row">${copyBtn("ap-msg")}<button type="button" class="small" data-act="ap-msg-ai">Réécrire pour cette offre</button></div></li>` : ""}
       <li><b>Remplis le formulaire</b> <span class="muted" style="font-size:.8125rem">${surTelephone() ? "Ouvre l'offre, puis copie chaque info et colle-la dans le formulaire :" : `Copie le message ci-dessus, ouvre l'offre puis touche ton favori <b>« Remplir avec Jobolino »</b> : il remplit tes coordonnées et colle le message. Pas encore installé ? C'est dans Offres, Kit d'inscription. Sinon, copie chaque info :`}</span>${idChips("ap")}</li>
       <li><b>Envoie</b>${isIndeed(c.lien) ? `<span class="muted" style="font-size:.8125rem" id="ap-go-hint">J'ouvre la recherche Indeed sur ce poste : touche l'offre ${esc(c.groupe || c.entreprise || "")}.</span>
         <ol class="indeed-steps">
@@ -6471,8 +6508,27 @@ function applyBoxHTML(c) {
           <li>Étape CV : choisis <b>« Importer un CV »</b>${cv ? ` et prends <b>${esc(cv.nom)}</b>${` (télécharge-le d'abord avec « Télécharger le PDF » ci-dessus, il ira dans Fichiers › Téléchargements)`}` : ""}. Ne laisse pas le profil Indeed, il n'est pas à jour.</li>
           <li>Étape « Lettre de motivation » ou « Message » : colle ${msg ? "le <b>message</b> copié ci-dessus" : "ta lettre copiée ci-dessus"}${lt ? `, ou importe la lettre téléchargée en PDF` : ""}.</li>
           <li>Réponds aux questions éventuelles, vérifie le récapitulatif, puis <b>« Envoyer »</b>.</li>
-        </ol>` : ""}<div class="row">${offerLinks(c, true)}<button type="button" data-act="ap-sent">C'est envoyé</button></div></li>
-    </ol></div></details>
+        </ol>` : ""}<div class="row">${offerLinks(c, true)}<button type="button" data-act="ap-sent">C'est envoyé</button></div></li>`;
+  const tel = surTelephone();
+  return `<div class="relance-box apply-box"><span class="lbl" style="font-weight:600">${c.claudeLe ? "Lancée avec Claude " + lanceeFr(c) : "Postuler" + (!c.dossierPret ? "" : ca || cv || aUnCV() ? " : ton dossier est prêt" : " : il te manque un CV")}</span>
+    ${c.claudeLe ? `<p style="margin:0">Elle est partie ? Dis-le à Jobolino pour qu'il arrête de te la proposer et prévoie la relance.</p><div class="row"><button type="button" class="small primary" data-act="ap-sent">C'est envoyé</button><button type="button" class="small ghost" data-act="ap-notyet">Pas encore</button></div>` : ""}
+    ${c.resume ? `<p style="margin:0"><b>Le poste.</b> ${esc(c.resume)}</p>` : ""}${c.analyse?.resume ? `<p class="muted" style="margin:0;font-size:.875rem">${esc(c.analyse.resume)}</p>` : ""}
+    ${tel ? `<ol class="apply-steps">
+${liCV}
+${liLettre}
+${liExtra}
+${liEnvoi}
+    </ol>` : `<ol class="apply-steps">
+${liCV}
+      <li><b>Ta lettre</b> ${lt ? `<span class="muted" style="font-size:.8125rem">${esc(lt.nom || "Lettre")}</span><span id="ap-lettre-top" hidden>${esc(lt.contenu || "")}</span><div class="row">${dlBtn(lt, "small primary")}<button type="button" class="small" data-doc="${esc(lt.id)}">Voir</button><button type="button" class="small copy-btn" data-copy="ap-lettre-top">Copier</button></div>` : `<span class="muted" style="font-size:.8125rem">pas encore de lettre pour cette offre</span>`}</li>
+${liExtra}
+      <li><b>Candidate avec Claude</b> <span class="muted" style="font-size:.8125rem">il remplit tout, tu tapes juste les codes et tu valides</span>${chromeBoxHTML(c, true)}</li>
+      <li><b>C'est envoyé ?</b><div class="row"><button type="button" data-act="ap-sent">C'est envoyé</button></div></li>
+    </ol>
+    <details class="sec"${c.envoi && c.envoi.statut === "bloquee" && c.envoi.action === "main" && !!window.jobelloSiteProtege && window.jobelloSiteProtege(c.envoi.raison) ? " open" : ""}><summary>Ou postuler toi-même (iPhone, sans Claude)</summary><div class="body"><ol class="apply-steps">
+${liLettre}
+${liEnvoi}
+    </ol></div></details>`}
     ${c.inviteRecruteur ? `<details class="sec"><summary>Bonus : écrire au recruteur sur LinkedIn</summary><div class="body"><textarea id="ap-inv" rows="4">${esc(c.inviteRecruteur)}</textarea><div class="row">${copyBtn("ap-inv", "Copier l'invitation")}<a class="btn small" href="${esc(liPeople(`"${c.groupe || c.entreprise}" talent acquisition OR recrutement OR RH`))}" target="_blank" rel="noopener">Trouver le recruteur</a></div></div></details>` : ""}
   </div>`;
 }
@@ -6562,11 +6618,22 @@ $("#overlay").addEventListener("click", async (e) => {
       if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
       if (!lienCorrect()) return toast("Le lien de l'offre n'a pas l'air d'une adresse : corrige-le ou efface-le");
       if (!editing.id && act === "save" && proposerDoublon()) return;
-      // Date d'entretien saisie ou changée sur une candidature envoyée (sans toucher au statut) : elle passe en « Entretien »
-      const av = editing.id && state.cands.find((x) => x.id === editing.id);
-      const passeEnEntretien = !!av && !!editing.dateEntretien && editing.dateEntretien !== av.dateEntretien && editing.statut === av.statut && ACTIVE.includes(editing.statut);
-      if (passeEnEntretien) setStatut("entretien");
-      t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast(passeEnEntretien ? "Entretien noté : la candidature passe en « Entretien »" : "Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
+      // Date d'entretien saisie ou changée sur une candidature envoyée (sans toucher au statut) : elle passe en « Entretien ».
+      // La fiche est d'abord relue en base (un refus ou une offre venu d'un autre appareil n'est jamais écrasé). Date effacée
+      // ensuite : si c'est ce passage automatique qui avait mis « Entretien », on revient au statut d'avant.
+      const f = editing, av = f.id && state.cands.find((x) => x.id === f.id), auto = f.entretienAuto;
+      const change = !!av && f.dateEntretien !== av.dateEntretien && f.statut === av.statut;
+      let passe = change && !!f.dateEntretien && ACTIVE.includes(f.statut);
+      let retour = change && !f.dateEntretien && f.statut === "entretien" && !!auto && auto.date === av.dateEntretien;
+      t.disabled = true;
+      if (passe || retour) {
+        let cur = null; try { const s = await relire(state.db.collection("candidatures").doc(f.id)); cur = s.exists ? s.data() : null; } catch {}
+        passe = passe && !!cur && ACTIVE.includes(cur.statut);
+        retour = retour && !!cur && cur.statut === "entretien";
+        if (passe) { const avant = { avant: cur.statut, date: f.dateEntretien, dateReponse: f.dateReponse || "", prochaineRelance: f.prochaineRelance || "" }; setStatut("entretien", f); f.entretienAuto = avant; }
+        if (retour) { setStatut(auto.avant, f); f.dateReponse = auto.dateReponse; f.prochaineRelance = auto.prochaineRelance || f.prochaineRelance; }
+      } else if (change && auto && f.statut === "entretien" && f.dateEntretien) f.entretienAuto = { ...auto, date: f.dateEntretien };
+      if (await saveCand(f)) { oublierSaisie(); toast(passe ? "Entretien noté : la candidature passe en « Entretien »" : retour ? `Date effacée : la candidature repasse en « ${LABEL[auto.avant]} »` : "Dossier enregistré"); if (editing === f) closeSheet(); } else t.disabled = false; return; }
     if (act === "dup-ouvrir") { oublierSaisie(); closeSheet(); return openCand(t.dataset.id); }
     if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.dataset.quand = Date.now(); t.textContent = "Confirmer la suppression"; return; }
       if (Date.now() - t.dataset.quand < 600 || t.disabled) return; // 25/12/2026 4e passe : un double appui ne supprime pas
@@ -6659,6 +6726,25 @@ $("#overlay").addEventListener("click", async (e) => {
       if (await saveCand(c)) { toast(act === "rm-cancel" ? "D'accord, rien ne partira" : `C'est noté : le mail part tout seul ${liNextRun()}`); drawCandSum(); }
       return;
     }
+    // « Ouvrir le mail prêt » : le lien reprend ce qui vient d'être relu et corrigé (pas de return avant l'ouverture)
+    if (act === "ma-open") { t.href = mailPret($("#ma-a")?.value || "", merciObjet(editing), $("#ma-txt")?.value || ""); return; }
+    if (act === "mc-open") { t.href = mailPret($("#mc-a")?.value || "", $("#mc-obj")?.value || "", $("#mc-txt")?.value || ""); return; }
+    if (act === "dc-open") { t.href = mailPret(editing.dossierCompetences?.a || "", "Dossier de compétences" + (editing.poste ? " : " + editing.poste : ""), $("#dc-txt")?.value || ""); return; }
+    if (act === "ma-sent") {
+      const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
+      const a = ($("#ma-a")?.value || "").trim(), txt = ($("#ma-txt")?.value || "").trim();
+      c.mailAuto = { ...c.mailAuto, a, texte: txt, statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() }; c.messageMerci = txt; c.remerciement = todayISO();
+      c.historique.push({ date: todayISO(), texte: "Remerciement envoyé par toi" });
+      if (await saveCand(c)) { toast("Remerciement noté"); drawCandSum(); } else remettre();
+      return;
+    }
+    if (act === "mc-sent") {
+      const c = editing, m = c.mailCandidature; if (!m) return; const remettre = garderAvant(c, "mailCandidature");
+      c.mailCandidature = { ...m, a: ($("#mc-a")?.value || "").trim(), objet: ($("#mc-obj")?.value || "").trim(), texte: ($("#mc-txt")?.value || "").trim(), statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() };
+      if (c.statut === "a_envoyer") setStatut("envoyee", c);
+      if (await saveCand(c)) { toast("Candidature notée comme envoyée"); drawCandSum(); } else remettre();
+      return;
+    }
     if (act === "ma-cancel" || act === "ma-retry" || act === "ma-ok") {
       const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
       const okMail = (a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a) && !isRelay(a);
@@ -6711,20 +6797,20 @@ $("#overlay").addEventListener("click", async (e) => {
       if ($("#hc-mail")?.checked) {
         const a = ($("#hc-a")?.value || "").trim();
         c.mailAuto = { type: "merci", statut: "a_valider", a: a && !isRelay(a) ? a : "", qui, appelLe: d, typeAppel: type, notes, langue: merciLang(c), demandeLe: new Date().toISOString() };
-        c.historique.push({ date: today, texte: "Mail de remerciement préparé : à relire et valider" });
+        c.historique.push({ date: today, texte: "Mail de remerciement préparé : à relire et " + (gmailOk() ? "valider" : "envoyer") });
       }
       if (c.statut === "entretien" && c.dateEntretien && c.dateEntretien > d) {
         // un entretien est déjà prévu plus tard : on range cet appel sans toucher au prochain
         c.entretiens = [...(c.entretiens || []), { n: (c.entretiens || []).length + 1, date: d, heure: "", type, lieu: "", notes: [qui && "Avec " + qui, notes].filter(Boolean).join("\n"), merci: "" }];
         c.historique.push({ date: today, texte: `${quoi} le ${fmt(d)}${qui ? " avec " + qui : ""}` });
-        hadCallOpen = false; if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? "C'est noté. Ton remerciement est prêt : relis-le et valide-le" : "C'est noté dans « Mes entretiens passés »"); drawCandSum(); } return;
+        hadCallOpen = false; if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? gmailOk() ? "C'est noté. Ton remerciement est prêt : relis-le et valide-le" : "C'est noté. Ton remerciement est prêt : relis-le et envoie-le" : "C'est noté dans « Mes entretiens passés »"); drawCandSum(); } return;
       }
       if (c.dateEntretien && c.dateEntretien < d) archiveRound(c);
-      Object.assign(c, { statut: "entretien", dateEntretien: d, heureEntretien: "", typeEntretien: type, lienVisio: "", lieuEntretien: "", avecQui: qui, notesEntretien: notes, prochaineRelance: "", attente: "", dateReponse: c.dateReponse || d });
+      Object.assign(c, { statut: "entretien", entretienAuto: null, entretienNote: d, dateEntretien: d, heureEntretien: "", typeEntretien: type, lienVisio: "", lieuEntretien: "", avecQui: qui, notesEntretien: notes, prochaineRelance: "", attente: "", dateReponse: c.dateReponse || d });
       if (qui && !c.contact) c.contact = qui;
       c.historique.push({ date: today, texte: `${quoi} le ${fmt(d)}${qui ? " avec " + qui : ""}` });
       hadCallOpen = false; suiteMode = "";
-      if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? "C'est noté. Ton remerciement est prêt à valider, dis-moi la suite" : "C'est noté. Dis-moi la suite"); drawCandSum(); $("#apres-entretien")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? `C'est noté. Ton remerciement est prêt à ${gmailOk() ? "valider" : "envoyer"}, dis-moi la suite` : "C'est noté. Dis-moi la suite"); drawCandSum(); $("#apres-entretien")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
       return;
     }
     if (act === "go-soc") { ouvrirJusqua($("#sec-societe")); return; }
@@ -6750,7 +6836,7 @@ $("#overlay").addEventListener("click", async (e) => {
       } else if (act === "offre-ok") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer : j'accepte"; return; } Object.assign(c, { issue: "acceptee", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Poste accepté 🎉" }); msg = "Félicitations !";
       } else if (act === "offre-non") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer : je décline"; return; } Object.assign(c, { statut: "abandon", issue: "declinee", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Offre déclinée" }); msg = "Offre déclinée, candidature clôturée"; }
       if (act !== "suite-wait") c.attente = "";
-      if (merciAuto) { c.mailAuto = merciAuto; c.historique.push({ date: today, texte: "Mail de remerciement préparé : à relire et valider" }); msg += ". Ton remerciement est prêt : relis-le et valide-le en haut de la fiche"; }
+      if (merciAuto) { c.mailAuto = merciAuto; c.historique.push({ date: today, texte: "Mail de remerciement préparé : à relire et " + (gmailOk() ? "valider" : "envoyer") }); msg += `. Ton remerciement est prêt : relis-le et ${gmailOk() ? "valide-le" : "envoie-le"} en haut de la fiche`; }
       suiteMode = ""; if (await saveCand(c)) { toast(msg); drawCandSum(); } return;
     }
     if (act === "chrome-copy" || act === "chrome-see") { const txt = chromePrompt(editing, $("#ch-stop")?.checked !== false), ta = $("#ch-prompt"); ta.value = txt; if (act === "chrome-see") { ta.hidden = !ta.hidden; return; } markLancee(editing); return copyText(txt, ta, t, "Consigne copiée : colle-la dans Claude, dans Chrome"); }
@@ -6954,6 +7040,7 @@ $("#q").addEventListener("input", apresFrappe((e) => { state.q = e.target.value;
 $("#cq").addEventListener("input", apresFrappe((e) => { cq = e.target.value; renderContacts(); }));
 $("#cib-q").addEventListener("input", apresFrappe((e) => { cibq = e.target.value; renderContacts(); }));
 $("#s-q").addEventListener("input", renderPlats); $("#s-loc").addEventListener("input", renderPlats);
+$("#s-type").addEventListener("change", (e) => { e.target.dataset.choisi = "1"; renderPlats(); if (!$("#s-results").hidden && $("#s-q").value.trim()) $("#search-form").requestSubmit(); });
 
 /* ---------- Offres Indeed ---------- */
 let lastOffers = [];
@@ -6984,9 +7071,8 @@ $("#search-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const q = $("#s-q").value.trim(), l = $("#s-loc").value.trim();
   $("#s-results").hidden = false;
-  // 25/12/2026 4e passe : « Temps partiel » est ajouté aux mots cherchés sur les sites
-  const qSites = $("#s-type").value === "parttime" ? q + " temps partiel" : q;
-  $("#s-links").innerHTML = PLATS.filter((p) => p.search).map((p) => `<a class="btn small" href="${esc(p.search(qSites, l))}" target="_blank" rel="noopener">${esc(p.nom)}</a>`).join("");
+  typeSelonFiche();
+  $("#s-links").innerHTML = PLATS.filter((p) => p.search).map((p) => `<a class="btn small" href="${esc(lienPlat(p, q, l))}" target="_blank" rel="noopener">${esc(p.nom)}</a>`).join("");
   renderPlats();
   const st = $("#s-status"), go = $("#s-go");
   const mcp = await use("mcp");

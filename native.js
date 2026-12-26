@@ -146,6 +146,8 @@
     // 25/12/2026 4e passe : la question « Utiliser Claude ? » est au-dessus de tout : retour = « Pas maintenant »
     const ia = document.querySelector("div#jb-ia .no");
     if (ia) { ia.click(); return; }
+    const fete = document.querySelector("#jb-win .no"); // carte « Ton premier entretien ! » : elle d'abord
+    if (fete) { fete.click(); return; }
     const signal = document.querySelector("#signal-dlg[open]");
     if (signal) { signal.close(); return; }
     // 25/12/2026 4e passe : les fenêtres posées par-dessus l'appli (écran du code, Coach+, fiche, visite) : la dernière d'abord
@@ -159,6 +161,12 @@
       return;
     }
     const sheet = document.querySelector("#overlay:not([hidden])");
+    // « J'ai eu un appel » : on referme ce bloc (en demandant si quelque chose a été tapé), pas toute la fiche
+    const appel = sheet && sheet.querySelector('#hc-box [data-act="hc-cancel"]');
+    if (appel) { if (!window.jobelloSaisieAppel?.() || confirm("Fermer sans enregistrer ?")) appel.click(); return; }
+    // CV ou lettre ouvert depuis une candidature : on y revient
+    const revenir = sheet && sheet.querySelector('[data-act="cand-back"]');
+    if (revenir) { revenir.click(); return; }
     if (sheet && typeof window.fermerSheet === "function") { window.fermerSheet(); return; }
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');

@@ -22,18 +22,22 @@
   const docsLang = (c) => c.langueDocs || "fr";
   const demande = (c) => (state.demandes?.liste || []).find((d) => d.candidature === c.id && d.traduire && ["en_attente", "en_preparation"].includes(d.statut));
 
+  // La traduction d'un dossier déjà écrit n'est faite que par la tâche du propriétaire (« Dossiers et CV demandés ») :
+  // ni les agents Coach+ ni le serveur ne traitent « traduire ». Pour les autres comptes, on ne la promet pas.
   const proprio = () => !!(window.jobelloIsOwner && window.jobelloIsOwner());
-  // Hors propriétaire, aucune tâche ne traduit : seule reste la bascule vers une version déjà écrite
-  const autreVersion = (c) => !!(c.versions && c.versions[docsLang(c) === "fr" ? "en" : "fr"]?.lettre);
   function boxHTML(c) {
     const v = c.langue || "", dl = docsLang(c), dem = demande(c), aDocs = !!(c.lettre || c.cvAdapte);
     const btn = (k, l) => `<button type="button" class="small${v === k ? " on" : ""}" data-lg="${k}" data-id="${esc(c.id)}">${l}</button>`;
     let info;
-    if (!proprio()) return `<span class="lbl" style="font-weight:600">🌐 Postuler en</span>
-      <div class="row">${["fr", "en"].map((k) => `<button type="button" class="small${dl === k ? " on" : ""}" data-lg="${k}" data-id="${esc(c.id)}">${k === "fr" ? "🇫🇷 Français" : "🇬🇧 English"}</button>`).join("")}</div><p>${esc(`Ton dossier est en ${NOMS[dl]}. La version en ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.`)}</p>`;
-    if (dem) info = `Claude écrit ton CV et ta lettre en ${NOMS[dem.traduire]} ⏳ Ils arrivent au prochain passage (toutes les heures à h47), ou avant si tes agents l'envoient.`;
+    const autreLg = dl === "fr" ? "en" : "fr", gardee = c.versions && c.versions[autreLg] ? ` La version en ${NOMS[autreLg]} est gardée aussi.` : "";
+    const dossier = c.lettre && c.cvAdapte ? "Ton CV et ta lettre sont" : c.lettre ? "Ta lettre est" : "Ton CV est";
+    if (!proprio()) {
+      const suite = v === "en" ? "Les réponses aux formulaires et tes messages au recruteur seront en anglais." : v === "fr" ? "Tu postules en français, même si le site est en anglais." : "Si le site est en anglais, les réponses aux formulaires seront en anglais.";
+      info = !aDocs ? suite : `${dossier} en ${NOMS[dl]}${v && v !== dl ? " (pas de traduction automatique)" : ""}. ${suite}${gardee}`;
+    }
+    else if (dem) info = `Claude écrit ton CV et ta lettre en ${NOMS[dem.traduire]} ⏳ Ils arrivent au prochain passage (toutes les heures à h47), ou avant si tes agents l'envoient.`;
     else if (!aDocs) info = v === "en" ? "Ton dossier sera écrit en anglais." : v === "fr" ? "Ton dossier sera écrit en français." : "Claude choisit d'après l'annonce et le site : en anglais si le site est en anglais.";
-    else info = `${c.lettre && c.cvAdapte ? "Ton CV et ta lettre sont" : c.lettre ? "Ta lettre est" : "Ton CV est"} en ${NOMS[dl]}.${v ? "" : (window.jobelloIsOwner && window.jobelloIsOwner()) || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " En Auto, si le site est en anglais, les agents remplissent en anglais et font la version anglaise avant d'envoyer." : " Si le site est en anglais, touche English : Claude refait ton dossier en anglais."}${c.versions && c.versions[dl === "fr" ? "en" : "fr"] ? ` La version ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.` : ""}`;
+    else info = `${dossier} en ${NOMS[dl]}.${v ? "" : " En Auto, si le site est en anglais, les agents remplissent en anglais et font la version anglaise avant d'envoyer."}${gardee}`;
     return `<span class="lbl" style="font-weight:600">🌐 Postuler en</span>
       <div class="row">${btn("", "Auto")}${btn("fr", "🇫🇷 Français")}${btn("en", "🇬🇧 English")}</div><p>${esc(info)}</p>`;
   }
@@ -52,7 +56,7 @@
         c.langueDocs = v;
         if (c.envoi && c.envoi.statut !== "envoyee") c.envoi = { ...c.envoi, fichiers: [] }; // les PDF à joindre sont refaits
         msg = `CV et lettre en ${NOMS[v]} remis`;
-      } else {
+      } else if (proprio()) {
         try {
           const s = await state.db.doc("demandes/dossiers").get(), cur = s.exists ? s.data() : { liste: [] };
           const liste = (cur.liste || []).filter((d) => !(d.candidature === c.id && d.traduire && d.statut === "en_attente"));
@@ -66,11 +70,12 @@
     if (await saveCand(c)) { toast(msg); try { openCand(c.id); } catch {} render(); }
   }
 
-  const _openCand = openCand;
-  openCand = function (id) {
-    const r = _openCand.apply(this, arguments);
+  // posée à chaque dessin de la fiche (openCand, mais aussi les mises à jour arrivées pendant qu'elle est ouverte)
+  const _drawCandSum = drawCandSum;
+  drawCandSum = function () {
+    const r = _drawCandSum.apply(this, arguments);
     try {
-      const c = cand(id); if (!c || !["a_envoyer"].includes(c.statut) || (!proprio() && !autreVersion(c))) return r;
+      const c = editing && cand(editing.id); if (!c || c.statut !== "a_envoyer" || document.querySelector("#overlay .lg-box")) return r;
       const sh = document.querySelector("#overlay .sheet .sheet-head"); if (!sh) return r;
       const box = document.createElement("div"); box.className = "lg-box"; box.innerHTML = boxHTML(c);
       const ag = sh.nextElementSibling && sh.nextElementSibling.classList.contains("relance-box") ? sh.nextElementSibling : sh;

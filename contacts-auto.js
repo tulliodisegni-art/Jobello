@@ -143,7 +143,7 @@
       for (const x of completer) await st.db.collection("contacts").doc(x.id).set({ ...x.patch, updatedAt: now }, { merge: true });
       for (const x of creer) await st.db.collection("contacts").doc().set({ ...x.data, createdAt: now, updatedAt: now });
       if (cles.length) await st.db.doc("reseau/auto").set({ cles: [...new Set([...vus, ...cles])], updatedAt: now });
-      if (creer.length && typeof window.toast === "function") window.toast(creer.length === 1 ? `${creer[0].data.nom} ajouté à ton réseau` : `${creer.length} nouveaux contacts ajoutés à ton réseau`);
+      if (creer.length && typeof window.toast === "function") window.toast(creer.length === 1 ? `Contact ajouté : ${creer[0].data.nom}` : `${creer.length} nouveaux contacts ajoutés à ton réseau`);
     } catch {} finally { tourne = false; }
   }
   window.jbContactsAuto = () => { clearTimeout(minuteur); minuteur = setTimeout(passe, 3000); };

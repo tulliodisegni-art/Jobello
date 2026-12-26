@@ -61,7 +61,7 @@
   const EXP = ["", "Débutant (moins d'1 an)", "1 à 2 ans", "3 à 5 ans", "6 à 10 ans", "Plus de 10 ans"];
   const ETUDES = ["", "Sans diplôme", "CAP / BEP", "Bac", "Bac+2 (BTS, DUT)", "Bac+3 (Licence, BUT, Bachelor)", "Bac+5 (Master, Ingénieur)", "Doctorat"];
   const DEPL = ["", "Jamais", "Occasionnels", "Fréquents"];
-  const TRAJET = ["", "30 min", "40 min à 1 h", "45 min", "1 h", "1 h 15", "1 h 30"];
+  const TRAJET = ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"];
   const DISPO = ["", "Tout de suite", "Sous 1 mois", "Sous 2 mois", "Sous 3 mois (préavis)"];
   const CLAUDE_OBLIGATOIRE = false; // 11/12 : plus besoin, Claude fait le travail des invités tout seul (tâche « Claude pour les invités Jobolino »)
   const INVITE_AUTO = true; // sans Claude, Jobolino n'est qu'un carnet de suivi : la fiche fait créer un compte Claude gratuit
