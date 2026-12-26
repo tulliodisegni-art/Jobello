@@ -126,7 +126,7 @@
     if (href.startsWith("/_blob/")) {
       ev.preventDefault(); ev.stopImmediatePropagation();
       Promise.resolve(window.jobelloBlob && window.jobelloBlob(href.slice(7)))
-        .then((u) => (u ? blobOf(u).then((b) => shareBlob(b, a.getAttribute("download") || a.textContent)) : alert("Fichier introuvable")))
+        .then((u) => (u ? blobOf(u).then((b) => shareBlob(b, a.getAttribute("download") || a.textContent)) : (window.toast || alert)("Ce fichier n'est plus là. Ferme la fiche, rouvre-la, puis réessaie.")))
         .catch(() => {});
       return;
     }

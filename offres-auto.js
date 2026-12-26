@@ -11,7 +11,7 @@
   const owner = () => { try { return !window.JB_NATIVE && !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
   const supa = () => (window.jobelloSupa ? window.jobelloSupa() : null);
   const heure = (iso) => new Date(iso).toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" });
-  let busy = false, etat = null;
+  let busy = false, rate = false, etat = null;
 
   async function chercher(stEl) {
     const s = supa(); if (!s) { toast("Connecte-toi à Jobolino pour chercher des offres"); return; }
@@ -22,23 +22,26 @@
       else toast(!window.JB_NATIVE && innerWidth >= 820 ? "Remplis d'abord ta fiche (postes visés) dans CV & lettres" : "Remplis d'abord ta fiche (postes visés) dans Moi");
       return;
     }
-    if (busy) return; busy = true; draw();
-    const msg = (t) => { if (stEl) stEl.textContent = t; };
+    if (busy) return; busy = true; rate = false; draw();
+    // le panneau est redessiné entre-temps : on écrit dans la ligne d'état affichée, pas dans l'ancienne
+    const msg = (t) => { const el = (stEl && stEl.id && document.getElementById(stEl.id)) || stEl; if (el) el.textContent = t; };
+    msg("Je cherche les offres…");
     try {
       const { data } = await s.sb.auth.getSession();
       const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data?.session?.access_token || "") }, body: "{}" });
       const j = await r.json().catch(() => ({}));
       if (j.attendre) { msg("Déjà cherché il y a moins d'une heure."); toast("Recherche déjà faite il y a moins d'une heure : réessaie plus tard"); }
       else if (j.erreur && /cle_adzuna|configuration/.test(j.erreur)) { msg("La recherche automatique n'est pas encore branchée."); toast("La recherche automatique n'est pas encore active : réessaie demain"); }
-      else if (!r.ok || j.erreur) { msg("La recherche n'a pas abouti."); toast("La recherche n'a pas abouti, réessaie plus tard"); }
+      else if (!r.ok || j.erreur) { rate = true; msg("La recherche n'a pas abouti."); toast("La recherche n'a pas abouti. Réessaie dans quelques minutes."); }
       else {
         const n = (j.resultats || [])[0]?.trouvees || 0;
+        msg("Mise à jour de ta liste…");
         try { const sn = await state.db.doc("alertes/jour").get(); if (sn.exists) state.alertes = sn.data(); } catch {}
         try { renderAlerts(); } catch {}
         msg(n ? `${n} nouvelle${n > 1 ? "s" : ""} offre${n > 1 ? "s" : ""}` : "Rien de nouveau pour l'instant");
         toast(n ? `${n} nouvelle${n > 1 ? "s" : ""} offre${n > 1 ? "s" : ""} pour toi` : "Pas de nouvelle offre pour l'instant");
       }
-    } catch { msg("Pas de connexion ?"); toast("Pas de connexion : réessaie"); }
+    } catch (e) { rate = true; const m = jbSansReseau(e) ? MSG_HORS_LIGNE : "La recherche n'a pas abouti. Réessaie."; msg(m); toast(m); }
     busy = false; draw();
   }
   window.jobelloOffresAuto = chercher;
@@ -87,7 +90,7 @@
     const sous = auto ? `${auto.trouvees || 0} trouvée${(auto.trouvees || 0) > 1 ? "s" : ""} ${heure(auto.le)}` : "5 fois par jour";
     return `<summary><span class="fold-t">Mes offres automatiques</span><span class="fold-s">${esc(sous)}</span></summary><div class="fold-b">
       <p class="muted" style="margin:0;font-size:.875rem">${f && (p.postes || []).length ? `5 fois par jour (de 7 h à 19 h), Jobolino cherche pour toi les offres des 7 derniers jours qui collent à ta fiche (${esc((p.postes || []).slice(0, 3).join(", "))}, autour de ${esc(f.villeRecherche || f.ville || p.mobilite || "chez toi")}). Elles arrivent ci-dessous et dans « Fais glisser »${window.JB_NATIVE && /Android/i.test(navigator.userAgent) ? "" : ", avec une notification si tu les as activées"}. Claude prépare ensuite CV et lettre en un geste.` : f ? "Ajoute un poste visé dans ta fiche (CV & lettres) : ensuite, Jobolino te trouve des offres chaque jour, sans rien faire." : "Remplis ta fiche (CV & lettres, « Remplir ma fiche ») : ensuite, Jobolino te trouve des offres chaque matin, sans rien faire."}</p>
-      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.8125rem"></span></div>
+      <div class="row"><button type="button" class="small" data-oa="go" ${busy || !f ? "disabled" : ""}>${busy ? "Recherche en cours…" : rate ? "Réessayer" : "Chercher maintenant"}</button><span class="muted" id="oa-st" style="font-size:.8125rem"></span></div>
       <p class="muted" style="margin:6px 0 0;font-size:.75rem">Offres trouvées sur les sites carrières d'une sélection d'employeurs (tous les métiers n'y sont pas encore), Jooble et France Travail. ${ailleurs()}</p>
       <label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:.8125rem"><input type="checkbox" data-oa-veille style="width:auto;flex:none;margin-top:2px" ${p.accordIA?.ok === true && p.accordIA?.veille === true ? "checked" : ""}><span>Laisser Claude noter les offres trouvées pour moi (mon CV et ma fiche lui sont envoyés, rien n'est gardé)</span></label></div>`;
   }
