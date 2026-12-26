@@ -27,6 +27,12 @@
   .jb-card .jb-pct{color:#0e7a5a}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.jb-eye{color:#9db4b1}:root:not([data-theme=light]) .jb-card .jb-pct{color:#3fcf9b}}:root[data-theme=dark] .jb-card button.jb-eye{color:#9db4b1}:root[data-theme=dark] .jb-card .jb-pct{color:#3fcf9b}
   .jb-card .row{display:flex;gap:8px}.jb-card .row>*{flex:1}
   .jb-card h2{margin:6px 0 0;font-size:1rem}
+  .jb-card button.jb-lien{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 40px 10px 14px;position:relative;min-height:52px}
+  .jb-card button.jb-lien::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:translateY(-50%) rotate(45deg)}
+  .jb-card button.jb-lien span{font-weight:400;font-size:.8125rem;color:#56697a}
+  .jb-resume{background:#f0f8f5;border-radius:10px;padding:10px 12px;font-size:.875rem;line-height:1.5;color:#0e1f2b}.jb-resume span{color:#56697a}
+  .jb-card label.jb-coche{display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem;cursor:pointer}.jb-card label.jb-coche input{width:auto;margin-top:3px;flex:none}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-card button.jb-lien span,:root:not([data-theme=light]) .jb-resume span{color:#9db4b1}:root:not([data-theme=light]) .jb-resume{background:#1d4651;color:#e6f1ef}}:root[data-theme=dark] .jb-card button.jb-lien span,:root[data-theme=dark] .jb-resume span{color:#9db4b1}:root[data-theme=dark] .jb-resume{background:#1d4651;color:#e6f1ef}
   @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .jb-ov{background:#0f2a33}:root:not([data-theme=light]) .jb-card{background:#163842;color:#e6f1ef}:root:not([data-theme=light]) .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root:not([data-theme=light]) .jb-card p,:root:not([data-theme=light]) .jb-card label{color:#9db4b1}}:root[data-theme=dark] .jb-ov{background:#0f2a33}:root[data-theme=dark] .jb-card{background:#163842;color:#e6f1ef}:root[data-theme=dark] .jb-card input{background:#1d4552;border-color:#2d5866;color:#e6f1ef}:root[data-theme=dark] .jb-card p,:root[data-theme=dark] .jb-card label{color:#9db4b1}
   .jb-gear{position:absolute;right:5px;bottom:3px;z-index:2;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:transparent;color:rgba(255,255,255,.75);display:grid;place-items:center;cursor:pointer}.jb-gear:hover{color:#fff;background:rgba(255,255,255,.15)}
 `;
@@ -534,22 +540,39 @@
   let ready; window.jobelloReady = new Promise((r) => (ready = r));
 
   /* ---------- Réglages ---------- */
-  window.jobelloSettings = function (focus) {
+  window.jobelloSettings = function () {
     if (document.querySelector(".jb-ov")) return;
-    const k = ls.get("aiKey", "");
     const sansNotifs = !!window.JB_NATIVE && !window.JBPush; // Android : pas encore de notifications, on n'en parle pas
     const M = window.jobelloMesure;
+    /* 26/12/2026 (Tullio : « tu peux pas faire grand-chose ») : les réglages mènent à tout ce qu'on règle, un bouton par chose.
+       Rien n'est en double : chaque ligne ouvre l'écran qui existe déjà (fiche, agents, mails). La case « clé Anthropic » est
+       retirée : Claude passe par le serveur pour tout le monde. */
+    const S = typeof state !== "undefined" && state ? state : {}, P = S.profil || {}, F = P.fiche || null;
+    const e = (x) => String(x == null ? "" : x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    const lig = (t, v) => v ? `<div><span>${t}</span> ${e(v)}</div>` : "";
+    const resume = F ? lig("Contrats :", (F.contrats || []).join(", ") || "tous") + lig("Postes :", (P.postes || []).slice(0, 3).join(", ")) + lig("Où :", F.villeRecherche || F.ville || P.mobilite) + lig("Salaire :", P.salaire)
+      : `<div>Ta fiche n'est pas encore remplie : sans elle, Jobolino te propose des offres de tout type (stages compris).</div>`;
+    const lien = (id, t, s) => `<button class="ghost jb-lien" id="${id}"><b>${t}</b>${s ? `<span>${s}</span>` : ""}</button>`;
+    const cp = window.jobelloCoachPlus && window.jobelloCoachPlus(), mails = !!(window.jobelloAlertesInfo && window.jobelloAlertesInfo().ouverts);
+    const CPR = P.coachplus || {};
+    let cal = ""; try { cal = localStorage.getItem("calendrier.choix") || ""; } catch (x) {}
+    const coche = (id, on, html) => `<label class="jb-coche"><input type="checkbox" id="${id}" ${on ? "checked" : ""}> <span>${html}</span></label>`;
     const d = ov(`<h1 style="font-size:1.375rem">Réglages</h1>
+      <h2>Ma recherche</h2><div class="jb-resume">${resume}</div>
+      ${F ? lien("jb-f4", "Contrats, lieu, salaire, à éviter", "Décoche « Stage » pour ne plus en voir · entreprises à ne jamais contacter") + lien("jb-f2", "Postes que je vise", "Les intitulés avec lesquels Jobolino cherche")
+        : lien("jb-f0", "Remplir ma fiche", "Contrats voulus, postes, lieu, salaire")}
+      ${cp || mails ? `<h2>Mon agent</h2>${window.jobelloDirect ? lien("jb-ag", "Mes agents", "Ce que ton agent fait en ce moment") : ""}${mails ? lien("jb-ml", "Mes mails", "Brancher ou vérifier la lecture de tes mails") : ""}
+        ${cp ? coche("jb-rel", CPR.relancesAuto !== false, "<b>Relancer tout seul</b> les recruteurs sans réponse") + coche("jb-rep", !!CPR.reponsesAuto, "<b>Répondre tout seul</b> aux invitations d'entretien (jamais à une proposition d'embauche)") : ""}` : ""}
+      <h2>Calendrier</h2><p style="text-align:left">Où vont tes entretiens quand tu touches « Ajouter au calendrier » : Google Agenda, ou un autre agenda (iPhone, Outlook…).</p>
+      <div class="row jb-cal">${[["google", "Google Agenda"], ["autre", "Autre agenda"]].map(([v, l]) => `<button class="${cal === v ? "" : "ghost"}" data-cal-set="${v}">${l}</button>`).join("")}</div>
+      ${sansNotifs ? `<h2>Notifications</h2><p style="text-align:left">Notifications : pas encore sur Android. Tes relances et entretiens restent dans « À faire » et dans l'Agenda.</p>` : `<h2>Notifications</h2>${lien("jb-notif", "Choisir mes notifications", "Envois, relances, entretiens, nouvelles offres")}
+      ${coche("jb-discret", typeof S.profil?.notifDiscret === "boolean" ? S.profil.notifDiscret : ls.get("notifDiscret", false), "Mode discret : mes notifications ne nomment aucune société (« Rappel d'entretien demain à 14 h »)")}`}
       <h2>Apparence</h2><div class="row jb-theme">${[["auto","Auto"],["light","Clair"],["dark","Sombre"]].map(([v,l])=>`<button class="${ls.get("theme","auto")===v?"":"ghost"}" data-theme-set="${v}">${l}</button>`).join("")}</div>
-      ${window.jobelloIsOwner() ? `<h2>Partager Jobolino</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
       <h2>Langue</h2><div id="jb-lang-slot"></div>
-      ${sansNotifs ? `<h2>Notifications</h2><p style="text-align:left">Notifications : pas encore sur Android. Tes relances et entretiens restent dans « À faire » et dans l'Agenda.</p>` : `<h2>Notifications</h2><p style="text-align:left">Rappels d'envoi, de relance, d'entretien, nouvelles offres : choisis ce que tu veux recevoir.</p><div class="row"><button class="ghost" id="jb-notif">Choisir mes notifications</button></div>
-      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-discret" ${(typeof state !== "undefined" && typeof state.profil?.notifDiscret === "boolean" ? state.profil.notifDiscret : ls.get("notifDiscret", false)) ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> Mode discret : mes notifications ne nomment aucune société (« Rappel d'entretien demain à 14 h »).</label>`}
-      ${window.jobelloIsOwner() ? `<h2>Claude</h2><p style="text-align:left">Claude est branché sur le serveur de Jobolino : les boutons Claude marchent sans clé. Une clé Anthropic ici ne sert plus qu'en secours, tu peux l'effacer.</p>
-      <input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off">` : `<h2>Claude</h2><p style="text-align:left">Claude est prêt, rien à connecter : si tu l'acceptes (case ci-dessous), il refait ton CV, écrit tes lettres et prépare tes entretiens.</p>
-      ${window.JB_NATIVE ? "" : `<details style="text-align:left"><summary style="cursor:pointer;font-size:.875rem">J'ai une clé Anthropic (avancé)</summary><input id="jb-key" type="password" placeholder="${k ? "Clé enregistrée" : "sk-ant-…"}" autocomplete="off"></details>`}`}
-      <label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-ia-ok" ${window.jobelloIA && window.jobelloIA.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas), et, sans que je touche rien, le nom des entreprises de mes candidatures et offres pour trouver leur logo.</label>
-      ${M ? `<h2>Mesure anonyme</h2><label style="display:flex;gap:10px;align-items:flex-start;text-align:left;font-weight:500;color:inherit;font-size:.875rem"><input type="checkbox" id="jb-mes" ${M.ok() ? "checked" : ""} style="width:auto;margin-top:3px;flex:none"> Aider à améliorer Jobolino : pages ouvertes, boutons touchés, erreurs et lenteurs sont envoyés à PostHog (serveurs en Europe), sans mon nom ni mon e-mail.${M.refusNavigateur() ? " Ton navigateur demande à ne pas être suivi : rien n'est envoyé." : ""}</label>` : ""}
+      <h2>Claude et vie privée</h2>
+      ${coche("jb-ia-ok", window.jobelloIA && window.jobelloIA.ok(), "J'accepte que Jobolino envoie à Claude (Anthropic) mon CV, ma fiche et l'annonce quand je touche un bouton Claude (ou à Gemini de Google, en secours si Claude ne répond pas), et, sans que je touche rien, le nom des entreprises de mes candidatures et offres pour trouver leur logo.")}
+      ${M ? coche("jb-mes", M.ok(), "Aider à améliorer Jobolino : pages ouvertes, boutons touchés, erreurs et lenteurs sont envoyés à PostHog (serveurs en Europe), sans mon nom ni mon e-mail." + (M.refusNavigateur() ? " Ton navigateur demande à ne pas être suivi : rien n'est envoyé." : "")) : ""}
+      ${window.jobelloIsOwner() ? `<h2>Partager Jobolino</h2><p style="text-align:left">Envoie le lien à un proche : il crée son compte et a son propre carnet, séparé du tien. Toi seul peux partager l'appli.</p><div class="row"><button class="ghost" id="jb-shr">Envoyer le lien</button></div>` : ""}
       <h2>Mes données</h2><p style="text-align:left">${user ? "Connecté : " + user.email + ". Tes données sont synchronisées (serveur en Europe) entre tes appareils qui utilisent " + (window.JB_NATIVE ? "l'appli Jobolino. Le site web Jobolino a un compte à part." : "le site web Jobolino. L'appli iPhone ou Android a un compte à part.") : "Tes données sont rangées sur cet appareil."} « Exporter » télécharge tes fiches et tes fichiers en un seul fichier.</p>
       <div class="row"><button class="ghost" id="jb-imp">Importer</button><button class="ghost" id="jb-exp">Exporter</button></div>
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
@@ -558,13 +581,24 @@
       ${window.JB_NATIVE && user ? `<button class="ghost" id="jb-abo" style="display:none">Gérer ou arrêter mon abonnement</button>` : ""}
       ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-out-all">Se déconnecter de tous mes appareils</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
-    if (focus === "cle" && $(d, "#jb-key")) $(d, "#jb-key").focus();
     // abonné Coach seulement (appli des stores) : la résiliation se fait chez Apple ou Google
     if ($(d, "#jb-abo") && window.jobolinoCoach) window.jobolinoCoach.lire(true).then((e) => { if (e && e.abonne) $(d, "#jb-abo").style.display = ""; });
     if ($(d, "#jb-abo")) $(d, "#jb-abo").onclick = () => window.open(window.Capacitor?.getPlatform?.() === "android" ? "https://play.google.com/store/account/subscriptions" : "https://apps.apple.com/account/subscriptions", "_blank");
     $(d, "#jb-close").onclick = () => d.remove();
     try { window.jobelloLangueReglage && window.jobelloLangueReglage($(d, "#jb-lang-slot")); } catch {}
-    if ($(d, "#jb-key")) $(d, "#jb-key").oninput = (e) => { const v = e.target.value.trim(); if (v) ls.set("aiKey", v); };
+    const fiche = (n) => () => { d.remove(); window.jobelloFiche && window.jobelloFiche(n); };
+    if ($(d, "#jb-f4")) $(d, "#jb-f4").onclick = fiche(4);
+    if ($(d, "#jb-f2")) $(d, "#jb-f2").onclick = fiche(2);
+    if ($(d, "#jb-f0")) $(d, "#jb-f0").onclick = fiche(0);
+    if ($(d, "#jb-ag")) $(d, "#jb-ag").onclick = () => { d.remove(); window.jobelloDirect(); };
+    if ($(d, "#jb-ml")) $(d, "#jb-ml").onclick = () => { d.remove(); window.jobelloGuideMails && window.jobelloGuideMails(); };
+    const auto = (k, msgOn, msgOff) => async (ev) => {
+      const on = ev.target.checked, cpx = { ...((state.profil && state.profil.coachplus) || {}), [k]: on };
+      if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cpx }, on ? msgOn : msgOff))) state.profil.coachplus = cpx; else ev.target.checked = !on;
+    };
+    if ($(d, "#jb-rel")) $(d, "#jb-rel").onchange = auto("relancesAuto", "Je relancerai tout seul", "Plus de relance automatique");
+    if ($(d, "#jb-rep")) $(d, "#jb-rep").onchange = auto("reponsesAuto", "Je répondrai tout seul aux invitations", "Tes réponses attendent ton « Valider »");
+    d.querySelectorAll("[data-cal-set]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("calendrier.choix", b.dataset.calSet); } catch (x) {} d.querySelectorAll("[data-cal-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if ($(d, "#jb-ia-ok")) $(d, "#jb-ia-ok").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
     if ($(d, "#jb-discret")) $(d, "#jb-discret").onchange = (e) => { if (window.jobelloDiscret) window.jobelloDiscret(e.target.checked); };
     if ($(d, "#jb-mes")) $(d, "#jb-mes").onchange = (e) => M.set(e.target.checked);
