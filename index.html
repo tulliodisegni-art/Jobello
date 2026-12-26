@@ -1532,7 +1532,9 @@ function homeTasks() {
     if (c.statut === "a_envoyer" && c.decision !== "stop") return T.push({ ...base, p: 3, k: "send", t: `Postuler chez ${ent}`, w: c.analyse ? `${c.analyse.score} %` : "", score: c.analyse?.score ?? 50, presta: modeOf(c) === "prestataire" });
     // 24/12/2026 (Tullio) : « Trouver un contact » n'est plus une tâche à faire, juste une suggestion facultative dans la fiche (tiroir Échanges et relances)
   });
-  const net = state.contacts.filter(contactDue);
+  // entreprise exclue : ni « Postuler », ni « Relancer », ni mail à envoyer
+  for (let i = T.length - 1; i >= 0; i--) if (T[i].c && ["val", "rel", "send", "merci"].includes(T[i].k) && exclu(T[i].c)) T.splice(i, 1);
+  const net = state.contacts.filter((p) => contactDue(p) && !exclu(p));
   if (net.length) T.push({ p: 4, k: "net", t: `${net.length} message${net.length > 1 ? "s" : ""} LinkedIn à envoyer`, s: `${sentToday()} / ${LI_LIMIT} envoyés aujourd'hui`, href: "#contacts" });
   return T.sort((a, b) => a.p - b.p || (b.n || 0) - (a.n || 0) || (a.presta || 0) - (b.presta || 0) || (b.score || 0) - (a.score || 0));
 }
@@ -1990,7 +1992,7 @@ function renderContacts() {
   const st = sentToday();
   $("#net-summary").innerHTML = `<b style="color:${st >= LI_LIMIT ? "var(--t-refused)" : "var(--accent)"}">${st} / ${LI_LIMIT}</b> messages LinkedIn envoyés aujourd'hui${st >= LI_LIMIT ? " : limite atteinte, reprends demain" : ""}<br>` + esc(all.length ? `${all.length} personne${all.length > 1 ? "s" : ""} · ${due} action${due > 1 ? "s" : ""} à faire · ${waiting} en attente de réponse · ${all.filter((p) => ["repondu", "rdv"].includes(p.etape)).length} réponse${all.filter((p) => ["repondu", "rdv"].includes(p.etape)).length > 1 ? "s" : ""}` : "Recruteurs, managers, anciens collègues : suis ici qui contacter et qui relancer.");
   // cibles
-  const cibs = state.cibles.filter((c) => !cibq || sansAccent([c.nom, c.domaine].join(" ")).includes(sansAccent(cibq))).sort((a, b) => (a.domaine || "").localeCompare(b.domaine || "", "fr") || a.nom.localeCompare(b.nom, "fr"));
+  const cibs = state.cibles.filter((c) => !exclu({ entreprise: c.nom })).filter((c) => !cibq || sansAccent([c.nom, c.domaine].join(" ")).includes(sansAccent(cibq))).sort((a, b) => (a.domaine || "").localeCompare(b.domaine || "", "fr") || a.nom.localeCompare(b.nom, "fr"));
   $("#cibles-count").textContent = state.cibles.length ? "· " + state.cibles.length : "";
   $("#cibles").innerHTML = cibs.length ? cibs.map((c) => { const ps = contactsOf(c.nom); return `<div class="cible"><div class="row between"><span class="n">${esc(c.nom)}</span><button type="button" class="small ghost" data-cible="${esc(c.id)}" aria-label="Modifier ${esc(c.nom)}">⋯</button></div>
       <span class="muted" style="font-size:.8125rem">${esc(c.domaine || "")}${ps.length ? ` · ${ps.length} contact${ps.length > 1 ? "s" : ""}` : ""}</span>
@@ -2635,7 +2637,7 @@ function renderKit() {
     <a class="btn small${acc[key] ? "" : " primary"}" href="${esc(url)}" target="_blank" rel="noopener">${esc(hint)}</a>
     <label class="acc"><input type="checkbox" data-acc="${esc(key)}" ${acc[key] ? "checked" : ""}> Inscrit</label></div>`;
   const ord = (a, b) => (a.categorie === "pme") - (b.categorie === "pme") || a.nom.localeCompare(b.nom, "fr");
-  const dir = state.cibles.filter((c) => c.mode !== "prestataire").sort(ord), pre = state.cibles.filter((c) => c.mode === "prestataire").sort(ord);
+  const dir = state.cibles.filter((c) => c.mode !== "prestataire" && !exclu({ entreprise: c.nom })).sort(ord), pre = state.cibles.filter((c) => c.mode === "prestataire" && !exclu({ entreprise: c.nom })).sort(ord);
   const cnt = (keys) => keys.filter((x) => acc[x]).length;
   const kp = plats.map((p) => p.id), km = platsMetier().map((p) => "m-" + p.id), kd = dir.map((c) => "c-" + c.id), kx = pre.map((c) => "c-" + c.id);
   const site = (c) => row("c-" + c.id, c.nom, [c.categorie === "pme" ? "PME / ETI" : "Grand groupe", c.domaine].filter(Boolean).join(" · "), c.inscription || c.carriere || `https://www.google.com/search?q=${enc(c.nom + " carrières créer un compte candidat")}`, c.inscription ? "S'inscrire" : "Ouvrir le site");
@@ -2686,7 +2688,7 @@ ${profileText().slice(0, 4000)}`, { cache: false });
     const cle = (n) => socKey(n), vus = new Set(state.cibles.map((c) => cle(c.nom)));
     let n = 0;
     for (const x of L) {
-      if (vus.has(cle(x.nom))) continue; vus.add(cle(x.nom));
+      if (vus.has(cle(x.nom)) || exclu({ entreprise: x.nom })) continue; vus.add(cle(x.nom));
       await state.db.collection("cibles").doc().set({ nom: String(x.nom).slice(0, 80), domaine: String(x.domaine || "").slice(0, 40), categorie: x.categorie === "pme" ? "pme" : "groupe", mode: x.mode === "prestataire" ? "prestataire" : "direct",
         ville: String(x.ville || "").slice(0, 60), pourquoi: String(x.pourquoi || "").slice(0, 200), source: "claude", recherche: m || "", updatedAt: new Date().toISOString() });
       n++;
@@ -4651,6 +4653,7 @@ async function replyValider(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
   const txt = ($("#rp-msg")?.value || R.draft || replyText(c)).trim(), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
+  if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
   btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
   const slots = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
@@ -5986,7 +5989,7 @@ async function runAlerts() {
   try {
     const postes = (state.profil?.postes?.length ? state.profil.postes : [metierProfil()].filter(Boolean)).slice(0, 3), seen = new Set(), offres = [];
     /* Une recherche par intitulé ne remonte qu'une dizaine d'offres : on cherche aussi les autres offres des sociétés directes déjà intéressantes */
-    const firms = [...new Set([...(state.sites?.offres || []), ...(state.alertes?.offres || [])].filter((o) => (o.score ?? 0) >= 60 && (o.mode || guessMode(o.entreprise, o.titre)) !== "prestataire").map((o) => String(o.entreprise || "").trim()).filter(Boolean))].slice(0, 3);
+    const firms = [...new Set([...(state.sites?.offres || []), ...(state.alertes?.offres || [])].filter((o) => (o.score ?? 0) >= 60 && !exclu(o) && (o.mode || guessMode(o.entreprise, o.titre)) !== "prestataire").map((o) => String(o.entreprise || "").trim()).filter(Boolean))].slice(0, 3);
     for (const q of postes.concat(firms.map((f) => `${f} ingénieur`))) {
       const r = await mcp.callTool("Indeed", "search_jobs", { search: q, location: "Île-de-France", country_code: "FR" });
       const p = r.payload, text = typeof p === "string" ? p : (p && typeof p.result === "string") ? p.result : (r.content || []).filter((x) => x.type === "text").map((x) => x.text).join("\n");
@@ -6021,6 +6024,54 @@ ${profileText().slice(0, 3500)}${state.profil?.salaire ? "\nSalaire minimum : " 
 // Les liens Indeed changent à chaque recherche : une offre se reconnaît aussi par société + intitulé
 /* Métiers que l'utilisateur ne veut pas voir (profil/main.metiersAEviter : liste de mots ou d'expressions régulières,
    et « À éviter » de sa fiche d'accueil). Rien n'est masqué par défaut. */
+// exclusions : début — bloc identique dans index.html, agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-exclusion.mjs le vérifie)
+/* « Entreprises à ne jamais contacter » (fiche.jamaisContacter), employeur actuel, et sociétés écrites dans « Ce que tu ne veux pas » */
+const exNet = (s) => {
+  let v = String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b([a-z])\./g, "$1").replace(/[^a-z0-9]+/g, " ").trim().replace(/^(le |la |les )?(groupe|group) /, "");
+  for (;;) { // formes juridiques et « Group », « France » à la fin (« Air France », « Banque de France » restent entiers)
+    const m = v.match(/^(.*) (sas|sasu|sa|sarl|eurl|se|inc|ltd|gmbh|group|groupe|france)$/);
+    if (!m || m[1].length < (m[2] === "france" ? 4 : 2) || /(^| )(de|du|d|en)$/.test(m[1])) return v;
+    v = m[1];
+  }
+};
+function exclusTermes(profil) {
+  const p = profil || {}, f = p.fiche || {}, T = [];
+  const sans = (s) => String(s || "").replace(/\([^)]*\)?/g, " ");
+  // sur : écrit comme une entreprise (champ dédié, employeur) ; sinon un mot de « Ce que tu ne veux pas » (4 lettres au moins)
+  const ajoute = (brut, sur, nom) => { const v = exNet(brut); if (v.length >= (sur ? 2 : 4)) T.push({ v, sur, nom: String(nom || brut).replace(/\s+/g, " ").trim() }); };
+  [].concat(f.jamaisContacter || []).join("\n").split(/[,;\n]+/).forEach((x) => ajoute(sans(x), true));
+  [f.employeurActuel, p.employeurActuel].forEach((x) => { if (x) ajoute(sans(x), true); });
+  const chez = sans(f.metierActuel).match(/(?:\bchez |@)\s*(.+)$/i); if (chez) ajoute(chez[1], true);
+  // « Vinea Distribution (mon employeur actuel, ne jamais postuler) » : la parenthèse dit que c'est une entreprise
+  const DIT = /employeur|entreprise|soci[eé]t[eé]|bo[iî]te|postuler|contacter/i;
+  String(f.eviter || "").replace(/\(([^)]*)\)?/g, (_, d) => (DIT.test(d) ? " \u0001 " : " ")).split(/[,;\n]+/).forEach((x) => {
+    const sur = x.indexOf("\u0001") >= 0 || DIT.test(x), brut = x.replace(/\u0001/g, " ");
+    if (!sur) return ajoute(brut, false);
+    ajoute(exNet(brut).replace(/\b(mon|ma|mes|employeur|actuel|actuelle|entreprise|societe|boite|ne|pas|jamais|surtout|postuler|contacter|chez|a|mon)\b/g, " "), true, brut);
+  });
+  return T;
+}
+/** La société exclue que touche cette offre ou candidature ("" = aucune). o : { entreprise, groupe, titre, poste, url, lien, texte } */
+function societeExclue(profil, o) {
+  const T = exclusTermes(profil);
+  if (!T.length || !o) return "";
+  const dans = (a, b) => (" " + a + " ").indexOf(" " + b + " ") >= 0;
+  const noms = [o.entreprise, o.groupe].map(exNet).filter(Boolean), titre = exNet(o.titre || o.poste), texte = exNet(o.texte);
+  const hote = String(o.url || o.lien || "").replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+  const t = T.find((t) => {
+    const colle = t.v.replace(/ /g, "");
+    if (noms.some((n) => n.replace(/ /g, "") === colle || dans(n, t.v) || (n.length >= (t.sur ? 3 : 4) && dans(t.v, n)))) return true;
+    if (dans(titre, "chez " + t.v) || dans(texte, "chez " + t.v)) return true;
+    // société pas encore connue (offre partagée) : nom de l'entreprise dans l'intitulé, le texte partagé ou l'adresse du site
+    if (!t.sur || t.v.length < 4) return false;
+    return dans(texte, t.v) || (!noms.length && (dans(titre, t.v) || (colle.length >= 5 && hote.indexOf(colle) >= 0)));
+  });
+  return t ? t.nom : "";
+}
+// exclusions : fin
+/* Société exclue pour la personne connectée : même règle partout (offres, swipe, partage, agent, mails) */
+const exclu = (o) => societeExclue(state.profil, o && { entreprise: o.entreprise, groupe: o.groupe, titre: o.titre, poste: o.poste, url: o.url || o.lien, texte: o.texte });
+window.jobelloExclue = exclu;
 let horsMetierCache = { cle: null, re: null };
 function horsMetierRe() {
   const p = state.profil || {};
@@ -6039,7 +6090,7 @@ function horsMetierRe() {
   horsMetierCache = { cle, re };
   return re;
 }
-const horsMetier = (o) => { const re = horsMetierRe(); return !!re && re.test(`${o.titre || o.poste || ""}`); };
+const horsMetier = (o) => { if (exclu(o)) return true; const re = horsMetierRe(); return !!re && re.test(`${o.titre || o.poste || ""}`); };
 // même poste chez le même employeur : deux offres si les deux villes sont connues et différentes
 const villeCle = (v) => norm(v).replace(/\(.*?\)/g, " ").split(",")[0].replace(/cedex|arrondissement|\d+ ?(eme|er|e)?\b/g, " ").replace(/[^a-zà-ÿ]+/g, " ").trim().replace(/^st /, "saint ");
 const memeVille = (a, b) => { const x = villeCle(a), y = villeCle(b); return !x || !y || x === y || x.startsWith(y + " ") || y.startsWith(x + " "); };
@@ -6860,6 +6911,7 @@ $("#overlay").addEventListener("click", async (e) => {
       const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
       const okMail = (a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a) && !isRelay(a);
       if (act === "ma-cancel") { c.mailAuto = { ...c.mailAuto, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Mail de remerciement : pas envoyé (ton choix)" }); }
+      else if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
       else if (act === "ma-retry") { const a = ($("#ma-a")?.value || "").trim(); if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); c.mailAuto = { ...c.mailAuto, a, statut: "a_valider", valide: false, raison: "", demandeLe: new Date().toISOString() }; }
       else {
         const a = ($("#ma-a")?.value || "").trim(), txt = ($("#ma-txt")?.value || "").trim();
@@ -6875,6 +6927,7 @@ $("#overlay").addEventListener("click", async (e) => {
       if (act === "mc-cancel") { c.mailCandidature = { ...m, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Candidature par e-mail : pas envoyée par Jobolino (ton choix)" }); }
       else {
         if (window.jobelloRefusArret && window.jobelloRefusArret()) return;
+        if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
         const a = ($("#mc-a")?.value || "").trim(), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
         c.mailCandidature = { ...m, a, objet, texte, statut: "valide", valide: true, valideLe: new Date().toISOString(), raison: "" };
@@ -6896,6 +6949,7 @@ $("#overlay").addEventListener("click", async (e) => {
     }
     if (act === "dc-ok" || act === "dc-no" || act === "dc-cancel") {
       const c = editing, d = c.dossierCompetences; if (!d) return;
+      if (act === "dc-ok" && exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
       if (act === "dc-ok") { const txt = ($("#dc-txt")?.value || "").trim(); if (txt.length < 20) return toast("Le mail est vide"); c.dossierCompetences = { ...d, reponse: txt, statut: "reponse_validee", valide: true, valideLe: new Date().toISOString() }; c.historique.push({ date: todayISO(), texte: "Réponse au dossier de compétences validée par toi" }); }
       else if (act === "dc-cancel") c.dossierCompetences = { ...d, statut: "reponse_a_valider", valide: false };
       else { c.dossierCompetences = { ...d, statut: "fait", valide: false, reponseParToi: true }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences : tu réponds toi-même" }); }
