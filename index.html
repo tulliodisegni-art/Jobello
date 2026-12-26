@@ -5024,7 +5024,9 @@ function drawCandSum() {
   const quand = (d, h) => fmt(d, { weekday: "long", day: "numeric", month: "long" }) + (h ? " à " + String(h).replace(":", " h ") : "");
   const nEnt = (c.entretiens || []).length + (c.dateEntretien ? 1 : 0);
   let ouTitre = LABEL[c.statut] || "Candidature";
-  if (c.statut === "a_envoyer") ouTitre = c.dossierPret && (c.cv || c.cvAdapte || aUnCV()) ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
+  const agentEnvoie = window.jobelloAgentEnvoie ? window.jobelloAgentEnvoie(c) : "";
+  if (agentEnvoie) ouTitre = agentEnvoie === "en_cours" ? "Ton agent l'envoie en ce moment : ne l'envoie pas toi-même" : "Ton agent va l'envoyer : rien à faire de ton côté";
+  else if (c.statut === "a_envoyer") ouTitre = c.dossierPret && (c.cv || c.cvAdapte || aUnCV()) ? "Ton dossier est prêt : il reste à l'envoyer" : "Candidature à préparer et envoyer";
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
   else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
     : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
@@ -5059,7 +5061,7 @@ function drawCandSum() {
     + (md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.875rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : "")
     + societeHTML(c) + `<div id="tir-poste-plus"></div>`);
   const tDos = tir("tir-dossier", "📎", "Mon dossier", [cv && "CV", lt && "lettre", c.notes && "notes"].filter(Boolean).join(" + ") || "CV, lettre, notes",
-    (arch || c.statut === "a_envoyer" ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.875rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
+    (arch || (c.statut === "a_envoyer" && !agentEnvoie) ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.875rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
     <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + " % adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
     ${refusAutoBox(c)}${sansNouvellesBox(c)}${window.jbCalAlerte?.(c) || ""}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
@@ -5068,7 +5070,7 @@ function drawCandSum() {
       ${stopPanel}${hadCallOpen ? hadCallHTML(c) : ""}</div>
     ${repFait ? "" : replyBoxHTML(c)}
     ${merciFait ? "" : mailAutoHTML(c)}${mailCandHTML(c)}${dcRepHTML(c)}${md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? dcAskHTML(c) : ""}
-    ${applyBoxHTML(c)}
+    ${agentEnvoie ? "" : applyBoxHTML(c)}
     ${offreHTML(c)}
     ${nextRoundHTML(c)}
     ${entAVenir ? visioBox(c) : ""}
@@ -6279,7 +6281,8 @@ function liveHead() {
 }
 function drawLive() {
   const el = $("#live"); if (!el) return;
-  if (!live) { el.hidden = true; el.innerHTML = ""; return; }
+  const dv = document.getElementById("dv-ov");
+  if (!live || (dv && !dv.hidden)) { el.hidden = true; el.innerHTML = ""; return; }
   const curI = LIVE_STEPS.findIndex(([k]) => k === live.cur), body = el.querySelector(".live-body"), keep = body ? body.scrollTop : 0;
   const streamEl = el.querySelector(".dt.stream"), streamBottom = streamEl ? streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight < 24 : true;
   el.className = "live" + (live.min ? " min" : "") + (live.state === "done" ? " done" : live.state === "err" || live.state === "pause" ? " err" : "");

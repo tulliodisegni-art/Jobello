@@ -29,6 +29,9 @@
   // (profil/main.coachplusMoi) ; la base doit aussi avoir sa ligne dans coachplus.abonnes (écrite côté serveur).
   window.jobelloCoachPlusMoi = () => owner() && !!(typeof state !== "undefined" && state && state.profil && state.profil.coachplusMoi && state.profil.coachplusMoi.actif);
   window.jobelloCoachPlus = () => (etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) ? etat : null);
+  // pass lu et terminé (pas « pas encore lu ») : l'agent du serveur n'envoie plus rien
+  window.jobelloCoachPlusFini = () => !!(etat && !etat.actif && !owner());
+  window.jobelloCoachPlusEu = () => !!(etat && (etat.jusqu_au || etat.passes)); // a déjà eu un pass ou un abonnement
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
   // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
