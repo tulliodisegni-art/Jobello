@@ -3,7 +3,7 @@
 process.env.AGENTS_ESSAI_LOCAL = "1";
 import http from "node:http";
 import assert from "node:assert/strict";
-import { trouverSiteEmployeur, similarite, memeSociete, memeLieu, annonceAnonyme, referenceDe, adresseDeLEmployeur, cacheDocs } from "../src/site-employeur.mjs";
+import { trouverSiteEmployeur, similarite, memeSociete, memeLieu, annonceAnonyme, referenceDe, adresseDeLEmployeur, cacheDocs, lienSansPartenaire } from "../src/site-employeur.mjs";
 import { creerLecteur } from "../src/veille-sources.mjs";
 import { chercherPour } from "../src/chercheur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
@@ -195,11 +195,34 @@ assert.equal(res.resultat, "envoyee"); assert.equal(res.employeur.lienOrigine, F
 // déjà partie par ce lien employeur : pas de second envoi
 res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: chezEux, dejaEnvoyee: async () => true }, nav, direct, interdit);
 assert.equal(res.action, "doublon");
-// introuvable : comme avant (action « connexion », ou France Travail ouvert avec « Prends la main »)
-res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: introuvable }, nav, direct, interdit);
-assert.equal(res.action, "connexion"); assert.match(res.raison, /France Travail/); assert.ok(res.coutUsd >= 0.01); assert.equal(res.employeur, undefined); assert.equal(ouvertesFT, 0);
-res = await envoyerCandidature({ consigne: "x", lien: FT, fichiers: {}, chercherEmployeur: introuvable, main: async () => ({ ok: false }) }, nav, direct, fini);
-assert.equal(res.page, FT); assert.equal(ouvertesFT, 1); assert.equal(res.employeur, undefined);
+// introuvable : jamais France Travail, même avec « Prends la main » ; la personne va sur le site de l'employeur
+const CARRIERE = "https://www.safran-group.com/fr/offres";
+const offreFT = { consigne: "x", lien: FT, fichiers: {}, entreprise: "Safran", poste: "Ingénieur essais" };
+for (const main of [undefined, async () => ({ ok: true })]) {
+  res = await envoyerCandidature({ ...offreFT, main, chercherEmployeur: async () => ({ ...(await introuvable()), carriere: CARRIERE }) }, nav, direct, interdit);
+  assert.equal(res.action, "toi"); assert.equal(res.page, CARRIERE); assert.equal(res.employeur, undefined); assert.ok(res.coutUsd >= 0.01);
+  assert.match(res.raison, /site de Safran.*Je ne postule pas sur France Travail\. Ouvre le site de Safran, cherche « Ingénieur essais »/);
+}
+// site de l'employeur inconnu : le lien France Travail reste, le message dit de chercher chez l'employeur
+res = await envoyerCandidature({ ...offreFT, chercherEmployeur: introuvable, main: async () => ({ ok: true }) }, nav, direct, interdit);
+assert.equal(res.page, FT); assert.match(res.raison, /pas sur France Travail/); assert.equal(ouvertesFT, 0);
+// France Travail atteint en route : rien n'y est rempli ; la page de l'agent est signalée pour « En direct »
+const vues = [];
+res = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}/login`, fichiers: {}, adresse: (u) => vues.push(u),
+  main: async ({ page }) => { await page.goto(FT); return { ok: true }; } }, nav, direct,
+  { beta: { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", id: "t", name: "terminer", input: { resultat: "bloquee", action: "connexion", raison: "Connexion", journal: "x" } }] }) } } });
+assert.equal(res.action, "toi"); assert.match(res.raison, /renvoie vers France Travail/); assert.match(vues[0], /\/login$/); assert.equal(vues.at(-1), FT);
+
+// lien pour postuler d'une offre France Travail : un partenaire n'est jamais suivi
+const postule = (lienPostuler, extra) => lienSansPartenaire({ lien: FT, lienPostuler, entreprise: "Safran", ...extra });
+assert.equal(postule("https://www.un-partenaire-handicap.fr/offre/1"), FT);
+assert.equal(postule(CARRIERE + "/x"), CARRIERE + "/x");
+assert.equal(postule("https://autre.example/o", { lienOrigine: FT }), "https://autre.example/o", "retrouvé par nous ou collé par la personne");
+assert.equal(lienSansPartenaire({ lien: "https://exemple.fr/a", lienPostuler: "https://autre.example/o", entreprise: "Safran" }), "https://autre.example/o");
+// introuvable : la recherche donne la page carrière connue (jamais un site d'emploi)
+const s = await trouverSiteEmployeur({ url: FT, titre: "Ingénieur essais", entreprise: "Safran", ville: "Massy" },
+  { lire: async () => { throw new Error("403"); }, catalogue: [{ nom: "Safran", carriere: CARRIERE, ats: "non_lu" }], cache: { lire: async () => null, ecrire: async () => {} }, departement, journal: () => {} });
+assert.equal(s.trouve, false); assert.equal(s.carriere, CARRIERE);
 await nav.browser.close();
 
 // la garde réseau : aucune page n'est demandée au site interdit
