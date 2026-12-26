@@ -1888,6 +1888,8 @@ const norm = (x) => String(x || "").trim().toLowerCase();
 // recherche : « decathlon » trouve « Décathlon »
 const sansAccent = (x) => String(x || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const contactsOf = (ent) => ent ? state.contacts.filter((p) => norm(p.entreprise) === norm(ent)) : [];
+// ceux de la société, et ceux ajoutés depuis cette fiche (même sans société)
+const contactsFiche = (c) => [...new Set([...contactsOf(c.entreprise), ...state.contacts.filter((p) => c.id && p.candId === c.id)])];
 const archivedC = (p) => p.etape === "sans_suite";
 const archivedCand = (c) => c.decision === "stop" || ["refus", "abandon"].includes(c.statut);
 /* A-t-il déjà eu un entretien ou un appel pour cette candidature, même si elle s'est finie par un refus ? (27/11) */
@@ -1986,7 +1988,11 @@ const contactDue = (p) => !FINAL.includes(p.etape) && !!p.prochaineAction && p.p
 const LI_LIMIT = 20;
 const LI_SENT_RE = /^(Invitation LinkedIn envoyée|Message LinkedIn envoyé|Relance envoyée)$/;
 const sentToday = () => state.contacts.reduce((n, p) => n + (p.historique || []).filter((h) => h.date === todayISO() && LI_SENT_RE.test(h.texte)).length, 0);
-const firstName = (n) => String(n || "").trim().split(/\s+/)[0] || "";
+// « M. Robert » : « Robert », jamais « M. »
+const firstName = (n) => String(n || "").trim().replace(/^((m|mr|mme|mlle|dr|me)\.?|monsieur|madame|mademoiselle|docteur)(\s+|$)/i, "").split(/\s+/)[0] || "";
+// bouton « Appeler » quand le texte contient un numéro (français ou international)
+const numeroDans = (s) => { const m = String(s || "").match(/(?:\+|\b00)[1-9][\d\s.()\-]{6,18}\d|\b0[1-9](?:[\s.\-]?\d{2}){4}\b/); return m ? m[0].replace(/\(0\)/, "").replace(/[^\d+]/g, "") : ""; };
+const appelerBtn = (s) => numeroDans(s) ? `<a class="btn small" href="tel:${numeroDans(s)}" style="align-self:flex-start">Appeler</a>` : "";
 function nextActionLabel(p) {
   const n = p.nom || "ce contact";
   return ({ a_contacter: `Inviter ${n}`, invitation: `Vérifier si ${n} a accepté`, connecte: `Écrire à ${n}`, message: `Relancer ${n}`, relance: `Relancer ${n} une dernière fois`, repondu: `Répondre à ${n}`, rdv: `Échange avec ${n}` })[p.etape || "a_contacter"] || n;
@@ -2044,7 +2050,8 @@ const prenomFeminin = (fn) => { const n = normTxt(fn || "").split(" ")[0]; retur
 function liTemplates(p) {
   const pr = state.profil || {};
   const fn = firstName(p.nom);
-  const hi = fn ? `Bonjour ${fn},` : "Bonjour,";
+  const civ = /^(m|mr|mme|mlle|dr)\.?\s|^(monsieur|madame)\s/i.test(String(p.nom || "").trim()); // « Bonjour M. Robert »
+  const hi = civ ? `Bonjour ${p.nom.trim()},` : fn ? `Bonjour ${fn},` : "Bonjour,";
   const soc = p.entreprise || "votre entreprise";
   const posteBrut = String((pr.postes || [])[0] || metierProfil() || (proprio() ? "ingénieur" : "")).trim();
   const poste = /^\p{Lu}\p{Ll}/u.test(posteBrut) ? posteBrut.charAt(0).toLowerCase() + posteBrut.slice(1) : posteBrut;
@@ -2063,7 +2070,7 @@ function liTemplates(p) {
     };
   }
   return {
-    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${ing || String(pr.accroche || "").trim() ? accroche() + ", je" : "je suis " + accroche() + " et je"} m'intéresse de près à ${soc} et à ${p.detail || "[détail personnalisé]"}. ${g === "f" ? "Je serais ravie d'échanger" : g === "m" ? "Je serais ravi d'échanger" : "J'aimerais échanger"} avec vous ${recruteur ? (ing ? "sur vos recrutements en ingénierie" : "sur vos recrutements") : "sur votre métier et vos projets"}. Cordialement`,
+    invitation: p.inviteTexte ? p.inviteTexte.replace(/^Bonjour,/, hi) : `${hi} ${ing || String(pr.accroche || "").trim() ? accroche() + ", je" : "je suis " + accroche() + " et je"} m'intéresse de près à ${soc}${p.detail ? " et à " + p.detail : ""}. ${g === "f" ? "Je serais ravie d'échanger" : g === "m" ? "Je serais ravi d'échanger" : "J'aimerais échanger"} avec vous ${recruteur ? (ing ? "sur vos recrutements en ingénierie" : "sur vos recrutements") : "sur votre métier et vos projets"}. Cordialement`,
     message: p.messageTexte ? p.messageTexte.replace(/^Bonjour,/, hi) : `${hi}\n\nMerci d'avoir accepté mon invitation. ${pitch.replace(/\.$/, "")}.\n\n${poste ? "Je recherche un poste " + dePoste(poste) : "Je recherche un nouveau poste"} et ${soc} fait partie des entreprises qui m'intéressent le plus. ${recruteur ? "Auriez-vous des opportunités en cours ou à venir qui pourraient correspondre à mon profil ? Je peux vous transmettre mon CV." : "Accepteriez-vous un court échange de 15 minutes pour me parler de votre équipe et de vos besoins à venir ?"}\n\nBien cordialement,\n${pr.nom || ""}`,
     relance: `${hi}\n\nJe reviens vers vous après mon message${lastSent ? " du " + fmt(lastSent.date, { day: "numeric", month: "long" }) : ""}. J'imagine que vous êtes très ${prenomFeminin(fn) ? "sollicitée" : "sollicité"}. Si vous avez un quart d'heure dans les prochains jours pour parler ${recruteur ? (ing ? "de vos recrutements en ingénierie" : "de vos recrutements") : "de votre équipe"}, ça m'aiderait beaucoup.\n\nBonne journée,\n${pr.nom || ""}`
   };
@@ -2084,7 +2091,7 @@ function openContact(id, preset) {
 }
 function drawContact() {
   const e = editing, p = !!e.id;
-  const linked = state.cands.filter((c) => e.entreprise && norm(c.entreprise) === norm(e.entreprise));
+  const linked = state.cands.filter((c) => (e.entreprise && norm(c.entreprise) === norm(e.entreprise)) || c.id === e.candId);
   const tel = (e.telephone || "").replace(/[^\d+]/g, "");
   const et = e.etape || "a_contacter";
   const tpls = liTemplates(e);
@@ -2131,7 +2138,7 @@ function drawContact() {
       <div class="field"><label for="k-notes">Notes</label><textarea id="k-notes" placeholder="Ce que vous vous êtes dit, prochaine étape…">${esc(e.notes)}</textarea></div>
       ${hist.length ? `<div class="timeline">${hist.map((h) => `<div><span class="mono muted">${fmt(h.date)}</span> ${esc(h.texte)}</div>`).join("")}</div>` : ""}
     </div></details>
-    ${linked.length ? `<div class="field"><span class="lbl">Candidatures chez ${esc(e.entreprise)}</span><div class="row">${linked.map((c) => `<button type="button" class="small" data-open="${esc(c.id)}">${esc(c.poste || "Candidature")}</button>`).join("")}</div></div>` : ""}
+    ${linked.length ? `<div class="field"><span class="lbl">${e.entreprise ? "Candidatures chez " + esc(e.entreprise) : "Sa candidature"}</span><div class="row">${linked.map((c) => `<button type="button" class="small" data-open="${esc(c.id)}">${esc(c.poste || "Candidature")}</button>`).join("")}</div></div>` : ""}
     <div class="sheet-foot"><div class="row"><button type="button" class="primary" data-act="save-contact">Enregistrer</button><button type="button" class="ghost" data-act="close">Annuler</button></div>
       ${p ? `<button type="button" class="ghost danger" data-act="delete-contact">Supprimer</button>` : ""}</div>`, "contact");
   updateCounter();
@@ -2788,6 +2795,10 @@ function unlockScroll() {
   document.documentElement.style.scrollBehavior = "auto"; window.scrollTo(0, y); document.documentElement.style.scrollBehavior = "";
 }
 /* Quand une fiche déjà ouverte est redessinée (un bouton, une option…), on garde la position et les volets ouverts au lieu de remonter en haut (25/11) */
+// « … » jamais seul en bout de ligne : espaces insécables dans le texte affiché (ni les balises ni les champs de saisie)
+const insecables = (h) => String(h).split(/(<textarea[\s\S]*?<\/textarea>|<[^>]*>)/).map((x, i) => (i % 2 ? x : x.replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»"))).join("");
+// même chose pour les textes écrits dans la page (Mes CV…)
+(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode()); ) if (!n.parentElement.closest("script,style,textarea") && /« | »/.test(n.data)) n.data = n.data.replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»"); })();
 function openSheet(html, kind) {
   const ov = $("#overlay"), old = !ov.hidden && ov.querySelector(".sheet"), meme = old && sheetKind === kind && ov.dataset.sheetId === String(editing?.id ?? "");
   let garde = null;
@@ -2797,7 +2808,7 @@ function openSheet(html, kind) {
     garde = { sc, ouverts };
   }
   sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? "");
-  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false; lockScroll();
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${insecables(html)}</div>`; ov.hidden = false; lockScroll();
   // Règle Google sur les contenus créés par IA (23/12/2026) : un petit lien discret pour signaler un texte de l'IA
   if (SIGNALABLES.has(kind)) {
     ov.querySelector(".sheet").insertAdjacentHTML("beforeend", lienSignaler(kind));
@@ -2854,7 +2865,7 @@ function guetterTexte(kind, lien) {
     const sh = lien.parentNode; if (!sh) return false;
     if (kind === "docview" || (kind === "dossier" && !neuf)) return true;
     if (kind === "doc") return [...sh.querySelectorAll("textarea")].some((t) => t.value.trim());
-    const out = sh.querySelector("#m-out, #lm-out"); return !!(out && out.textContent.trim()) || [...(out?.querySelectorAll("textarea") || [])].some((t) => t.value.trim());
+    const out = sh.querySelector("#m-out, #lm-out"); if (out?.querySelector("[data-rate]")) return false; return !!(out && out.textContent.trim()) || [...(out?.querySelectorAll("textarea") || [])].some((t) => t.value.trim());
   };
   const voir = () => { lien.hidden = !la(); };
   voir(); const t = setInterval(() => { if (!lien.isConnected) return clearInterval(t); voir(); }, 700);
@@ -3110,7 +3121,7 @@ function drawDossier(isNew) {
   const canRelance = c.id && (ACTIVE.includes(c.statut) || (c.statut === "entretien" && ownRelance(c))) && c.decision !== "stop";
   const ofr = [c.groupe && c.groupe !== c.entreprise ? "Groupe " + c.groupe : "", c.domaine, c.ville].filter(Boolean).join(" · ");
   openSheet(`
-    <div class="sheet-head"><div style="min-width:0"><span class="label">${isNew ? "Nouvelle candidature" : "Dossier"}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close" aria-label="Fermer">Fermer</button></div>
+    <div class="sheet-head"><div style="min-width:0"><span class="label">${isNew ? "Nouvelle candidature" : "Dossier"}</span><h2>${esc(c.poste || (!c.entreprise && c.lien ? "Offre partagée" : "Poste"))}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close" aria-label="Fermer">Fermer</button></div>
     ${refusAutoBox(c)}${window.jbCalAlerte?.(c) || ""}${visioBox(c)}
     ${briefHTML(c)}
     <div class="status-chips" role="group" aria-label="Statut">${STATUTS.map(([k, l]) => `<button type="button" class="st-${k}" data-statut="${k}" aria-pressed="${c.statut === k}">${l}</button>`).join("")}</div>
@@ -3130,7 +3141,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-contact">Recruteur</label><input id="f-contact" value="${esc(c.contact)}" placeholder="Nom, e-mail ou téléphone"></div>
       </div>
       ${c.lien ? `<a class="btn small" href="${esc(safeUrl(c.lien))}" target="_blank" rel="noopener" style="align-self:flex-start">Ouvrir l'offre</a>` : ""}
-      <div class="field"><span class="lbl">Contacts chez ${esc(c.entreprise || "cette société")}</span><div class="row">${contactsOf(c.entreprise).map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom)}${p.role ? " · " + esc(p.role) : ""}</button>`).join("")}<button type="button" class="small ghost" data-act="new-contact">+ Ajouter un contact</button></div></div>
+      <div class="field"><span class="lbl">Contacts chez ${esc(c.entreprise || "cette société")}</span><div class="row">${contactsFiche(c).map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom)}${p.role ? " · " + esc(p.role) : ""}</button>`).join("")}<button type="button" class="small ghost" data-act="new-contact">+ Ajouter un contact</button></div></div>
     </div></details>
     ${fitSection(c)}
     <details class="sec" open><summary>Suivi <small>${c.dateEnvoi ? "Envoyée le " + fmt(c.dateEnvoi) : "Pas encore envoyée"}</small></summary><div class="body">
@@ -4523,8 +4534,8 @@ ${text.slice(0, 12000) || "(voir les captures)"}`, { signal: aiCtl.signal, cache
     r.lienVisio = visioDe(r.lienVisio) || extractUrl(r.lienVisio || "") || (r.type === "entretien" ? visioDe(text) : "");
     r.texte = text; r.hash = hashTxt(text || r.resume || "");
     mailRes = r; drawMailResult();
-  } catch (e) { if (e?.code !== "cancelled") out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "Claude n'a pas réussi à lire ce mail. Vérifie que le texte est complet, puis réessaie." : e?.code === "image_rejected" ? "Une des captures n'a pas pu être lue. Retire-la ou colle le texte." : aiError(e))}</p>`; }
-  btn.disabled = false; btn.textContent = "Relire le mail";
+  } catch (e) { if (e?.code !== "cancelled") out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "Claude n'a pas réussi à lire ce mail. Vérifie que le texte est complet, puis réessaie." : e?.code === "image_rejected" ? "Une des captures n'a pas pu être lue. Retire-la ou colle le texte." : aiError(e))}</p>`; out.querySelector("p")?.setAttribute("data-rate", "1"); }
+  btn.disabled = false; btn.textContent = mailRes ? "Relire le mail" : "Lire le mail"; // refusé ou raté : rien n'a été lu
 }
 function mailChanges(c, r) {
   const ch = [], set = (k, v, label) => { if (v && c[k] !== v) ch.push([k, v, label]); };
@@ -4597,7 +4608,7 @@ async function applyMail() {
 }
 
 /* ---------- Répondre à un mail reçu ---------- */
-const hFr = (h) => h ? String(h).replace(/^0(\d)/, "$1").replace(":", " h ").replace(/ h 00$/, " h") : "";
+const hFr = (h) => h ? String(h).replace(/^0(\d)/, "$1").replace(":", "\u00a0h\u00a0").replace(/\u00a0h\u00a000$/, "\u00a0h") : "";
 const dayFr = (d) => d ? fmt(d, { weekday: "long", day: "numeric", month: "long" }) : "";
 /* Créneaux à cocher : profil.dispos = { soir: "17:00", teletravail: [5] }.
    Jours au bureau (lun-ven hors télétravail) : libre à partir de « soir » ; jours de télétravail : toute la journée (9 h-18 h). */
@@ -5148,13 +5159,13 @@ function drawCandSum() {
   const tPrep = entretienAnnule(c) ? "" : tir("tir-prepa", "🎯", "Préparer l'entretien", [c.prepa ? "prépa prête" : "", (c.questionsEntretien || []).length ? (c.questionsEntretien || []).length + " question" + ((c.questionsEntretien || []).length > 1 ? "s" : "") : "", c.analyse ? "mes chances" : ""].filter(Boolean).join(" · "),
     penseBete + prepaHTML(c) + qPosteHTML(c) + fitSummaryHTML(c) + `<div id="tir-prepa-plus"></div>`);
   const tPoste = tir("sec-poste", "📄", "Le poste et la société", [c.analyse ? `${c.analyse.score} % · ${VERD[c.analyse.verdict] || ""}` : c.ville, societeOf(c) ? "qui sont-ils" : ""].filter(Boolean).join(" · "),
-    poste + (c.contact ? `<p class="muted" style="margin:0;font-size:.875rem">Contact : ${esc(c.contact)}</p>` : "")
+    poste + (c.contact ? `<p class="muted" style="margin:0;font-size:.875rem">Contact : ${esc(c.contact)}</p>${appelerBtn(c.contact)}` : "")
     + (md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.875rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : "")
     + societeHTML(c) + `<div id="tir-poste-plus"></div>`);
   const tDos = tir("tir-dossier", "📎", "Mon dossier", [cv && "CV", lt && "lettre", c.notes && "notes"].filter(Boolean).join(" + ") || "CV, lettre, notes",
     (arch || (c.statut === "a_envoyer" && !agentEnvoie) ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.875rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
-    <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + " % adapté" : ""}</span><h2>${esc(c.poste || "Poste")}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
+    <div class="sheet-head"><div style="min-width:0"><span class="label">${esc(LABEL[c.statut] || "Candidature")}${c.analyse ? " · " + c.analyse.score + " % adapté" : ""}</span><h2>${esc(c.poste || (!c.entreprise && c.lien ? "Offre partagée" : "Poste"))}${c.entreprise ? "\u00a0· " + esc(c.entreprise) : ""}</h2></div><button type="button" class="ghost" data-act="close">Fermer</button></div>
     ${refusAutoBox(c)}${sansNouvellesBox(c)}${window.jbCalAlerte?.(c) || ""}<div class="brief"><div class="meta">${chips.filter((x) => x !== c.salaire).map((x, i) => `<span${i ? "" : ' class="canal"'}>${esc(x)}</span>`).join("")}</div>
       <div class="ou-jen-suis"><b>${esc(ouTitre)}</b>${ouSous ? `<p>${esc(ouSous)}${pc ? ` <button type="button" class="small" data-contact="${esc(pc.id)}">Ouvrir ${esc(firstName(pc.nom))}</button>` : ""}</p>` : ""}</div>
       <div class="fiche-acts">${b1}${b2}${b3}${b4}${b5}</div>
@@ -5301,7 +5312,7 @@ function socAnnonce(c) {
   return "";
 }
 function societeHTML(c) {
-  const s = societeOf(c), ppl = contactsOf(c.entreprise).concat(c.groupe && c.groupe !== c.entreprise ? contactsOf(c.groupe) : []);
+  const s = societeOf(c), ppl = [...new Set(contactsFiche(c).concat(c.groupe && c.groupe !== c.entreprise ? contactsOf(c.groupe) : []))];
   const name = c.groupe || c.entreprise || "";
   const links = `<div class="row"><a class="btn small" href="https://www.glassdoor.fr/Search/results.htm?keyword=${enc(name)}" target="_blank" rel="noopener">Avis Glassdoor</a><a class="btn small" href="https://www.linkedin.com/search/results/companies/?keywords=${enc(name)}" target="_blank" rel="noopener">Page LinkedIn</a><a class="btn small" href="https://www.societe.com/cgi-bin/search?champs=${enc(name)}" target="_blank" rel="noopener">Chiffres (societe.com)</a></div>`;
   const li = (a) => (a || []).filter(Boolean).length ? `<ul>${a.filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -5424,6 +5435,7 @@ document.addEventListener("toggle", (e) => {
   const d = e.target; if (!d || !d.open || !d.id || sheetKind !== "candsum" || !editing || !editing.id) return;
   const c = editing, type = d.id === "sec-prepa" ? (c.prepa ? "" : "prepa") : d.id === "sec-qposte" ? ((c.questionsEntretien || []).length ? "" : "questions") : d.id === "sec-societe" ? (societeOf(c) ? "" : "societe") : "";
   if (!type) return;
+  if (window.jobelloIA && !window.jobelloIA.ok()) return; // pas d'accord : la question Claude ne sort que sur un bouton
   if (iaParClaude()) { if (!iaDemande(c.id, type)) demanderIA(type, c, true).then((ok) => { if (ok) redessinerFiche([d.id]); }); return; }
   if (state.sample?.json) { const b = d.querySelector(type === "prepa" ? "[data-act=prepa-ai]" : type === "questions" ? "[data-act=q-ai]" : "[data-act=soc-ai]"); if (b && !b.disabled) b.click(); }
 }, true);
@@ -5487,8 +5499,8 @@ function decouperAnnonce(txt) {
   for (const [k, brut] of parts) {
     const t = brut.trim(); if (!t) continue;
     if (k === "intro") {
-      const ph = annPhrases(t);
-      add("entreprise", ph[0]);
+      const ph = annPhrases(t).filter((x) => !/^(urgent|recrutement|offre d['’]emploi|bonjour|salut|hello|coucou)\b.{0,12}$/i.test(x));
+      if (ph[0]) add(/\b(cherche|recherche|recrute|appel)/i.test(ph[0]) ? "poste" : "entreprise", ph[0]);
       const reste = ph.slice(1);
       reste.forEach((x) => add(ANN_COND.test(x) ? "conditions" : "poste", x));
       continue;
@@ -5886,7 +5898,10 @@ function hcSuivre(e) {
     $("#hc-rdv-note").textContent = r ? "Trouvé dans tes notes : vérifie avant d'enregistrer." : "S'il y en a un, je le mets dans ton agenda avec ses rappels.";
   }
   if (t === ent) ent.dataset.main = "1";
-  if (t.id === "hc-type" && !ent.dataset.main) ent.checked = t.value !== "Téléphone";
+  if (!ent.dataset.main) { // un rendez-vous à venir : on ne coche pas « déjà fait » à sa place
+    const futur = !!d.value && (d.value > todayISO() || (d.value === todayISO() && (!h.value || h.value > new Date().toTimeString().slice(0, 5))));
+    ent.checked = !futur && $("#hc-type").value !== "Téléphone";
+  }
   m.hidden = !ent.checked || !!d.value;
 }
 document.addEventListener("input", hcSuivre); document.addEventListener("change", hcSuivre);
@@ -6059,8 +6074,20 @@ function dossierDocsHTML(c) {
   return `<div class="docs-pair"><span class="lbl" style="font-weight:600">Ma candidature</span>
     <div class="row">${cv ? `<button type="button" class="small" data-doc="${esc(cv.id)}">CV : ${esc(cv.nom)}</button>` : ""}${lt ? `<button type="button" class="small" data-doc="${esc(lt.id)}">Lettre : ${esc(lt.nom)}</button>` : ""}</div>
     ${c.choixCV ? `<p class="muted" style="margin:0;font-size:.875rem">${esc(c.choixCV)}</p>` : ""}
-    <div class="row"><button type="button" class="small${cv && lt ? "" : " primary"}" data-act="one-click">${cv && lt ? "Refaire le CV et la lettre pour cette offre" : "Choisir le CV et écrire la lettre"}</button></div></div>`;
+    ${cv && lt ? "" : joindreHTML(c)}
+    <div class="row"><button type="button" class="small${cv && lt ? "" : " primary"}" data-act="one-click">${cv && lt ? "Refaire le CV et la lettre pour cette offre" : "Les préparer avec Claude"}</button></div></div>`;
 }
+// choisir soi-même parmi ses documents, sans Claude
+function joindreHTML(c) {
+  const liste = (type, id, titre) => { const L = state.docs.filter((d) => d.type === type); return L.length ? `<div class="field"><label for="j-${id}">${titre}</label><select id="j-${id}" data-joindre="${id}">${opts([["", "Aucun"], ...L.map((d) => [d.id, d.nom || titre])], c[id] || "")}</select></div>` : ""; };
+  const corps = liste("cv", "cv", "Mon CV") + liste("lettre", "lettre", "Ma lettre");
+  return `<details class="joindre"><summary class="btn small">Joindre mon CV et ma lettre</summary>${corps || `<p class="muted" style="margin:6px 0 0;font-size:.875rem">Pas encore de document : ajoute ton CV dans « CV &amp; lettres ».</p>`}</details>`;
+}
+document.addEventListener("change", async (e) => {
+  const s = e.target, k = s?.dataset?.joindre; if (!k || sheetKind !== "candsum" || !editing) return;
+  const c = editing, avant = c[k]; c[k] = s.value;
+  if (await saveCand(c)) { toast(s.value ? (k === "cv" ? "CV joint à cette candidature" : "Lettre jointe à cette candidature") : "Retiré"); if (editing === c) drawCandSum(); } else c[k] = avant;
+});
 
 /* ---------- Tableau de bord ---------- */
 function renderDash() {
@@ -6325,6 +6352,7 @@ function veilleBar() {
   const r = v.rattrapage && !v.rattrapage.fait ? v.rattrapage : null;
   const txt = r ? `Veille reprise : rattrapage des offres depuis le ${esc(fmt(r.depuis).replace(/\.$/, ""))} au prochain passage (${prochainPassage()}).`
     : v.rattrapage?.fait && v.reprisLe && daysBetween(v.rattrapage.fait.slice(0, 10), todayISO()) <= 1 ? `Rattrapage fait${v.rattrapage.ajoutees != null ? " : " + v.rattrapage.ajoutees + " offre" + (v.rattrapage.ajoutees > 1 ? "s" : "") + " ajoutée" + (v.rattrapage.ajoutees > 1 ? "s" : "") : ""}. ${veilleInvite() ? "" : " La veille cherche chaque jour à 7h54, 12h37 et 17h37."}`
+    : veilleInvite() && !(state.profil?.postes || []).some((x) => String(x || "").trim()) ? "Ajoute un poste visé (ta fiche) : la veille cherchera les offres qui lui correspondent."
     : veilleInvite() ? "Veille active : de nouvelles offres 5 fois par jour (de 7 h à 19 h)." : "Veille active : de nouvelles offres chaque jour (7h54, 12h37, 17h37).";
   return `<span class="veille-t"><span class="veille-dot" aria-hidden="true"></span>${txt}</span><button type="button" class="small ghost" data-veille="arreter">⏸ Arrêter la veille</button>`;
 }
@@ -6549,7 +6577,7 @@ function drawLive() {
     <div class="live-body"><ol class="live-steps">${LIVE_STEPS.map(([k, todo, doing], i) => {
       const st = live.state === "done" || i < curI ? "ok" : i === curI && run ? "on" : i === curI ? "stop" : "wait";
       const d = live.det[k];
-      return `<li class="${st}"><span class="ic" aria-hidden="true">${st === "stop" ? "!" : ""}</span><div><b>${st === "ok" ? LIVE_DONE[k] : st === "on" ? doing + "…" : todo}</b>${d ? `<div class="dt${d.stream ? " stream" : ""}">${d.html || esc(d.text || "")}</div>` : ""}</div></li>`;
+      return `<li class="${st}"><span class="ic" aria-hidden="true">${st === "stop" ? "!" : ""}</span><div><b>${st === "ok" ? (k === "read" && /pas pu lire/.test(d?.text || "") ? "Lien reçu" : LIVE_DONE[k]) : st === "on" ? doing + "…" : todo}</b>${d ? `<div class="dt${d.stream ? " stream" : ""}">${d.html || esc(d.text || "")}</div>` : ""}</div></li>`;
     }).join("")}</ol>${(live.state === "err" || live.state === "pause") && live.msg ? `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${esc(live.msg)}</p>` : ""}</div>`;
   el.hidden = false; liveHead();
   const b = el.querySelector(".live-body"); if (b) b.scrollTop = keep;
@@ -6630,7 +6658,7 @@ async function prepDossier(url, btn, opt = {}) {
     const lg = opt.langue || (state.demandes?.liste || []).find((d) => d.url === url)?.langue || "";
     const enO = lg ? lg === "en" : annonceEn({ description: desc });
     const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? ` (sauf lettre, message, invitation, cvTitre et cvProfil : en anglais, ${lg ? "le candidat postule en anglais" : "l'annonce est en anglais"})` : lg === "fr" ? " (tout en français, lettre et message compris, même si l'annonce est dans une autre langue)" : ""}. Réponds uniquement en JSON :
-{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"}
+{"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV le plus adapté","pourquoiCV":"1 phrase","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste"${!o.titre || !o.entreprise ? `,"poste":"intitulé du poste s'il est écrit dans l'offre, sinon vide","entreprise":"nom de la société s'il est écrit dans l'offre, sinon vide"` : ""}}
 Règles :
 - N'invente aucune expérience, diplôme ou compétence absente du CV.
 - "employeur" : "prestataire" si c'est ${estTechnique() ? "une ESN, un cabinet de conseil en ingénierie ou un bureau d'études qui place ses ingénieurs en mission chez des clients" : "une société (intérim, agence, prestataire de services) qui place ses salariés en mission chez des clients"} ; sinon "direct".${proprio() || prefereDirect() ? " Le candidat préfère le direct : retire 15 points au score d'un prestataire." : ""}
@@ -6669,7 +6697,8 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     }
     const plat = siteEmploi(o);
     const c = Object.assign(blankCand(), {
-      poste: o.titre || (o.entreprise && !o.partage ? "" : `Offre partagée (${o.source || "lien"})`), entreprise: o.entreprise, ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
+      // inconnu = vide : « Offre partagée » ne doit jamais se retrouver dans un message
+      poste: o.titre || String(r.poste || "").trim().slice(0, 120), contact: o.contact || "", entreprise: o.entreprise || String(r.entreprise || "").trim().slice(0, 80), ville: r.ville || o.ville || "", domaine: r.domaine || "", lien: o.url, lienPostuler: o.lienPostuler || "", jobId: o.jobId || "",
       canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: r.contrat || (o.type === "Permanent" ? "CDI" : o.type || ""), salaire: r.salaire || (o.salaire && o.salaire !== "N/A" ? o.salaire : ""),
       description: desc, resume: nonLue ? "" : String(r.resume || ""), motsCles: nonLue ? [] : (r.motsCles || []).slice(0, 8).map(String), mode: r.employeur === "prestataire" || guessMode(o.entreprise) === "prestataire" ? "prestataire" : "",
       // sans l'annonce : ni note ni résumé inventés, et rien ne part tout seul
@@ -6955,7 +6984,8 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "copy-relance") return copyText($("#relance-msg").textContent, $("#relance-msg"), t);
     if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); noterUneFois(editing, "Relance envoyée"); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
     if (act === "save" || act === "dup-garder") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société");
-      if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
+      // geste fait sur la fiche seulement si la décision vient de changer (pas une pause posée par « J'ai trouvé »)
+      if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing, state.cands.find((x) => x.id === editing.id)?.decision !== editing.decision); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
       if (!lienCorrect()) return toast("Le lien de l'offre n'a pas l'air d'une adresse : corrige-le ou efface-le");
       if (!editing.id && act === "save" && proposerDoublon()) return;
       // Date d'entretien saisie ou changée sur une candidature envoyée (sans toucher au statut) : elle passe en « Entretien ».
@@ -6983,7 +7013,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ai-fit") return aiFit();
     if (act === "paste-visio") { try { $("#vx-link").value = extractUrl(await navigator.clipboard.readText()); } catch { $("#vx-link").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
     if (act === "save-visio") { const u = extractUrl($("#vx-link").value); if (!/^https?:\/\//i.test(u)) return toast("Ce n'est pas un lien : copie le lien « Rejoindre la réunion » de l'invitation"); readDossier(); editing.lienVisio = u; editing.lieuEntretien = ""; if (!editing.typeEntretien) editing.typeEntretien = { Teams: "Visio Teams", Zoom: "Visio Zoom", Meet: "Visio Google Meet" }[visioNom(u)] || ""; if (await saveCand(editing)) { toast("Lien enregistré : le bouton Rejoindre est prêt"); drawDossier(false); $("#overlay").__vals = valeursSheet(); } return; }
-    if (act === "new-contact") { readDossier(); const ent = editing.entreprise; if (editing.id || editing.poste || ent) await saveCand(editing); oublierSaisie(); closeSheet(); return openContact(null, { entreprise: ent }); }
+    if (act === "new-contact") { readDossier(); const ent = editing.entreprise; if (editing.id || editing.poste || ent) await saveCand(editing); oublierSaisie(); const cid = editing.id; closeSheet(); return openContact(null, { entreprise: ent, ...(cid ? { candId: cid } : {}) }); }
     if (act === "ai-keep") return keepAiLetter();
     if (act === "ai-copy") return copyText(editing._aiLetter || "", $("#ai-letter-text"));
   }
@@ -7029,7 +7059,7 @@ $("#overlay").addEventListener("click", async (e) => {
         if (sansCanalRelance(c) && c.historique.some((h) => /^Relance repoussée/.test(h.texte || ""))) { c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Plus de relance : personne à qui écrire (la plateforme ne permet pas de relancer), j'attends leur réponse" }); }
         else { c.prochaineRelance = addDays(today, 7); c.historique.push({ date: today, texte: "Relance repoussée d'une semaine" }); }
       }
-      if (act === "rel-pause") { window.jobelloSuspendreEnvoi?.(c); c.decision = "pause"; c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Mise en pause : plus de relance" }); }
+      if (act === "rel-pause") { window.jobelloSuspendreEnvoi?.(c, true); c.decision = "pause"; c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Mise en pause : plus de relance" }); }
       if (act === "rel-stop") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer l'abandon"; return; } Object.assign(c, { statut: "abandon", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Décision : j'abandonne ce poste" }); }
       if (act === "rel-refus") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer le refus"; return; } Object.assign(c, { statut: "refus", prochaineRelance: "", dateReponse: c.dateReponse || today }); c.historique.push({ date: today, texte: "Réponse reçue : refus" }); }
       const pc = (act === "rel-stop" || act === "rel-refus") && viaContact(c);
@@ -7136,6 +7166,7 @@ $("#overlay").addEventListener("click", async (e) => {
       return;
     }
     if (act === "hc-save") {
+      if (t.disabled) return;
       const c = editing, today = todayISO(), d = $("#hc-date").value || today, type = $("#hc-type").value, qui = $("#hc-qui").value.replace(/\s+/g, " ").trim(), notes = $("#hc-notes").value.trim();
       const quoi = type === "Téléphone" ? "Appel" : "Entretien " + type.toLowerCase();
       // 26/12/2026 : un rendez-vous à venir est la date d'entretien ; une simple prise de contact ne crée jamais un entretien « aujourd'hui, déjà passé »
@@ -7145,7 +7176,9 @@ $("#overlay").addEventListener("click", async (e) => {
       const fait = !!$("#hc-ent")?.checked, jamaisPartie = c.statut === "a_envoyer" && !c.dateEnvoi;
       const avecQui = qui ? " avec " + qui : "";
       const passe = () => ({ n: (c.entretiens || []).length + 1, date: d, heure: "", type, lieu: "", notes: [qui && "Avec " + qui, notes].filter(Boolean).join("\n"), merci: "" });
-      const fini = async (message) => { hadCallOpen = false; suiteMode = ""; if (await saveCand(c)) { toast(message); drawCandSum(); } };
+      // un seul enregistrement, même avec deux touchers sur un réseau lent
+      const ecrire = async () => { t.disabled = true; const id = await saveCand(c); if (!id) t.disabled = false; return id; };
+      const fini = async (message) => { hadCallOpen = false; suiteMode = ""; if (await ecrire()) { toast(message); drawCandSum(); } };
       if (rdvD) {
         const dit = sansAccent(notes), typeRdv = /visio|teams|zoom|google meet/.test(dit) ? "Visio" : /au telephone|par telephone|on vous (r)?appelle/.test(dit) ? "Téléphone" : /vous voir|venir|passer (nous|me) voir|sur place|dans nos locaux|a l agence|a l'agence|au magasin|a l entrepot|a l'entrepot/.test(dit) ? "Sur place" : "";
         if (fait) c.entretiens = [...(c.entretiens || []), passe()];
@@ -7171,7 +7204,7 @@ $("#overlay").addEventListener("click", async (e) => {
         // un entretien est déjà prévu plus tard : on range cet appel sans toucher au prochain
         c.entretiens = [...(c.entretiens || []), { n: (c.entretiens || []).length + 1, date: d, heure: "", type, lieu: "", notes: [qui && "Avec " + qui, notes].filter(Boolean).join("\n"), merci: "" }];
         c.historique.push({ date: today, texte: `${quoi} le ${fmt(d)}${qui ? " avec " + qui : ""}` });
-        hadCallOpen = false; if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? !gmailSans() ? "C'est noté. Ton remerciement est prêt : relis-le et valide-le" : "C'est noté. Ton remerciement est prêt : relis-le et envoie-le" : "C'est noté dans « Mes entretiens passés »"); drawCandSum(); } return;
+        hadCallOpen = false; if (await ecrire()) { toast(c.mailAuto?.statut === "a_valider" ? !gmailSans() ? "C'est noté. Ton remerciement est prêt : relis-le et valide-le" : "C'est noté. Ton remerciement est prêt : relis-le et envoie-le" : "C'est noté dans « Mes entretiens passés »"); drawCandSum(); } return;
       }
       if (c.dateEntretien && c.dateEntretien < d) archiveRound(c);
       if (jamaisPartie) c.jamaisEnvoyee = true;
@@ -7179,7 +7212,7 @@ $("#overlay").addEventListener("click", async (e) => {
       if (qui && !c.contact) c.contact = qui;
       c.historique.push({ date: today, texte: `${quoi} le ${fmt(d)}${qui ? " avec " + qui : ""}` });
       hadCallOpen = false; suiteMode = "";
-      if (await saveCand(c)) { toast(c.mailAuto?.statut === "a_valider" ? `C'est noté. Ton remerciement est prêt à ${!gmailSans() ? "valider" : "envoyer"}, dis-moi la suite` : "C'est noté. Dis-moi la suite"); drawCandSum(); $("#apres-entretien")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      if (await ecrire()) { toast(c.mailAuto?.statut === "a_valider" ? `C'est noté. Ton remerciement est prêt à ${!gmailSans() ? "valider" : "envoyer"}, dis-moi la suite` : "C'est noté. Dis-moi la suite"); drawCandSum(); $("#apres-entretien")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
       return;
     }
     if (act === "go-soc") { ouvrirJusqua($("#sec-societe")); return; }

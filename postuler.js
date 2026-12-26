@@ -23,7 +23,7 @@
   .ag-it.run .dot{background:var(--accent);animation:agp 1.1s ease-in-out infinite}
   .ag-link{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 10px;padding:11px 14px;border-radius:12px;border:1.5px dashed var(--accent);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
   .ag-link.on{border-style:solid;border-color:var(--line)}.ag-link.ko{border-color:var(--s-follow)}
-  .autres-choix{margin-top:6px}.autres-choix>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.875rem;font-weight:600}.autres-choix .row{flex-wrap:wrap;gap:6px}.autres-choix .apply-box{margin-top:8px}
+  .autres-choix{margin-top:6px}.autres-choix>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:.875rem;font-weight:600}.autres-choix>summary::after{content:"\\25BE";margin-left:6px}.autres-choix[open]>summary::after{content:"\\25B4"}.autres-choix .row{flex-wrap:wrap;gap:6px}.autres-choix .apply-box{margin-top:8px}
   a.ag-link{text-decoration:none}.ag-link.run{cursor:default;border-style:solid;border-color:var(--line)}.ag-link.run .ic{animation:agp 1.6s ease-in-out infinite}
   .sw-end .btn.primary{padding:12px 18px;font-size:1rem}
   .ag-link .ic{flex:none;font-size:1.25rem}.ag-link .tx{flex:1;min-width:0;display:flex;flex-direction:column}.ag-link small{color:var(--muted);font-size:.8125rem}.ag-link .ch{flex:none;font-size:1.3rem;color:var(--muted)}
@@ -140,7 +140,7 @@
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
-    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}) };
+    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}), ...(o.contact ? { contact: o.contact } : {}) };
   }
   /* Langue de la candidature : "" = Claude choisit d'après le site (anglais si le site ou l'annonce est en anglais), "fr", "en" */
   const LANGS = [["", "Auto"], ["fr", "🇫🇷 Français"], ["en", "🇬🇧 English"]];
@@ -218,6 +218,7 @@
     let ov = document.getElementById("sw-ov");
     if (!ov) { ov = document.createElement("div"); ov.id = "sw-ov"; ov.className = "sw-ov"; document.body.appendChild(ov); }
     ov.hidden = false; try { lockScroll(); } catch {}
+    document.documentElement.classList.add("sw-lance"); // le panneau d'un dossier en préparation ne couvre pas les boutons du tri
     drawDeck();
   }
   /* Prépare un par un les dossiers des offres gardées, avec le Claude de la personne */
@@ -263,7 +264,7 @@
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
   // enTri (25/12/2026, 4e passe) : noté pendant le tri ; « pris » par cet appareil, les autres attendent la fin du tri
-  const noterGardees = (liste, sansEnvoi, enTri) => (accepter(liste.map((o) => o?.url)), ecrireGardees((L) => { const le = new Date().toISOString(); for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) delete deja.sansEnvoi; if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : {}), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } }));
+  const noterGardees = (liste, sansEnvoi, enTri) => (accepter(liste.map((o) => o?.url)), ((le) => ecrireGardees((L) => { for (const o of liste) { if (!o || !o.url) continue; const deja = L.find((g) => g.url === o.url && aFaire(g)); if (deja) { if (!sansEnvoi) { delete deja.sansEnvoi; deja.ouiLe = le; } if (o.langue) deja.langue = o.langue; continue; } const i = L.findIndex((g) => g.url === o.url); if (i >= 0) L.splice(i, 1); L.push({ url: o.url, offre: offreOf(o), le, essais: 0, ...(o.langue ? { langue: o.langue } : {}), ...(sansEnvoi ? { sansEnvoi: true } : { ouiLe: le }), ...(enTri ? { prend: { qui: appareil, le } } : {}), ...(enTri && typeof sansCle === "function" && sansCle() ? { file: true } : {}) }); } }))(new Date().toISOString())); // heure du geste, pas de l'écriture
   // « ↶ » ou « Plus tard » : l'offre notée pendant le tri est retirée, elle reviendra dans les offres
   const oublierGardees = (liste) => ecrireGardees((L) => { for (const o of liste) { const i = L.findIndex((g) => g.url === o.url && aFaire(g)); if (i >= 0) L.splice(i, 1); enPrep.delete(o.url); } });
   /* 25/12/2026 4e passe (tour 8) : agent arrêté, « Tout arrêter », pause ou accord retiré : toute offre gardée pas encore
@@ -324,6 +325,12 @@
   const annulees = new Set(), RK = "jb.rienEnvoyer";
   const rienEnAttente = () => { try { return JSON.parse(localStorage.getItem(RK) || "[]"); } catch { return []; } };
   const garderRien = (L) => { try { localStorage.setItem(RK, JSON.stringify([...new Set(L)].slice(-600))); } catch {} };
+  /* 26/12/2026 : l'intention est datée. Un « oui » ou un « Envoyer / Reprendre » donné ensuite, sur un autre appareil (ouiLe,
+     demandé à la main), l'emporte : au retour du réseau, on ne remet pas cet envoi en pause. */
+  const DK = "jb.rienEnvoyer.le";
+  const dates = () => { try { return JSON.parse(localStorage.getItem(DK) || "{}"); } catch { return {}; } };
+  const dater = (urls) => { try { const d = dates(), le = new Date().toISOString(); urls.forEach((u) => (d[u] = le)); localStorage.setItem(DK, JSON.stringify(Object.fromEntries(Object.entries(d).slice(-600)))); } catch {} };
+  const redit = (u, g, c) => { const le = dates()[u], e = c && c.envoi; return !!le && [g && g.ouiLe, c && c.ouiLe, e && e.parMain && e.valideLe].some((x) => !!x && x > le); };
   const accepter = (urls) => { urls.forEach((u) => annulees.delete(u)); if (rienEnAttente().some((u) => urls.includes(u))) garderRien(rienEnAttente().filter((u) => !urls.includes(u))); };
   window.jobelloAccepterEnvoi = (url) => accepter([url]);
   window.jobelloRefusee = (url) => !!url && (annulees.has(url) || rienEnAttente().includes(url));
@@ -339,23 +346,27 @@
       if (!ready()) return false;
       await ecrireGardees((L) => { const le = new Date().toISOString(); for (const u of urls) {
         const g = L.find((x) => x.url === u), c = state.cands.find((x) => x.lien === u);
+        if (redit(u, g, c)) accepter([u]); // revalidé depuis, ailleurs
+        if (!annulees.has(u)) continue; // un nouveau « oui » est arrivé entre-temps : on n'y touche plus
         if (g && !g.cand && !c && u !== ecrit) { L.splice(L.indexOf(g), 1); enPrep.delete(u); }
         else if (g) g.sansEnvoi = true; else L.push({ url: u, le, cand: c?.id, sansEnvoi: true });
       } });
-      if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(urls);
+      if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(urls.filter((u) => annulees.has(u)));
       ok = true;
       for (const c of (state.cands || []).filter((x) => urls.includes(x.lien))) {
         // fiche relue dans la base : un envoi écrit à l'instant passe en pause, et la fiche reste « dossier seulement »
+        if (!annulees.has(c.lien)) continue;
         const r = await surFiche(c, (cur) => {
-          if (cur.statut !== "a_envoyer") return null;
-          const copie = { ...cur }, pause = window.jobelloSuspendreEnvoi?.(copie);
+          if (redit(c.lien, null, cur)) accepter([c.lien]);
+          if (!annulees.has(c.lien) || cur.statut !== "a_envoyer") return null;
+          const copie = { ...cur }, pause = window.jobelloSuspendreEnvoi?.(copie, true);
           return pause ? { sansEnvoi: true, envoi: copie.envoi, historique: copie.historique } : cur.sansEnvoi ? null : { sansEnvoi: true };
         });
         if (r === null) ok = false;
       }
       return ok;
     } catch { ok = false; return false; } finally {
-      if (ok) garderRien(rienEnAttente().filter((u) => !urls.includes(u))); else garderRien([...rienEnAttente(), ...urls]);
+      if (ok) garderRien(rienEnAttente().filter((u) => !urls.includes(u))); else garderRien([...rienEnAttente(), ...urls.filter((u) => annulees.has(u))]);
     }
   }
   const retourRien = () => { if (!document.hidden && rienEnAttente().length) appliquerRien().then(() => { try { render(); } catch {} }); };
@@ -364,7 +375,7 @@
   async function neRienEnvoyer() {
     const urls = deck ? deck.garde.map((o) => o.url) : []; if (deck) deck.oui = 0; closeDeck();
     if (!urls.length) return;
-    urls.forEach((u) => annulees.add(u)); garderRien([...rienEnAttente(), ...urls]); // avant tout réseau
+    urls.forEach((u) => annulees.add(u)); dater(urls); garderRien([...rienEnAttente(), ...urls]); // avant tout réseau
     const parties = state.cands.filter((c) => urls.includes(c.lien) && (c.envoi?.statut === "envoyee" || c.statut !== "a_envoyer")).length;
     direLong(parties ? `${parties > 1 ? `${parties} candidatures étaient déjà parties` : "Une candidature était déjà partie"}. Pour les autres, rien ne sera envoyé.` : "D'accord : rien ne sera envoyé. Un dossier déjà commencé reste dans Candidatures.");
     const ok = await appliquerRien();
@@ -591,15 +602,17 @@
   /* « Plus tard » : on passe à l'offre suivante sans rien enregistrer dans la base. Aucune demande, aucune préparation,
      aucun envoi (ni tâche Claude, ni Coach+), et ce n'est pas un refus : l'offre reste dans Offres et revient en fin de tri. */
   function later(sens, el) {
-    if (!deck) return; const o = deck.list[deck.i]; if (!o) return;
+    if (!deck || deck.part) return; const o = deck.list[deck.i]; if (!o) return;
     el = el || document.querySelector("#sw-ov .sw-card:not(.back)");
     if (el) { el.style.transition = "transform .25s ease-in, opacity .25s"; el.style.transform = `translateY(${(sens || -1) * 700}px)`; el.style.opacity = "0"; }
     try { navigator.vibrate && navigator.vibrate(5); } catch {}
     deck.hist.push({ o, tard: true }); deck.tard.push(o); noteTard(o.url);
-    setTimeout(() => { if (!deck) return; deck.i++; drawDeck(); }, 210);
+    carteSuivante();
   }
+  // la carte part : une seule décision, les autres touchers sont ignorés (sinon l'offre suivante sautait sans être vue)
+  function carteSuivante() { const d = deck; d.part = true; setTimeout(() => { d.part = false; if (deck !== d) return; d.i++; drawDeck(); }, 210); }
   function decide(oui, el) {
-    if (!deck) return; const o = deck.list[deck.i]; if (!o) return;
+    if (!deck || deck.part) return; const o = deck.list[deck.i]; if (!o) return;
     el = el || document.querySelector("#sw-ov .sw-card:not(.back)");
     if (el) { el.style.transition = "transform .25s ease-in, opacity .25s"; el.style.transform = `translateX(${oui ? 600 : -600}px) rotate(${oui ? 25 : -25}deg)`; el.style.opacity = "0"; }
     try { navigator.vibrate && navigator.vibrate(oui ? 18 : 8); } catch {}
@@ -607,10 +620,10 @@
     // 25/12/2026 4e passe : noté dans la base à chaque « oui » (appli rechargée ou fermée : rien n'est perdu)
     if (oui && parRelais()) { deck.garde.push(o); noterGardees([{ ...o, langue: deck.langue[o.url] || "" }], !!retenu(), true).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
     else (oui ? postuler(o, deck.langue[o.url] || "") : marquerVu(o)).catch(() => toast("Pas enregistré : vérifie ta connexion"));
-    setTimeout(() => { if (!deck) return; deck.i++; drawDeck(); }, 210);
+    carteSuivante();
   }
   function undo() {
-    if (!deck || !deck.hist.length) return; const h = deck.hist.pop();
+    if (!deck || deck.part || !deck.hist.length) return; const h = deck.hist.pop();
     if (h.tard) deck.tard = deck.tard.filter((x) => x !== h.o);
     else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); rendreAuTri([h.o]).then((a) => {
       if (!a.length) return; direLong(direAilleurs(a, 1));
@@ -925,7 +938,7 @@
     const avant = c.envoi ? c.envoi.statut : "";
     // 25/12/2026 (audit externe) : si l'enregistrement échoue (coupure), la fiche reprend son état d'avant au lieu d'afficher « envoyée »
     const copie = structuredClone(c), remettre = () => { Object.keys(c).forEach((k) => delete c[k]); Object.assign(c, copie); try { render(); } catch {} };
-    if (["ok", "retry", "reprendre"].includes(a)) { c.decision = "continuer"; accepter([c.lien]); if (c.sansEnvoi) c.sansEnvoi = false; } // 25/12/2026 4e passe : relancée à la main
+    if (["ok", "retry", "reprendre"].includes(a)) { c.decision = "continuer"; c.ouiLe = new Date().toISOString(); accepter([c.lien]); if (c.sansEnvoi) c.sansEnvoi = false; } // 25/12/2026 4e passe : relancée à la main
     // 26/12/2026 : adresse collée par la personne : l'agent repartira de cette page (l'ancienne est gardée)
     if (a === "retry" && adresse) {
       c.lienOrigine = c.lienOrigine || c.lienPostuler || c.lien || "";
@@ -1084,15 +1097,26 @@
   const reste = brut.replace(m[0], "").trim();
   const pret = () => !!(state && state.loaded && state.db);
   /* 26/12/2026 : le texte du partage donne souvent « Intitulé chez Société » ; la phrase d'un message (« Regarde ce poste ») n'est pas un intitulé */
+  // « appelle M. Robert au 04… » : la personne à joindre, reprise sur la fiche
+  function contactPartage(texte) {
+    const tel = String(texte || "").match(/(?:(?:\+|00)33[\s.\-]?(?:\(0\))?[\s.\-]?|\b0)[1-9](?:[\s.\-]?\d{2}){4}\b/);
+    const qui = String(texte || "").match(/(?:[Aa]ppel(?:le[rz]?|ez)?|[Cc]ontact(?:e[rz]?)?|[Dd]emande[rz]?)\s*:?\s+((?:M\.|Mme|Mr|Mlle|Madame|Monsieur)\s*[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:\s[A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+)?)/);
+    return [qui && qui[1], tel && tel[0]].filter(Boolean).join(", ");
+  }
   function lirePartage(texte) {
     const BAVARD = /^(regarde[sz]?|check|voici|voil[aà]|tiens|hello|salut|coucou|bonjour|hey|look|have a look|see this|j['’ ]ai |je |j['’]|tu |[çc]a |d[ée]couvre[sz]?|postule[sz]?|apply)/i;
     const LIEU = /^(cdi|cdd|stage|alternance|int[ée]rim|freelance|temps (plein|partiel)|t[ée]l[ée]travail|remote|hybride|france|paris|lyon|marseille|toulouse|bordeaux|nantes|lille|nice|rennes|strasbourg|montpellier|grenoble|rouen|dijon|angers|reims|tours|metz|nancy|toulon|[îi]le[- ]de[- ]france)\b|\d|\bh\s?\/\s?f\b/i;
     const net = (s) => String(s || "").replace(/^[\s:;,.!\-–—|«"]+|[\s:;,.!\-–—|»"]+$/g, "").trim();
     for (let l of String(texte || "").split(/\n+/)) {
+      l = l.replace(/^\s*(urgent|[àa] pourvoir|recrutement|offre d['’]emploi|info|bonjour [àa] tous)\s*(?:[!:.]+|[\-–—]\s)\s*/i, ""); // « Urgent ! » n'est ni un poste ni une entreprise
       l = net(l.replace(/\s*[|\-–—]\s*(linkedin|indeed(\.\w+)?|welcome to the jungle|hellowork|apec|france travail)\s*$/i, ""));
+      if (/^urgent$/i.test(l)) continue;
       l = net(l.replace(/^(regarde[sz]?|check( out)?|voici|tiens|d[ée]couvre[sz]?)\s+((ce|cette|this|l['’])\s*)?(poste|offre( d['’]emploi)?|job|annonce)\b/i, ""));
       if (!l) continue;
-      let m = l.match(/^(.{2,60}?)\s+(?:recrute(?: (?:pour (?:le |un |des )?postes? (?:de |d['’])?|un |une ))?|is hiring(?: an?)?|hiring(?: an?)?)\s*:?\s*(.{3,100}?)(?:\s+in\s+.*)?$/i);
+      // « Lyon Frais cherche chauffeur PL frigo, appelle M. Robert » : société et poste
+      let m = l.match(/^([A-ZÀ-Ý0-9][^,:!?]{1,40}?)\s+(?:cherche|recherche|recrute)\s+(?:(?:un|une|des|son|sa|ses)(?:\(e\))?\s+)?([^,.;!?]{3,80}?)(?=\s*(?:[,.;!?]|$|\s(?:appel|contact|urgent)))/);
+      if (m && !BAVARD.test(m[1]) && !/^(on|nous|elle?s?|ils?|qui|quelqu|mon|ma|mes|notre|soci[ée]t[ée]|entreprise|client)\b/i.test(m[1]) && !/^(à|de |d['’]|pour\s)/i.test(m[2])) return { titre: net(m[2]), entreprise: net(m[1]) };
+      m = l.match(/^(.{2,60}?)\s+(?:recrute(?: (?:pour (?:le |un |des )?postes? (?:de |d['’])?|un |une ))?|is hiring(?: an?)?|hiring(?: an?)?)\s*:?\s*(.{3,100}?)(?:\s+in\s+.*)?$/i);
       if (m && !BAVARD.test(m[1])) return { titre: net(m[2]), entreprise: net(m[1]) };
       m = l.match(/^(.*?)(?:^|\s+)(?:chez|at|@)\s+(.{2,60})$/i);
       if (m) return { titre: BAVARD.test(m[1]) ? "" : net(m[1]).slice(0, 140), entreprise: net(m[2].split(/\s+[|\-–—(]\s*|\s*[,!?]/)[0].replace(/\s+(à|a|en)\s+[A-ZÉÎ].*$/, "")) };
@@ -1143,7 +1167,7 @@
     if (dup) { fait(); toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
     let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
     const connue = typeof offerByUrl === "function" && offerByUrl(url);
-    const o = connue || { url, ...lirePartage(reste), ville: "", source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
+    const o = connue || { url, ...lirePartage(reste), contact: contactPartage(reste), ville: "", source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
     const douteux = !connue && pasUneOffre(url);
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.

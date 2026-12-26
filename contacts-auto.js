@@ -114,7 +114,7 @@
       if (vus.has(f.cle)) continue; // ajouté puis supprimé à la main : on ne le remet pas
       const depuis = f.quoi === "appel" ? "Ajouté automatiquement : appel" : f.quoi === "entretien" ? "Ajouté automatiquement : entretien" : f.quoi === "mail" ? "Ajouté automatiquement : mail reçu" : "Ajouté automatiquement depuis la candidature";
       creer.push({ cle: f.cle, data: {
-        nom: f.nom, entreprise: f.entreprise, role: f.role, type: typeDe(f.role, f.src), priorite: "normale",
+        nom: f.nom, entreprise: f.entreprise, ...(f.entreprise || !f.candidature ? {} : { candId: f.candidature }), role: f.role, type: typeDe(f.role, f.src), priorite: "normale",
         etape: f.avenir ? "rdv" : "repondu", telephone: f.telephone, email: f.email, linkedin: "",
         canal: f.quoi === "appel" ? "Téléphone" : f.quoi === "entretien" ? "Entretien" : f.quoi === "mail" || f.email ? "E-mail" : "Candidature",
         prochaineAction: "", dernierEchange: f.quand && f.quand <= today ? f.quand : today, notes: f.src === "entretien" && f.quand ? (f.quoi === "appel" ? "Appel" : "Entretien") + (f.avenir ? " prévu" : "") + " le " + f.quand.split("-").reverse().join("/") : "", candidature: f.candidature, auto: true,

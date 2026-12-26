@@ -15,7 +15,7 @@
 
   function texte(type, c0, premier) {
     const minus = (x) => /^\p{Lu}\p{Ll}/u.test(x || "") ? x.charAt(0).toLowerCase() + x.slice(1) : x; // « comme commerciale terrain », pas « comme Commerciale terrain »
-    const c = { ...c0, poste: minus(String(c0.poste || "").trim()) };
+    const c = { ...c0, poste: /^offre partagée/i.test(c0.poste || "") ? "" : minus(String(c0.poste || "").trim()) }; // anciennes fiches sans poste
     const e = c.entreprise || "la société";
     if (type === "acceptee") return ["Poste accepté !", `Félicitations : tu rejoins ${e}${c.poste ? " comme " + c.poste : ""}. Tout ce travail a payé.`];
     if (type === "offre") return [premier ? "Ta première offre !" : "Une offre !", `${e} veut te recruter${c.poste ? " pour le poste " + (/^[aeiouyàâéèêëîïôûh]/i.test(c.poste) ? "d'" : "de ") + c.poste : ""}. Prends le temps de bien répondre : Claude peut comparer le salaire au marché.`];

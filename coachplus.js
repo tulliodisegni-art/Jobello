@@ -53,10 +53,12 @@
   const discrete = (p) => ["douce", "oeil"].includes(p && p.recherche && p.recherche.mode);
   window.jobelloRetenu = () => { const p = typeof state !== "undefined" && state ? state.profil : null; return !window.jobelloCoachPlus() ? "" : arrete(p) ? "arret" : discrete(p) ? "douce" : ""; };
   // « En pause » ou « J'arrête » sur une candidature : son envoi pas encore parti passe en pause (comme « Annuler l'envoi »)
-  window.jobelloSuspendreEnvoi = (c) => {
+  // surFiche : la personne l'a fait elle-même sur cette candidature (pas un arrêt général)
+  window.jobelloSuspendreEnvoi = (c, surFiche) => {
     let e = c && c.envoi; const le = new Date().toISOString();
     // 26/12/2026 (soir) : déjà en pause par « Arrêter mon agent », puis mise en pause exprès : « Reprendre » ne la relance plus
-    if (e && e.statut === "pause" && e.parArret) { const { parArret: _r, ...x } = e; c.envoi = { ...x, pauseLe: le, annuleLe: le }; return true; }
+    if (surFiche && c.finRecherche) { const { aReprendre: _a, ...f } = c.finRecherche; c.finRecherche = f; }
+    if (e && e.statut === "pause" && e.parArret) { if (!surFiche) return false; const { parArret: _r, ...x } = e; c.envoi = { ...x, pauseLe: le, annuleLe: le }; return true; }
     if (!e || !(e.statut === "valide" || (e.statut === "en_cours" && e.agent === "coachplus"))) return false;
     c.envoi = { ...e, statut: "pause", auto: true, avant: e.statut, pauseLe: le, annuleLe: le };
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi mis en pause : rien ne part" }];

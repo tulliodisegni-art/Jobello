@@ -59,6 +59,7 @@
   .dv-none{margin:auto;text-align:center;max-width:420px;display:flex;flex-direction:column;gap:10px;align-items:center;color:var(--muted)}
   .dv-none .big{font-size:2.4rem}
   .ag-direct{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer;text-align:left}
+  .ag-voir{display:inline-flex;align-items:center;gap:6px;min-height:44px}
   .ag-direct .tx{flex:1;display:flex;flex-direction:column}.ag-direct small{color:var(--muted);font-size:.8125rem}
   /* ---- Bureau : toutes les candidatures à la fois, un curseur par agent ---- */
   .bu-stats{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
@@ -675,11 +676,20 @@
     const L = items(), ecrit = L.some((i) => i.encours), run = ecrit || L.some((i) => etatOf(i) === "run" && !besoin(i));
     let b = document.getElementById("ag-direct");
     if (!L.length) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement("button"); b.type = "button"; b.id = "ag-direct"; b.className = "ag-direct"; b.dataset.dv = "open"; }
+    if (!b) { b = document.createElement("button"); b.type = "button"; b.id = "ag-direct"; b.dataset.dv = "open"; }
+    // « Mes agents » affiché : un seul accès, sur sa ligne de titre
+    const tete = p.querySelector(".ag-list") ? p.querySelector(".row.between") : null;
+    if (tete) {
+      b.className = "small ag-voir";
+      const court = run ? `<span class="dv-live"><i></i>EN DIRECT</span> Regarder ›` : "Voir en direct ›";
+      if (b.innerHTML !== court) b.innerHTML = court;
+      if (b.parentNode !== tete) tete.appendChild(b);
+      return;
+    }
+    b.className = "ag-direct";
     const html = `<span class="dv-live${run ? "" : " off"}"><i></i>${run ? "EN DIRECT" : "VOIR"}</span><span class="tx"><b>Regarder mes agents en direct</b><small>${ecrit ? "Lettre, CV et candidature s'écrivent en ce moment" : run ? "Ton agent envoie en ce moment" : "La lettre, le CV et chaque étape de la candidature"}</small></span><span class="ch">›</span>`;
     if (b.innerHTML !== html) b.innerHTML = html;
-    const ref = p.querySelector(".ag-list") ? p.querySelector(".row.between") : null;
-    if (ref && b.nextSibling !== ref) ref.before(b); else if (!ref && b.parentNode !== p) p.appendChild(b);
+    if (b.parentNode !== p) p.appendChild(b);
   }
 
   document.addEventListener("click", (e) => {

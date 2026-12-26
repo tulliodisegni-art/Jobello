@@ -153,16 +153,25 @@
       if (choix === "pause" && c.decision !== "pause") { c.finRecherche = { le, decision: c.decision || "continuer", statut: c.statut }; c.decision = "pause"; }
       else if (choix === "clore") { c.finRecherche = { le, decision: c.decision || "continuer", statut: c.statut }; c.decision = "stop"; c.statut = "abandon"; }
       else continue;
-      window.jobelloSuspendreEnvoi?.(c); // 25/12/2026 4e passe : sa candidature confiée ne part plus
+      // 26/12/2026 : envoi arrêté par la recherche (pas par la personne) : la reprise le propose de nouveau
+      const arrete = !!(c.envoi?.statut === "pause" && c.envoi.parArret);
+      if (window.jobelloSuspendreEnvoi?.(c) || arrete) c.finRecherche.aReprendre = true; // 25/12/2026 4e passe : sa candidature confiée ne part plus
       c.historique = [...(c.historique || []), { date: le, texte: choix === "pause" ? "Mise en pause : j'ai trouvé un job" : "Close : j'ai trouvé un job" }];
       await saveCand(c);
     }
   }
+  // la candidature telle qu'elle sera après « C'est reparti »
+  function remise(x) {
+    const f = x.finRecherche; if (!f) return x;
+    const c = { ...x, decision: f.decision || "continuer", statut: f.statut || x.statut }; delete c.finRecherche;
+    if (f.aReprendre && c.envoi?.statut === "pause") c.envoi = { ...c.envoi, parArret: true };
+    return c;
+  }
   async function remettreCands() {
     let n = 0;
     for (const c of state.cands.filter((x) => x.finRecherche)) {
-      const f = c.finRecherche; delete c.finRecherche;
-      c.decision = f.decision || "continuer"; if (f.statut) c.statut = f.statut;
+      const r = remise(c); delete c.finRecherche;
+      c.decision = r.decision; c.statut = r.statut; if (r.envoi) c.envoi = r.envoi;
       c.historique = [...(c.historique || []), { date: today(), texte: "Reprise de la recherche : candidature remise comme avant" }];
       await saveCand(c); n++;
     }
@@ -217,7 +226,7 @@
       <ul class="rj-recap">
         ${li("🔎", depuis ? `<b>La veille</b> reprend et ${depuis === min15 ? "revérifie les 15 derniers jours" : `rattrape les offres manquées depuis le ${esc(dayFr(depuis))}`}.` : "<b>La veille</b> cherche à nouveau chaque jour.")}
         ${li("⚡", "<b>Les agents</b> peuvent de nouveau préparer et envoyer tes candidatures.")}
-        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(c)).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
+        ${(() => { const n = state.cands.filter((c) => window.jobelloReprenable?.(remise(c))).length; return n ? li("⏸", `<b>${n} envoi${n > 1 ? "s restent" : " reste"} en pause</b> : touche « Reprendre » dans « Mes agents » pour ${n > 1 ? "les" : "le"} faire partir.`) : ""; })()}
         ${li("📨", "<b>Les relances</b> repartent sur tes candidatures en cours.")}
         ${nC ? li("📂", `<b>${nC} candidature${nC > 1 ? "s" : ""}</b> mise${nC > 1 ? "s" : ""} de côté ${nC > 1 ? "reviennent" : "revient"} comme avant.`) : ""}
         ${a.etat === "pause" ? li("💳", `<b>Ton abonnement ${esc(nomFormule(formule()))}</b> repart (il était en pause).`) : ""}
