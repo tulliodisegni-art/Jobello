@@ -575,6 +575,7 @@
     return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
       <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, ${E(nom === "mail" ? "ta boîte" : nom)} doit m'en transférer une copie. Ça se règle une seule fois. Claude (Anthropic) lit ces mails pour repérer ceux des recruteurs : je ne garde que ceux-là.</p>
       <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
+      ${/^https:\/\/(mail-settings|mail)\.google\.com\//.test(t.lien || "") ? `<p style="margin:6px 0"><b>Dernière étape :</b> Google attend ta confirmation. <a href="${E(t.lien)}" target="_blank" rel="noopener">Confirmer le transfert chez Google</a></p>` : ""}
       <p style="margin:6px 0 2px">Ta messagerie :</p><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${["gmail", "icloud", "outlook", "yahoo", "orange", "sfr", "free", "laposte", "autre"].map((k) => `<button type="button" class="small${k === source() ? "" : " ghost"}" data-cpp="boite" data-boite="${k}" aria-pressed="${k === source()}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>
       ${etapes()}</details>`;
   }
