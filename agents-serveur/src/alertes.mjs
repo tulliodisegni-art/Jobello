@@ -6,7 +6,7 @@
 import { siteDAnnonces } from "./navigateur.mjs";
 import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import fs from "node:fs";
-import { cleOffre, memeCle, liensDe } from "./doublon.mjs";
+import { cleOffre, memeCle, memeOffre, liensDe } from "./doublon.mjs";
 
 const PLATEFORMES = JSON.parse(fs.readFileSync(new URL("./plateformes.json", import.meta.url), "utf8"));
 
@@ -175,7 +175,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
   const out = [];
   for (const o of offres) {
     const k = cleDe(o.entreprise, o.titre, o.ville);
-    if (!o.url || liensDe(o).some((l) => liens.has(l)) || cles.some((x) => memeCle(x, k)) || vus.has(o.url) || vus.has(cleAppli(o))) continue;
+    if (!o.url || liensDe(o).some((l) => liens.has(l)) || cles.some((x) => memeCle(x, k)) || vus.has(o.url) || vus.has(cleAppli(o)) || cands.some((c) => memeOffre(c, o))) continue;
     if (eviter.some((e) => norm(o.titre).includes(norm(e)))) continue;
     if (societeExclue(profil, o)) continue;
     const type = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : /^appren/i.test(o.type) ? "Alternance" : o.type || "";

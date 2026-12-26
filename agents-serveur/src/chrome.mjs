@@ -16,6 +16,8 @@ import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, p
 import { proprietaire, lireCorps } from "./main.mjs";
 import { lireArret, lireProfil, lireEnvoi, travailCoupe } from "./arret.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
+import { RAISON_DEJA } from "./doublon.mjs";
+import { dejaPostule, preuveEnvoi, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { consignesPerso } from "./chercheur.mjs";
 import { lienSansPartenaire, pagesConnues } from "./site-employeur.mjs";
 
@@ -30,7 +32,6 @@ const SESSION_MS = 20 * 60e3;
 export const ORIGINES_APPLI = ["capacitor://localhost", "https://localhost"];
 // Le navigateur de la personne est connecté à ses comptes : jamais d'action sur sa messagerie, sa banque, ses impôts…
 const SITES_PERSONNELS = /(^|\.)(mail\.google\.com|accounts\.google\.com|drive\.google\.com|myaccount\.google\.com|outlook\.(live|office|office365)\.com|mail\.yahoo\.com|messagerie\.orange\.fr|paypal\.com|impots\.gouv\.fr|ameli\.fr|franceconnect\.gouv\.fr)$/i;
-const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank you for (your )?(application|applying)|successfully (applied|submitted)/i;
 
 const hote = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/\.+$/, ""); } catch { return ""; } };
 const urlSure = (u) => /^https:\/\//i.test(u || "") && !adresseInterne(u);
@@ -213,10 +214,11 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
         if (a.name === "terminer") {
           if (actions.length) break; // d'abord faire les actions, puis relire la page
           const x = a.input;
+          if (x.action === "doublon" && x.resultat === "bloquee" || dejaPostule(page.url, vu)) return finir(s, "bloquee", "doublon", RAISON_DEJA);
           if (x.resultat === "envoyee") {
             // « envoyée » seulement si un clic a pu envoyer ET que la page le confirme
-            if (s.risque && CONFIRMATION.test(vu)) return finir(s, "envoyee", "aucune", x.raison);
-            if (++s.refusConfirmation >= 2) return finir(s, "bloquee", "site", "Je ne vois pas de confirmation sur la page : vérifie tes mails avant de renvoyer.");
+            if (s.risque && preuveEnvoi(page.url, vu)) return finir(s, "envoyee", "aucune", x.raison);
+            if (++s.refusConfirmation >= 2) return finir(s, "bloquee", "site", RAISON_SANS_PREUVE);
             s.fait.push("(la page ne confirme pas l'envoi : relis-la, ne termine « envoyee » que sur un message de confirmation)");
             return { actions: [] };
           }

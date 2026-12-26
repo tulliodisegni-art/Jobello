@@ -5,6 +5,7 @@
 // Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
 // automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
 import { societeExclue, stageEnTrop } from "./exclusions.mjs";
+import { memeOffre } from "./doublon.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
@@ -198,7 +199,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
   const out = [];
   // le site de l'employeur passe avant l'agrégateur quand la même offre est des deux côtés
   for (const o of [...brutes].sort((a, b) => (b.siteCarriere ? 1 : 0) - (a.siteCarriere ? 1 : 0))) {
-    if (!o.url || !o.titre || !/^https?:\/\//.test(o.url) || urls.has(o.url) || choix?.refusee(o)) continue;
+    if (!o.url || !o.titre || !/^https?:\/\//.test(o.url) || urls.has(o.url) || choix?.refusee(o) || cands.some((c) => memeOffre(c, o))) continue;
     if (o.date && o.date < limite) continue;
     if (!lieuOk(o)) continue;
     const k = o.entreprise ? cleSocTitre(o) : o.url; if (cles.has(k)) continue;

@@ -4,7 +4,7 @@
 import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
 import { MODELE } from "./agent.mjs";
-import { dejaPartie, RAISON_DOUBLON } from "./doublon.mjs";
+import { dejaPartie, liensDe, RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { estDemo } from "./demo.mjs";
 import { lireArret, lireProfil, veilleDiscrete } from "./arret.mjs";
 
@@ -100,11 +100,11 @@ export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, di
     if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
     await dir.fin(); return null;
   }
-  // tour 11 : cette adresse a déjà reçu une candidature de ce compte : rien ne part
+  // tour 11 : cette adresse (ou, 26/12, la même offre chez la même société) a déjà reçu une candidature : rien ne part
   const lienVise = c.lienPostuler || c.envoi.lienOffre || c.lien;
-  const doublon = demo ? false : await dejaPartie(sb, owner, candId, [lienVise]);
+  const doublon = demo ? false : await dejaPartie(sb, owner, candId, [lienVise, ...liensDe(c)], c);
   if (doublon !== false) {
-    const raison = doublon ? RAISON_DOUBLON : "Problème technique passager : relance l'envoi dans quelques minutes.";
+    const raison = doublon === "offre" ? RAISON_DEJA : doublon ? RAISON_DOUBLON : "Problème technique passager : relance l'envoi dans quelques minutes.";
     const { error: e9 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison } }, p_histo: doublon ? [{ date: today(), texte: raison }] : [], p_suivi: { resultat: doublon ? "annulee" : "erreur", action: "", raison: doublon ? "doublon" : "doublon inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e9) console.error(`[${envoi_id}] finir (doublon) :`, e9.message);
     await dir.fin(); return null;

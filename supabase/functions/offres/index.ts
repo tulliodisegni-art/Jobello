@@ -589,8 +589,16 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const motEtu = (q: string) => !etu || (etu === "alternance" ? /alternan|apprenti/i : /stage/i).test(q) ? q : `${q} ${etu}`;
   const alertes = (test ? null : await getDoc(owner, "alertes/jour")) || { offres: [], vus: [] };
   const vus = new Set<string>([...(alertes.vus || []), ...((alertes.offres || []) as Offre[]).map((o) => o.url)]);
-  const cands = test ? [] : (await rest(`docs?owner=eq.${owner}&col=eq.candidatures&select=data->>lien`)) || [];
+  const cands = test ? [] : (await rest(`docs?owner=eq.${owner}&col=eq.candidatures&select=data->>lien,data->>entreprise,data->>poste`)) || [];
   cands.forEach((c: Record<string, string>) => c.lien && vus.add(c.lien));
+  // déjà en candidature (quel que soit son statut) : même société et même intitulé, sans accents ni H/F
+  const cleCand = (soc: string, titre: string) => {
+    const plat = (x: string) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const s = plat(soc).replace(/\([^()]*\)/g, " ").replace(/\b(sas|sasu|sa|sarl|se|group|groupe|france)\b/g, " ").replace(/[^a-z0-9]+/g, "");
+    const t = plat(titre).replace(/(^|[^a-z])[hfm] ?[\/-] ?[hfm]( ?[\/-] ?[xdn])?(?![a-z])/g, "$1").replace(/[^a-z0-9+#]+/g, " ").trim();
+    return s && t ? s + "|" + t : "";
+  };
+  const enFiche = new Set<string>(cands.map((c: Record<string, string>) => cleCand(c.entreprise, c.poste)).filter(Boolean));
   const limite = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
   const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { "France Travail": 0 };
   for (const q of postes) {
@@ -603,7 +611,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     }
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;
-      if (!o.url || vus.has(o.url) || !o.titre) continue;
+      if (!o.url || vus.has(o.url) || !o.titre || enFiche.has(cleCand(o.entreprise, o.titre))) continue;
       if (o.date && o.date < limite) continue;
       const k = norm(o.entreprise + " " + o.titre); if (vuesCles.has(k)) continue; vuesCles.add(k);
       const txt = norm(o.titre + " " + o.description);
@@ -631,7 +639,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       const lots = await Promise.all(cibs.slice(i, i + 3).map((c: Record<string, any>) => chercherSiteCarriere(String(c.nom || ""), String(c.carriere), postes.map(motEtu)).catch(() => [])));
       for (const o of lots.flat()) {
         stats["Site carrière"] = (stats["Site carrière"] || 0) + 1;
-        if (vus.has(o.url)) continue;
+        if (vus.has(o.url) || enFiche.has(cleCand(o.entreprise, o.titre))) continue;
         if (o.date && o.date < limite) continue;
         const k = norm(o.entreprise + " " + o.titre);
         if (vuesCles.has(k)) { // 26/12/2026 : même offre déjà vue ailleurs (France Travail…) : on garde celle de l'employeur

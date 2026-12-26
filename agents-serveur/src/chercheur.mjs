@@ -11,7 +11,7 @@ import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
-import { cleOffre, memeCle, liensDe, lienNet } from "./doublon.mjs";
+import { cleOffre, memeCle, memeOffre, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot, siteACompte } from "./navigateur.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
@@ -281,7 +281,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   // déjà en fiche (autre alerte, envoyée à la main…) : par adresse, ou société + intitulé
   const liens = new Set(cands.flatMap(liensDe)), postes = cands.map((c) => cleOffre(c.entreprise, c.poste, c.ville)).filter(Boolean);
   const cleDe = (o) => cleOffre(o.entreprise, o.titre, o.ville);
-  const enFiche = (o) => liensDe(o).some((l) => liens.has(l)) || postes.some((k) => memeCle(k, cleDe(o)));
+  const enFiche = (o) => liensDe(o).some((l) => liens.has(l)) || postes.some((k) => memeCle(k, cleDe(o))) || cands.some((c) => memeOffre(c, o));
   const parSociete = {};
   for (const c of cands) { const k = normSoc(c.entreprise); if (k && jours(c.createdAt) != null && jours(c.createdAt) < 60) parSociete[k] = (parSociete[k] || 0) + 1; }
   const sansPresta = profil.prestataires === "non" || (profil.fiche && profil.fiche.typeEntreprise === "direct");

@@ -4,7 +4,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
-import { RAISON_DOUBLON } from "./doublon.mjs";
+import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
+import { dejaPostule, preuveEnvoi, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
@@ -29,7 +30,7 @@ export const OUTILS = [
   outil("attendre", "Attendre que la page finisse de charger.", { secondes: { type: "integer" } }, ["secondes"]),
   outil("terminer", "Finir cette candidature. « envoyee » SEULEMENT si la page confirme l'envoi (message de remerciement, « candidature reçue »…).", {
     resultat: { type: "string", enum: ["envoyee", "bloquee"] },
-    action: { type: "string", enum: ["aucune", "compte", "connexion", "captcha", "question", "case", "offre_fermee", "site"], description: "Pour « bloquee » : ce que la personne doit faire" },
+    action: { type: "string", enum: ["aucune", "compte", "connexion", "captcha", "question", "case", "offre_fermee", "site", "doublon"], description: "Pour « bloquee » : ce que la personne doit faire" },
     raison: { type: "string", description: "Une phrase simple en français pour la personne" },
   }, ["resultat", "action", "raison"]),
 ];
@@ -44,7 +45,7 @@ Ta méthode :
 3. CV et lettre : utilise l'outil « joindre » (fichier « cv » ou « lettre »). Ne demande jamais à la personne de sélectionner un fichier : c'est toi qui joins. S'il n'y a qu'un champ texte pour la lettre, colle le message de candidature.
 4. Questions supplémentaires : réponds uniquement avec ses informations. Questions de diversité ou facultatives : « Je préfère ne pas répondre » si cette option existe, sinon laisse vide. Questions ouvertes (motivation, expérience, pourquoi ce poste…) : rédige la réponse toi-même à partir de son CV, de son message de candidature et de ses informations. N'invente JAMAIS un fait (diplôme, expérience, nationalité, permis, casier judiciaire, salaire…). Si une question obligatoire demande un fait personnel ou une déclaration que ni ses réponses toutes prêtes, ni ses informations, ni son CV ne donnent (ou marquée « demande-moi ») : terminer, bloquee, action « question », en citant la question exacte.
 5. Case des conditions d'utilisation ou de la politique de confidentialité, obligatoire pour envoyer : tu peux la cocher (la personne l'a autorisé en prenant Coach+). Jamais de newsletter, d'alerte e-mail ou d'offre commerciale.
-6. Vérifie que tout est rempli, puis clique sur le bouton final d'envoi. Termine « envoyee » seulement quand la page confirme l'envoi.
+6. Vérifie que tout est rempli, puis clique sur le bouton final d'envoi. Termine « envoyee » seulement quand la page confirme l'envoi. « Vous avez déjà postulé » / « already applied » n'est PAS un envoi, même sur une page de remerciement : termine « bloquee », action « doublon ».
 
 Quand il faut la main de la personne (termine « bloquee » avec la bonne action) :
 - créer un compte, taper un identifiant ou un mot de passe, se connecter (action « compte » ou « connexion ») ;
@@ -129,7 +130,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   let recherches = 0, employeur = null, lien = t.lien;
   const coutTotal = () => +(Object.entries(parModele).reduce((n, [m, j]) => n + cout(j, m), 0) + recherches * PRIX_RECHERCHE_USD).toFixed(4);
   // risque : un clic a pu envoyer la candidature (on ne la confie alors jamais à un 2e navigateur)
-  let risque = false;
+  let risque = false, sansPreuve = 0;
   const fin = (resultat, action, raison, ou, refuse) => ({ resultat, action, raison, refuse: !!refuse, risque, page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
   // le petit modèle passe la main au fort (une seule fois) ; on lui laisse quelques étapes de plus
   const monter = (pourquoi) => { if (monte || modele === MODELE) return false; monte = true; modele = MODELE; fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`); maxEtapes = Math.min(maxEtapes + 10, MAX_ETAPES + 50); return true; };
@@ -154,7 +155,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (trouve) {
       employeur = { lienOrigine: lien, lienPostuler: r.url, societe: r.societe };
       lien = r.url;
-      if (t.dejaEnvoyee && await t.dejaEnvoyee(r.url)) return fin("bloquee", "doublon", RAISON_DOUBLON, lien);
+      const deja = t.dejaEnvoyee && await t.dejaEnvoyee(r.url);
+      if (deja) return fin("bloquee", "doublon", typeof deja === "string" ? deja : RAISON_DOUBLON, lien);
       await direct("Offre retrouvée sur le site de " + r.societe);
     }
   }
@@ -224,6 +226,17 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     for (const a of actions) {
       if (a.name === "terminer") {
         const x = a.input;
+        // 26/12/2026 : on relit la page en entier avant de croire « envoyée » (le dossier de compétences a ses propres messages)
+        if (!t.systeme) {
+          const vu = await texteDe(page);
+          if (x.action === "doublon" && x.resultat === "bloquee" || dejaPostule(page.url(), vu)) return fin("bloquee", "doublon", RAISON_DEJA);
+          if (x.resultat === "envoyee" && !preuveEnvoi(page.url(), vu)) {
+            if (++sansPreuve >= 2) return fin("bloquee", "site", RAISON_SANS_PREUVE);
+            fait.push("(la page ne confirme pas l'envoi : relis-la, ne termine « envoyee » que sur un message de confirmation)");
+            await page.waitForTimeout(2000);
+            break;
+          }
+        }
         // le petit agent qui abandonne (site compliqué, question) : le fort vérifie avant de déranger la personne
         if (x.resultat === "bloquee" && ["site", "question", "case"].includes(x.action) && monter("Le petit agent s'est arrêté (" + x.raison + ")")) break;
         if (x.resultat === "bloquee" && await prendreLaMain(x.action, x.raison)) break;
@@ -246,6 +259,12 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     }
   }
   return fin("bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
+}
+
+/** Tout le texte affiché, cadres compris (l'extrait donné à Claude est coupé). */
+async function texteDe(page) {
+  const textes = await Promise.all(page.frames().map((f) => f.evaluate(() => document.body?.innerText || "").catch(() => "")));
+  return textes.join(" ").slice(0, 100000);
 }
 
 /** Un bouton qui envoie à coup sûr (« Envoyer », « Submit »…), même sans champ rempli par nous (formulaire pré-rempli). */

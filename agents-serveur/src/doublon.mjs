@@ -1,5 +1,5 @@
 // 4e passe, tour 11 : une même offre (deux alertes, ou déjà envoyée à la main) n'a qu'une fiche et ne part qu'une fois.
-import { motsSociete } from "./site-employeur.mjs";
+import { motsSociete, memeSociete } from "./site-employeur.mjs";
 
 const plat = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const titreNet = (s) => plat(s)
@@ -33,13 +33,38 @@ export const lienNet = (u) => String(u || "").trim().replace(/#(?![\/!])(?![^#]*
 /** Toutes les adresses d'une offre ou d'une candidature. */
 export const liensDe = (x) => [x?.url, x?.lien, x?.lienPostuler, x?.lienOrigine, x?.envoi?.lienOffre].map(lienNet).filter(Boolean);
 
+/** Références d'offre lisibles dans les adresses (R0123456, JR123456, REQ-123456), telles qu'écrites par les sites carrières. */
+const refsDe = (x) => liensDe(x).flatMap((l) => (l.match(/(JR|REQ|R)[-_]?\d{6,}/g) || []).map((r) => r.replace(/[-_]/g, "")));
+const cleDe = (x) => cleOffre(x?.entreprise, x?.poste || x?.titre, x?.ville);
+/** Une candidature ou une offre désigne-t-elle la même offre qu'une autre ? Même adresse, même société et référence, ou même clé. */
+export function memeOffre(a, b) {
+  const liens = new Set(liensDe(a));
+  if (liensDe(b).some((l) => liens.has(l))) return true;
+  const refs = new Set(refsDe(a));
+  if (refsDe(b).some((r) => refs.has(r)) && memeSociete(a?.entreprise, b?.entreprise)) return true;
+  return memeCle(cleDe(a), cleDe(b));
+}
+
 const DEJA = ["envoyee", "relancee", "entretien", "offre", "refus"];
-/** Une AUTRE candidature du compte, déjà partie, a-t-elle une de ces adresses ? null = la base ne répond pas. */
-export async function dejaPartie(sb, owner, candId, liens) {
+/** Jours pendant lesquels « même société, même intitulé » (ou même référence) vaut « déjà postulé ». */
+const JOURS_MEMOIRE = 183;
+const recente = (c, maintenant) => {
+  const t = Date.parse(c.dateEnvoi || c.createdAt || c.historique?.[0]?.date || "");
+  return Number.isNaN(t) || maintenant - t <= JOURS_MEMOIRE * 864e5; // sans date : on ne sait pas, on retient
+};
+/**
+ * Une AUTRE candidature du compte, déjà partie (quel que soit son statut depuis : refus, entretien…), vise-t-elle cette offre ?
+ * true = à la même adresse ; "offre" = même société et même intitulé ou référence, depuis moins de 6 mois ; false ;
+ * null = la base ne répond pas.
+ */
+export async function dejaPartie(sb, owner, candId, liens, fiche = null, maintenant = Date.now()) {
   const vises = new Set(liens.map(lienNet).filter(Boolean));
-  if (!vises.size) return false;
+  if (!vises.size && !cleDe(fiche)) return false;
   const { data, error } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures");
   if (error) return null;
-  return (data || []).some((d) => d.path !== "candidatures/" + candId && DEJA.includes(d.data?.statut) && liensDe(d.data).some((l) => vises.has(l)));
+  const parties = (data || []).filter((d) => d.path !== "candidatures/" + candId && d.data && (DEJA.includes(d.data.statut) || d.data.dateEnvoi)).map((d) => d.data);
+  if (parties.some((c) => liensDe(c).some((l) => vises.has(l)))) return true;
+  return fiche && parties.some((c) => recente(c, maintenant) && memeOffre(c, fiche)) ? "offre" : false;
 }
 export const RAISON_DOUBLON = "À vérifier par toi : tu as déjà une candidature envoyée à cette même adresse, je ne l'envoie pas une 2e fois.";
+export const RAISON_DEJA = "Tu avais déjà postulé à cette offre : rien de nouveau n'est parti.";

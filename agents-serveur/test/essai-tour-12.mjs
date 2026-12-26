@@ -123,7 +123,7 @@ for (const titre of ["As du volant", "Ashley"]) assert.deepEqual(V.secteursDe({ 
 
 // ---------- D. « Postuler » sans champ rempli est noté avant le clic ----------
 for (const bouton of ["Postuler", "Apply now", "Terminer", "FINALISER", "Valider ma candidature"]) {
-  const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end(`<button type=button>${bouton}</button>`); }).listen(0);
+  const srv = http.createServer((q, s) => { s.setHeader("content-type", "text/html; charset=utf-8"); s.end(`<button type=button onclick="document.body.append(' Merci pour votre candidature')">${bouton}</button>`); }).listen(0);
   const nav = await ouvrirNavigateur();
   let tour = 0, note = 0;
   const claude = { beta: { messages: { create: async (req) => {
