@@ -51,6 +51,21 @@ function societeExclue(profil, o) {
   return t ? t.nom : "";
 }
 // exclusions : fin
+// stages : début — bloc identique dans index.html, agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-veille.mjs le vérifie)
+// Aucun type de contrat choisi et personne pas étudiante : ni stage ni alternance proposés (un VIE reste proposé).
+const MOTS_STAGE = / (stages?|stagiaires?|interns?|internships?|alternances?|alternante?s?|apprentie?s?|apprentissage(?! automatique| profond| par renforcement)|apprenticeship) /;
+const platStage = (x) => " " + String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
+function pasEtudiant(profil) {
+  const p = profil || {}, f = p.fiche || {};
+  if ((f.contrats || []).length) return false; // des contrats choisis : le filtre par contrat suffit
+  if (f.objectif) return f.objectif !== "stage" && f.objectif !== "alternance";
+  return !(p.periodes || []).length && !(p.postes || []).some((q) => MOTS_STAGE.test(platStage(q)));
+}
+/* o : { titre, type, alternance } */
+function stageEnTrop(profil, o) {
+  return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
+}
+// stages : fin
 
 export const RAISON_EXCLUE = (nom) => `Exclue par toi (${nom}) : rien n'est envoyé à cette entreprise.`;
-export { exNet, exclusTermes, societeExclue };
+export { exNet, exclusTermes, societeExclue, pasEtudiant, stageEnTrop };

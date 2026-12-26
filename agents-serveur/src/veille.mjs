@@ -4,7 +4,7 @@
 // au plus par jour, et rangement dans alertes/jour. Appelée par la base 3 fois par jour (POST /veille).
 // Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
 // automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
-import { societeExclue } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
@@ -12,6 +12,7 @@ import { gardeSesTaches } from "./proprio.mjs";
 import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, villesDe, villesConnues, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
+import { marquerAnnonce, cacheDocs } from "./site-employeur.mjs";
 
 export const CATALOGUE = JSON.parse(fs.readFileSync(new URL("./catalogue-employeurs.json", import.meta.url), "utf8"));
 const { cle, normSoc } = _pourEssais;
@@ -164,7 +165,7 @@ export function lieuOk(o) {
 }
 export function typeContrat(o) {
   const t = norm(o.type), titre = norm(o.titre);
-  if (/ (alternance|alternant\w*|apprenti\w*|apprenticeship) /.test(t + titre)) return "Alternance";
+  if (/ (alternance|alternant\w*|apprenti(?!ssage (automatique|profond|par renforcement) )\w*|apprenticeship) /.test(t + titre)) return "Alternance";
   if (/ (stage|stagiaire|intern|internship) /.test(t + titre)) return "Stage";
   if (/ (interim|mis) /.test(t)) return "Intérim";
   if (/ (cdd|fixed term|temporary) /.test(t) || / cdd /.test(titre)) return "CDD";
@@ -206,6 +207,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
     if (societeExclue(profil, o)) continue;
     const type = typeContrat(o);
     if (type && contrats.length && !contrats.includes(type)) continue;
+    if (stageEnTrop(profil, { ...o, type })) continue;
     if (fiche.tempsPartiel === true && tempsPleinSeul(o)) continue;
     const mode = !o.siteCarriere && !o.public && PRESTA.test(o.entreprise) ? "prestataire" : "direct";
     if (mode === "prestataire" && sansPresta) continue;
@@ -246,13 +248,13 @@ export function limiterGroupes(offres, pris = new Map(), max = MAX_PAR_GROUPE) {
 
 const versAlerte = (o) => ({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: o.type, salaire: o.salaire, source: o.source, date: o.date || "",
   description: String(o.description || "").slice(0, 3500), recherche: o.recherche, auto: true, veille: true, score: o.score, verdict: o.score >= 75 ? "fonce" : o.score >= 50 ? "tente" : "bof",
-  mode: o.mode, pourquoi: o.pourquoi, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...(o.siteCarriere ? { siteCarriere: true } : {}), ...(o.groupe ? { groupe: o.groupe } : {}) });
+  mode: o.mode, pourquoi: o.pourquoi, ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...(o.lienOrigine ? { lienOrigine: o.lienOrigine } : {}), ...(o.siteCarriere ? { siteCarriere: true } : {}), ...(o.groupe ? { groupe: o.groupe } : {}) });
 
 export function fusionner(alertes, nouvelles, cands, { lues, maintenant = new Date(), profil = {} }) {
   const vus = alertes.vus || [], non = new Set(vus);
   const limite = new Date(maintenant.getTime() - FRAICHEUR_JOURS * 864e5).toISOString().slice(0, 10);
   const urls = new Set(nouvelles.map((o) => o.url));
-  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
+  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !stageEnTrop(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
   const offres = limiterGroupes([...nouvelles, ...anciennes], occupes(cands, maintenant)).slice(0, MAX_OFFRES);
   const trouvees = offres.filter((o) => urls.has(o.url)).length;
   return { ...alertes, date: maintenant.toISOString().slice(0, 10), offres, vus: vus.slice(-400),
@@ -349,16 +351,27 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   let garder = limiterGroupes(nouvelles, occupes(cands, maintenant)).map(versAlerte);
   if (mode === "douce") garder = garder.filter((o) => o.verdict === "fonce").slice(0, 5);
   if (mode === "oeil") garder = garder.filter((o) => o.verdict !== "bof").slice(0, 8).map((o) => ({ ...o, evolution: true }));
+  // 26/12/2026 : offre repérée sur un site d'annonces : on dit AVANT le swipe si l'agent pourra postuler chez l'employeur.
+  // Aussi les offres notées « à vérifier » par la recherche automatique et les alertes mail.
+  const site = { lire, cibles, cache: cacheDocs(sb, owner), maintenant, departement: outils.departement };
+  garder = await marquer(garder, site);
+  const verifiees = new Map((await marquer((alertes.offres || []).filter((o) => o.aVerifier), site)).map((o) => [o.url, o]));
 
   // relu juste avant d'écrire : offres passées à gauche ou arrêt décidé pendant le passage
   const F = await lireDocs(sb, owner);
   const fin = choixDe(F);
   if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
-  const doc = fusionner(frais, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
+  const doc = fusionner({ ...frais, offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || o) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
   if (w?.error) throw new Error("écriture : " + w.error.message);
   return { trouvees: garder.length, notees, ia, coutUsd: cout(usage, NOTEUR), jetons: usage, sources: lues, echecs };
+}
+
+async function marquer(offres, outils) {
+  const out = [];
+  for (const o of offres) out.push(await marquerAnnonce(o, outils)); // une par une : chaque site à son rythme
+  return out;
 }
 
 /* ---------- Le passage pour tout le monde ---------- */

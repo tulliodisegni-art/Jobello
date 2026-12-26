@@ -1,6 +1,6 @@
 // Garde Jobolino disponible même avec un réseau faible : la page et ses scripts sont mis de côté.
 // Garde aussi la pastille de l'icône à jour. Reçoit aussi les notifications envoyées par le serveur (voir notifs.js et supabase/).
-const CACHE = "jobello-v286";
+const CACHE = "jobello-v289";
 const SHELL = ["./", "index.html", "config.js", "shim.js","toucher.js", "relais.js", "compte.js", "sync.js", "logos.js", "gate.js", "mesure.js", "notifs.js", "plus.js", "ciblage.js", "accueil.js", "parcours.js", "etudiant.js", "envoi-chrome.js", "portfolio.js", "offres-auto.js", "postuler.js", "direct.js", "coachplus.js", "coach.js", "plateformes.js", "reponses.js", "langue.js", "langues.js", "cours.js", "entrainement-data.js", "entrainement.js", "prepa-combinee-data.js", "prepa-combinee.js", "jourj-data.js", "jourj.js", "atouts.js", "contacts-auto.js", "recherche.js", "nav4.js", "victoires.js", "anim.js", "vendor/supabase.js", "fonts/fonts.css", "manifest.webmanifest", "confidentialite.html", "mentions-legales.html", "cgu.html", "legal.css", "vendor/pdfjs/pdf.min.js", "vendor/pdfjs/pdf.worker.min.js", "vendor/jspdf.umd.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== "jobello-meta").map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

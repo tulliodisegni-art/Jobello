@@ -5,7 +5,7 @@
 // La candidature arrive dans l'appli « À envoyer », marquée coachplus.auto : l'appli fabrique les PDF et la confie
 // à l'agent, qui l'envoie. Jamais d'offre au hasard : s'il n'y en a pas assez à 50 %, il en envoie moins.
 
-import { societeExclue } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
@@ -292,7 +292,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const oublis = choix.gardees.map((g) => cle({ url: g.url })).filter((k) => !vues.has(k));
   if (oublis.length) { await cp.from("vues").upsert([...new Set(oublis)].map((k) => ({ owner, cle: k, score: null }))); oublis.forEach((k) => vues.add(k)); }
   const offres = (((L.find((d) => d.path === "alertes/jour") || {}).data || {}).offres || [])
-    .filter((o) => o && o.url && !enFiche(o) && !vues.has(cle(o)) && !choix.refusee(o))
+    .filter((o) => o && o.url && !enFiche(o) && !vues.has(cle(o)) && !choix.refusee(o) && !stageEnTrop(profil, o))
     .filter((o) => { const j = jours(o.date || o.publieLe); return j == null || j <= FRAICHEUR_JOURS; })
     .filter((o) => !(sansPresta && o.mode === "prestataire"))
     .filter((o) => !(profil.fiche?.tempsPartiel === true && tempsPleinSeul(o)))
@@ -377,7 +377,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
       { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "documents/" + idC, col: "documents", data: { type: "cv", adapte: true, base: cv.id, nom: "CV " + (o.entreprise || ""), domaine: d.domaine, contenu: d.cv, langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "candidatures/" + idCand, col: "candidatures", data: {
-        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: retrouvee ? site.url : o.lienPostuler || "", ...(retrouvee ? { lienOrigine: o.url } : {}), canal: retrouvee ? "site" : plateforme,
+        poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: retrouvee ? site.url : o.lienPostuler || "", ...(retrouvee || o.lienOrigine ? { lienOrigine: o.url } : {}), canal: retrouvee ? "site" : plateforme,
         contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", notes: "",
         contrat: o.type || "", salaire: o.salaire || "", mode: o.mode || "direct", description: String(o.description || "").slice(0, 8000),
         resume: d.resume, motsCles: d.motsCles, analyse: { date: jour, score: d.score, verdict: d.verdict, source: "d'après l'offre", resume: d.analyseResume, ats: d.ats, competences: d.competences },

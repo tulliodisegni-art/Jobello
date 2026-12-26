@@ -4,6 +4,7 @@
 
 import { chromium, request } from "playwright";
 import dns from "node:dns/promises";
+import fs from "node:fs";
 
 // Leurs conditions d'utilisation interdisent les robots : l'agent n'y ouvre rien et n'y remplit JAMAIS un formulaire, même
 // après « Prends la main ». Il cherche l'offre sur le site de l'employeur (site-employeur.mjs), sinon la personne envoie.
@@ -261,6 +262,20 @@ export function lienFichierAutorise(url, owner) {
 }
 
 export const siteSansRobot = (url) => { try { return SANS_ROBOT.test(new URL(url).hostname.replace(/\.+$/, "")); } catch { return false; } };
+/* Sites d'annonces (26/12/2026, règle de Tullio, pour TOUTES les sources) : ils servent à REPÉRER une offre, jamais à postuler.
+   L'agent ne les ouvre pas. Liste : sites sans robots, sites à compte, Jooble, et les plateformes de plateformes.json,
+   sauf les employeurs (agences d'intérim, INRAE) chez qui on postule vraiment. */
+const EMPLOYEURS = new Set(["adecco", "qapa", "manpower", "randstad", "proman", "synergie", "crit", "temporis", "expectra", "inrae-jobs"]);
+const ANNONCES = JSON.parse(fs.readFileSync(new URL("./plateformes.json", import.meta.url), "utf8")).flatMap((p) => {
+  if (EMPLOYEURS.has(p.id) || !p.alerte_url) return [];
+  return [{ hote: new URL(p.alerte_url).hostname.replace(/^(www|help|helpcenter|fr|candidat)\./, ""), nom: p.nom.replace(/\s*\(.*\)\s*/g, "") }];
+});
+const AUTRES_ANNONCES = /(^|\.)(jooble\.org|adzuna\.(fr|com)|optioncarriere\.com|jobrapido\.com|trovit\.(fr|com)|talent\.com|jobijoba\.com)$/;
+const hoteDe = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/\.+$/, ""); } catch { return ""; } };
+const plateformeDe = (h) => ANNONCES.find((p) => h === p.hote || h.endsWith("." + p.hote));
+export const siteDAnnonces = (url) => { const h = hoteDe(url); return !!h && (siteSansRobot(url) || siteACompte(url) || AUTRES_ANNONCES.test(h) || !!plateformeDe(h)); };
+/** Le nom à dire à la personne. */
+export const nomSiteDAnnonces = (url) => { const h = hoteDe(url); return siteACompte(url) ? "France Travail" : plateformeDe(h)?.nom || (/(^|\.)jooble\.org$/.test(h) ? "Jooble" : "ce site d'annonces"); };
 
 // etatSession : cookies gardés des connexions faites par la personne (« Prends la main »), pour ne plus les lui redemander
 /** Chromium seul (sans page), pour fabriquer les PDF avec le code de l'appli (pdf.mjs). */
