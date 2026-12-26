@@ -23,8 +23,9 @@ import { dejaPartie } from "./doublon.mjs";
 import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
+import { creerCapture, purger } from "./capture.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
-import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire } from "./main.mjs";
+import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
@@ -104,7 +105,7 @@ async function traiterUne() {
   const { envoi_id, owner, path, data: c } = job, candId = path.split("/")[1];
   const dir = directeur(sb, owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
-  let nav = null, res;
+  let nav = null, res, capture = null;
   const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
   if (!controle) { dernierTravail = Date.now(); return true; }
   const { demo, reglages } = controle;
@@ -119,6 +120,7 @@ async function traiterUne() {
     const fichiers = {};
     for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
+    capture = creerCapture({ sb, owner, envoiId: envoi_id, dir });
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
     const main = async ({ action, raison, page }) => {
       const r = await ouvrirMain({ owner, action, raison, page, prevenir: async (m) => {
@@ -135,13 +137,13 @@ async function traiterUne() {
     const chercherEmployeur = async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCibles(), cache: cacheDocs(sb, owner) });
     const dejaEnvoyee = async (url) => (await dejaPartie(sb, owner, candId, [url])) !== false;
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
     res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true };
-  } finally { try { await nav?.browser.close(); } catch {} }
+  } finally { try { await nav?.browser.close(); } catch {} await capture?.effacer(); } // l'image de la page part avec la candidature
 
   const maintenant = new Date().toISOString(), d = today();
   const ok = res.resultat === "envoyee";
@@ -276,6 +278,14 @@ http.createServer(async (req, res) => {
   }
   if ((req.url || "").startsWith("/chrome/")) {
     try { await chrome.route(req, res); } catch (e) { console.error("chrome :", e.message); if (!res.headersSent) res.writeHead(500).end(); }
+    return;
+  }
+  // Images de page restées plus de 22 h (appelée par la base, supabase/captures-agent.sql)
+  if (req.method === "POST" && req.url === "/captures/purge") {
+    if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
+    dernierTravail = Date.now();
+    try { const n = await purger(sb, (await lireCorps(req, 100_000)).chemins); res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, effacees: n })); }
+    catch (e) { console.error("captures :", e.message || e); if (!res.headersSent) res.writeHead(500).end(); }
     return;
   }
   if (req.method === "POST" && req.url === "/reveil") {

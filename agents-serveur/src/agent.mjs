@@ -116,6 +116,7 @@ export function pasSurAnnonces(t, site, constat, chez) {
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  *                  adresse (facultatif) : (url) → la page où est l'agent, pour l'écran « En direct »
+ *                  capture (facultatif) : (page) → image de la page après chaque étape (capture.mjs)
  * @param {object} nav  { page, context }
  *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un lien de site d'annonces
  * @param {(ligne: string) => Promise<void>} direct  écrit une ligne dans l'écran « En direct »
@@ -177,12 +178,14 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (r.page) page = r.page;
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await page.waitForTimeout(1500);
+    await cliche();
     fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.)`);
     await direct("Merci, je reprends");
     maxEtapes = Math.min(etapes + 20, MAX_ETAPES + 40);
     return true;
   };
   const voir = () => { const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
+  const cliche = async () => { try { await t.capture?.(page); } catch {} };   // « En direct » : ce que voit l'agent
   await direct("J'ouvre l'offre");
   suivreStatuts(nav.context);
   try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
@@ -199,6 +202,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
     voir();
+    await cliche();
     // un site d'annonces atteint en route (redirection, bouton du site, « Postuler avec… ») : on n'y remplit rien
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
@@ -237,6 +241,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       if (res && typeof res === "object") { page = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
       const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined });
       fait.push(`- ${a.name} ${resume} → ${res}`);
+      await cliche();
       if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
     }
   }

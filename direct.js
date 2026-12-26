@@ -85,6 +85,8 @@
   .bu-w[data-dv="prendre"]{cursor:pointer}
   .bu-w[data-dv="prendre"] .pg{padding-bottom:52px}
   .bu-prendre{position:absolute;right:6px;bottom:6px;z-index:4;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#f2a65a;color:#2a1700;font:800 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
+  .bu-cap{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top center;background:#fff}
+  .bu-w .pg:has(.bu-cap){padding:0}
   .bu-f{font:9px system-ui;display:flex;flex-direction:column;gap:5px;padding:8px 10px}
   .bu-gm .pg{padding:0;font:8px/1.4 system-ui,sans-serif}
   .gm{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -342,6 +344,29 @@
     return { n, champs, site, qui, attente: e.attente, last };
   }
   const bro = {}; // id -> { i: champ en cours, c: caractères tapés }
+  /* La VRAIE page que remplit l'agent du serveur (direct/<id>.capture, stockage privé « captures »). Lien signé court,
+     redemandé quand l'image change ; la nouvelle n'est montrée qu'une fois chargée (pas de clignotement). */
+  const caps = {}; // id -> { demande, demandeA, url, le }
+  function vraiePage(x) {
+    const c = x.d.capture;
+    if (!c || !c.chemin || !c.le || x.d.fin || ago(c.le) > 864e5) { delete caps[x.id]; return null; }
+    const m = caps[x.id] || (caps[x.id] = {});
+    const s = window.jobelloSupa && window.jobelloSupa();
+    if (s && (m.demande !== c.le || Date.now() - m.demandeA > 100e3)) {
+      m.demande = c.le; m.demandeA = Date.now();
+      const rate = () => { if (m.demande === c.le && m.url) { m.url = ""; draw(); } };
+      s.sb.storage.from("captures").createSignedUrl(c.chemin, 120).then(({ data, error }) => {
+        if (error || !data) return rate();
+        const img = new Image();
+        img.onload = () => { if (m.demande !== c.le) return; m.url = data.signedUrl; m.le = c.le; draw(); };
+        img.onerror = rate;
+        img.src = data.signedUrl;
+      }, rate);
+    }
+    return m.url ? m : null;
+  }
+  const ilYA = (iso) => { const s = Math.max(0, Math.round(ago(iso) / 1000)); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; };
+  const legende = (iso) => "Ce que voit ton agent, il y a " + ilYA(iso);
   /* Candidature par e-mail : l'agent écrit le mail dans Gmail (fenêtre « Gmail » au lieu du site carrière) */
   const isMail = (x, b) => /mail\.google/.test(b.site || "") || x.c.canal === "email" || /^e-mail/i.test(x.e.via || "");
   function gmailHTML(x, ag, etat, b) {
@@ -360,10 +385,12 @@
   function browserHTML(x, ag, etat) {
     const b = brState(x), anim = bro[x.id] || (bro[x.id] = { i: 0, c: 0 });
     if (isMail(x, b)) return gmailHTML(x, ag, etat, b);
+    const vrai = etat === "run" || etat === "ko" ? vraiePage(x) : null;
     let body = "", cur = "";
     const prendre = prenable(x); // toucher la fenêtre : le vrai site s'ouvre (l'agent se met en pause)
     const a = ag[b.qui], lab = b.qui === "connexion" ? "Connexion" : "Remplissage";
-    if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
+    if (vrai) body = `<img class="bu-cap" src="${E(vrai.url)}" alt="La page que ton agent remplit">`;
+    else if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ${prendre ? "prends la main" : "ouvre la fiche"}</em></div></div>`;
@@ -376,8 +403,9 @@
       body = `<div class="bu-f"><div class="t">${E(b.last.t || "Formulaire")}</div>${ch.map(([l, v], j) => `<label>${E(l)}<span class="in${j === i ? " on" : ""}" ${j === i ? "data-tg" : ""} style="--cc:${a.c}">${E(j < i ? v : j === i ? String(v || "").slice(0, anim.c) : "")}</span></label>`).join("")}</div>`;
       cur = curHTML(a, lab);
     }
-    // ce n'est pas la vraie page (l'agent travaille sur un serveur) : la barre le dit, sans fausse adresse
-    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i><span>Aperçu de l'agent</span></div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main sur le site</button>` : ""}</div>`;
+    // la barre dit ce qu'on regarde : la vraie page (avec son âge), ou un dessin en attendant, sans fausse adresse
+    const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : `<span>${etat === "run" ? "Aperçu en attente de la vraie page" : "Aperçu de l'agent"}</span>`;
+    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main sur le site</button>` : ""}</div>`;
   }
   function miniPaper(x, kind, ag, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), a = ag[kind];
@@ -415,6 +443,7 @@
       const x = Math.min(r.width - (cur.offsetWidth || 60) - 2, Math.max(4, q.left - r.left + Math.min(q.width, 30) - 2)), y = Math.min(r.height - 22, Math.max(22, q.top - r.top + q.height / 2));
       cur.style.left = x + "px"; cur.style.top = y + "px";
     });
+    document.querySelectorAll("#dv-ov [data-cap-le]").forEach((el) => { const t = legende(el.dataset.capLe); if (el.textContent !== t) el.textContent = t; });
     document.querySelectorAll("#dv-ov .tm[data-t0]").forEach((el) => { if (!el.dataset.t1) el.textContent = dureeTxt(Date.now() - new Date(el.dataset.t0)); });
   }
   let brT = 0;
@@ -423,7 +452,7 @@
     if (++brT % 3) return;
     let redraw = false;
     items().forEach((x, idx) => {
-      if (etatOf(x) !== "run" || x.e.attente) return; const b = brState(x); if (b.n < 3 || !b.champs.length || isMail(x, b)) return;
+      if (etatOf(x) !== "run" || x.e.attente || vraiePage(x)) return; const b = brState(x); if (b.n < 3 || !b.champs.length || isMail(x, b)) return;
       const a = bro[x.id] || (bro[x.id] = { i: 0, c: 0 }), ch = b.champs.slice(0, 7), v = String((ch[a.i] || [])[1] || "");
       if (a.i >= ch.length - 1 && a.c >= v.length) return;
       if (a.c < v.length) a.c += Math.max(1, Math.ceil(v.length / 14)); else { a.i++; a.c = 0; }

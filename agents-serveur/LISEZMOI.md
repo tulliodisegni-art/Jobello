@@ -88,3 +88,6 @@ candidatures connu (liste `HEBERGEURS` de `src/chrome.mjs`) ; ailleurs, « à to
 `ddoahnegfdahekkbjlfjdfnbaljgdmge`, l'extension chargée à la main ; `EXTENSION_ID` reste prise en compte). **Après la
 publication sur le Chrome Web Store**, ajouter l'identifiant de la boutique :
 `EXTENSION_IDS=ddoahnegfdahekkbjlfjdfnbaljgdmge,<id de la boutique>`.
+
+## La vraie page dans « Mes agents »
+Après chaque étape, l'agent du serveur garde une image de la page (`src/capture.mjs`, JPEG 480 px, stockage privé `captures`, jamais avec un champ mot de passe, code ou carte), effacée à la fin. Base Jobolino : lancer `supabase/captures-agent.sql` (sans lui, l'appli garde le dessin). Pas d'image depuis l'extension Chrome.
