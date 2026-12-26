@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Jobolino</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <img src="icons/icon-48.png" alt="" width="28" height="28">
+  <b>Jobolino</b>
+</header>
+
+<!-- 1. Connexion : e-mail, puis code à 6 chiffres reçu par e-mail (comme dans l'appli) -->
+<section id="v-mail" hidden>
+  <h1>Connecte ton compte</h1>
+  <p class="muted">Le même compte que dans l'appli Jobolino. Tu reçois un code par e-mail.</p>
+  <form id="f-mail">
+    <label for="mail">Ton e-mail</label>
+    <input id="mail" type="email" autocomplete="email" required placeholder="prenom@exemple.fr">
+    <button class="primary" type="submit">Recevoir le code</button>
+  </form>
+</section>
+
+<section id="v-code" hidden>
+  <h1>Tape le code</h1>
+  <p class="muted">Envoyé à <b id="mail-vu"></b>. Regarde aussi dans les indésirables.</p>
+  <form id="f-code">
+    <label for="code">Code à 6 chiffres</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="123456">
+    <button class="primary" type="submit">Me connecter</button>
+  </form>
+  <button class="lien" id="b-autre" type="button">Changer d'adresse</button>
+</section>
+
+<!-- 2. L'offre de l'onglet ouvert -->
+<section id="v-offre" hidden>
+  <p class="label">Offre ouverte</p>
+  <h1 id="o-titre">…</h1>
+  <p id="o-ligne" class="muted"></p>
+  <p id="o-site" class="site"></p>
+  <button class="primary" id="b-garder" type="button">Garder cette offre</button>
+  <p class="muted petit">Jobolino prépare ensuite ton CV et ta lettre. Rien n'est envoyé au recruteur sans toi.</p>
+</section>
+
+<section id="v-fait" hidden>
+  <p class="ok" aria-hidden="true">✓</p>
+  <h1 id="f-titre">Offre gardée</h1>
+  <p class="muted" id="f-texte">Elle est dans ton compte. Ton dossier se prépare dès que tu ouvres Jobolino.</p>
+</section>
+
+<p id="msg" role="alert" hidden></p>
+
+<footer id="pied" hidden>
+  <span id="qui" class="muted"></span>
+  <button class="lien" id="b-sortir" type="button">Se déconnecter</button>
+</footer>
+<script src="popup.js"></script>
+</body>
+</html>
