@@ -442,6 +442,7 @@
     await window.jobelloAnnulerEnvois("tu as arrêté ton agent");
     panneau();
   }
+  window.jobelloRelancerAgent = () => relancerAgent(); // bouton de « Mes agents » (direct.js)
   async function relancerAgent() {
     if (arretAgent() === "accord") {
       if (!confirm("Relancer ton agent ? Il enverra à nouveau ta fiche, ton CV et les offres à Claude (Anthropic), et tes candidatures aux employeurs. Tu acceptes ?")) return;

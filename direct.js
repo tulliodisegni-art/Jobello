@@ -568,12 +568,14 @@
   }
   // 26/12/2026 : Claude pas accepté : les offres gardées attendent, avec le bouton pour accepter
   const accordHTML = (L) => L.some((i) => i.attente) ? `<div class="tl-stop"><div class="t">Rien n'est préparé</div><p>Tes offres sont gardées : Claude écrit ta lettre et ton CV dès que tu l'acceptes.</p><button type="button" data-dv="accord">Accepter Claude et préparer</button></div>` : "";
+  // agent arrêté (accord retiré, pause, « Arrêter ») : « Mes agents » le dit, avec de quoi le relancer
+  const arretHTML = () => window.jobelloCoachPlus && window.jobelloCoachPlus() && window.jobelloAgentArrete && window.jobelloAgentArrete() ? `<div class="tl-stop"><div class="t">Ton agent est arrêté</div><p>Aucune candidature ne part tant que tu ne le relances pas.</p><button type="button" data-dv="relancer-agent">Relancer mon agent</button></div>` : "";
   function telListe(L, lancer) {
     const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), st = L.filter((i) => etatOf(i) === "stop");
     const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
-      <div class="tl-scroll">${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+      <div class="tl-scroll">${arretHTML()}${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
   }
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
@@ -604,7 +606,7 @@
   function drawTel(ov, L, lancer) {
     ov.classList.add("tl-ov");
     const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
-    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none"><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none">${arretHTML()}<b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const seule = L.length === 1 && !L[0].prep, x = vue === "detail" || seule ? L.find((i) => i.id === sel && !i.prep) || (seule ? L[0] : null) : null;
     const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
     ov.dataset.tlCle = cle;
@@ -640,12 +642,12 @@
     if (x && vue === "bureau") {
       const yW = ov.querySelector(".bu-wall")?.scrollTop || 0, yO = ov.scrollTop; // garder la position quand l'écran se met à jour
       const stops = L.filter(besoin).filter((i) => !i.file).map((i) => stopHTML(i, true)).join("");
-      ov.innerHTML = head + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L) + `<div class="dv-foot">${lancer}</div>`;
+      ov.innerHTML = head + arretHTML() + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L) + `<div class="dv-foot">${lancer}</div>`;
       const w = ov.querySelector(".bu-wall"); if (w) w.scrollTop = yW; ov.scrollTop = yO;
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
     }
-    if (!x) { ov.innerHTML = head + `<div class="dv-none"><span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
     ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>
@@ -717,6 +719,7 @@
     }
     if (a === "pdf") { if (typeof downloadDoc === "function") downloadDoc(s.dataset.doc, s); return; }
     if (a === "accord") { window.jobelloReprendreGardees?.(true); return; }
+    if (a === "relancer-agent") { closeDirect(); window.jobelloRelancerAgent?.(); return; }
     if (a === "feuille-x") return fermerFeuille();
     if (a === "main") { const id = s.dataset.id; fermerFeuille(); const x = items().find((i) => i.id === id), m = x && mainOf(x); if (window.jobelloPrendsLaMain && m) window.jobelloPrendsLaMain(id, { main: m, entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); else { try { toast(m ? "Mets l'appli à jour pour faire l'étape toi-même." : "La page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); } catch {} } return; }
     if (a === "fiche") { fermerFeuille(); closeDirect(); try { openCand(s.dataset.id); } catch {} return; }

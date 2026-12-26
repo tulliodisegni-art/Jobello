@@ -480,7 +480,8 @@
         await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
         break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
       }
-    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect(); }
+    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect();
+      setTimeout(majDirect, 16e3); } // la ligne « en préparation » reste 15 s après le dossier : « Mes agents » est redessiné ensuite
   }
   window.jobelloReprendreGardees = reprendreGardees;
   /* 25/12/2026 (4e passe) : une offre notée dans demandes/gardees, préparée tout de suite (« Préparer mon dossier », Partager).

@@ -121,38 +121,74 @@
   } catch {} };
 
   /* ---------- Lecture du CV ---------- */
+  let enColonnes = false; // le dernier PDF lu a 2 colonnes : on le dit, et le PDF d'origine reste le CV envoyé
+  // morceaux d'un bloc → lignes, de haut en bas
+  function lignesPdf(items) {
+    const out = [];
+    items = items.slice().sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4]);
+    let line = [], y = null;
+    // les morceaux d'un même mot (lettres espacées, crénage) sont recollés ; un vrai blanc entre deux morceaux donne une espace
+    const flush = () => {
+      if (!line.length) return;
+      line.sort((a, b) => a.transform[4] - b.transform[4]);
+      let s = "", fin = null;
+      for (const it of line) {
+        const fs = Math.hypot(it.transform[0], it.transform[1]) || it.height || 10, x = it.transform[4];
+        if (fin !== null && x - fin > fs * 0.22 && !/\s$/.test(s) && !/^\s/.test(it.str)) s += " ";
+        s += it.str.replace(/[\uE000-\uF8FF]/g, " "); fin = x + (it.width || 0); // signes dessinés par la police (puces, tirets) : un blanc
+      }
+      out.push(s.replace(/\s+/g, " ").trim()); line = [];
+    };
+    for (const it of items) { const yy = it.transform[5]; if (y !== null && Math.abs(yy - y) > 3) flush(); if (!line.length) y = yy; line.push(it); }
+    flush();
+    return out;
+  }
+  /* 26/12/2026 : CV en 2 colonnes (2 blocs de x de départ distincts) : lu colonne par colonne, gauche puis droite, au lieu
+     de mélanger les deux à la même hauteur. Une colonne de dates à côté des expériences n'en est pas une. */
+  function colonnesPdf(items) {
+    const x0 = (it) => it.transform[4], x1 = (it) => it.transform[4] + (it.width || 0), y = (it) => it.transform[5];
+    if (items.length < 16) return null;
+    const min = Math.min(...items.map(x0)), W = Math.max(...items.map(x1)) - min;
+    const DATE = /(19|20)\d{2}|aujourd|présent/i;
+    let best = null;
+    for (const g of new Set(items.map((it) => Math.round(x0(it))))) {
+      if (g < min + W * 0.2 || g > min + W * 0.8) continue;
+      const D = items.filter((it) => x0(it) >= g - 1), G = items.filter((it) => x1(it) <= g - 4), T = items.filter((it) => !D.includes(it) && !G.includes(it));
+      if (T.length > 6 || T.length > items.length * 0.1) continue;
+      const lg = lignesPdf(G), ld = lignesPdf(D);
+      if (lg.length < 8 || ld.length < 8) continue;
+      if ([lg, ld].some((L) => L.filter((l) => DATE.test(l) && l.length <= 24).length > L.length * 0.4 || L.join("").length < L.length * 6)) continue;
+      if (!best || T.length < best.T.length) best = { G, D, T };
+    }
+    return best;
+  }
   async function textePdf(file) {
     await lib(PDFJS + "pdf.min.js"); await lib(PDFJS + "pdf.worker.min.js");
     const P = window.pdfjsLib; P.GlobalWorkerOptions.workerSrc = PDFJS + "pdf.worker.min.js";
     const pdf = await P.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
     const out = [];
+    enColonnes = false;
     for (let n = 1; n <= Math.min(pdf.numPages, 4); n++) {
       const items = (await (await pdf.getPage(n)).getTextContent()).items.filter((it) => it.str && it.str.trim());
-      items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4]);
-      let line = [], y = null;
-      // les morceaux d'un même mot (lettres espacées, crénage) sont recollés ; un vrai blanc entre deux morceaux donne une espace
-      const flush = () => {
-        if (!line.length) return;
-        line.sort((a, b) => a.transform[4] - b.transform[4]);
-        let s = "", fin = null;
-        for (const it of line) {
-          const fs = Math.hypot(it.transform[0], it.transform[1]) || it.height || 10, x = it.transform[4];
-          if (fin !== null && x - fin > fs * 0.22 && !/\s$/.test(s) && !/^\s/.test(it.str)) s += " ";
-          s += it.str.replace(/[\uE000-\uF8FF]/g, " "); fin = x + (it.width || 0); // signes dessinés par la police (puces, tirets) : un blanc
-        }
-        out.push(s.replace(/\s+/g, " ").trim()); line = [];
-      };
-      for (const it of items) { const yy = it.transform[5]; if (y !== null && Math.abs(yy - y) > 3) flush(); if (!line.length) y = yy; line.push(it); }
-      flush(); out.push("");
+      const col = colonnesPdf(items);
+      if (col) {
+        enColonnes = true;
+        // ce qui traverse la page : en haut (le nom en grand) d'abord, le reste à la fin
+        const haut = Math.max(...col.G.concat(col.D).map((it) => it.transform[5]));
+        for (const bloc of [col.T.filter((it) => it.transform[5] >= haut), col.G, col.D, col.T.filter((it) => it.transform[5] < haut)]) if (bloc.length) out.push(...lignesPdf(bloc), "");
+      } else out.push(...lignesPdf(items), "");
     }
     // titres aux lettres espacées (« F O R M A T I O N ») recollés
     return recoller(out.map((l) => (/^([A-ZÀ-Ý&'’]\s){3,}[A-ZÀ-Ý&'’]$/.test(l) ? l.replace(/\s/g, "") : l)).join("\n").replace(/\n{3,}/g, "\n\n").trim());
   }
   /* 26/12/2026 : une ligne coupée par la mise en page (elle commence par une minuscule, et la précédente est longue ou
      s'arrête au milieu d'une phrase) est recollée : sinon « facturation. » devenait un titre en gras */
-  const recoller = (text) => String(text || "").split("\n").reduce((out, l) => {
+  // une liste de mots courts sans puces (« archivage / excel / word », 2 mots au plus par ligne) n'est jamais collée
+  const court = (l) => /^\p{Ll}/u.test(l) && l.split(/\s+/).length <= 2 && !/[.,;:]$/.test(l);
+  const recoller = (text) => String(text || "").split("\n").reduce((out, l, k, L) => {
     const t = l.trim(), av = (out[out.length - 1] || "").trim();
-    if (/^\p{Ll}/u.test(t) && !/@|^(www\.|https?:|linkedin)/i.test(t) && av && !(av === av.toUpperCase() && /[A-ZÀ-Ý]{3}/.test(av)) && !/@/.test(av)
+    const liste = court(t) && (court((L[k - 1] || "").trim()) || court((L[k + 1] || "").trim()));
+    if (!liste && /^\p{Ll}/u.test(t) && !/@|^(www\.|https?:|linkedin)/i.test(t) && av && !(av === av.toUpperCase() && /[A-ZÀ-Ý]{3}/.test(av)) && !/@/.test(av)
       && (av.length >= 45 || /(,|(^|\s)(de|des|du|la|le|les|et|à|en|pour|avec|sur|d['’]|l['’]))$/i.test(av))) out[out.length - 1] = av + " " + t;
     else out.push(l);
     return out;
@@ -286,12 +322,12 @@ ${text.slice(0, 12000)}`, { cache: false });
      Le même texte n'est jamais rangé deux fois ; « Enregistrer » reprend ce document. */
   let rangement = Promise.resolve("");
   function rangerCV() {
-    const file = cvFile, contenu = cvText;
+    const file = cvFile, contenu = cvText, colonnes = !!file && enColonnes;
     if (!state.db || !contenu) return;
     rangement = rangement.then(async () => {
       const deja = state.docs.find((d) => d.type === "cv" && !d.adapte && d.contenu === contenu);
       if (deja && (deja.assetId || !file)) return deja.id;
-      const now = new Date().toISOString(), doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu, source: "fiche", createdAt: now, updatedAt: now };
+      const now = new Date().toISOString(), doc = { type: "cv", nom: "Mon CV actuel", domaine: "", contenu, source: "fiche", createdAt: now, updatedAt: now, ...(colonnes ? { colonnes: true } : {}) };
       if (file && state.assets) { try { const up = await state.assets.upload(file); Object.assign(doc, { assetId: up.id, fichier: file.name, pdfAJour: true, pdfGenere: false }); } catch {} }
       const ref = deja ? state.db.collection("documents").doc(deja.id) : state.db.collection("documents").doc();
       // on ajoute seulement le PDF à un CV déjà là : son nom et son domaine restent ceux de la personne
@@ -312,7 +348,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const text = await textePdf(file);
       if (text.replace(/\s/g, "").length < 80) { busy = false; found = "Je n'arrive pas à lire le texte de ce PDF (CV scanné ou en image ?). Remplis la fiche à la main, ou colle le texte de ton CV ci-dessous."; step = 0; draw(); return; }
       cvFile = file; cvText = text; rangerCV();
-      conseil = PRIVE(text) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : "";
+      conseil = [enColonnes && "Ton CV est en colonnes : vérifie le texte lu (dans « Mes CV »). C'est ton PDF d'origine qui sera envoyé.", PRIVE(text) && "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever."].filter(Boolean).join(" ");
       const avant = JSON.stringify(F), avantF = JSON.parse(avant), devine = lireTexte(text);
       fusion(devine);
       let ia = false;
@@ -408,7 +444,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
       ${propZone(0)}
-      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${F.reconversion && !etu() ? L("Métier actuel", [F.metierActuel, F.experience].filter(Boolean).join(" · ")) + L("Métier visé", F.titre) + L("Études", F.etudes) : F.titre ? L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · ")) : L("Expérience", F.experience) + L("Études", F.etudes)}${L("Postes visés", F.postes.join(", ") || F.titre.trim())}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Voiture", F.voiture === true ? "Oui" : F.voiture === false ? "Non" : "")}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel"].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Jamais contacter", String(F.jamaisContacter || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(", "))}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
+      <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${F.reconversion && !etu() ? L("Métier actuel", [F.metierActuel, F.experience].filter(Boolean).join(" · ")) + L("Métier visé", F.titre) + L("Études", F.etudes) : F.titre ? L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · ")) : L("Expérience", F.experience) + L("Études", F.etudes)}${L("Postes visés", F.postes.join(", ") || F.titre.trim())}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Voiture", F.voiture === true ? "Oui" : F.voiture === false ? "Non" : "")}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel"].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Déplacements", F.deplacements)}${L("Télétravail", F.teletravail)}${etu() ? "" : L("Disponible", F.disponibilite)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Jamais contacter", String(F.jamaisContacter || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(", "))}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
       ${!claudeOk() ? `<p class="fi-found">Il te manque Claude (étape « Ton Claude ») : c'est lui qui prépare et envoie tes candidatures.</p>` : ""}
       ${!F.postes.length && !F.titre.trim() ? `<p class="fi-found">Ajoute au moins un poste visé (écran « Toi et ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
       ${cvFile || cvText ? `<p class="fi-note">Ton CV est rangé dans « Mes CV ».</p>` : ""}`;
