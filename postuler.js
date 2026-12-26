@@ -1027,6 +1027,10 @@
     // agent arrêté : « Envoyer », « Réessayer », « Reprendre » ne remettent rien en route
     if (["ok", "retry", "reprendre"].includes(a) && window.jobelloRefusArret && window.jobelloRefusArret(c.envoi)) return;
     if (["ok", "retry", "reprendre"].includes(a) && window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : rien ne part."); return; }
+    // 26/12/2026 (Sodern) : page de confirmation atteinte : on redemande, et l'agent ne repart JAMAIS de cette page
+    const relance = a === "retry" || a === "reprendre";
+    if (relance && window.jobelloConfirmee?.(c) && !confirm("On dirait que ta candidature est déjà partie (page de confirmation). Relancer quand même l'agent ? Seulement si elle n'est PAS partie.")) return;
+    const propre = (u) => (u && !window.jobelloPageConfirmation?.(u) ? u : "");
     if (a === "suppr") {
       if (btn && btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.textContent = "Confirmer la suppression"; return; }
       try { await supprimerCand(c.id); if (c.lien) notePause(c.lien, false).catch(() => {}); closeSheet(); render(); } catch (e) { toast(e && e.copie ? e.message : "Suppression refusée"); }
@@ -1043,6 +1047,11 @@
       c.envoi = { ...c.envoi, page: adresse, reprise: adresse, parToi: false };
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Agent relancé à partir de " + new URL(adresse).hostname.replace(/^www\./, "") }];
     }
+    if (relance) {
+      if (c.lienPostuler && !propre(c.lienPostuler)) c.lienPostuler = propre(c.lienOrigine);
+      if (c.envoi.lienOffre && !propre(c.envoi.lienOffre)) c.envoi.lienOffre = propre(c.lienPostuler) || propre(c.lien);
+      if (c.envoi.confirmeePage) c.envoi = { ...c.envoi, confirmeePage: "", confirmeeLe: "" };
+    }
     // Annuler l'envoi : la candidature passe en pause (l'agent du serveur s'arrête à sa prochaine étape s'il travaillait dessus)
     if (a === "pause") {
       const le = new Date().toISOString(); // annuleLe : date que la garde de synchro Coach+ compare (synchro-coachplus-garde.sql)
@@ -1056,11 +1065,12 @@
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi repris" }];
       // Coach+ sans consigne : on rend la candidature à coachplus.js, qui la confie de nouveau à l'agent
       if (window.jobelloCoachPlus && window.jobelloCoachPlus() && !e.consigne) c.envoi = null;
-      else c.envoi = { ...e, statut: cfg.valider ? "a_valider" : "valide", valideLe: cfg.valider ? "" : new Date().toISOString(), reprise: e.page || e.reprise || "", relanceLe: new Date().toISOString() };
+      else c.envoi = { ...e, statut: cfg.valider ? "a_valider" : "valide", valideLe: cfg.valider ? "" : new Date().toISOString(), reprise: propre(e.page) || propre(e.reprise), relanceLe: new Date().toISOString() };
       // 25/12/2026 4e passe : sans consigne, on la confie tout de suite (sinon, en veille, elle était effacée sans repartir)
       if (!c.envoi) {
         if (c.lien) try { await notePause(c.lien, false); } catch {}
         if (!(await saveCand(c))) return remettre();
+        window.jobelloRetenirConfirmee?.(c.id, "");
         const confiee = await window.jobelloConfierAgent(c.id);
         const double = c.lien && state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer"));
         if (!confiee) toast(double ? "Pas confiée : un envoi existe déjà pour cette offre." : retenu() ? "Envoi repris, mais pas encore confié : quand le dossier est prêt, touche « Confier à mon agent » sur cette fiche." : "Envoi repris : ton agent l'enverra quand le dossier sera prêt.");
@@ -1071,7 +1081,7 @@
     }
     if (a === "ok") c.envoi = { ...c.envoi, statut: "valide", valideLe: new Date().toISOString() };
     // Réessayer : on GARDE la page où l'agent s'est arrêté (reprise) : l'agent repart de là, pas de l'annonce.
-    if (a === "retry") c.envoi = { ...c.envoi, statut: "valide", reprise: c.envoi.page || c.envoi.reprise || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
+    if (a === "retry") c.envoi = { ...c.envoi, statut: "valide", reprise: propre(c.envoi.page) || propre(c.envoi.reprise), relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
     // 25/12/2026 4e passe : demandé à la main (le serveur ne le retient ni en veille ni pour le « dernier OK »)
     if (["ok", "retry", "reprendre"].includes(a) && c.envoi) c.envoi.parMain = true;
     if (a === "fait") {
@@ -1081,6 +1091,7 @@
     }
     if (a === "stop") c.envoi = { ...c.envoi, statut: "annulee", auto: false, annuleLe: new Date().toISOString() };
     if (await saveCand(c)) {
+      if (relance) window.jobelloRetenirConfirmee?.(id, "");
       if ((cpCand(c.envoi) || (!c.envoi && window.jobelloCoachPlus && window.jobelloCoachPlus())) && (a === "ok" || a === "retry" || a === "reprendre")) { toast(c.envoi && c.envoi.statut === "a_valider" ? "Envoi repris : il attend ton OK (bouton « Envoyer » sur la fiche)" : "C'est noté : ton agent Coach+ s'en occupe depuis le serveur, rien d'autre à faire"); closeSheet(); render(); preparer(); return; }
       toast(a === "pause" ? (avant === "en_cours" ? (cpCand(c.envoi) ? "Envoi annulé : ton agent Coach+ s'arrête à sa prochaine étape. Elle reste en pause." : "Envoi annulé : l'agent qui remplit déjà le formulaire sur ton ordi peut aller au bout, mais elle ne repartira plus. Elle reste en pause.") : "Envoi annulé : rien ne part. Elle reste en pause.") : a === "fait" ? "Bravo, elle est envoyée. Je te rappelle de relancer dans 7 jours." : a === "stop" ? "D'accord, les agents n'y touchent plus" : relie() ? "C'est parti : un agent l'envoie tout de suite" : lance ? "C'est noté : sur la page Claude, touche « Exécuter maintenant »" : occupe() ? "C'est noté : ton agent la reprend dans ce passage, rien d'autre à faire" : lancerMode() ? "C'est noté : touche ⚡ « Lancer mes agents maintenant »" : `Les agents l'enverront vers ${nextSlot()}`);
       closeSheet(); render(); preparer();
@@ -1112,6 +1123,16 @@
       return ok;
     } catch { toast("Pas mis en pause : vérifie ta connexion"); return false; } finally { enBouton.delete(id); }
   };
+  /* 26/12/2026 (Sodern) : la vue intégrée a atteint une page de confirmation : noté sur la fiche (bloquée ou en pause
+     seulement, jamais pendant qu'un agent travaille). Le serveur ne relancera pas l'agent dessus. */
+  window.jobelloNoterConfirmation = async (id, url) => {
+    try {
+      const s = await relire(state.db.collection("candidatures").doc(id)), d = s.exists ? s.data() : null, c = cand(id);
+      if (!c || !d || d.statut !== "a_envoyer" || !["bloquee", "pause"].includes(d.envoi?.statut) || d.envoi.confirmeePage === url) return;
+      c.envoi = { ...d.envoi, confirmeeLe: new Date().toISOString(), confirmeePage: url };
+      await saveCand(c);
+    } catch {} // la mémoire du téléphone suffit
+  };
   window.jobelloApresBlocage = async (a, id, saisie, apresPause) => {
     if (enBouton.has(id) || !cand(id)) return false;
     enBouton.add(id);
@@ -1123,6 +1144,10 @@
         if (!u) { toast("Cette adresse n'est pas valable : elle doit commencer par https://"); return false; }
         if (SANS_ROBOT.test(u.hostname.replace(/\.+$/, ""))) { toast("Ce site n'accepte pas les robots : colle l'adresse du site de l'employeur, ou laisse vide."); return false; }
         adresse = u.href;
+        if (window.jobelloPageConfirmation?.(adresse)) { // collée à la main : ce n'est pas une page d'où repartir
+          window.jobelloRetenirConfirmee?.(id, adresse); window.jobelloNoterConfirmation(id, adresse); window.jobelloDirectMaj?.();
+          toast("C'est une page de confirmation : ta candidature semble partie. Touche « J'ai envoyé moi-même »."); return false;
+        }
       }
       let d = null; try { const s = await relire(state.db.collection("candidatures").doc(id)); d = s.exists ? s.data() : null; } catch { toast("Pas enregistré : vérifie ta connexion"); return false; }
       if (!d || d.statut !== "a_envoyer" || !d.envoi || d.envoi.statut !== attendu) { toast("Cette candidature a changé entre-temps : regarde sa fiche."); return false; }

@@ -495,13 +495,37 @@
   const QUOI = { connexion: "te connecter", compte: "créer ton compte", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
   /* 26/12/2026 (Tullio) : agent bloqué sans page gardée sur le serveur (ex. France Travail en erreur) : toucher la carte ouvre
      la page dans l'appli, la personne fait l'étape, puis « J'ai envoyé moi-même » ou « Relancer l'agent ». */
-  const pageIci = (x) => [x.e.reprise, x.e.parToi && x.e.page, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "")) || "";
+  const pageIci = (x) => [x.e.reprise, x.e.parToi && x.e.page, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "") && !pageConfirmation(u)) || "";
+  /* 26/12/2026 (Sodern) : l'adresse est-elle une page « candidature envoyée » ? Même règle que agents-serveur/src/preuve.mjs.
+     Chaque morceau du chemin (et des paramètres) doit dire cela à lui seul : « postulatesuccess », « applysuccess », « merci »,
+     « thank-you-for-applying » oui ; « customer-success », « responsable-success-client », « success-story » non. */
+  const MOT = "apply|applying|applied|application|postulate|postuler|postulation|candidature|submit|submission|envoi|form|page";
+  const FIN = "merci|confirmation|confirmed|success|successful|thank[-_]?you|thanks|candidature[-_]?envoyee|application[-_]?(?:sent|submitted)";
+  const CONFIRMEE = new RegExp(`^(?:(?:${MOT})[-_]?)*(?:${FIN})(?:[-_]?(?:${MOT}|for|pour|your|votre|ta|de|the))*$`);
+  const pageConfirmation = (u) => {
+    let x; try { x = new URL(u); } catch { return false; }
+    if (!/^https?:$/.test(x.protocol)) return false;
+    let s = x.pathname + x.search + x.hash; try { s = decodeURIComponent(s); } catch {}
+    s = s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (/already[-_+ ]?(applied|submitted)|deja[-_+ ]?postule|success=(false|0)/.test(s)) return false; // « déjà postulé » n'est pas un envoi
+    return s.split(/[\/?&=#]+/).some((m) => CONFIRMEE.test(m.replace(/\.[a-z]{2,5}$/, "")));
+  };
+  window.jobelloPageConfirmation = pageConfirmation;
+  /* La page de confirmation atteinte par la personne, retenue par candidature (mémoire du téléphone + envoi.confirmeePage).
+     Une adresse de reprise posée par la personne est aussi dans lienPostuler : celle où l'agent s'est arrêté seul n'y est pas. */
+  const CLE = "jb-confirmees";
+  const lues = () => { try { return JSON.parse(localStorage.getItem(CLE) || "{}") || {}; } catch { return {}; } };
+  const retenir = (id, url) => { const m = lues(); if (url) m[id] = url; else delete m[id]; try { localStorage.setItem(CLE, JSON.stringify(m)); } catch {} };
+  const confirmee = (c) => { const e = (c && c.envoi) || {}; return (c && lues()[c.id]) || e.confirmeePage || (e.reprise && e.reprise === c.lienPostuler && pageConfirmation(e.reprise) ? e.reprise : ""); };
+  window.jobelloConfirmee = confirmee;
+  window.jobelloRetenirConfirmee = retenir;
+  const partie = (x) => !x.dc && !x.file && x.c.statut === "a_envoyer" && !!confirmee({ ...x.c, id: x.id, envoi: x.e });
   const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée|déjà postulé à cette offre/i.test(x.e.raison || "");
   /* 26/12/2026 (Tullio) : « Prendre la main sur le site » : la page où en est l'agent (direct/<id>.url), sinon celle gardée
      sur la fiche, sinon l'annonce. Jamais un site qui refuse les robots (PAS_ICI). */
   const permise = (u) => { if (!/^https?:\/\//i.test(u || "")) return false; try { return !PAS_ICI.test(new URL(u).hostname.replace(/\.+$/, "")); } catch { return false; } };
-  const urlSite = (x) => [x.d.url, x.e.page, x.c.lienPostuler, x.c.lien].find(permise) || "";
+  const urlSite = (x) => [x.d.url, x.e.page, x.c.lienPostuler, x.c.lien].find((u) => permise(u) && !pageConfirmation(u)) || "";
   // seulement les envois de l'agent Coach+ (serveur) : la pause l'arrête avant son prochain clic, rien ne part deux fois
   const prenable = (x) => !x.file && !x.prep && !x.dc && x.e.agent === "coachplus" && x.c.statut === "a_envoyer" && ["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(x.e.statut)
     && x.e.action !== "mail" && x.c.canal !== "email" && !exclueX(x) && (!!mainOf(x) || !!urlSite(x));
@@ -509,22 +533,23 @@
   let tape = false;
   // pages qu'on ne garde pas : sites qui refusent les robots (même liste que postuler.js) et pages de connexion
   const PAS_ICI = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
-  const notee = (u) => {
+  const notee = (u, id, depart) => {
+    // page de confirmation atteinte par la personne (pas celle qu'on vient d'ouvrir) : retenue, jamais adresse de reprise
+    if (pageConfirmation(u)) {
+      if (id && u !== depart) { retenir(id, u); window.jobelloNoterConfirmation?.(id, u); draw(); }
+      return;
+    }
     if (tape) return;
-    try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname)) return; } catch { return; }
-    // page de confirmation (« merci ») : y renvoyer l'agent referait un envoi déjà fait à la main
-    const chemin = u.replace(/^https?:\/\/[^\/?#]*/i, "").replace(/customer[-_]success/gi, "");
-    // « success » seul ou en fin (« …/apply-success ») : pas « customer-success-manager » ni « responsable-success-client »
-    if (/(^|[\/_\-=?&.])(confirmation|merci|thank[-_]?you|thanks)([\/_\-=?&.#]|$)/i.test(chemin) || /(^|[\/_\-=?&.])success([\/?#&=]|\.[a-z]+([?#]|$)|$)/i.test(chemin)) return;
+    try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname) || /already[-_]?(applied|submitted)|deja[-_]?postule/i.test(u)) return; } catch { return; }
     collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
   };
-  const ouvrirPage = (url) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, notee); else window.open(url, "_blank", "noopener"); };
+  const ouvrirPage = (url, id) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, (u) => notee(u, id, url)); else window.open(url, "_blank", "noopener"); };
   let collee = ""; // adresse collée, gardée si la fenêtre se redessine
   function stopHTML(x, nom) {
     if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
     const m = mainOf(x);
     // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
-    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : aFaireIci(x) && !doublon(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
+    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : aFaireIci(x) && !doublon(x) && !partie(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
   }
   // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)
   const siteOf = (x) => { const u = x.e.page || x.c.lienPostuler || x.e.lienOffre || x.c.lien || ""; return /^https?:\/\//i.test(u) ? u : ""; };
@@ -551,6 +576,12 @@
       quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
+    } else if (partie(x) && (prise || x.e.statut === "bloquee")) {
+      quoi = `On dirait que ta candidature est partie (page de confirmation).<small>Vérifie le mail de confirmation, puis touche « J'ai envoyé moi-même ».</small>`;
+      boutons = `<button type="button" class="ts-go" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
+        + (pageIci(x) ? `<button type="button" class="ts-2" data-dv="page" data-id="${E(x.id)}">Ouvrir la page</button>` : "")
+        + (sansRobot(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
+        + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (prise || aFaireIci(x)) {
       const seul = sansRobot(x);
       quoi = prise ? `Ton agent s'arrête à sa prochaine étape.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
@@ -611,9 +642,9 @@
     if (onglet) onglet.opener = null;
     let ok = false; try { ok = await window.jobelloPauseSite(id); } catch {}
     if (!ok || feuilleId !== id) { onglet?.close(); bouton.disabled = false; if (!ok && feuilleId === id) fermerFeuille(); draw(); return; }
-    priseEtat = "faite"; notee(url); draw();
+    priseEtat = "faite"; notee(url, id, url); draw();
     if (onglet) onglet.location.href = url;
-    else if (window.jobelloOuvrirPage) ouvrirPage(url);
+    else if (window.jobelloOuvrirPage) ouvrirPage(url, id);
     else { try { toast("Ton navigateur a bloqué la fenêtre : autorise les fenêtres, ou touche « Rouvrir le site »."); } catch {} }
   }
   // coupe au mot, avec « … »
@@ -813,14 +844,14 @@
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
-    if (a === "atoi") { ouvrirFeuille(s.dataset.id); const x = items().find((i) => i.id === s.dataset.id); if (x && aFaireIci(x) && !doublon(x)) ouvrirPage(pageIci(x)); return; }
+    if (a === "atoi") { ouvrirFeuille(s.dataset.id); const x = items().find((i) => i.id === s.dataset.id); if (x && aFaireIci(x) && !doublon(x) && !partie(x) && pageIci(x)) ouvrirPage(pageIci(x), x.id); return; }
     // l'agent garde déjà la page ouverte sur le serveur : on passe par là (même page), sans le mettre en pause
     if (a === "prendre") { const x = items().find((i) => i.id === s.dataset.id); if (x && prenable(x)) ouvrirFeuille(x.id, mainOf(x) ? "" : "demande"); return; }
     if (a === "prendre-ok") return prendreLaMain(s.dataset.id, s);
     if (a === "page") { const x = items().find((i) => i.id === s.dataset.id), u = x && (priseEtat ? urlSite(x) : pageIci(x));
       // en attente de Chrome : d'abord la pause, sinon l'ordinateur pourrait l'envoyer pendant que la personne la fait
       if (x && !priseEtat && auNavigateur(x) && prenable(x)) return prendreLaMain(x.id, s);
-      if (u) ouvrirPage(u); return; }
+      if (u) ouvrirPage(u, x.id); return; }
     if (a === "envoye" || a === "relancer") {
       const id = s.dataset.id, x = items().find((i) => i.id === id);
       if (!x || s.disabled) return;

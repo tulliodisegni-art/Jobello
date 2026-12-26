@@ -6,6 +6,7 @@ import { lienFichierAutorise } from "./navigateur.mjs";
 import { MODELE } from "./agent.mjs";
 import { dejaPartie, liensDe, RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { estDemo } from "./demo.mjs";
+import { partieALaMain, pageConfirmation, RAISON_SEMBLE_PARTIE } from "./preuve.mjs";
 import { lireArret, lireProfil, veilleDiscrete } from "./arret.mjs";
 
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
@@ -57,6 +58,21 @@ async function reglagesEnvoi(sb, owner) {
  */
 export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir }) {
   const candId = path.split("/")[1];
+  // 26/12/2026 (Sodern) : la personne a fini elle-même jusqu'à la page de confirmation : « envoyée par toi », comme le bouton
+  // « J'ai envoyé moi-même ». Pas un envoi de l'agent (resultat « annulee ») : rien n'est compté sur son pass.
+  const aLaConfirmation = partieALaMain(c);
+  if (aLaConfirmation) {
+    const d = today(), site = new URL(aLaConfirmation).hostname.replace(/^www\./, "");
+    const { error: e12 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: new Date().toISOString(), via: "toi", raison: "", parToi: false } }, p_histo: [{ date: d, texte: "Candidature envoyée par toi sur " + site }], p_suivi: { resultat: "annulee", action: "", raison: "envoyée par la personne (page de confirmation)", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e12) console.error(`[${envoi_id}] finir (envoyée par la personne) :`, e12.message);
+    await dir.fin(); return null;
+  }
+  // jamais d'agent sur une page de confirmation (même ordre que lienSansPartenaire : ce qu'il ouvrirait)
+  if (pageConfirmation(c.lienPostuler || c.envoi.lienOffre || c.lien)) {
+    const { error: e13 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison: RAISON_SEMBLE_PARTIE } }, p_histo: [{ date: today(), texte: RAISON_SEMBLE_PARTIE }], p_suivi: { resultat: "annulee", action: "", raison: "page de confirmation", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e13) console.error(`[${envoi_id}] finir (confirmation) :`, e13.message);
+    await dir.fin(); return null;
+  }
   const demo = await estDemo(sb, owner);   // null = on ne sait pas : rien ne part, la personne relance
   if (demo === null) {
     await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", raison: "Problème technique passager : relance l'envoi dans quelques minutes." } }, p_histo: [], p_suivi: { resultat: "erreur", action: "", raison: "demo inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
