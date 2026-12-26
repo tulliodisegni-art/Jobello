@@ -61,7 +61,20 @@ setTimeout(montrer,15000);})();</script>
 html.fenetre nav.tabs{display:none!important}
 /* 25/12/2026 4e passe : appli des stores, le pincement est rendu (zoom non bloqué) ; des champs d'au moins 16 px évitent que
    l'iPhone zoome tout seul quand on les touche */
-html.native input:not([type=checkbox]):not([type=radio]):not([type=range]),html.native select,html.native textarea{font-size:max(1rem,16px)!important}</style>
+html.native input:not([type=checkbox]):not([type=radio]):not([type=range]),html.native select,html.native textarea{font-size:max(1rem,16px)!important}
+/* « Imprimer » : la lettre seule, sans boutons */
+@media print {
+  button, .btn, .tabs, .toast, .signaler, .fab, input[type=file] { display: none !important; }
+  body.jb-feuille { position: static !important; overflow: visible !important; height: auto !important; }
+  body.jb-feuille > *:not(#overlay) { display: none !important; }
+  body.jb-feuille #overlay { position: static !important; overflow: visible !important; background: none !important; padding: 0 !important; display: block !important; }
+  body.jb-feuille #overlay .sheet { max-height: none !important; overflow: visible !important; box-shadow: none !important; border: 0 !important; max-width: none !important; }
+  #overlay[data-kind=docview] .sheet > *:not(.doc-view) { display: none !important; }
+  body.jb-feuille #overlay[data-kind=docview] .sheet { padding: 0 !important; margin: 0 !important; background: none !important; display: block !important; }
+  .doc-view { max-height: none !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; border: 0 !important; background: none !important; display: block !important; }
+  .doc-view canvas { display: block !important; width: auto !important; height: auto !important; max-width: 100% !important; max-height: 96vh !important; margin: 0 auto !important; box-shadow: none !important; border: 0 !important; }
+}
+</style>
 </head>
 <body>
 <noscript><p>Jobolino : toutes tes candidatures et relances au même endroit, avec de l'aide pour le CV et la lettre. <a href="decouvrir.html">Découvrir Jobolino</a>.</p></noscript>
@@ -1217,7 +1230,7 @@ const reprendreVisio = (c) => { const u = !c.lienVisio && !c.lieuEntretien && vi
 const joinHTML = (c, label, small) => { const u = safeUrl(c.lienVisio); if (!u) return ""; const nom = visioNom(u), isT = nom === "Teams";
   const T = isT ? teamsIds(c, u) : null, idf = T && T.id ? T.id.replace(/(\d{3})(?=\d)/g, "$1 ") : "";
   const ids = T && T.id ? `<span class="small muted join-ids">Si Teams te fait rejoindre « sans compte » : dans Teams, Calendrier › Rejoindre avec un ID. ID <b>${esc(idf)}</b> <button type="button" class="small" data-copy="${esc(T.id)}">Copier l'ID</button>${T.code ? ` code <b>${esc(T.code)}</b> <button type="button" class="small" data-copy="${esc(T.code)}">Copier le code</button>` : ""}</span>` : "";
-  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (nom ? "Rejoindre sur " + nom : "Rejoindre la visio"))}</a>${!small ? ids : ""}</span>`; };
+  return `<span class="join-wrap"><a class="btn ${small ? "small " : ""}join" href="${esc(u)}" target="_blank" rel="noopener">${ICON.video} ${esc(label || (nom ? "Rejoindre sur " + nom : "Rejoindre la visio"))}</a>${!small ? ids : ""}${!small && /^(Zoom|Teams|Meet)$/.test(nom) ? `<span class="muted join-aide" style="flex-basis:100%">Ouvre le lien quelques minutes avant ; sans l'appli, ça marche dans le navigateur ; autorise micro et caméra.</span>` : ""}</span>`; };
 /* Pièces jointes des mails d'entretien (plans d'accès, convocations…) : rangées dans Jobolino (fichiers/doc-pj-…), ouvertes d'un toucher, sans chercher dans les mails */
 const piecesOf = (c) => (c && Array.isArray(c.pieces) ? c.pieces.filter((p) => p && p.id) : []);
 const pjName = (p) => String(p.titre || p.nom || "Document").replace(/\.(pdf|png|jpe?g)$/i, "");
@@ -2858,7 +2871,8 @@ function openSheet(html, kind) {
     const ouverts = [...old.querySelectorAll("details")].map((d) => [d.querySelector("summary")?.textContent.trim() || "", d.open]);
     garde = { sc, ouverts };
   }
-  sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? "");
+  sheetKind = kind; ov.dataset.sheetId = String(editing?.id ?? ""); ov.dataset.kind = kind || "";
+  document.body.classList.add("jb-feuille"); histoireFiche(ov.hidden);
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${insecables(html)}</div>`; ov.hidden = false; lockScroll();
   // Règle Google sur les contenus créés par IA (23/12/2026) : un petit lien discret pour signaler un texte de l'IA
   if (SIGNALABLES.has(kind)) {
@@ -2965,7 +2979,16 @@ function signalerTexte(kind) {
 }
 function cheminEl(el, racine) { const p = []; while (el && el !== racine) { const par = el.parentElement; if (!par) break; p.unshift(`:scope > :nth-child(${[...par.children].indexOf(el) + 1})`); el = par; } return p.join(" ").replace(/ :scope/g, ""); }
 let docBack = null;
-function closeSheet() { suiteMode = ""; hadCallOpen = false; stopOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; }
+function closeSheet() { suiteMode = ""; hadCallOpen = false; stopOpen = false; docBack = null; aiCtl?.abort(); $("#overlay").hidden = true; $("#overlay").innerHTML = ""; unlockScroll(); editing = null; sheetKind = null; document.body.classList.remove("jb-feuille"); histoireFin(); }
+/* Site web : « Revenir en arrière » ferme d'abord la fiche ouverte (les applis ont leur propre retour, native.js) */
+let retourIgnore = false;
+function histoireFiche(neuve) { if (!window.JB_NATIVE && neuve && !history.state?.jbFiche) history.pushState({ jbFiche: 1 }, "", location.href); }
+function histoireFin() { setTimeout(() => { if (!retourIgnore && $("#overlay").hidden && history.state?.jbFiche) { retourIgnore = true; history.back(); } }, 0); }
+window.addEventListener("popstate", (e) => {
+  const ouverte = !$("#overlay").hidden && !window.JB_NATIVE;
+  if (retourIgnore) { retourIgnore = false; if (ouverte) histoireFiche(true); return; }
+  if (ouverte && !e.state?.jbFiche && !fermerSheet()) histoireFiche(true);
+});
 const opts = (arr, v) => arr.map((x) => Array.isArray(x) ? x : [x, x]).map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("");
 const datalist = (id, arr) => `<datalist id="${id}">${arr.map((x) => `<option value="${esc(x)}"></option>`).join("")}</datalist>`;
 const uniq = (f) => [...new Set(state.cands.map((c) => (c[f] || "").trim()).filter(Boolean))];
@@ -3023,7 +3046,7 @@ function relanceText(c) {
   const deja = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
   if (apresEntretien(c)) return `${qui}
 
-Je reviens vers vous après notre entretien du ${fmt(c.dateEntretien, { day: "numeric", month: "long" })} ${posteNet(c) ? " pour le poste " + dePoste(posteNet(c)) : ""}. J'aimerais savoir où en est la suite du processus.
+Je reviens vers vous après notre entretien du ${fmt(c.dateEntretien, { day: "numeric", month: "long" })}${posteNet(c) ? " pour le poste " + dePoste(posteNet(c)) : ""}. J'aimerais savoir où en est la suite du processus.
 
 Ce poste m'intéresse toujours beaucoup et je reste disponible pour la prochaine étape, au moment qui vous arrange.
 
@@ -3824,7 +3847,7 @@ function cvSansNom(nom, tete, tout) {
    un « Permis B » ou une recherche d'alternance ne doivent jamais disparaître (au pire, le titre adapté est ajouté) */
 /* La ligne sous le nom n'est-elle QU'un intitulé de métier ? Au moindre doute (virgule, « · », « à », parenthèse, chiffre,
    ville, permis, RQTH, quartier…), on la garde et le titre adapté est ajouté */
-const CV_METIERS = "assistante?|charg[ée]e?|responsable|technicien(ne)?|ing[ée]nieure?|agente?|aide|vendeu(r|se)|conseill(er|[èe]re)|secr[ée]taire|directeur|directrice|chef(fe)?|employ[ée]e?|op[ée]rat(eur|rice)|consultante?|d[ée]veloppeu(r|se)|graphiste|designer|commercial(e)?|comptable|gestionnaire|coordina(teur|trice)|[ée]ducat(eur|rice)|serveu(r|se)|chauffeur|magasinier|cariste|ma[çc]on|h[ôo]te(sse)?|manager|[ée]l[èe]ve|[ée]tudiante?|apprentie?|stagiaire|formatrice|assistant|clerk|engineer|developer|officer|specialist|boulang(er|[èe]re)|boucher|bouch[èe]re|p[âa]tissi(er|[èe]re)|peintre|menuisier|coiffeu(r|se)|jardinier|paysagiste|architecte|styliste|journaliste|photographe|traducteur|traductrice|interpr[èe]te|psychologue|m[ée]decin|sage-femme|dessinat(eur|rice)|soudeu(r|se)|ouvri(er|[èe]re)|man(oe|œ)uvre|nounou|auxiliaire|moniteur|monitrice|professeur|enseignante?|vigile|juriste|analyste|pilote|fleuriste|couvreur|carreleur|livreu(r|se)|cuisini(er|[èe]re)|caissi(er|[èe]re)|plombier|infirmi(er|[èe]re)|[ée]lectricien(ne)?|m[ée]canicien(ne)?|puériculteur|animat(eur|rice)|pr[ée]parat(eur|rice)|r[ée]ceptionniste|t[ée]l[ée]conseill(er|[èe]re)";
+const CV_METIERS = "assistante?|charg[ée]e?|responsable|technicien(ne)?|ing[ée]nieure?|agente?|aide|vendeu(r|se)|conseill(er|[èe]re)|secr[ée]taire|directeur|directrice|chef(fe)?|employ[ée]e?|op[ée]rat(eur|rice)|consultante?|d[ée]veloppeu(r|se)|graphiste|designer|commercial(e)?|comptable|gestionnaire|coordina(teur|trice)|[ée]ducat(eur|rice)|serveu(r|se)|chauffeur|magasinier|cariste|ma[çc]on|h[ôo]te(sse)?|manager|[ée]l[èe]ve|[ée]tudiante?|apprentie?|stagiaire|formatrice|assistant|clerk|engineer|developer|officer|specialist|boulang(er|[èe]re)|boucher|bouch[èe]re|p[âa]tissi(er|[èe]re)|peintre|menuisier|coiffeu(r|se)|jardinier|paysagiste|architecte|styliste|journaliste|photographe|traducteur|traductrice|interpr[èe]te|psychologue|m[ée]decin|sage-femme|dessinat(eur|rice)|soudeu(r|se)|ouvri(er|[èe]re)|man(oe|œ)uvre|nounou|auxiliaire|moniteur|monitrice|professeur|enseignante?|vigile|juriste|analyste|pilote|fleuriste|couvreur|carreleur|livreu(r|se)|cuisini(er|[èe]re)|caissi(er|[èe]re)|plombier|infirmi(er|[èe]re)|[ée]lectricien(ne)?|m[ée]canicien(ne)?|puériculteur|animat(eur|rice)|pr[ée]parat(eur|rice)|r[ée]ceptionniste|t[ée]l[ée]conseill(er|[èe]re)|[ée]quipi(er|[èe]re)|facteur|factrice";
 function cvEstMetier(t) {
   const x = t.replace(/\*\*/g, "").trim(), p = state.profil || {};
   if (!x || x.length > 70 || /[\d@:,;·•|(]|\s[-–—\/]\s|[.!?]$/.test(x) || cvContact(x) || cvAdresse(x) || CV_PERSO.test(x) || /^(recherche|à la recherche|je )/i.test(x)
@@ -4650,6 +4673,7 @@ async function downloadDoc(id, btn) {
 }
 const docFileName = (d) => fileName(`${d.type === "cv" ? (cvEnglish(d) ? "Resume" : "CV") : letterEnglish(d) ? "Cover letter" : "Lettre"} ${state.profil?.nom || ""} ${String(d.nom || "").replace(/^(CV|Lettre|Resume|Cover letter)\s*/i, "")}`);
 const dlBtn = (d, cls = "small") => d ? `<button type="button" class="${cls}" data-dl="${esc(d.id)}">⬇ Télécharger le PDF</button>` : "";
+document.addEventListener("click", (e) => { if (e.target.closest("[data-imprimer]")) window.print(); });
 function viewDoc(d) {
   editing = structuredClone(d);
   const tLabel = d.type === "cv" ? "CV" : "Lettre de motivation", pdfOk = isPdf(d) && !(d.type !== "cv" && d.pdfGenere);
@@ -4659,7 +4683,7 @@ function viewDoc(d) {
     <div class="sheet-head"><div style="min-width:0"><span class="label">${tLabel}${d.domaine ? " · " + esc(d.domaine) : ""}</span><h2>${esc(d.nom || tLabel)}</h2></div>${docBack ? "" : `<button type="button" class="ghost" data-act="close">Fermer</button>`}</div>
     <div class="row">${(d.contenu || "").trim() || pdfOk ? dlBtn(d, "primary") : ""}<button type="button"${(d.contenu || "").trim() || pdfOk ? "" : ' class="primary"'} data-act="edit-doc">Modifier</button>
       ${pdfOk ? `<a class="btn" href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">Ouvrir le PDF</a>` : d.pdfAJour === false ? `<button type="button" data-act="make-pdf">Enregistrer en PDF</button>` : ""}
-      <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button></div>
+      <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button>${d.type !== "cv" && !window.JB_NATIVE ? `<button type="button" data-imprimer>Imprimer</button>` : ""}</div>
     ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.875rem">Le PDF n'a pas encore été refait : appuie sur « Enregistrer en PDF ».</p>` : ""}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.875rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
     ${d.type === "cv" && state.db ? `<div class="field" style="margin:0"><label for="doc-modele">Modèle de ce CV</label><select id="doc-modele"><option value="">Mon modèle (${esc(cvModeleDe(state.profil?.cvModele).nom)})</option>${CV_MODELES.map((m) => `<option value="${m.id}"${d.modele === m.id ? " selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></div>` : ""}
@@ -5056,11 +5080,21 @@ function rpSlotsHTML(c) {
       <div class="row" style="margin-top:6px"><span class="muted">Libre en semaine à partir de</span><input type="time" data-dsp="soir" value="${esc(soir)}" step="900"></div>
       <div class="row"><span class="muted">Télétravail :</span>${[1, 2, 3, 4, 5].map((i) => `<label class="rp-tt"><input type="checkbox" data-dsp="tt" value="${i}" ${tt.includes(i) ? "checked" : ""}> ${JOURS[i].slice(0, 3)}</label>`).join("")}</div></details></div>`;
 }
+/* Erreur d'envoi : « À vérifier » gardé tel quel ; une erreur technique (« gmail 400 : Invalid ») devient une phrase, détail en petit */
+function erreurHTML(e) {
+  const s = String(e || "");
+  if (/^À vérifier/.test(s)) { const t = s.replace(/^À vérifier par toi : /, ""); return esc(t.charAt(0).toUpperCase() + t.slice(1)); }
+  if (!/^(gmail|google|smtp|typeerror|error)\b|\b[45]\d\d\b|[{}]|fetch|failed|invalid|timeout|ECONN|ETIMEDOUT/i.test(s)) return esc(s);
+  const dit = /\b(401|403)\b|invalid_grant/i.test(s) ? "Gmail n'est plus relié à Jobolino : rebranche-le dans « Brancher mes mails »."
+    : /\b400\b/.test(s) ? "Gmail a refusé ce message : vérifie l'adresse de la personne, puis réessaie."
+    : "L'envoi n'a pas marché cette fois. Réessaie un peu plus tard.";
+  return `${dit} <small class="muted">(détail : ${esc(s)})</small>`;
+}
 function replyBoxHTML(c) {
   const R = c.reponseMail;
   if (R && R.envoye && R.envoyeAuto) return `<div class="tip ok-tip">✉️ <b>J'ai répondu pour toi</b> le ${esc(fmt(R.envoye))}${R.a ? " à " + esc(R.a) : ""}${R.type === "entretien" && R.dateProp ? ` : entretien confirmé le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}` : ""}.${R.draft || R.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details>` : ""}</div>`;
   if (!R || R.envoye) return "";
-  if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (toutes les heures, en journée).${R.erreur ? `<br><b>Le dernier essai a échoué :</b> ${esc(R.erreur)}` : ""}<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
+  if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (toutes les heures, en journée).${R.erreur ? `<br><b>Le dernier essai a échoué :</b> ${erreurHTML(R.erreur)}` : ""}<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
   if (R.dispos === undefined && !R.dateProp && demandeDispos(dernierMail(c))) { R.dispos = true; R.draft = ""; }
   const ent = R.type === "entretien" && R.dateProp;
   const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || (c.poste ? `Candidature au poste ${dePoste(c.poste)}` : "Ma candidature"));
@@ -5071,7 +5105,7 @@ function replyBoxHTML(c) {
     <div class="seg rp-seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "autre" && R.mode !== "decliner"}">J'accepte</button><button type="button" data-act="rp-mode" data-m="autre" aria-pressed="${R.mode === "autre"}">Autre jour</button><button type="button" data-act="rp-mode" data-m="decliner" aria-pressed="${R.mode === "decliner"}">Je décline</button></div>
 ` : `<div class="seg" role="group" aria-label="Ta réponse"><button type="button" data-act="rp-mode" data-m="oui" aria-pressed="${R.mode !== "decliner"}">Répondre</button><button type="button" data-act="rp-mode" data-m="decliner" aria-pressed="${R.mode === "decliner"}">Décliner poliment</button></div>`}
     ${rpNeedsSlots(R) ? rpSlotsHTML(c) : ""}
-    ${R.erreur && !R.valide ? `<div class="tip warn-tip" role="alert"><b>Ta réponse n'est pas partie toute seule.</b> ${esc(R.erreur)}</div>` : ""}
+    ${R.erreur && !R.valide ? `<div class="tip warn-tip" role="alert"><b>${/^À vérifier/.test(R.erreur) ? "Vérifie avant de renvoyer" : "Ta réponse n'est pas partie toute seule."}</b> ${erreurHTML(R.erreur)}</div>` : ""}
     <textarea id="rp-msg" rows="9">${esc(txt)}</textarea>
     ${dest && !isRelay(dest) && gmailOk() ? `<button type="button" class="primary" data-act="rp-valider">✅ Valider et envoyer depuis mon Gmail</button>` : ""}
     <div class="row">${copyBtn("rp-msg")}${dest ? `<a class="btn${dest && !isRelay(dest) && gmailOk() ? "" : " primary"}" id="rp-go" href="mailto:${esc(dest)}?subject=${enc(subj)}&body=${enc(txt)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rp-sent">Je l'ai envoyé moi-même</button></div>
@@ -6207,7 +6241,7 @@ const enCoursBox = (k, qui) => gmailSans()
   : `<div class="tip" data-mb="${k}">✉️ <b>Envoi en cours</b>${qui ? " à " + esc(qui) : ""}, depuis ton Gmail. Rien à faire.</div>`;
 /* envoi interrompu : « peut-être déjà parti », jamais titré « pas parti » ni « prêt à envoyer » */
 const aVerifierEnvoi = (m) => /^À vérifier/.test(m.raison || "") && ["erreur", "a_valider"].includes(m.statut);
-const raisonEnvoi = (r) => r ? `<p class="muted" style="margin:4px 0 0;font-size:.875rem">⚠️ ${esc(r)}</p>` : "";
+const raisonEnvoi = (r) => r ? `<p class="muted" style="margin:4px 0 0;font-size:.875rem">⚠️ ${erreurHTML(r)}</p>` : "";
 function mailAutoHTML(c) {
   const m = c.mailAuto; if (!m || m.statut === "annule" || (m.appelLe && c.dateEntretien && m.appelLe < c.dateEntretien)) return "";
   const qui = m.a ? ` à ${esc(m.a)}` : "";
@@ -6228,7 +6262,7 @@ function mailAutoHTML(c) {
     <div class="field"><label for="ma-txt">Le mail</label><textarea id="ma-txt" rows="9">${esc(txt)}</textarea></div>
     <div class="row"><button type="button" class="small primary" data-act="ma-ok">Valider et envoyer depuis mon Gmail</button><button type="button" class="small ghost" data-act="ma-cancel">Je ne l'envoie pas</button></div></div>`;
   }
-  return `<div class="tip warn-tip" data-mb="ma">✉️ <b>${aVerifierEnvoi(m) ? "À vérifier : ton mail de remerciement" : "Le mail de remerciement n'est pas parti"}</b> : ${esc(m.statut === "sans_adresse" ? "il me manque l'adresse mail de la personne" : String(m.raison || "envoi impossible").replace(/^À vérifier par toi : /, "").replace(/[.\s]+$/, ""))}.
+  return `<div class="tip warn-tip" data-mb="ma">✉️ <b>${aVerifierEnvoi(m) ? "À vérifier : ton mail de remerciement" : "Le mail de remerciement n'est pas parti"}</b> : ${m.statut === "sans_adresse" ? "il me manque l'adresse mail de la personne." : erreurHTML(String(m.raison || "envoi impossible").replace(/^À vérifier par toi : /, "").replace(/[.\s]+$/, "") + ".")}
     <div class="field" style="margin-top:6px"><label for="ma-a">Adresse mail de la personne</label><input id="ma-a" type="email" value="${esc(m.a || "")}" placeholder="prenom.nom@societe.com"></div>
     <div class="row"><button type="button" class="small primary" data-act="ma-retry">Le relire avant envoi</button><button type="button" class="small ghost" data-act="ma-cancel">Laisser tomber</button></div></div>`;
 }
@@ -6925,13 +6959,22 @@ const PAS_EMPLOYEUR = [
   /(^|[^\p{L}])(caces|p[ôo]le emploi|france travail)(?![\p{L}])/iu];
 function pasSociete(x) {
   const s = String(x || "").trim();
+  if (employeurConnu(s)) return false;
   if (!s || /\d/.test(s) || !/^\p{Lu}/u.test(s) || /-(sur|sous|l[eè]s|en)-/i.test(s)) return true;
   if (PAS_EMPLOYEUR.some((r) => r.test(s))) return true;
+  if (!employeurConnu(s) && normTxt(s).split(" ").every((w) => GENERIQUE.test(w))) return true;
   const villes = new Set([...String(window.jbVilles || "").split(","), state.profil?.ville, state.profil?.fiche?.ville].map((v) => normTxt(v)).filter(Boolean));
   const lieu = (v) => villes.has(normTxt(v)) || estZone(v) || LIEU_DIT.test(normTxt(v));
   // « Bordeaux et Lyon », « Nantes et alentours » ; « Marks et Spencer » reste une société
   return lieu(s) || s.split(/\s+(?:et|ou)\s+|\s*&\s*/i).some((v) => v !== s && lieu(v));
 }
+/* Mots génériques (zone, service, niveau, anglais d'annonce) : un morceau fait seulement de ceux-là n'est jamais un employeur */
+const GENERIQUE = /^(urgences?|pediatrie|geriatrie|maintenance|industrielle?|java|javascript|python|junior|senior|confirmee?|experimentee?|extra|fixe|primes?|variable|poids|lourds?|pl|vl|full|stack|front|back|end|retail|night|day|shifts?|summer|winter|jobs?|grand|grande|greater|petite|couronne|ouest|est|nord|sud|region|secteur|zone|rennaise|parisienne|lyonnaise|nantaise|united|kingdom|states|london|uk|england|time|remote|team|store|sales|manager|assistant)$/;
+/* Employeurs sûrs, pour un mot seul placé après le métier (« Comptable - Mazars ») et les noms avec chiffre ou point */
+const EMPLOYEURS = /^(3m|o2|e leclerc|leclerc|carrefour|auchan|lidl|aldi|intermarche|monoprix|franprix|casino|grand frais|picard|biocoop|decathlon|go sport|fnac|darty|boulanger|conforama|but|ikea|leroy merlin|castorama|bricomarche|brico depot|gifi|zara|h m|kiabi|primark|sephora|nocibe|yves rocher|l oreal|loreal|lvmh|mcdonald s|mcdonalds|kfc|starbucks|sodexo|elior|accor|ibis|korian|orpea|shiva|amazon|la poste|chronopost|colissimo|dhl|ups|fedex|geodis|sncf|ratp|keolis|transdev|veolia|suez|engie|edf|enedis|grdf|totalenergies|orange|sfr|free|bouygues|vinci|eiffage|spie|equans|dalkia|thales|safran|airbus|dassault|alstom|renault|stellantis|peugeot|michelin|valeo|forvia|sanofi|danone|lactalis|bonduelle|capgemini|atos|sopra|accenture|alten|akka|google|microsoft|apple|ibm|sap|oracle|kpmg|deloitte|ey|pwc|mazars|fiducial|axa|maif|macif|matmut|allianz|generali|bnp|lcl|cic|adecco|manpower|randstad|synergy|proman|securitas|onet|samsic|atalian|derichebourg)$/;
+const employeurConnu = (x) => EMPLOYEURS.test(normTxt(x));
+/* Morceau « A - B » à côté d'un métier : connu, ou un nom propre ; après le métier, un mot seul inconnu reste douteux → vide */
+const employeurDevine = (x, apres) => employeurConnu(x) || ((!apres || String(x || "").trim().split(/\s+/).length > 1) && nomEmployeur(x));
 // « Carrefour - Vendeur » : devant un métier, seul un nom propre est un employeur (« Marketing digital » est un domaine)
 const DOMAINE = /^(marketing|digital|communication|commerce|commercial|vente|ventes|ressources|humaines|rh|comptabilite|finance|banque|assurance|informatique|it|data|web|developpement|production|maintenance|industrie|logistique|transport|restauration|cuisine|hotellerie|tourisme|batiment|btp|sante|social|enfance|animation|securite|proprete|nettoyage|qualite|achats?|paie|juridique|immobilier|administratif|secretariat|accueil|magasin|rayon|frais|grande|distribution|service|services|client|clients|relation|clientele|pole|emploi|offre|poste|recrutement|urgent|job|bts|but|bac|pro|hse|qhse|sav)$/;
 function nomEmployeur(x) {
@@ -6945,6 +6988,7 @@ function posteSocieteDuTexte(texte) {
   const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
   const i = L.findIndex((l) => l.length <= 100 && metier.test(l) && !/[.!?:]$/.test(l) && !/^(nous|vous|je |notre|votre|rejoign|en tant|poste|à propos|[àa] pourvoir)/i.test(l) && !/(^| )(recherch|recrut)/i.test(l));
   const soc = (x) => { const s = String(x || "").split(/\s*[·•|]\s*|\s+[-–—]\s+/)[0].trim();
+    if (employeurConnu(s)) return s;
     // « Saint-… » n'est refusé que si c'est une ville connue (« Saint-Maclou » est un employeur)
     return s.length <= 40 && s.split(" ").length <= 5 && !/[.!?:,\/]|\(\d/.test(s) && !metier.test(s) && !pasSociete(s) ? s : ""; };
   const contratSeul = /^(cdi|cdd|stage|alternance|apprentissage|int[ée]rim|mission d['’]int[ée]rim|freelance|job|emploi)( [ée]tudiant| saisonnier| \d+ mois)?$/i;
@@ -6952,9 +6996,10 @@ function posteSocieteDuTexte(texte) {
   if (i >= 0) {
     const m = L[i].match(/^(.*?)\s+(?:chez|@)\s+(.{2,40})$/i), p = L[i].split(/\s+[-–—|]\s+/);
     const contrat = !m && p.length > 1 && contratSeul.test(p[0]); // « Alternance - Comptable » : le contrat seul n'est pas le poste
-    const devant = !m && !contrat && p.length > 1 && !metier.test(p[0]) && metier.test(p[1]) && nomEmployeur(p[0]); // « Carrefour - Vendeur »
+    const devant = !m && !contrat && p.length > 1 && !metier.test(p[0]) && metier.test(p[1]) && employeurDevine(p[0]); // « Carrefour - Vendeur »
+    const derriere = () => { const s = String(p[1]).split(/\s*[·•|]\s*/)[0].trim(); return metier.test(p[0]) && !metier.test(s) && employeurDevine(s, true) ? s : ""; };
     poste = (m ? m[1] : contrat ? p[0] + " - " + p[1] : devant ? p[1] : p[0]).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
-    entreprise = m ? soc(m[2]) : contrat ? "" : devant ? p[0] : p.length > 1 ? soc(p[1]) : soc(L[i + 1]) || (i > 0 ? soc(L[i - 1]) : "");
+    entreprise = m ? soc(m[2]) : contrat ? "" : devant ? p[0] : p.length > 1 ? derriere() : soc(L[i + 1]) || (i > 0 ? soc(L[i - 1]) : "");
   }
   if (!entreprise) { const m = String(texte).match(/(?:^|\n)\s*(\p{Lu}[\p{L}\d&' .-]{1,30}?) (?:recrute|recherche)\b/u); if (m && !/^(nous|on|notre|l[ae]|elle|il)\b/i.test(m[1])) entreprise = soc(m[1]); }
   return { poste, entreprise };
@@ -7036,8 +7081,9 @@ function demandesVisibles() {
 }
 function renderPrep() {
   const list = demandesVisibles(), gardees = window.jobelloGardeesEnAttente?.() || [];
-  const html = gardees.map((g) => `<div class="prep-it en_attente"><span class="prep-txt"><b>${esc(g.offre.entreprise || g.offre.titre || "Offre partagée")}</b><span class="muted" style="font-size:.8125rem">${esc(g.offre.entreprise ? g.offre.titre || "" : g.offre.source || "")}</span><span class="prep-st">En attente : son dossier n'est pas encore préparé. Il reprendra tout seul au retour du réseau.</span></span>
-    <span class="row"><button type="button" class="small primary" data-gard="${esc(g.url)}">Réessayer</button><a class="small ghost" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener" style="font-size:.8125rem">Voir l'offre</a></span></div>`).join("") + list.map(prepItemHTML).join("");
+  const sansIA = !!(window.jobelloIA && !window.jobelloIA.ok());
+  const html = gardees.map((g) => `<div class="prep-it en_attente"><span class="prep-txt"><b>${esc(g.offre.entreprise || g.offre.titre || "Offre partagée")}</b><span class="muted" style="font-size:.8125rem">${esc(g.offre.entreprise ? g.offre.titre || "" : g.offre.source || "")}</span><span class="prep-st">${sansIA ? "Rien n'est préparé tant que tu n'acceptes pas Claude." : "En attente : son dossier n'est pas encore préparé. Il reprendra tout seul au retour du réseau."}</span></span>
+    <span class="row">${sansIA ? `<button type="button" class="small primary" data-gard-accepter>Accepter et préparer</button>` : `<button type="button" class="small primary" data-gard="${esc(g.url)}">Réessayer</button>`}<a class="small ghost" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener" style="font-size:.8125rem">Voir l'offre</a></span></div>`).join("") + list.map(prepItemHTML).join("");
   const enCours = list.filter((d) => d.statut !== "fait" && d.statut !== "erreur").length;
   [["#prep-panel", "#prep-list"], ["#prep-panel2", "#prep-list2"]].forEach(([p, l]) => { const P = $(p), L = $(l); if (!P || !L) return; P.hidden = !(list.length + gardees.length); L.innerHTML = html; });
   const m = $("#prep-meta"); if (m) m.textContent = gardees.length ? `${gardees.length} en attente` : enCours ? `${enCours} en cours` : "";
@@ -7799,7 +7845,11 @@ $("#overlay").addEventListener("click", async (e) => {
       const c = editing; if (apEnCours === c.id || (c.statut === "envoyee" && c.dateEnvoi)) return; apEnCours = c.id;
       const avant = { statut: c.statut, dateEnvoi: c.dateEnvoi, prochaineRelance: c.prochaineRelance, historique: c.historique };
       c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique = [...c.historique, { date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }];
-      try { if (await saveCand(c)) { toast("Envoyée. Je te rappelle de relancer dans 7 jours."); drawCandSum(); } else Object.assign(c, avant); } finally { apEnCours = null; } return; }
+      try { if (await saveCand(c)) { toastAnnuler("Envoyée. Je te rappelle de relancer dans 7 jours.", async () => {
+        const x = editing?.id === c.id ? editing : state.cands.find((y) => y.id === c.id); if (!x) return;
+        Object.assign(x, avant);
+        if (await saveCand(x)) { toast("Annulé : elle reste à envoyer."); if (editing?.id === c.id && sheetKind === "candsum") drawCandSum(); }
+      }); drawCandSum(); } else Object.assign(c, avant); } finally { apEnCours = null; } return; }
     if (act === "ap-notyet") { delete editing.claudeLe; if (await saveCand(editing)) { toast("D'accord, elle reste à envoyer."); drawCandSum(); } return; }
     if (act === "soc-ai") return aiSociete(t);
     if (act === "offre-ia") return aiOffre(t);
