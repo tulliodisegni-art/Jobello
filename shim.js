@@ -122,7 +122,7 @@
 
   /* ---------- Accord avant le premier envoi à Claude (App Store 5.1.2(i), RGPD) ----------
      Rien ne part vers Claude (Anthropic) sans un « J'accepte » : la question est posée une fois, au premier bouton Claude.
-     Révocable dans Réglages › Claude. Après un « Pas maintenant », on ne redemande pas avant 30 s (pas de boucle de questions). */
+     Révocable dans Réglages › Claude et vie privée. Après un « Pas maintenant », on ne redemande pas avant 30 s (pas de boucle de questions). */
   const iaYes = () => ls.get("iaOk", false) === true;
   const iaSet = (v) => { ls.set("iaOk", !!v); try { dispatchEvent(new Event("jobello-ia")); } catch (e) {} };
   let iaEnCours = null, iaNonJusqua = 0;
@@ -147,7 +147,7 @@
       d.innerHTML = `<div class="b"><h3 id="jb-ia-t">Utiliser Claude pour t'aider ?</h3>
         <p>Pour écrire tes lettres, adapter ton CV ou préparer tes entretiens, Jobolino envoie à <b>Claude</b> (Anthropic, États-Unis) ce dont il a besoin, ou à Gemini (Google) en secours si Claude ne répond pas :</p>
         <ul><li>ton CV et ta fiche (nom, coordonnées, parcours, diplômes, permis, pauses éventuelles) ;</li><li>l'offre visée, et tes notes ou contacts qui la concernent ;</li><li>les mails que tu colles et les captures d'écran que tu fais lire ;</li><li>le nom des entreprises de tes candidatures et offres, envoyé sans que tu touches rien, pour trouver leur logo.</li></ul>
-        <p>Rien ne part sans ton accord. Tu peux le retirer à tout moment dans Réglages › Claude. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p>
+        <p>Rien ne part sans ton accord. Tu peux le retirer à tout moment dans Réglages › Claude et vie privée. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p>
         <div class="r"><button type="button" class="no">Pas maintenant</button><button type="button" class="ok">J'accepte</button></div></div>`;
       const fin = (v) => { d.remove(); removeEventListener("keydown", esc); iaEnCours = null; if (v) iaSet(true); else iaNonJusqua = Date.now() + 30000; res(v); };
       const esc = (e) => { if (e.key === "Escape") fin(false); };
@@ -158,7 +158,7 @@
     });
     return iaEnCours;
   }
-  async function iaAccord() { if (!(await iaDemander())) throw { code: "ai_refused", message: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }; }
+  async function iaAccord() { if (!(await iaDemander())) throw { code: "ai_refused", message: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude et vie privée." }; }
   window.jobelloIA = { ok: iaYes, set: iaSet, demander: iaDemander };
 
   /* ---------- Claude par le serveur (16/12/2026) ----------
