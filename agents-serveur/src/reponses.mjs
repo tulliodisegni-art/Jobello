@@ -117,6 +117,8 @@ export function validerSeul(c, profil, cands, avant = null) {
   if (agentArrete(profil) || veilleDiscrete(profil) || candidatureFermee(c) || candidatureFermee(avant) || societeExclue(profil, c)) return false;
   // 25/12/2026 4e passe : un entretien seulement, d'un expéditeur que la candidature connaissait AVANT ce mail
   if (R.type !== "entretien" || !okMail(R.a) || relais(R.a) || !expediteurConnu(R.a, avant)) return false;
+  // 26/12/2026 : aucune date proposée par le recruteur (il demande les disponibilités) : jamais de créneau choisi à sa place
+  if (!R.dateProp) return false;
   // Jamais d'envoi tout seul vers une adresse qui n'est pas l'expéditeur réel du mail (adresse lue dans le texte, ou ancienne réponse)
   if (R.aSure !== true) return false;
   if (R.dateProp && (!/^\d{4}-\d{2}-\d{2}$/.test(R.dateProp) || Number.isNaN(Date.parse(R.dateProp)) || R.dateProp < today())) return false;

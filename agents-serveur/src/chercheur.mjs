@@ -33,8 +33,18 @@ const jours = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? null
 const villeNet = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
 /* Les villes où chercher : « Où tu cherches » (fiche.villeRecherche, jusqu'à 3) passe avant « Ta ville » */
 export function villesDe(profil) {
-  const cherchees = String(profil.fiche?.villeRecherche || "").split(/[,;\/]| ou /).map(villeNet).filter((v) => v.length > 1).slice(0, 3);
+  const cherchees = String(profil.fiche?.villeRecherche || "").split(/[,;\/]| ou | et /).map((v) => villeNet(v).replace(/^(autour|pr[èe]s|proche) (de |d['’])?/i, ""))
+    .filter((v) => v.length > 1 && !/^(les |ses )?(alentours|environs|p[ée]riph[ée]rie|banlieue)$/i.test(v)).slice(0, 3);
   return cherchees.length ? cherchees : [villeNet(String(profil.fiche?.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])].filter(Boolean);
+}
+// Région, département ou « Télétravail » écrit seul : pas une ville (« Gironde » serait pris pour Gironde-sur-Dropt)
+const PAS_UNE_COMMUNE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest|partout|gironde|isere|var|rhone|herault|savoie|haute[- ]savoie|vendee|dordogne|landes|gard|moselle|oise|somme|manche|drome|bretagne|normandie|occitanie|provence|paca|aquitaine|nouvelle[- ]aquitaine|auvergne|auvergne[- ]rhone[- ]alpes|rhone[- ]alpes|hauts[- ]de[- ]france|grand[- ]est|pays de la loire|centre[- ]val de loire|bourgogne|corse|alsace|lorraine|champagne|picardie|cote d'azur)$/;
+export const pasUneCommune = (v) => PAS_UNE_COMMUNE.test(String(v || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+/** Les villes de départ reconnues par `distance` ; liste vide : on ne filtre pas. */
+export async function villesConnues(villes, distance = distanceKm) {
+  const out = [];
+  for (const v of villes) if (!pasUneCommune(v) && (await distance(v, v)) != null) out.push(v);
+  return out;
 }
 // Distance à vol d'oiseau entre deux villes (centre des communes, geo.api.gouv.fr, gratuit et sans clé)
 const centres = new Map();
@@ -271,9 +281,10 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   // Distance maximum choisie par la personne (profil.conditions.rayonKm ; 0 = toute la France) : on écarte ce qui est trop loin
   const rayon = Math.max(0, +((profil.conditions || {}).rayonKm || 0) || 0);
   const departs = (profil.fiche || {}).villeRecherche ? villesDe(profil) : [(profil.fiche || {}).ville || profil.ville || ""].filter(Boolean);
-  if (rayon && departs.length) {
+  const connus = rayon ? await villesConnues(departs) : [];
+  if (rayon && connus.length) {
     const proches = [];
-    for (const o of offres) { const d = await Promise.all(departs.map((v) => distanceKm(v, o.ville))); if (d.some((x) => x == null || x <= rayon)) proches.push(o); }
+    for (const o of offres) { const d = await Promise.all(connus.map((v) => distanceKm(v, o.ville))); if (d.some((x) => x == null || x <= rayon)) proches.push(o); }
     offres.splice(0, offres.length, ...proches);
   }
   offres.splice(MAX_NOTES);

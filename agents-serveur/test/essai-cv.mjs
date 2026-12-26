@@ -82,6 +82,12 @@ for (const l of ["Responsable de magasin Nantes", "Chef de projet Bordeaux", "Ch
   const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
   assert.ok(r.split("\n").includes(l), l + "\n" + r);
 }
+// revérification 17 : après « de », un employeur, une école ou un sigle : la ligne est gardée
+for (const l of ["Employée de Carrefour", "Étudiant de l'ESSEC", "Agent de sécurité SSIAP", "Vendeuse de Créteil", "Ingénieur de Polytechnique"]) {
+  const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
+  assert.ok(r.split("\n").includes(l), l + "\n" + r); assert.ok(r.includes(T), l);
+}
+for (const l of ["Chef de projet", "CHEF DE PROJET", "Chargé de recrutement RH"]) assert.equal(tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).split("\n")[1], T, l);
 /* Majuscules : sigles gardés, un seul mot non touché */
 const casseTitre = new Function("state", bloc("const CV_SIGLES", "/* Qui je suis, en une") + "return casseTitre;")(state);
 for (const [a, b] of [["CHU DE NICE", "CHU de Nice"], ["CHARGÉE DE COMMUNICATION", "Chargée de communication"], ["AGENT SNCF", "Agent SNCF"], ["AIDE-SOIGNANTE EN EHPAD", "Aide-soignante en EHPAD"],

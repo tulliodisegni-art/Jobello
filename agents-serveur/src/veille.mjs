@@ -9,7 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, villesDe, _pourEssais } from "./chercheur.mjs";
+import { noterOffre, NOTEUR, choixDe, cleAppli, cvDeBase, texteProfil, tempsPleinSeul, distanceKm, villesDe, villesConnues, _pourEssais } from "./chercheur.mjs";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, creerServicePublic, hoteInterdit } from "./veille-sources.mjs";
 import { ouvrirCatalogueAuto } from "./catalogue-auto.mjs";
 
@@ -322,6 +322,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const cvBloc = ia ? { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } } : null;
   const sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const nouvelles = []; let notees = 0, essais = 0;
+  const departs = rayon ? await villesConnues(villes, distance) : []; // région, mot de trop : ignorés
   for (let o of candidates) {
     const claude = ia && budget.depense < budget.max; // relu à chaque offre : le budget peut s'épuiser en route
     if (claude && notees >= notesRestantes) break;
@@ -329,8 +330,8 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
     if (essais++ >= MAX_NOTES_JOUR * 2) break;
     if (o.detail) o = await completer(lire, o);
     const chez = villeOffre(o.ville);
-    if (rayon && villes.length && chez) {
-      const d = await Promise.all(villes.map((v) => distance(v, chez)));
+    if (rayon && departs.length && chez) {
+      const d = await Promise.all(departs.map((v) => distance(v, chez)));
       if (d.every((x) => x != null && x > rayon)) continue; // trop loin de toutes les villes cherchées
     }
     if (!claude) { if (o.score >= 50) nouvelles.push(o); continue; }

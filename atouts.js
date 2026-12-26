@@ -68,7 +68,7 @@
     // 25/12/2026 4e passe : en reconversion, pas de « assistante dentaire, 3 ans d'expérience » dans les messages
     const rc = typeof reconversion === "function" ? reconversion() : null;
     if (rc) return { reco: true, titre: recoPhrase(rc), ans: "", nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
-    const titre = String(p.titre || (p.postes || [])[0] || "").split(/\s*[·|,;]\s*/)[0].trim();
+    const brutT = String(p.titre || (p.postes || [])[0] || ""), titre = (window.jbPoste ? window.jbPoste.sur(brutT) : brutT).split(/\s*[·|,;]\s*/)[0].trim();
     const ans = (String(p.pitch || "").match(/(\d{1,2})\s*ans/) || [])[1] || (/moins d/i.test(f.experience || "") ? [] : String(f.experience || "").match(/(\d{1,2})/) || [])[1] || "";
     return { titre, ans, nom: capNom(p.nom), prenom: capNom(firstName(p.nom)) };
   };
@@ -314,7 +314,7 @@
   const MAXI = 200; // sans abonnement payant, LinkedIn limite la note d'invitation à 200 caractères
   function couper(t, max) { if (t.length <= max) return t; return t.slice(0, max - 1).replace(/\s+\S*$/, "") + "…"; }
   function messages(x) {
-    const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
+    const m = moi(), ent = societe(x) || "votre société", poste = posteCourt(window.jbPoste ? window.jbPoste.sur(x.poste || x.titre) : x.poste || x.titre).replace(/^[A-ZÉ](?=[a-zéèà])/, (c) => c.toLowerCase()) || "ce poste", fait = x.statut && x.statut !== "a_envoyer";
     const low = (t) => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
     const qui = [low(m.titre), m.ans && `${m.ans} an${m.ans > 1 ? "s" : ""} d'expérience`].filter(Boolean).join(", ");
     const jeSuis = qui ? `Je suis ${qui}.` : "";

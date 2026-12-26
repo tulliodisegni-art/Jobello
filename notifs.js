@@ -360,11 +360,18 @@
     if (heure) { const x = new Date(date + "T" + heure + ":00"); return { debut: utc(x), fin: utc(new Date(x.getTime() + 3600000)) }; }
     return { debut: date.replace(/-/g, ""), fin: addDays(date, 1).replace(/-/g, "") };
   };
+  // « Siège MAZARS » : la société est retirée du lieu sans tenir compte de la casse ni des accents
+  const sansSociete = (lieu, soc) => {
+    const l = String(lieu || "").normalize("NFC"), nu = (x) => Array.from(x, (ch) => ch.normalize("NFD")[0].toLowerCase()), L = Array.from(l), a = nu(l), b = nu(String(soc || "").normalize("NFC").trim());
+    if (!b.length) return l;
+    for (let i = 0; i + b.length <= a.length; i++) if (b.every((ch, k) => a[i + k] === ch)) { L.splice(i, b.length); a.splice(i, b.length); i--; }
+    return L.join("").replace(/\s{2,}/g, " ").replace(/^[\s,·-]+|[\s,·-]+$/g, "");
+  };
   const calInfo = (c) => {
     const discret = !!ls.get("notifDiscret", false); // « Mode discret » : un agenda se lit aussi au bureau
     const ty = typeOf(c), e = c.entreprise || "", date = c.dateEntretien, heure = heureCal(c.heureEntretien), lien = safeUrl(c.lienVisio);
     const T = visioNom(lien) === "Teams" ? teamsIds(c, lien) : null;
-    if (discret) return { date, heure, ...bornes(date, heure), discret, titre: "Rendez-vous", lien, lieu: lien || (e ? String(c.lieuEntretien || "").split(e).join("").replace(/^[\s,·-]+/, "") : c.lieuEntretien || ""),
+    if (discret) return { date, heure, ...bornes(date, heure), discret, titre: "Rendez-vous", lien, lieu: lien || sansSociete(c.lieuEntretien, e),
       notes: [lien && "Rejoindre la réunion : " + lien, T && T.id && "ID de réunion Teams : " + T.id, T && T.code && "Code secret : " + T.code].filter(Boolean).join("\n") };
     return { date, heure, ...bornes(date, heure), titre: `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`.trim(), lieu: lien || c.lieuEntretien || "", lien,
       notes: [c.poste && "Poste : " + c.poste, e && "Société : " + e, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, lien && "Rejoindre la réunion : " + lien,

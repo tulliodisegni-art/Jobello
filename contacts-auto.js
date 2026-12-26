@@ -86,6 +86,7 @@
       cur.role = cur.role || (x.role || "").trim(); cur.email = cur.email || email; cur.telephone = cur.telephone || tel; cur.civ = cur.civ || x.civ || "";
       if (quand && (!cur.quand || quand > cur.quand)) { cur.quand = quand; cur.quoi = quoi || cur.quoi; }
       if (src === "entretien" || (src === "mail" && cur.src === "fiche")) cur.src = src;
+      if (src === "manque") cur.manque = true;
       if (src === "entretien" && quand && quand >= today) cur.avenir = true;
       trouves.set(k, cur);
     };
@@ -96,6 +97,7 @@
       const ents = [c.avecQui ? { date: c.dateEntretien, t: c.avecQui, type: c.typeEntretien } : null,
         ...(c.entretiens || []).map((e) => { const a = String(e.notes || "").match(/^Avec (.+)$/m); return a ? { date: e.date, t: a[1], type: e.type } : null; })].filter(Boolean);
       for (const h of c.historique || []) { const a = String(h.texte || "").match(/^(Appel|Entretien[^,]*?) le .+? avec (.+)$/); if (a) ents.push({ date: h.date, t: a[2], type: a[1] }); }
+      for (const h of c.historique || []) { const a = String(h.texte || "").match(/^Appel manqué le .+? avec (.+)$/); if (a) for (const x of plusieurs(a[1], c.entreprise)) ajoute(c, { ...x.p, tel: x.tel, email: x.email }, "manque", h.date || "", "manque"); }
       for (const e of ents) for (const x of plusieurs(e.t, c.entreprise)) ajoute(c, { ...x.p, tel: x.tel, email: x.email }, "entretien", e.date || "", /t[ée]l[ée]phone|^appel/i.test(e.type || "") ? "appel" : "entretien");
       if (c.contact) for (const x of plusieurs(c.contact, c.entreprise)) ajoute(c, { ...x.p, tel: x.tel, email: x.email }, "fiche", "", "");
     }
@@ -112,12 +114,13 @@
         continue;
       }
       if (vus.has(f.cle)) continue; // ajouté puis supprimé à la main : on ne le remet pas
-      const depuis = f.quoi === "appel" ? "Ajouté automatiquement : appel" : f.quoi === "entretien" ? "Ajouté automatiquement : entretien" : f.quoi === "mail" ? "Ajouté automatiquement : mail reçu" : "Ajouté automatiquement depuis la candidature";
+      const rappel = f.manque && !f.avenir && f.src !== "entretien"; // appel manqué, jamais eu au téléphone : à rappeler
+      const depuis = rappel ? "Ajouté automatiquement : appel manqué" : f.quoi === "appel" ? "Ajouté automatiquement : appel" : f.quoi === "entretien" ? "Ajouté automatiquement : entretien" : f.quoi === "mail" ? "Ajouté automatiquement : mail reçu" : "Ajouté automatiquement depuis la candidature";
       creer.push({ cle: f.cle, data: {
         nom: f.nom, entreprise: f.entreprise, ...(f.entreprise || !f.candidature ? {} : { candId: f.candidature }), role: f.role, type: typeDe(f.role, f.src), priorite: "normale",
-        etape: f.avenir ? "rdv" : "repondu", telephone: f.telephone, email: f.email, linkedin: "",
-        canal: f.quoi === "appel" ? "Téléphone" : f.quoi === "entretien" ? "Entretien" : f.quoi === "mail" || f.email ? "E-mail" : "Candidature",
-        prochaineAction: "", dernierEchange: f.quand && f.quand <= today ? f.quand : today, notes: f.src === "entretien" && f.quand ? (f.quoi === "appel" ? "Appel" : "Entretien") + (f.avenir ? " prévu" : "") + " le " + f.quand.split("-").reverse().join("/") : "", candidature: f.candidature, auto: true,
+        etape: f.avenir ? "rdv" : rappel ? "a_rappeler" : "repondu", telephone: f.telephone, email: f.email, linkedin: "",
+        canal: f.quoi === "appel" || rappel ? "Téléphone" : f.quoi === "entretien" ? "Entretien" : f.quoi === "mail" || f.email ? "E-mail" : "Candidature",
+        prochaineAction: rappel ? today : "", dernierEchange: f.quand && f.quand <= today ? f.quand : today, notes: f.src === "entretien" && f.quand ? (f.quoi === "appel" ? "Appel" : "Entretien") + (f.avenir ? " prévu" : "") + " le " + f.quand.split("-").reverse().join("/") : "", candidature: f.candidature, auto: true,
         historique: [{ date: f.quand && f.quand <= today ? f.quand : today, texte: depuis + (f.entreprise ? " (" + f.entreprise + ")" : "") }]
       } });
       cles.push(f.cle);

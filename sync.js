@@ -108,8 +108,12 @@
     if (!sessionOk) { verifier(true); const e = new Error("Ton carnet se met à jour : réessaie dans quelques secondes."); e.copie = true; throw e; }
     // session confirmée : on relit tout de suite ce qui vient de la copie. Relu : l'écran se met à jour et la fois suivante passe.
     // Relecture impossible : message réseau habituel (jamais un blocage qui dure).
+    const lus = [vieux.has(kd) && "d:" + path, vieux.has(kl) && "l:" + col].filter(Boolean), texte = async (k) => JSON.stringify((await copie.get(k))?.v ?? null);
+    const avant = await Promise.all(lus.map(texte));
     try { if (vieux.has(kd)) await remote.get(path); if (vieux.has(kl)) await remote.list(col); } catch (e) { throw new Error("hors ligne"); }
     if (vieux.has(kl) || vieux.has(kd)) throw new Error("hors ligne");
+    // rien n'a changé ailleurs depuis la copie affichée : l'enregistrement passe du premier coup
+    if ((await Promise.all(lus.map(texte))).every((v, i) => v === avant[i])) return;
     setTimeout(() => window.jobelloRefresh && window.jobelloRefresh(), 0);
     const e = new Error("Ton carnet vient d'être mis à jour : vérifie et enregistre à nouveau."); e.copie = true; throw e;
   }
@@ -783,8 +787,18 @@
     // 25/12/2026 (4e passe) : fenêtre Partager : on ne se reconnecte pas ici, l'appli le fait ; le lien est gardé à la fermeture
     if (window.JB_FENETRE) { ov(`<img src="icons/icon-192.png" alt=""><h1>Ouvre Jobolino pour te reconnecter</h1><p>Ferme cette fenêtre : le lien est gardé, Jobolino te le proposera.</p>`).classList.add("jb-deco"); return; }
     const d = ov(`<img src="icons/icon-192.png" alt=""><h1>Déconnecté</h1><p>Tu as été déconnecté (session fermée sur un autre appareil ou expirée). Reconnecte-toi pour continuer.</p>
-      <button id="jb-relog">Me reconnecter</button>`);
+      <button id="jb-relog">Me reconnecter</button><button class="ghost" id="jb-effacer" style="font-size:.8125rem;opacity:.8">Effacer les données de cet appareil</button>`);
     d.classList.add("jb-deco");
+    // compte supprimé ailleurs, téléphone prêté ou vendu : la personne décide, jamais tout seul
+    $(d, "#jb-effacer").onclick = async (e) => {
+      if (!window.confirm("Effacer de cet appareil ta copie du carnet et tes réglages ? Ce qui est enregistré sur ton compte n'est pas touché.")) return;
+      e.target.disabled = true; voulu = true;
+      await couperNotifs();
+      try { await delai(sb.auth.signOut({ scope: "local" }), 5000); } catch (x) {}
+      await nettoyerAppareil();
+      try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); } catch (x) {}
+      location.reload();
+    };
     // reconnexion déjà faite dans un autre onglet : on recharge seulement, sans effacer la nouvelle session
     $(d, "#jb-relog").onclick = (e) => { e.target.disabled = true; if (sessionGardee()) return location.reload(); oublierCompte(); };
   }

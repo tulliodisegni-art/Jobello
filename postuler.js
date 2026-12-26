@@ -268,6 +268,7 @@
   const ecrireGardees = (f) => queue(async () => {
     const cur = (await relireListe(GK)) || {}, L = fraiches(cur.liste); f(L);
     gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
+    setTimeout(majAttente, 0);
     if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(window.jobelloTriGardees(L).non);
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
   });
@@ -439,7 +440,7 @@
     if (!(state.sample && state.sample.json)) return;
     if (manuel !== true && (sansAccord() || (await arretee()))) {
       const avant = gardeesEnAttente(), cur = await reread(GK);
-      if (cur) { gardDoc = cur; fraiches(cur.liste).forEach((g) => { if (aFaire(g)) enPrep.add(g.url); }); if (gardeesEnAttente() !== avant) drawPanel(); }
+      if (cur) { gardDoc = cur; fraiches(cur.liste).forEach((g) => { if (aFaire(g)) enPrep.add(g.url); }); if (gardeesEnAttente() !== avant) drawPanel(); majAttente(); }
       return;
     }
     if (manuel === true && sansAccord()) {
@@ -477,10 +478,10 @@
           await ecrireGardees((L2) => L2.forEach((x) => { if (aFaire(x)) { x.abandon = "arret"; delete x.prend; enPrep.delete(x.url); } }));
           break;
         }
-        await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + 1; delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
+        await majGardee(g.url, (x) => { x.essais = (x.essais || 0) + (navigator.onLine === false ? 0 : 1); delete x.prend; if (x.essais >= 3) { x.abandon = "erreur"; enPrep.delete(x.url); } });
         break; // erreur : nouvel essai au prochain retour dans l'appli (3 essais au plus)
       }
-    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect();
+    } catch {} finally { reprend = false; ecrit = ""; if (manuel === true) drawPanel(); majDirect(); majAttente();
       setTimeout(majDirect, 16e3); } // la ligne « en préparation » reste 15 s après le dossier : « Mes agents » est redessiné ensuite
   }
   window.jobelloReprendreGardees = reprendreGardees;
@@ -501,7 +502,7 @@
       try {
         await majGardee(url, (x) => {
           delete x.prend;
-          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur") x.essais = (x.essais || 0) + 1;
+          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
         });
       } catch {}
       if (c || r === "annule") enPrep.delete(url);
@@ -523,6 +524,21 @@
     toast(`${offres.length} dossier${offres.length > 1 ? "s" : ""} à préparer : Claude les écrit un par un tant que Jobolino reste ouvert.`);
     reprendreGardees(true); // touché par la personne : aussi quand l'agent est arrêté
   };
+  /* 26/12/2026 : préparation coupée (réseau…) : l'offre reste visible « en attente », avec « Réessayer » */
+  window.jobelloGardeesEnAttente = () => {
+    if (!ready() || (typeof sansCle === "function" && sansCle())) return [];
+    return fraiches(gardDoc && gardDoc.liste).filter((g) => g.offre && !g.cand && (aFaire(g) || g.abandon === "erreur") && g.url !== ecrit && !prepBusy && !enTri(g.url) && !enPause(g.url) && !state.cands.some((c) => c.lien === g.url));
+  };
+  const majAttente = () => { try { renderPrep(); } catch {} };
+  window.jobelloReessayer = async (url) => {
+    if (navigator.onLine === false) return toast("Pas de réseau : je reprendrai dès qu'il revient.");
+    try { await ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) { delete g.abandon; delete g.prend; g.essais = 0; } }); } catch (e) { return toast(refusEcriture(e)); }
+    const g = fraiches(gardDoc && gardDoc.liste).find((x) => x.url === url);
+    if (g && g.offre && !offerByUrl(url)) lastOffers.push({ ...g.offre, url });
+    return offerByUrl(url) ? preparerNotee(url, document.createElement("button")).finally(majAttente) : toast("Offre introuvable : partage-la à nouveau.");
+  };
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-gard]"); if (b) { b.disabled = true; window.jobelloReessayer(b.dataset.gard); } });
+  addEventListener("online", () => setTimeout(() => reprendreGardees().then(majAttente, majAttente), 2000));
   window.jobelloPreparerPartage = { noter: noterGardees, preparer: preparerNotee, demander: (o) => demanderDossier(o) };
   function closeDeck() {
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
@@ -1211,6 +1227,8 @@
       if (m) return { titre: BAVARD.test(m[1]) ? "" : net(m[1]).slice(0, 140), entreprise: net(m[2].split(/\s+[|\-–—(]\s*|\s*[,!?]/)[0].replace(/\s+(à|a|en)\s+[A-ZÉÎ].*$/, "")) };
       if (BAVARD.test(l) || /[?!]/.test(l)) continue;
       const p = l.split(/\s+[|\-–—]\s+/).map(net).filter(Boolean);
+      // « Electricien en alternance - SPIE - Grenoble (38) » : le lieu à la fin n'est ni le poste ni la société
+      if (p.length === 3 && (/\(\d{2,3}\)$|^\d{5}\b/.test(p[2]) || LIEU.test(p[2])) && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1], ville: p[2] };
       if (p.length === 2 && !LIEU.test(p[1]) && p[1].length <= 40) return { titre: p[0], entreprise: p[1] };
       return { titre: l.slice(0, 140), entreprise: "" };
     }
@@ -1278,7 +1296,7 @@
     if (dup) { fait(); toast("Cette offre est déjà dans ton suivi : je l'ouvre."); try { openCand(dup.id); } catch {} return; }
     let hote = ""; try { hote = new URL(url).hostname.replace(/^www\./, ""); } catch {}
     const connue = typeof offerByUrl === "function" && offerByUrl(url);
-    const o = connue || { url, ...lirePartage(reste), contact: contactPartage(reste), ville: "", source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
+    const o = connue || { url, ville: "", ...lirePartage(reste), contact: contactPartage(reste), source: hote || "Partage", description: reste.slice(0, 4000), partage: true };
     const douteux = !connue && pasUneOffre(url);
     // 2e passe du 23/12/2026 : un lien peut venir d'un message piégé. Rien ne part sans un « oui » de la personne,
     // qui voit l'adresse exacte du site.

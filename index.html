@@ -526,7 +526,7 @@ body:has(#overlay:not([hidden])) :is(#live.done, #jb-dispo.jb-pret) { display: n
 .cavatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 600; font-size: 0.8rem; }
 .item.contact { grid-template-columns: 34px 1fr auto; }
 .et-a_contacter { --st: var(--s-todo); --st-t: var(--t-todo); } .et-invitation { --st: var(--s-sent); --st-t: var(--t-sent); } .et-connecte { --st: #3a8fa0; --st-t: color-mix(in srgb, #3a8fa0 65%, var(--fg)); } .et-message { --st: var(--s-sent); --st-t: var(--t-sent); }
-.et-relance { --st: var(--s-follow); --st-t: var(--t-follow); } .et-repondu { --st: var(--s-offer); --st-t: var(--t-offer); } .et-rdv { --st: var(--s-interview); --st-t: var(--t-interview); } .et-sans_suite { --st: var(--s-dropped); --st-t: var(--t-dropped); }
+.et-relance, .et-a_rappeler { --st: var(--s-follow); --st-t: var(--t-follow); } .et-repondu { --st: var(--s-offer); --st-t: var(--t-offer); } .et-rdv { --st: var(--s-interview); --st-t: var(--t-interview); } .et-sans_suite { --st: var(--s-dropped); --st-t: var(--t-dropped); }
 .cible-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .cible { background: var(--surface-2); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cible .n { font-weight: 600; overflow-wrap: anywhere; }
@@ -1551,13 +1551,15 @@ function homeTasks() {
     if (tenuParAgent(c)) return; // les agents s'en occupent (ou elle est en pause) : suivie dans « Mes agents » (postuler.js)
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: soc ? `Candidature ${soc} : elle est partie ?` : "Candidature à l'offre partagée : elle est partie ?", s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
     if (c.statut === "a_envoyer" && sansPresta() && modeOf(c) === "prestataire") return; // offres de prestataires refusées dans le profil : on ne les propose plus
-    if (c.statut === "a_envoyer" && c.decision !== "stop") return T.push({ ...base, p: 3, k: "send", t: soc ? `Postuler chez ${soc}` : "Postuler à l'offre partagée", ...(c.annonceNonLue ? { s: "Annonce non lue : colle son texte avant d'envoyer" } : {}), w: [c.analyse ? `${c.analyse.score} %` : "", sousMin(c) ? "sous ton minimum" : ""].filter(Boolean).join(" · "), score: c.analyse?.score ?? 50, bas: sousMin(c), presta: modeOf(c) === "prestataire" });
+    if (c.statut === "a_envoyer" && c.decision !== "stop") return T.push({ ...base, p: 3, k: "send", t: soc ? `Postuler chez ${soc}` : "Postuler à l'offre partagée", ...(c.annonceNonLue ? { s: [!soc && (c.poste || c.source), "Annonce non lue : colle son texte avant d'envoyer"].filter(Boolean).join(" · ") } : !soc && !c.poste && c.source ? { s: "Offre de " + c.source } : {}), w: [c.analyse ? `${c.analyse.score} %` : "", sousMin(c) ? "sous ton minimum" : ""].filter(Boolean).join(" · "), score: c.analyse?.score ?? 50, bas: sousMin(c), presta: modeOf(c) === "prestataire" });
     // 24/12/2026 (Tullio) : « Trouver un contact » n'est plus une tâche à faire, juste une suggestion facultative dans la fiche (tiroir Échanges et relances)
   });
   // entreprise exclue : ni « Postuler », ni « Relancer », ni mail à envoyer
   for (let i = T.length - 1; i >= 0; i--) if (T[i].c && ["val", "rel", "send", "merci", "agent"].includes(T[i].k) && exclu(T[i].c)) T.splice(i, 1);
   const net = state.contacts.filter((p) => contactDue(p) && !exclu(p));
   if (net.length) T.push({ p: 4, k: "net", t: `${net.length} message${net.length > 1 ? "s" : ""} LinkedIn à envoyer`, s: `${sentToday()} / ${LI_LIMIT} envoyés aujourd'hui`, href: "#contacts" });
+  // deux offres partagées sans société : jamais deux lignes identiques
+  const vus = {}; T.filter((t) => t.k === "send" && t.c && !t.c.entreprise).forEach((t, _, L) => { const cle = t.s || ""; if (L.filter((x) => (x.s || "") === cle).length > 1) t.t += ` (${(vus[cle] = (vus[cle] || 0) + 1)})`; });
   return T.sort((a, b) => a.p - b.p || (b.n || 0) - (a.n || 0) || (a.bas || 0) - (b.bas || 0) || (a.presta || 0) - (b.presta || 0) || (b.score || 0) - (a.score || 0));
 }
 /* Accueil : « À venir » = entretiens fixés des jours suivants (14 j), au-dessus de « À faire » */
@@ -1898,7 +1900,7 @@ function renderRappels(ev) {
 }
 
 /* ---------- Rendu : contacts / réseau LinkedIn ---------- */
-const ETAPES = [["a_contacter", "À contacter"], ["invitation", "Invitation envoyée"], ["connecte", "Connecté"], ["message", "Message envoyé"], ["relance", "Relancé"], ["repondu", "A répondu"], ["rdv", "Échange prévu"], ["sans_suite", "Ne répondra pas"]];
+const ETAPES = [["a_contacter", "À contacter"], ["invitation", "Invitation envoyée"], ["connecte", "Connecté"], ["message", "Message envoyé"], ["relance", "Relancé"], ["a_rappeler", "À rappeler"], ["repondu", "A répondu"], ["rdv", "Échange prévu"], ["sans_suite", "Ne répondra pas"]];
 const ELABEL = Object.fromEntries(ETAPES);
 const FINAL = ["repondu", "rdv", "sans_suite"];
 const PTYPES = ["Recruteur / RH", "Manager / responsable d'équipe", "Ingénieur en poste", "Cabinet de recrutement", "Ancien collègue", "Ancien de mon école", "Autre"];
@@ -1966,7 +1968,7 @@ function derniereNouvelle(c) {
   return d.pop() || "";
 }
 const sansNouvellesJ = (c) => {
-  if (!ACTIVE.includes(c.statut) || c.decision === "stop" || c.offre || c.dateEntretien > todayISO()) return 0;
+  if (!ACTIVE.includes(c.statut) || c.decision === "stop" || c.offre?.date || c.dateEntretien > todayISO()) return 0;
   const d = derniereNouvelle(c); return d ? daysBetween(d, todayISO()) : 0;
 };
 const refusAutoDu = (c) => sansNouvellesJ(c) >= REFUS_AUTO_J;
@@ -2008,13 +2010,13 @@ const LI_LIMIT = 20;
 const LI_SENT_RE = /^(Invitation LinkedIn envoyée|Message LinkedIn envoyé|Relance envoyée)$/;
 const sentToday = () => state.contacts.reduce((n, p) => n + (p.historique || []).filter((h) => h.date === todayISO() && LI_SENT_RE.test(h.texte)).length, 0);
 // « M. Robert » : « Robert », jamais « M. »
-const firstName = (n) => String(n || "").trim().replace(/^((m|mr|mme|mlle|dr|me)\.?|monsieur|madame|mademoiselle|docteur)(\s+|$)/i, "").split(/\s+/)[0] || "";
+const firstName = (n) => String(n || "").trim().replace(/^((m|mr|mme|mlle|dr|me)\.?|monsieur|madame|mademoiselle|docteur)(\s+|$)/i, "").split(/\s+/)[0].replace(/(^|-)\p{Ll}/gu, (x) => x.toUpperCase()) || "";
 // bouton « Appeler » quand le texte contient un numéro (français ou international)
 const numeroDans = (s) => { const m = String(s || "").match(/(?:\+|\b00)[1-9][\d\s.()\-]{6,18}\d|\b0[1-9](?:[\s.\-]?\d{2}){4}\b/); return m ? m[0].replace(/\(0\)/, "").replace(/[^\d+]/g, "") : ""; };
 const appelerBtn = (s) => numeroDans(s) ? `<a class="btn small" href="tel:${numeroDans(s)}" style="align-self:flex-start">Appeler</a>` : "";
 function nextActionLabel(p) {
   const n = p.nom || "ce contact";
-  return ({ a_contacter: `Inviter ${n}`, invitation: `Vérifier si ${n} a accepté`, connecte: `Écrire à ${n}`, message: `Relancer ${n}`, relance: `Relancer ${n} une dernière fois`, repondu: `Répondre à ${n}`, rdv: `Échange avec ${n}` })[p.etape || "a_contacter"] || n;
+  return ({ a_contacter: `Inviter ${n}`, invitation: `Vérifier si ${n} a accepté`, connecte: `Écrire à ${n}`, message: `Relancer ${n}`, relance: `Relancer ${n} une dernière fois`, repondu: `Répondre à ${n}`, a_rappeler: `Rappeler ${n}`, rdv: `Échange avec ${n}` })[p.etape || "a_contacter"] || n;
 }
 const liPeople = (q) => `https://www.linkedin.com/search/results/people/?keywords=${enc(q)}`;
 let cq = "", cfilter = "tous", cgroup = "etape", cibq = "";
@@ -2073,7 +2075,7 @@ function casseTitre(s) {
   return t.replace(/[\p{L}\d]+/gu, (m) => sigle(m) ? m : m.toLowerCase()).replace(CV_GRANDES, (x, a, v) => a + v.charAt(0).toUpperCase() + v.slice(1)).replace(/\p{Ll}/u, (c, i, tout) => /^\p{Lu}/u.test(tout) ? c : c.toUpperCase());
 }
 /* Qui je suis, en une demi-phrase, pour une invitation LinkedIn (profil/main.accroche, sinon le métier de la fiche) */
-const accroche = () => { const pr = state.profil || {}; const a = String(pr.accroche || "").trim(); if (a) return a; const rc = reconversion(); if (rc) return recoPhrase(rc); const m = casseTitre(String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim()); return m ? m.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) : "en recherche d'un nouveau poste"; };
+const accroche = () => { const pr0 = state.profil || {}, pr = { ...pr0, titre: posteSur(pr0.titre), fiche: { ...pr0.fiche, titre: posteSur(pr0.fiche?.titre) } }; const a = String(pr.accroche || "").trim(); if (a) return a; const rc = reconversion(); if (rc) return recoPhrase(rc); const m = casseTitre(String(pr.titre || pr.fiche?.titre || "").split(/[·,(]/)[0].trim()); return m ? m.replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase()) : "en recherche d'un nouveau poste"; };
 /* Prénom probablement féminin (Sandra, Claire, Sophie…), pour accorder « sollicitée » */
 // 25/12/2026 4e passe : sans accents, « Chloé », « Zoé », « Inès », « Manon », « Sarah » passaient au masculin
 const PRENOMS_F = /^(chloe|zoe|ines|manon|sarah|sara|marion|ninon|lison|suzon|agnes|judith|edith|elisabeth|ruth|myriam|miriam|maryam|nour|fatou|ambre|agathe|marthe|flore|rose|charlotte|carole|nicole|cecile|pascale|odile|lucile|mathilde|clotilde|brigitte|colette|clemence|florence|laurence|constance|hortense|blanche|solange|nadege|edwige|megane|morgane|oriane|ariane|diane|josiane|viviane|christiane|salome|rachel|maud|gaelle|armelle|muriel|axelle|eve|victoire|garance|nawel|lou|jade|maelle|joelle|noelle)$/;
@@ -2134,6 +2136,7 @@ function drawContact() {
     message: [["replied", "Il/elle a répondu", "primary"], ["sent-relance", "J'ai relancé", ""]],
     relance: [["replied", "Il/elle a répondu", "primary"], ["sent-relance", "J'ai relancé à nouveau", ""]],
     repondu: [["rdv", "Un échange est prévu", "primary"]],
+    a_rappeler: [["replied", "Je l'ai eu au téléphone", "primary"]],
     rdv: [["done-rdv", "Échange fait", "primary"]],
     sans_suite: [["reopen", "Reprendre le contact", ""]]
   }[et] || [];
@@ -2997,6 +3000,7 @@ thanksText = ((f) => (...a) => accordeMoi(f(...a)))(thanksText);
 negoText = ((f) => (...a) => accordeMoi(f(...a)))(negoText);
 liTemplates = ((f) => (...a) => { const r = f(...a); if (r && typeof r === "object") for (const k of Object.keys(r)) r[k] = accordeMoi(r[k]); return r; })(liTemplates);
 function relanceText(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   if (relLang(c) === "en") return relanceTextEn(c);
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
@@ -3040,6 +3044,7 @@ function salutEn(c) {
   return c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Hello,";
 }
 function relanceTextEn(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   const salut = salutEn(c), sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
   const poste = posteNet(c) || "engineering", at = c.entreprise ? " at " + c.entreprise : "", ref = c.refOffre ? ` (ref. ${c.refOffre})` : "";
   const quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
@@ -3328,6 +3333,7 @@ function setStatut(s, f = editing) {
   if (s === "envoyee" && !f.dateEnvoi) f.dateEnvoi = todayISO();
   if (ACTIVE.includes(s) && !f.prochaineRelance) f.prochaineRelance = addDays(f.dateEnvoi || todayISO(), 7);
   if (["entretien", "offre", "refus"].includes(s) && !f.dateReponse) f.dateReponse = todayISO();
+  if (f.statut === "offre" && s !== "offre" && f.offre) { const { date, ...reste } = f.offre; f.offre = Object.keys(reste).length ? reste : null; }
   if (s === "offre" && !f.offre?.date) f.offre = { ...(f.offre || {}), date: todayISO() }; // le « Tu as accepté ? » attend 7 jours
   f.statut = s;
 }
@@ -3571,7 +3577,8 @@ function editDoc(id, type) {
     <div class="field"><div class="row between"><label for="d-contenu">Texte</label><button type="button" class="small" data-act="copy-doc">Copier le texte</button></div>
       <textarea id="d-contenu" class="doc-text" placeholder="Colle ou écris ici le texte de ton ${editing.type === "cv" ? "CV" : "courrier"}.">${esc(editing.contenu)}</textarea>
       <span class="muted" style="font-size:.8125rem">Corrige directement le texte. En enregistrant, je refais un PDF propre et mis en page${editing.assetId && !editing.pdfGenere ? " ; ton PDF d'origine reste disponible" : ""}. Les titres de rubrique en MAJUSCULES deviennent des titres.</span></div>
-    <div class="ai-box" id="ai-doc"><span class="lbl" style="font-weight:600">Améliorer avec Claude</span>
+    ${editing.type === "lettre" && !String(editing.contenu || "").trim() ? `<p class="muted" id="lettre-explique" style="margin:0;font-size:.875rem">La lettre de motivation est un court texte qui part avec ton CV : pourquoi ce poste t'intéresse et ce que tu sais faire. Pas d'idée ? Touche « Proposer une version » : Claude en écrit un premier jet d'après ta fiche, que tu corriges.</p>` : ""}
+    <div class="ai-box" id="ai-doc"><span class="lbl" style="font-weight:600">${editing.type === "lettre" && !String(editing.contenu || "").trim() ? "Écrire avec Claude" : "Améliorer avec Claude"}</span>
       <div class="row"><input id="ai-instr" placeholder="ex. plus court, ton plus direct, insister sur les essais" style="flex:1 1 220px"><button type="button" class="small" data-act="ai-doc">Proposer une version</button></div>
       <div id="ai-doc-out" hidden></div></div>
     ${used.length ? `<div class="field"><span class="lbl">Utilisé pour</span><div class="tags">${used.map((c) => `<button type="button" class="small" data-open="${esc(c.id)}">${esc(c.entreprise || c.poste)}</button>`).join("")}</div></div>` : ""}
@@ -3657,6 +3664,8 @@ function lireProfil() {
 /* ---------- Claude : lettres ---------- */
 let aiCtl = null;
 function aiError(e) {
+  // coupure pendant la lecture ou la rédaction
+  if (e?.code !== "cancelled" && (navigator.onLine === false || /failed to fetch|load failed|networkerror|network request failed/i.test(e?.message || ""))) return "Connexion perdue, réessaie.";
   return ({ not_granted: window.jobelloStore ? (proprio() ? "Ce bouton a besoin d'une clé Anthropic (payante), que tu n'as pas mise : demande-le plutôt à Claude dans ton projet Jobello." : "Claude n'est pas disponible pour le moment. Réessaie dans un instant.") : "Tu n'as pas autorisé l'appli à utiliser Claude. Tu peux le réactiver dans le menu Autorisations de l'appli.", rate_limited: "Trop de demandes pour le moment. Réessaie un peu plus tard.",
     cancelled: "Demande annulée.", remplace: "Demande remplacée par la nouvelle.", session_expired: proprio() ? "Demande-le à Claude dans ton projet Jobello." : "Ta session a expiré : ferme et rouvre Jobolino, puis réessaie.", sampling_disabled: "Claude n'est pas disponible pour ce compte.", refused: "Claude n'a pas pu traiter cette demande. Reformule-la.", ai_refused: "Rien n'a été envoyé à Claude. Tu peux l'autoriser dans Réglages › Claude." }[e?.code]) || "La rédaction a été interrompue. Réessaie.";
 }
@@ -3811,7 +3820,7 @@ function cvEstMetier(t) {
   if ([p.titre, ...(p.postes || [])].some((m) => m && cvMots(m) === cvMots(x))) return true;
   const ville = cvMots(String(p.fiche?.ville || p.mobilite || p.ville || "").replace(/\(.*?\)/g, ""));
   if (ville && (" " + cvMots(x) + " ").includes(" " + ville + " ")) return false;
-  return CV_INTITULE.test(x) && !CV_PAS_METIER.test(x) && !cvNomPropre(x);
+  return CV_INTITULE.test(x) && !CV_PAS_METIER.test(x) && !cvNomPropre(x) && !cvEmployeur(x);
 }
 /* La ligne entière doit être un intitulé : un métier, au plus suivi d'un complément connu. « Vendeuse Nantes » n'en est pas un */
 const CV_SUITES = "de direction|de communication|de gestion|de vie( scolaire)?|de caisse|de rayon|de production|de cuisine|de chantier|de maintenance|de ménage|de s[ée]curit[ée]|de client[èe]le|d['’]accueil|d['’]entretien|[àa] domicile|en pharmacie|en communication|social(e)?|commercial(e)?|administrati(f|ve)|comptable|polyvalente?|maternel(le)?|dentaire|full[- ]?stack|front[- ]?end|back[- ]?end|logistique|juridique|m[ée]dicale?|marketing|web|informatique|digitale?|RH|ing[ée]nieure?|-soignante?";
@@ -3822,6 +3831,14 @@ const CV_INTITULE = new RegExp("^((office|sales|marketing) )?(" + CV_METIERS + "
 const CV_PAS_METIER = /(^|[^\p{L}])(paris|marseille|lyon|toulouse|nice|nantes|montpellier|strasbourg|bordeaux|lille|rennes|reims|toulon|grenoble|dijon|angers|n[îi]mes|brest|limoges|amiens|metz|besan[çc]on|orl[ée]ans|rouen|caen|nancy|avignon|poitiers|la rochelle|le havre|le mans|saint-[\p{L}-]+|[\p{L}]+-(sur|sous|en|l[èe]s)-[\p{L}-]+|vl|pl|spl|caces|permis|disponible|imm[ée]diatement|mobile|mobilit[ée]|v[ée]hicul[ée]e?|recherche|cherche|cdi|cdd|ans|exp[ée]rience)(?![\p{L}])/iu;
 // « de magasin Nantes » : un nom propre après un mot en minuscules est un lieu ou une enseigne
 const cvNomPropre = (x) => { const w = x.split(/\s+/), d = w[w.length - 1], a = w[w.length - 2] || ""; return /^\p{Lu}\p{Ll}/u.test(d) && /^\p{Ll}/u.test(a) && !/^(de|du|des|en|la|d['’])$/i.test(a); };
+/* « Employée de Carrefour », « Étudiant de l'ESSEC », « Agent de sécurité SSIAP » : après « de », un mot à majuscule ou un
+   sigle qui n'est pas un complément de métier courant : la ligne est gardée */
+const CV_COMMUNS = /^(projets?|commandes?|pu[ée]riculture|recrutement|magasin|vente|client[èe]le|communication|gestion|rayons?|caisse|production|chantier|maintenance|direction|cuisine|m[ée]nage|s[ée]curit[ée]|vie|scolaire|accueil|entretien|libre|service|ressources|humaines|mission|missions|clients|comptes|secteur|formation|travaux|qualit[ée]|stocks?|paie|agence|[ée]quipe|atelier|march[ée]s?|d[ée]veloppement|affaires|bord|soins|enfants?|livraison|logistique|marketing|salle|h[ôo]tel|restaurant|rh|it|pl|spl|vl)$/iu;
+function cvEmployeur(x) {
+  const m = x.match(/(^|\s)(de la |de l['’]|de |du |des |d['’])(.+)$/i); if (!m) return false;
+  const crie = x === x.toUpperCase();
+  return m[3].split(/[\s-]+/).some((w) => /^\p{Lu}/u.test(w) && !CV_COMMUNS.test(w) && !(crie && /^(DE|DU|DES|LA|D)$/.test(w)));
+}
 /* Remplace la ligne de titre (juste après le nom) ; renvoie false s'il n'y en a pas */
 function cvRemplacerTitre(tete, nom, titre) {
   const mots = cvMots(nom).split(" ").filter((w) => w.length > 1);
@@ -3887,7 +3904,7 @@ function reconversion() {
   const p = state.profil || {}, f = p.fiche || {};
   if (f.reconversion !== true || window.jobelloPeriodes?.etudiant?.()) return null;
   const court = (v) => String(v || "").split(/\s*[·|]\s*/)[0].trim().replace(/^\p{Lu}(?=\p{Ll})/u, (c) => c.toLowerCase());
-  return { vise: court(p.titre || (p.postes || [])[0]), actuel: court(f.metierActuel), exp: String(f.experience || "").replace(/^Débutant \((.*)\)$/, "$1").toLowerCase() };
+  return { vise: court(posteSur(p.titre || (p.postes || [])[0] || "")), actuel: court(f.metierActuel), exp: String(f.experience || "").replace(/^Débutant \((.*)\)$/, "$1").toLowerCase() };
 }
 const recoPhrase = (r) => r.vise ? "en reconversion vers le métier " + dePoste(r.vise) : "en reconversion";
 const recoFaits = (r) => `métier visé, jamais exercé : ${r.vise || "?"} ; métier exercé jusqu'ici : ${r.actuel || "non précisé"}${r.exp ? ` (expérience : ${r.exp}, dans ce métier-là seulement${r.actuel ? "" : ", pas dans le métier visé"})` : ""}`;
@@ -3932,20 +3949,50 @@ ${humanStyle()}`;
 const msgModele = () => String((state.profil || {}).modeleMessage || "").trim();
 /* Ville de l'utilisateur, sans valeur par défaut */
 /* Métier de l'utilisateur, d'après son profil (titre, fiche d'accueil ou premier poste visé) */
-const metierProfil = () => { const p = state.profil || {}; return String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split(/\s+·\s+/)[0].trim(); }; // « Chargé·e de clientèle » reste entier
+const metierProfil = () => { const p = state.profil || {}; return posteSur(String(p.titre || p.fiche?.titre || (p.postes || [])[0] || "").split(/\s+·\s+/)[0].trim()); }; // « Chargé·e de clientèle » reste entier
+/* 26/12/2026 : un intitulé écrit comme un SMS (« jcherche alternance elec ») ne part jamais dans un message tant que la
+   personne ne l'a pas validé (fiche.postesValides). Phrase : pronom ou « je cherche », ou un contrat sans nom de métier. */
+function posteEnPhrase(t) {
+  const x = String(t || "").trim().toLowerCase(); if (!x) return false;
+  if (/(^|[^\p{L}])(je|j['’]\p{L}*|j ?(cherche|recherche|suis|sui|veux|vais|voudrais|aimerais|souhaite)|moi|cherche|veux|voudrais|souhaite|aimerais|svp|stp|recherche (un|une|de l))(?![\p{L}])/u.test(x) || /^(à la |a la )?recherche /.test(x)) return true;
+  return /^((un|une|du) )?(alternance|apprentissage|stage|job|boulot|taf|travail|emploi|cdi|cdd|int[ée]rim)(?![\p{L}])/u.test(x) && !new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu").test(x);
+}
+const posteSur = (t) => !posteEnPhrase(t) || (state.profil?.fiche?.postesValides || []).includes(String(t).trim()) ? String(t || "") : "";
+// [mots reconnus, au masculin, au féminin, domaine]
+const SMS_METIERS = [["[ée]lec", "Électricien", "Électricienne", "électricité"], ["plomb|chauffag", "Plombier chauffagiste", "Plombière chauffagiste", "plomberie"], ["m[ée]ca|garage", "Mécanicien", "Mécanicienne", "mécanique"],
+  ["maint", "Technicien de maintenance", "Technicienne de maintenance", "maintenance"], ["vente|vend|magasin", "Vendeur", "Vendeuse", "vente"], ["commerc", "Commercial", "Commerciale", "commerce"], ["compta", "Comptable", "Comptable", "comptabilité"],
+  ["boulang", "Boulanger", "Boulangère", "boulangerie"], ["p[âa]tiss", "Pâtissier", "Pâtissière", "pâtisserie"], ["cuisin", "Cuisinier", "Cuisinière", "cuisine"], ["resto|restau|serveu", "Serveur", "Serveuse", "restauration"], ["coiff", "Coiffeur", "Coiffeuse", "coiffure"],
+  ["ma[çc]on|b[âa]timent|btp", "Maçon", "Maçonne", "le bâtiment"], ["menuis", "Menuisier", "Menuisière", "menuiserie"], ["peint", "Peintre", "Peintre", "peinture"], ["logis|entrep[ôo]t|manut", "Préparateur de commandes", "Préparatrice de commandes", "logistique"],
+  ["info|r[ée]seau|d[ée]vel", "Technicien informatique", "Technicienne informatique", "informatique"], ["secr[ée]t|admin", "Assistant administratif", "Assistante administrative", "administration"], ["rh\\b", "Assistant ressources humaines", "Assistante ressources humaines", "ressources humaines"], ["com(m|munication)?\\b", "Chargé de communication", "Chargée de communication", "communication"]];
+const smsMetier = (t) => SMS_METIERS.find(([re]) => new RegExp("(^|[^\\p{L}])(" + re + ")", "iu").test(String(t || "")));
+const domaineSMS = (t) => smsMetier(t)?.[3] || "";
+function intitulePropose(t, genre, objectif) {
+  const m = smsMetier(t); if (!m) return "";
+  const x = String(t).toLowerCase(), suite = /altern|apprenti/.test(x) || objectif === "alternance" ? " en alternance" : /stage/.test(x) || objectif === "stage" ? " en stage" : "";
+  return (genre === "f" ? m[2] : m[1]) + suite;
+}
+window.jbPoste = { phrase: posteEnPhrase, sur: posteSur, propose: intitulePropose };
 const estTechnique = () => proprio() || /ing[ée]ni|technici|m[ée]cani|bureau d|r&d|cao|dessinat/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profil || {}).postes || []).join(" ")}`);
 /* Préfère-t-il les entreprises qui recrutent en direct (fiche d'accueil, ou profil/main.preferenceDirect) ? */
 const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.typeEntreprise ? p.fiche.typeEntreprise === "direct" : !!p.preferenceDirect; };
 const villeProfil = () => { const p = state.profil || {}; return String(p.mobilite || p.fiche?.ville || p.ville || "").split("·")[0].trim(); };
 /* « Où tu cherches » (fiche.villeRecherche, facultatif, jusqu'à 3 villes) : passe avant « Ta ville » pour tout ce qui cherche */
-const villesCherchees = () => String(state.profil?.fiche?.villeRecherche || "").split(/[,;\/]| ou /).map((v) => v.trim()).filter((v) => v.replace(/\(.*?\)|\d/g, "").trim().length > 1).slice(0, 3);
+const villesCherchees = () => String(state.profil?.fiche?.villeRecherche || "").split(/[,;\/]| ou | et /).map((v) => v.trim().replace(/^(autour|pr[èe]s|proche) (de |d['’])?/i, ""))
+  .filter((v) => v.replace(/\(.*?\)|\d/g, "").trim().length > 1 && !/^(les |ses )?(alentours|environs|p[ée]riph[ée]rie|banlieue)$/i.test(v)).slice(0, 5);
 const villeCherche = () => villesCherchees()[0] || villeProfil();
+/* « Mon CV et ma lettre sont joints » seulement s'ils existent. c sans « lettre » ni « id » : la lettre est en train d'être écrite */
+function piecesMsg(c) {
+  const cv = state.docs.some((d) => d.type === "cv"), lt = c && c.lettre === undefined && !c.id ? true : state.docs.some((d) => d.id === c?.lettre);
+  return { cv, fr: cv && lt ? "Mon CV et ma lettre sont joints." : cv ? "Mon CV est joint." : lt ? "Ma lettre est jointe." : "",
+    en: cv && lt ? "My CV and cover letter are attached." : cv ? "My CV is attached." : lt ? "My cover letter is attached." : "",
+    ia: cv && lt ? "CV et lettre joints" : cv ? "CV joint (ne parle pas de lettre jointe)" : lt ? "lettre jointe (ne parle pas de CV joint)" : "aucune pièce jointe : n'en annonce aucune" };
+}
 function messageRules(c) {
   const kw = (c?.motsCles || []).filter(Boolean), p = state.profil || {}, en = enCandidature(c);
   return `RÈGLES DU MESSAGE DE CANDIDATURE (champ « message au recruteur » d'une plateforme, formulaire de site carrière ou e-mail) :${genreIA()}${en ? CONSIGNE_EN : ""}
 - Même esprit et même longueur que le MODÈLE ci-dessous (800 à 1 200 caractères, texte brut, ${en ? "ton professionnel" : "vouvoiement"}), en prose : aucune liste.
-- ${en ? "« Dear Sir or Madam, » (ou « Dear Ms X, » / « Dear Mr X, » si le recruteur est nommé)" : "« Bonjour, » (ou « Bonjour Madame X, » si le recruteur est nommé)"}, puis 3 ou 4 courts paragraphes : le poste visé${c?.ref ? " (réf. " + c.ref + ")" : ""}, la société, la ville et ce qui l'attire dans cette mission ; ce qu'il a fait de plus proche, raconté en 2 ou 3 phrases avec des faits du CV (entreprises, produits, outils) ; diplôme, expérience${dispo() ? `, disponibilité (${dispo()})` : " (rien sur la disponibilité ni un préavis : rien n'est indiqué)"}${villeProfil() ? " et lieu (" + villeProfil() + ")" : ""}, CV et lettre joints ; une phrase pour proposer d'en parler.
+- ${en ? "« Dear Sir or Madam, » (ou « Dear Ms X, » / « Dear Mr X, » si le recruteur est nommé)" : "« Bonjour, » (ou « Bonjour Madame X, » si le recruteur est nommé)"}, puis 3 ou 4 courts paragraphes : le poste visé${c?.ref ? " (réf. " + c.ref + ")" : ""}, la société, la ville et ce qui l'attire dans cette mission ; ce qu'il a fait de plus proche, raconté en 2 ou 3 phrases avec des faits du CV (entreprises, produits, outils) ; diplôme, expérience${dispo() ? `, disponibilité (${dispo()})` : " (rien sur la disponibilité ni un préavis : rien n'est indiqué)"}${villeProfil() ? " et lieu (" + villeProfil() + ")" : ""}, ${piecesMsg(c).ia} ; une phrase pour proposer d'en parler.
 - « ${en ? "Best regards," : "Bien cordialement,"} » puis ${p.nom || "le nom"}, puis ${[p.telephone, p.email].filter(Boolean).join(", puis ") || "téléphone, puis e-mail"}, chacun sur sa ligne.
 - Mots-clés de l'offre à placer naturellement quand le CV les justifie : ${kw.length ? kw.join(", ") : "les mots-clés techniques de l'offre"}. N'en mets pas un que le CV ne prouve pas.
 - N'invente aucun fait absent du CV.
@@ -3962,11 +4009,12 @@ function candMessage(c) {
   const qui = c.contact && !/@|\d{4}/.test(c.contact) ? `Bonjour ${c.contact},` : "Bonjour,";
   const cible = `${c.domaine || ""} ${c.poste || ""}`;
   const vise = (f) => { try { return f.domaines && new RegExp(f.domaines, "i").test(cible); } catch { return false; } };
+  const poste = posteSur(c.poste), dom = domaineSMS(c.poste) || domaineSMS(p.titre || (p.postes || [])[0]), pj = piecesMsg(c);
   if (c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr") || annonceEn(c)) return `${c.contact && !/@|\d{4}/.test(c.contact) ? `Dear ${c.contact},` : "Dear Sir or Madam,"}
 
-I would like to apply for the ${c.poste || "advertised"} position at ${c.entreprise || "your company"}${c.ref ? " (ref. " + c.ref + ")" : ""}.
+I would like to apply for the ${poste || "advertised"} position at ${c.entreprise || "your company"}${c.ref ? " (ref. " + c.ref + ")" : ""}.
 
-My CV details the experience most relevant to this role. My CV and cover letter are attached.
+${[pj.cv && "My CV details the experience most relevant to this role.", pj.en].filter(Boolean).join(" ") || "I would be happy to tell you more about my experience."}
 
 I would be glad to discuss my application with you, by phone or video call.
 
@@ -3978,24 +4026,24 @@ ${[p.nom, p.telephone, p.email].filter(Boolean).join("\n")}`;
   const rc = reconversion(), g = genreMoi(), acc = g === "f" || g === "m";
   // étudiant ou alternant : le métier de sa fiche est celui qu'il PRÉPARE, pas celui qu'il exerce
   const etudie = !rc && !String(p.presentation || "").trim() && !!window.jobelloPeriodes?.etudiant?.();
-  const metier = casseTitre(metierProfil()).replace(/^\p{Lu}(?=\p{Ll})/u, (x) => x.toLowerCase()), ecole = [p.fiche?.diplome, p.fiche?.ecole].filter(Boolean).join(", ");
-  const prepare = etudie && (metier ? "Je prépare le métier " + dePoste(metier) + (ecole ? " (" + ecole + ")" : "") : ecole ? "Je suis en formation (" + ecole + ")" : "");
-  const moi = [String(etudie ? "" : p.presentation || (rc ? recoPhrase(rc) : casseTitre(p.titre).replace(/^\p{Lu}(?=\p{Ll})/u, (x) => x.toLowerCase())) || "").trim().replace(/\.$/, ""), dispo().replace(/^D/, "d"), ville && acc && (g === "f" ? "basée à " : "basé à ") + ville].filter(Boolean);
+  const metier = casseTitre(metierProfil()).replace(/^\p{Lu}(?=\p{Ll})/u, (x) => x.toLowerCase()).replace(/\s+en (alternance|apprentissage|stage)$/i, ""), obtenu = p.fiche?.diplomeObtenu === true, ecole = [p.fiche?.diplome, p.fiche?.ecole].filter(Boolean).join(", ");
+  const prepare = etudie && (obtenu && p.fiche?.diplome ? "Je suis titulaire d'un " + p.fiche.diplome : metier ? "Je prépare le métier " + dePoste(metier) + (ecole ? " (" + ecole + ")" : "") : ecole ? "Je suis en formation (" + ecole + ")" : "");
+  const moi = [String(etudie ? "" : p.presentation || (rc ? recoPhrase(rc) : casseTitre(posteSur(p.titre)).replace(/^\p{Lu}(?=\p{Ll})/u, (x) => x.toLowerCase())) || "").trim().replace(/\.$/, ""), dispo().replace(/^D/, "d"), ville && acc && (g === "f" ? "basée à " : "basé à ") + ville].filter(Boolean);
   return `${qui}
 
-Je vous adresse ma candidature au poste ${dePoste(c.poste || "proposé")}${c.entreprise ? " chez " + c.entreprise : ""}${c.ville ? ", à " + c.ville.replace(/\s*\(\d+\)/, "") : ""}${c.ref ? " (réf. " + c.ref + ")" : ""}. ${rc ? "Votre offre correspond au métier que je vise." : etudie ? "Votre offre correspond bien à ce que je prépare." : "Votre offre correspond bien à ce que je fais."}
+Je vous adresse ma candidature ${poste ? "au poste " + dePoste(poste) : dom ? "à un poste en " + dom.replace(/^le /, "") : "à votre offre"}${c.entreprise ? " chez " + c.entreprise : ""}${c.ville ? ", à " + c.ville.replace(/\s*\(\d+\)/, "") : ""}${c.ref ? " (réf. " + c.ref + ")" : ""}. ${rc ? "Votre offre correspond au métier que je vise." : etudie ? "Votre offre correspond bien à ce que je prépare." : "Votre offre correspond bien à ce que je fais."}
 
-${choisis.length ? choisis.join(" ") : rc ? "Mon CV détaille mon parcours jusqu'ici." : "Mon CV détaille les missions que j'ai menées et qui rejoignent celles de ce poste."}
+${choisis.length ? choisis.join(" ") : !pj.cv ? "Je peux vous détailler mon parcours quand vous le souhaitez." : rc ? "Mon CV détaille mon parcours jusqu'ici." : "Mon CV détaille les missions que j'ai menées et qui rejoignent celles de ce poste."}
 
-${prepare ? prepare + ". " : ""}${moi.length ? "Je suis " + moi.join(", ") + ". " : ""}${rc && rc.actuel ? "Mon métier jusqu'ici : " + rc.actuel + ". " : ""}${ville && !acc ? "J'habite à " + ville + ". " : ""}${tempsPartiel() ? `Je cherche un temps partiel${partielPct()}. ` : ""}Mon CV et ma lettre sont joints.
+${prepare ? prepare + ". " : ""}${moi.length ? "Je suis " + moi.join(", ") + ". " : ""}${rc && rc.actuel ? "Mon métier jusqu'ici : " + rc.actuel + ". " : ""}${ville && !acc ? "J'habite à " + ville + ". " : ""}${tempsPartiel() ? `Je cherche un temps partiel${partielPct()}. ` : ""}${pj.fr}
 
 ${g === "f" ? "Je serais ravie" : g === "m" ? "Je serais ravi" : "Je serais disponible pour"}${acc ? " d'en" : " en"} discuter avec vous, par téléphone ou en visio.
 
 Bien cordialement,
 ${[p.nom, p.telephone, p.email].filter(Boolean).join("\n")}`;
 }
-const letterObjet = (c) => `${c.poste ? "Candidature au poste " + dePoste(c.poste) : "Candidature spontanée"}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
-const letterObjetEn = (c) => `${c.poste ? "Application for the " + c.poste + " position" : "Unsolicited application"}${c.ref ? " (ref. " + c.ref + ")" : ""}`;
+const letterObjet = (c) => `${posteSur(c.poste) ? "Candidature au poste " + dePoste(c.poste) : "Candidature spontanée"}${c.ref ? " (réf. " + c.ref + ")" : ""}`;
+const letterObjetEn = (c) => `${posteSur(c.poste) ? "Application for the " + c.poste + " position" : "Unsolicited application"}${c.ref ? " (ref. " + c.ref + ")" : ""}`;
 const letterMetaFields = (c) => ({ societe: c.entreprise || "", poste: c.poste || "", ville: c.ville || "", objet: enCandidature(c) ? letterObjetEn(c) : letterObjet(c), ...(enCandidature(c) ? { langue: "en" } : {}) });
 function promptLettre(c, base) {
   return `Rédige en ${enCandidature(c) ? "anglais" : "français"} une lettre de motivation complète et prête à envoyer pour l'offre ci-dessous. Réponds uniquement avec le texte de la lettre, sans titre ni commentaire.\n\n${letterRules(c)}\n\nOFFRE :\nPoste : ${c.poste}\nSociété : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}\nDomaine : ${c.domaine}\nVille : ${c.ville}\nRecruteur : ${c.contact}\nNotes sur l'offre : ${(c.notes || "").slice(0, 2000)}\nRésumé : ${c.resume || ""}\nTexte de l'offre : ${(c.description || "").slice(0, 4000)}\n\n${socText(c)}\n\n${profileText()}\n\n${base?.contenu ? "LETTRE DE BASE (reprends ses faits, pas sa structure) :\n" + base.contenu.slice(0, 5000) : ""}`;
@@ -4036,17 +4084,20 @@ async function keepAiLetter() {
 async function aiImproveDoc() {
   const out = $("#ai-doc-out"), txt = $("#d-contenu").value.trim(), instr = $("#ai-instr").value.trim();
   if (!state.sample) { out.hidden = false; out.innerHTML = `<span class="muted">Claude n'est pas disponible pour le moment.</span>`; return; }
-  if (!txt) { toast("Écris ou colle d'abord un texte"); return; }
+  const vierge = !txt && $("#d-type").value === "lettre";
+  if (!txt && !vierge) { toast("Écris ou colle d'abord un texte"); return; }
   const btn = document.querySelector("[data-act=ai-doc]"); btn.disabled = true;
   out.hidden = false; out.innerHTML = `<div class="msg" id="ai-doc-text">Claude réfléchit…</div><div class="row" id="ai-doc-actions"><button type="button" class="small" data-act="ai-stop">Arrêter</button></div>`;
   aiCtl = new AbortController();
   const kind = $("#d-type").value === "cv" ? "ce CV" : "cette lettre de motivation";
+  // lettre vide : un 1er jet d'après la fiche et l'offre liée à cette lettre, s'il y en a une
+  const offre = vierge ? docBack?.c || state.cands.find((c) => editing.id && c.lettre === editing.id) || { poste: posteSur(editing.poste) || metierProfil(), entreprise: editing.societe || "", ville: editing.ville || "" } : null;
   try {
     const langue = (kind.includes("lettre") ? letterEnglish : cvEnglish)({ langue: editing.langue, contenu: txt }) ? "anglais" : "français";
-    const { text } = await state.sample(`Améliore ${kind} en ${langue}. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + humanStyle() : ""}${genreIA()}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
+    const { text } = await state.sample(vierge ? promptLettre({ ...offre, poste: posteSur(offre.poste), notes: [offre.notes, instr && "Consigne du candidat : " + instr].filter(Boolean).join("\n") }) + (state.docs.some((d) => d.type === "cv") ? "" : "\n\n" + fichePourIA()) : `Améliore ${kind} en ${langue}. Consigne : ${instr || "rends-le plus clair, plus percutant et sans fautes"}. N'invente aucun fait, diplôme ou expérience. Réponds uniquement avec le texte réécrit.${kind.includes("lettre") ? "\n\n" + humanStyle() : ""}${genreIA()}\n\n${profileText()}\n\nTEXTE À AMÉLIORER :\n${txt.slice(0, 12000)}`,
       { signal: aiCtl.signal, cache: false, onText: ({ text }) => { const el = $("#ai-doc-text"); if (el) el.textContent = text; } });
     editing._aiDoc = text;
-    $("#ai-doc-actions").innerHTML = `<button type="button" class="primary small" data-act="ai-doc-use">Remplacer le texte</button><button type="button" class="small ghost" data-act="ai-doc-drop">Ignorer</button>`;
+    $("#ai-doc-actions").innerHTML = `<button type="button" class="primary small" data-act="ai-doc-use">${vierge ? "Mettre dans ma lettre" : "Remplacer le texte"}</button><button type="button" class="small ghost" data-act="ai-doc-drop">Ignorer</button>`;
   } catch (e) { if (e.code !== "cancelled") { const el = $("#ai-doc-text"); if (el) el.textContent = aiError(e); } const a = $("#ai-doc-actions"); if (a) a.innerHTML = ""; }
   btn.disabled = false;
 }
@@ -4743,6 +4794,7 @@ Règles :
 - "dateEntretien" et "heureEntretien" sont à l'heure du candidat (fuseau ${Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris"}) : si le mail donne un autre fuseau (« 8 PM EST », « heure de Montréal »), convertis-les et dis-le dans "resume". Dans "reponse", reprends le créneau tel que le mail l'écrit, avec son fuseau.
 - Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
 - "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question. Sans salutation ni signature (je les ajoute). Vouvoiement, 2 à 5 phrases. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
+- Demande de disponibilités (le mail demande « vos disponibilités », des créneaux, quand le candidat est libre) : n'invente aucun jour ni horaire, n'accepte aucun appel ni rendez-vous que le mail ne propose pas ; écris exactement « [tes créneaux] » à la place des créneaux.
 ${humanStyle()}
 
 LISTE DES CANDIDATURES (id | société | groupe | poste | statut | date d'envoi) :
@@ -4847,6 +4899,9 @@ function mailChanges(c, r) {
   }
   if (r.type === "accuse" && (!c.statut || c.statut === "a_envoyer")) set("statut", "envoyee", "Statut : Envoyée");
   if (r.type === "accuse" && !c.dateEnvoi) set("dateEnvoi", r.dateMail, "Envoyée le " + fmt(r.dateMail || ""));
+  // « Suite à votre candidature… » : ils l'ont reçue, même si le mail n'est pas classé « accusé de réception »
+  const recue = ["relance", "demande", "autre"].includes(r.type) && /(suite [àa]|concernant|au sujet de|re[çc]u(?:e)?) votre candidature|nous avons (bien )?re[çc]u votre candidature/i.test((r.objetMail || "") + " " + (r.texte || ""));
+  if (recue && (!c.statut || c.statut === "a_envoyer")) { set("statut", "envoyee", "Statut : Envoyée"); if (!c.dateEnvoi) set("dateEnvoi", r.dateMail || todayISO(), "Envoyée (au plus tard) le " + fmt(r.dateMail || todayISO())); }
   if (!c.lien) set("lien", r.lienOffre, "Lien de l'offre ajouté");
   if (!c.refOffre) set("refOffre", r.refOffre, "Référence " + r.refOffre);
   if (!c.ville) set("ville", r.ville, "Ville : " + r.ville);
@@ -4893,7 +4948,7 @@ async function applyMail() {
   if (ACTIVE.includes(c.statut) && !c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi || r.dateMail || todayISO(), 7);
   c.historique.push({ date: entry.date, texte: `Mail reçu (${MAILTYPES[r.type]})${r.resume ? " : " + r.resume : ""}` });
   c.mails = [...(c.mails || []), entry].slice(-12);
-  if (r.reponse && String(r.reponse).trim()) c.reponseMail = { type: r.type, a: r.emailExpediteur || "", objet: r.objetMail || "", salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: entry.date, dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui" };
+  if (r.reponse && String(r.reponse).trim()) c.reponseMail = { ...(!r.dateEntretien && demandeDispos(r.texte) ? { dispos: true } : {}), type: r.type, a: r.emailExpediteur || "", objet: r.objetMail || "", salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: entry.date, dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui" };
   const saved = await saveCand(c);
   if (!saved) { btn.disabled = false; return; }
   brouillon("mail", "");
@@ -4912,14 +4967,14 @@ const rpEn = (R) => /^(dear|hello|hi)\b/i.test(R.salut || "") || /\b(thank you|a
 const hEn = (h) => { const [H, M] = String(h).split(":").map(Number), h12 = H % 12 || 12; return `${h12}${M ? ":" + String(M).padStart(2, "0") : ""} ${H < 12 ? "am" : "pm"}`; };
 const rpBusy = (d, c) => state.cands.filter((x) => x.id !== c?.id && x.dateEntretien === d && !archivedCand(x)).map((x) => `${x.entreprise || "entretien"}${x.heureEntretien ? " à " + hFr(x.heureEntretien) : ""}`);
 /* Les ~9 prochains jours ouvrés ; les 3 premiers sans autre entretien sont cochés */
-function rpCreneaux(c, pre = 3) {
+function rpCreneaux(c, pre = 0) { // 26/12/2026 : rien de coché à la place de la personne
   const { tt } = dispoRule(), out = []; let d = todayISO(), n = 0;
   while (out.length < 9 && n++ < 30) { d = addDays(d, 1); const wd = new Date(d + "T12:00:00").getDay();
     if (wd >= 1 && wd <= 5 && d !== c?.reponseMail?.dateProp && !/-(12-25|01-01|05-01|07-14|08-15|11-01|11-11)$/.test(d)) out.push({ d, p: tt.includes(wd) ? "journee" : "soir", on: false }); }
   let k = 0; out.forEach((x) => { if (k < pre && !rpBusy(x.d, c).length && x.d !== c?.reponseMail?.dateProp) { x.on = true; k++; } });
   return out;
 }
-const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || (R.type === "entretien" && !R.dateProp)));
+const rpNeedsSlots = (R) => !!(R && (R.mode === "autre" || R.dispos || (R.type === "entretien" && !R.dateProp)));
 function rpSlotLabel(x, en) {
   const { soir } = dispoRule();
   if (en) { const day = new Date(x.d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -4930,7 +4985,12 @@ const rpJoin = (a, en) => a.length > 1 ? a.slice(0, -1).join(", ") + (en ? " or 
 function replyText(c) {
   const R = c.reponseMail, sig = [state.profil?.nom || "", state.profil?.telephone].filter(Boolean).join("\n"), en = rpEn(R);
   let body = R.texte;
-  if (rpNeedsSlots(R)) {
+  if (R.dispos && R.mode !== "autre") {
+    const list = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, en)), choix = rpJoin(list, en) || (en ? "[time to fill in]" : "[à compléter : tes créneaux]");
+    const trou = /\[[^\]\n]*(cr[ée]neau|dispo|slot|availab)[^\]\n]*\]/i;
+    body = trou.test(R.texte) ? R.texte.replace(trou, choix) : en ? `Thank you for your message. I am available ${choix}. Please let me know which time suits you best.`
+      : `Merci beaucoup pour votre message. Je suis disponible ${choix}. Dites-moi le moment qui vous convient le mieux.`;
+  } else if (rpNeedsSlots(R)) {
     const list = (R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, en)), dispo = rpJoin(list, en);
     const t = c.typeEntretien || "", via = /teams/i.test(t) ? (en ? " on Teams" : " sur Teams") : /zoom/i.test(t) ? (en ? " on Zoom" : " sur Zoom") : /meet/i.test(t) ? (en ? " on Google Meet" : " sur Google Meet") : /phone|t.l.phone/i.test(t) ? (en ? " by phone" : " par téléphone") : "";
     if (R.mode === "autre") {
@@ -4960,9 +5020,10 @@ function replyBoxHTML(c) {
   if (R && R.envoye && R.envoyeAuto) return `<div class="tip ok-tip">✉️ <b>J'ai répondu pour toi</b> le ${esc(fmt(R.envoye))}${R.a ? " à " + esc(R.a) : ""}${R.type === "entretien" && R.dateProp ? ` : entretien confirmé le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}` : ""}.${R.draft || R.texte ? `<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details>` : ""}</div>`;
   if (!R || R.envoye) return "";
   if (repAuto(R)) return `<div class="tip ok-tip">✅ <b>Tu as validé ta réponse</b> : elle part depuis ton Gmail${R.a ? " à " + esc(R.a) : ""} au prochain passage (toutes les heures, en journée).<details style="margin-top:6px"><summary>Relire le mail</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(R.draft || replyText(c))}</p></details><div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rp-annuler">Annuler l'envoi et modifier</button></div></div>`;
+  if (R.dispos === undefined && !R.dateProp && demandeDispos(dernierMail(c))) { R.dispos = true; R.draft = ""; }
   const ent = R.type === "entretien" && R.dateProp;
   const subj = /^re\s*:/i.test(R.objet) ? R.objet : "Re: " + (R.objet || (c.poste ? `Candidature au poste ${dePoste(c.poste)}` : "Ma candidature"));
-  if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c, R.type === "entretien" && R.dateProp && R.mode !== "autre" ? 0 : 3); R.draft = ""; }
+  if (rpNeedsSlots(R) && !R.creneaux) { R.creneaux = rpCreneaux(c); R.draft = ""; }
   const txt = R.draft || replyText(c), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   return `<div class="relance-box reply-box"><span class="lbl" style="font-weight:600">Répondre au mail du ${esc(fmt(R.date))}</span>
     ${ent ? `<p class="muted" style="margin:0;font-size:.875rem">Ils proposent le ${esc(dayFr(R.dateProp))}${R.heureProp ? " à " + esc(hFr(R.heureProp)) : ""}. C'est déjà dans ton agenda.</p>
@@ -5028,9 +5089,19 @@ async function replySent(btn) {
   if (await saveCand(c)) { toast("Réponse notée"); drawCandSum(); } else btn.disabled = false;
 }
 
+/* 26/12/2026 : tant qu'un [ … ] reste dans le texte, le mail ne s'ouvre pas et ne part pas */
+const TROU = /\[[^\]\n]{0,80}\]/;
+const TROU_DE = { "rp-go": "#rp-msg", "rp-valider": "#rp-msg", "rr-go": "#rr-msg", "ma-open": "#ma-txt", "ma-ok": "#ma-txt", "mc-open": "#mc-txt", "mc-ok": "#mc-txt", "dc-open": "#dc-txt", "dc-ok": "#dc-txt" };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("#rp-go,#rr-go,[data-act]"), ta = b && TROU_DE[b.id || b.dataset.act] && document.querySelector(TROU_DE[b.id || b.dataset.act]);
+  if (!ta || !TROU.test(ta.value)) return;
+  e.preventDefault(); e.stopImmediatePropagation(); toast("Complète d'abord ce qui est entre [crochets] dans le texte"); ta.scrollIntoView({ block: "center" });
+}, true);
+
 /* ---------- Répondre au recruteur : réponses types, sans IA ---------- */
 // libellés courts : une liste déroulante ne passe pas à la ligne, sur Pixel 7 la fin était coupée
 const RR_TYPES = [
+  ["dispos", "Donner mes disponibilités"],
   ["tel", "Accepter un appel"],
   ["visio", "Accepter une visio"],
   ["physique", "Accepter un rendez-vous"],
@@ -5043,7 +5114,10 @@ const RR_TYPES = [
   ["refus", "Répondre à un refus"],
   ["decliner", "Décliner poliment"]];
 const RR_LABEL = Object.fromEntries(RR_TYPES);
-const RR_SLOTS = ["tel", "visio", "physique", "decaler"];
+const RR_SLOTS = ["dispos", "tel", "visio", "physique", "decaler"];
+/* 26/12/2026 : le mail demande quand on est libre : aucun créneau ni accord inventé, la personne choisit */
+const demandeDispos = (t) => /(vos|tes)\s+(prochaines\s+)?(disponibilit|dispos(?![a-zé]))|quand\s+(êtes|seriez)[- ]vous\s+(disponible|libre)|(vos|des|quelques)\s+créneaux|your\s+availability|when\s+(are|would)\s+you\s+(be\s+)?(available|free)/i.test(String(t || ""));
+const dernierMail = (c) => (c.mails || []).slice(-1)[0]?.texte || "";
 const RR_PLAGES = ["dans la matinée", "à 9 h", "à 9 h 30", "à 10 h", "à 10 h 30", "à 11 h", "à 11 h 30", "entre 12 h et 14 h", "à 12 h", "à 12 h 30", "à 13 h", "à 13 h 30", "dans l'après-midi", "à 14 h", "à 14 h 30", "à 15 h", "à 15 h 30", "à 16 h", "à 16 h 30", "à 17 h", "à partir de 17 h 30", "à 18 h", "toute la journée"];
 // Civilité devinée d'après le prénom, modifiable dans la fiche
 const RR_HOMMES = /^(jean|pierre|philippe|stephane|jerome|christophe|guillaume|antoine|maxime|alexandre|baptiste|brice|bruce|charles|georges|jacques|andre|rene|herve|remi|eddie|steve|mike|joshua|luca|nicola|andrea|sacha|elie|theophile|achille|hugues|gilles|serge|claude|dominique|camille|lucas|thomas|nicolas|jules|louis|paul|mathis|mathias|yannick|loic|cedric|ludovic|david|marc|eric|frederic)\b/;
@@ -5065,10 +5139,12 @@ function rrDays(cur) { const L = nextWorkDays(15); return cur && !L.includes(cur
 function rrPlages() { try { const p = JSON.parse(localStorage.getItem("jb-plages") || "null"); if (Array.isArray(p) && p.length === 3) return p; } catch {} return ["entre 12 h et 14 h", "", ""]; }
 const rrContact = (c) => recruiterOf(c);
 function rrInit(c) {
-  if (rr && rr.id === (c.id || "new")) return rr;
-  const k = rrContact(c), pl = rrPlages(), defType = c.statut === "entretien" ? (c.dateEntretien && c.dateEntretien < todayISO() ? "merci" : "confirmer") : ACTIVE.includes(c.statut) ? (c.reponseMail || c.dateReponse || (c.mails || []).some((m) => m.type !== "accuse") ? "tel" : "relance") : c.statut === "refus" ? "refus" : c.statut === "offre" ? "offre" : "tel";
+  const sig = (c.mails || []).length + "|" + (c.contact || ""); // un mail rangé depuis : nom et adresse relus
+  if (rr && rr.id === (c.id || "new") && rr.sig === sig) return rr;
+  const parTel = /t[ée]l[ée]phon|phone|appel/i.test((c.typeEntretien || "") + " " + dernierMail(c));
+  const k = rrContact(c), defType = c.statut === "entretien" ? (c.dateEntretien && c.dateEntretien < todayISO() ? "merci" : c.dateEntretien ? "confirmer" : "dispos") : ACTIVE.includes(c.statut) ? (demandeDispos(dernierMail(c)) ? "dispos" : c.reponseMail || c.dateReponse || (c.mails || []).some((m) => m.type !== "accuse") ? (parTel ? "tel" : "dispos") : "relance") : c.statut === "refus" ? "refus" : c.statut === "offre" ? "offre" : "dispos";
   const mode = /t[ée]l[ée]phone/i.test(c.typeEntretien || "") ? "tel" : /visio/i.test(c.typeEntretien || "") || c.lienVisio ? "visio" : /place/i.test(c.typeEntretien || "") ? "physique" : "tel";
-  rr = { id: c.id || "new", lang: relLang(c), type: defType, mail: "", nom: k.nom, email: k.email, via: k.via, plat: k.plat, tel: k.tel, slots: [{ d: nextWorkDays(1)[0], p: pl[0] || "entre 12 h et 14 h" }, { d: "", p: "" }, { d: "", p: "" }], civ: c.recruteur?.civ || rrGuessCiv(k.nom), date: c.dateEntretien || "", heure: c.heureEntretien || "", mode, draft: "", open: false, info: "" };
+  rr = { id: c.id || "new", sig, lang: relLang(c), type: defType, mail: "", nom: k.nom, email: k.email, via: k.via, plat: k.plat, tel: k.tel, slots: [{ d: "", p: "" }, { d: "", p: "" }, { d: "", p: "" }], civ: c.recruteur?.civ || rrGuessCiv(k.nom), date: c.dateEntretien || "", heure: c.heureEntretien || "", mode, draft: "", open: false, info: "" };
   return rr;
 }
 // Lit le mail collé, sans IA : expéditeur, adresse, type de demande, date et heure proposées
@@ -5104,7 +5180,9 @@ function rrParse(text) {
   else if (out.date && out.heure && (out.mode || has(/\b(entretien|echange|rendez vous|rdv)\b/))) out.type = "confirmer";
   else if (out.mode) out.type = out.mode;
   else if (has(/\b(entretien|echanger|rencontrer)\b/)) out.type = "tel";
+  else if (demandeDispos(t)) out.type = "dispos";
   else if (has(/\b(cv|pretentions?|preavis|disponibilites?|salaire|remuneration)\b/)) out.type = "infos";
+  if (demandeDispos(t) && !out.date && out.type === "tel" && !/t[ée]l[ée]phon|appel|phone/i.test(t)) out.type = "dispos";
   return out;
 }
 function rrFromMail(c) {
@@ -5117,21 +5195,23 @@ function rrFromMail(c) {
   if (p.date) { rr.date = p.date; rr.heure = p.heure || rr.heure; got.push("proposé le " + dayFr(p.date) + (p.heure ? " à " + hFr(p.heure) : "")); }
   rr.draft = ""; rr.info = got.length ? "J'ai trouvé : " + got.join(", ") + ". Vérifie le type de réponse et tes créneaux." : "Je n'ai rien reconnu dans ce mail : choisis le type de réponse et complète le nom.";
 }
-const rrSlotsTxt = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayFr(x.d)}${x.p ? " " + x.p.trim() : ""}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " ou " + s[s.length - 1] : s[0] || ""; };
+const rrSlotsTxt = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayFr(x.d)} ${x.p ? x.p.trim() : "[horaire à compléter]"}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " ou " + s[s.length - 1] : s[0] || ""; };
 const rrN = () => rr.slots.filter((x) => x.d).length;
 function rrText(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   if (rr.lang === "en") return rrTextEn(c);
   const pr = state.profil || {}, tel = pr.telephone || "", poste = c.poste ? `au poste ${dePoste(c.poste)}` : "", soc = c.entreprise || "";
-  const chez = soc ? ` chez ${soc}` : "", slots = rrSlotsTxt(rr.slots), dispo = slots ? `Je suis disponible ${slots}.` : "Je suis assez disponible dans les prochains jours.";
+  const chez = soc ? ` chez ${soc}` : "", slots = rrSlotsTxt(rr.slots), dispo = `Je suis disponible ${slots || "[à compléter : jour et heure]"}.`;
   const quand = rr.date ? `le ${dayFr(rr.date)}${rr.heure ? " à " + hFr(rr.heure) : ""}` : "au moment que vous m'avez proposé";
   const joindre = tel ? `Vous pouvez me joindre au ${tel}.` : "";
   const salut = rr.nom && rr.civ ? `Bonjour ${rr.civ} ${rrLastName(rr.nom)},` : "Bonjour Madame, Monsieur,";
   const plus = rrN() > 1;
   let body = "", fin = "Bien cordialement,";
   switch (rr.type) {
+    case "dispos": body = `Merci pour votre message concernant ma candidature${poste ? " " + poste : ""}${chez}.\n\n${dispo} Dites-moi le moment qui vous convient le mieux, ou proposez-m'en un autre.${joindre ? "\n\n" + joindre : ""}`; fin = "Au plaisir d'échanger avec vous,\nBien cordialement,"; break;
     case "tel": body = `Merci beaucoup pour votre retour concernant ma candidature ${poste}${chez}. C'est avec grand plaisir que j'accepte cet échange téléphonique.\n\n${dispo} Si ${plus ? "aucun de ces moments ne vous convient" : "ce moment ne vous convient pas"}, je m'adapterai volontiers à vos disponibilités.${joindre ? "\n\n" + joindre : ""}`; fin = "Au plaisir d'échanger avec vous,\nBien cordialement,"; break;
     case "visio": body = `Merci beaucoup pour votre message et pour l'intérêt que vous portez à ma candidature ${poste}${chez}. Je serai ravi d'échanger avec vous en visioconférence.\n\n${dispo} Si ${plus ? "ces créneaux ne vous arrangent" : "ce créneau ne vous arrange"} pas, n'hésitez pas à m'en proposer d'autres, je m'organiserai en conséquence.`; fin = "Au plaisir d'échanger avec vous,\nBien cordialement,"; break;
-    case "physique": body = `Merci beaucoup pour votre retour. Je suis très heureux de pouvoir vous rencontrer dans vos locaux pour échanger autour du poste${c.poste ? " " + dePoste(c.poste) : ""}${chez}.\n\n${slots ? `Je pourrais venir ${slots}.` : "Je suis assez disponible dans les prochains jours."} Si cela ne vous convient pas, je m'adapterai bien volontiers à votre agenda.\n\nPourriez-vous simplement me confirmer l'adresse exacte et le nom de la personne à demander à l'accueil ?`; fin = "Au plaisir de vous rencontrer,\nBien cordialement,"; break;
+    case "physique": body = `Merci beaucoup pour votre retour. Je suis très heureux de pouvoir vous rencontrer dans vos locaux pour échanger autour du poste${c.poste ? " " + dePoste(c.poste) : ""}${chez}.\n\nJe pourrais venir ${slots || "[à compléter : jour et heure]"}. Si cela ne vous convient pas, je m'adapterai bien volontiers à votre agenda.\n\nPourriez-vous simplement me confirmer l'adresse exacte et le nom de la personne à demander à l'accueil ?`; fin = "Au plaisir de vous rencontrer,\nBien cordialement,"; break;
     case "confirmer": {
       const what = { tel: "notre échange téléphonique", visio: "notre entretien en visioconférence", physique: "notre entretien dans vos locaux" }[rr.mode] || "notre entretien";
       const after = { tel: joindre, visio: "Je me connecterai quelques minutes avant l'heure avec le lien que vous m'avez transmis.", physique: "Je serai présent quelques minutes en avance." }[rr.mode] || "";
@@ -5148,6 +5228,7 @@ function rrText(c) {
   return `${salut}\n\n${body}\n\n${fin}\n${[pr.nom || "", tel && !body.includes(tel) ? tel : ""].filter(Boolean).join("\n")}`.trim();
 }
 function rrSubject(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   if (rr.lang === "en") {
     const k = { merci: "Thank you for our conversation", confirmer: "Confirmation of our meeting", decaler: "Rescheduling our meeting" }[rr.type];
     return k ? `${k}${c.poste ? ": " + posteNet(c) : ""}` : `Re: Application for the ${posteNet(c) || (proprio() ? "engineering" : "open")} position${c.refOffre ? " (ref. " + c.refOffre + ")" : ""}`;
@@ -5161,20 +5242,22 @@ const plageEn = (p) => String(p || "").trim()
   .replace(/^à partir de (\d{1,2}) h(?: (\d{2}))?$/i, (_, a, b) => `from ${hTok(a, b)}`)
   .replace(/^à (\d{1,2}) h(?: (\d{2}))?$/i, (_, a, b) => `at ${hTok(a, b)}`)
   .replace(/^dans la matinée$/i, "in the morning").replace(/^dans l'après-midi$/i, "in the afternoon").replace(/^toute la journée$/i, "all day");
-const rrSlotsTxtEn = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayEn(x.d)}${x.p ? " " + plageEn(x.p) : ""}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " or " + s[s.length - 1] : s[0] || ""; };
+const rrSlotsTxtEn = (slots) => { const s = slots.filter((x) => x.d).map((x) => `${dayEn(x.d)} ${x.p ? plageEn(x.p) : "[time to fill in]"}`); return s.length > 1 ? s.slice(0, -1).join(", ") + " or " + s[s.length - 1] : s[0] || ""; };
 function rrTextEn(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   const pr = state.profil || {}, tel = pr.telephone || "", pn = posteNet(c), soc = c.entreprise || "";
   const P = pn ? ` for the ${pn} position` : "", at = soc ? ` at ${soc}` : "", the = pn ? `the ${pn} position` : "the position";
-  const slots = rrSlotsTxtEn(rr.slots), dispo = slots ? `I am available ${slots}.` : "I am quite available over the coming days.";
+  const slots = rrSlotsTxtEn(rr.slots), dispo = `I am available ${slots || "[day and time to fill in]"}.`;
   const quand = rr.date ? `on ${dayEn(rr.date)}${rr.heure ? " at " + hEn(rr.heure) : ""}` : "at the time you suggested";
   const joindre = tel ? `You can reach me on ${tel}.` : "";
   const civ = civEn(rr.civ), salut = rr.nom && civ ? `Dear ${civ} ${nameCase(rrLastName(rr.nom))},` : "Dear Sir or Madam,";
   const plus = rrN() > 1, look = "I look forward to speaking with you.\nBest regards,";
   let body = "", fin = "Best regards,";
   switch (rr.type) {
+    case "dispos": body = `Thank you for your message about my application${P}${at}.\n\n${dispo} Please let me know which time suits you best, or suggest another one.${joindre ? "\n\n" + joindre : ""}`; fin = look; break;
     case "tel": body = `Thank you very much for getting back to me about my application${P}${at}. I would be very glad to have a phone call with you.\n\n${dispo} If ${plus ? "none of these times suits" : "this time does not suit"} you, I will gladly adapt to your schedule.${joindre ? "\n\n" + joindre : ""}`; fin = look; break;
     case "visio": body = `Thank you very much for your message and for your interest in my application${P}${at}. I would be delighted to talk with you by video call.\n\n${dispo} If ${plus ? "these slots do" : "this slot does"} not suit you, please suggest others and I will organise myself accordingly.`; fin = look; break;
-    case "physique": body = `Thank you very much for getting back to me. I am very happy to have the opportunity to meet you at your offices to discuss ${the}${at}.\n\n${slots ? `I could come ${slots}.` : "I am quite available over the coming days."} If this does not suit you, I will gladly adapt to your schedule.\n\nCould you simply confirm the exact address and the name of the person to ask for at reception?`; fin = "I look forward to meeting you.\nBest regards,"; break;
+    case "physique": body = `Thank you very much for getting back to me. I am very happy to have the opportunity to meet you at your offices to discuss ${the}${at}.\n\nI could come ${slots || "[day and time to fill in]"}. If this does not suit you, I will gladly adapt to your schedule.\n\nCould you simply confirm the exact address and the name of the person to ask for at reception?`; fin = "I look forward to meeting you.\nBest regards,"; break;
     case "confirmer": {
       const what = { tel: "our phone call", visio: "our video interview", physique: "our interview at your offices" }[rr.mode] || "our interview";
       const after = { tel: joindre, visio: "I will join a few minutes early using the link you sent me.", physique: "I will arrive a few minutes early." }[rr.mode] || "";
@@ -5213,7 +5296,7 @@ function rrHTML(c) {
     <div class="rr-who"><div class="field"><label for="rr-civ">Civilité</label><select id="rr-civ" data-rr="civ">${["Madame", "Monsieur"].map((x) => `<option${rr.civ === x ? " selected" : ""}>${x}</option>`).join("")}</select></div><div class="field"><label for="rr-nom">À qui (prénom et nom)</label><input id="rr-nom" data-rr="nom" value="${esc(rr.nom)}" placeholder="Prénom Nom"></div><div class="field"><label for="rr-email">Son adresse mail</label><input id="rr-email" data-rr="email" type="email" value="${esc(rr.email)}" placeholder="adresse@societe.fr"></div></div>
     ${rr.type === "confirmer" ? `<div class="field"><label>Comment</label><div class="seg" role="group" aria-label="Comment">${RR_MODES.map(([k, l]) => `<button type="button" data-act="rr-mode" data-m="${k}" aria-pressed="${rr.mode === k}">${l}</button>`).join("")}</div></div>` : ""}
     ${dateOn ? `<div class="field"><label>${rr.type === "decaler" ? "Le rendez-vous qu'ils proposaient" : "Le rendez-vous proposé"}</label><div class="row rr-dt"><input type="date" data-rr="date" value="${esc(rr.date)}" aria-label="Date"><input type="time" data-rr="heure" value="${esc(rr.heure)}" step="900" aria-label="Heure"></div></div>` : ""}
-    ${slotsOn ? `<div class="field"><label>${rr.type === "decaler" ? "Tes nouveaux créneaux" : "Tes créneaux"}</label><div class="rp-alts rr-slots">${rr.slots.map((x, i) => `<div class="row"><select data-slot="${i}" data-f="d" aria-label="Jour ${i + 1}">${i ? `<option value="">Facultatif</option>` : ""}${rrDays(x.d).map((d) => `<option value="${d}"${d === x.d ? " selected" : ""}>${esc(fmt(d, { weekday: "long", day: "numeric", month: "short" }).replace(/^\w/, (m) => m.toUpperCase()))}</option>`).join("")}</select><select data-slot="${i}" data-f="p" aria-label="Horaire ${i + 1}"${x.d ? "" : " disabled"}>${(RR_PLAGES.includes(x.p) || !x.p ? RR_PLAGES : [x.p, ...RR_PLAGES]).map((h) => `<option${h === (x.p || "entre 12 h et 14 h") ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
+    ${slotsOn ? `<div class="field"><label>${rr.type === "decaler" ? "Tes nouveaux créneaux" : "Tes créneaux"}</label><div class="rp-alts rr-slots">${rr.slots.map((x, i) => `<div class="row"><select data-slot="${i}" data-f="d" aria-label="Jour ${i + 1}"><option value="">${i ? "Facultatif" : "Choisis un jour"}</option>${rrDays(x.d).map((d) => `<option value="${d}"${d === x.d ? " selected" : ""}>${esc(fmt(d, { weekday: "long", day: "numeric", month: "short" }).replace(/^\w/, (m) => m.toUpperCase()))}</option>`).join("")}</select><select data-slot="${i}" data-f="p" aria-label="Horaire ${i + 1}"${x.d ? "" : " disabled"}><option value="">Choisis l'horaire</option>${(RR_PLAGES.includes(x.p) || !x.p ? RR_PLAGES : [x.p, ...RR_PLAGES]).map((h) => `<option${h === x.p ? " selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
       <p class="muted" style="margin:0;font-size:.8125rem">Choisis le jour puis l'horaire : le mail s'adapte tout seul. Les créneaux 2 et 3 sont facultatifs.</p></div>` : ""}
     <textarea id="rr-msg" rows="12">${esc(txt)}</textarea>
     <div class="row">${copyBtn("rr-msg", "Copier la réponse")}${href ? `<a class="btn primary" id="rr-go" href="${esc(href)}" target="_blank" rel="noopener">Ouvrir le mail prêt</a>` : ""}<button type="button" data-act="rr-sent">C'est envoyé</button></div>
@@ -5232,6 +5315,7 @@ async function rrSent(btn) {
   const today = todayISO(), t = rr.type, slots = rr.slots.filter((x) => x.d);
   const typeEnt = { tel: "Téléphone", visio: c.typeEntretien && /visio/i.test(c.typeEntretien) ? c.typeEntretien : "Visio Teams", physique: "Sur place" };
   c.historique = c.historique || [];
+  if (t === "dispos") { if (!c.dateReponse) c.dateReponse = today; c.entretienAConfirmer = true; if (!c.prochaineRelance) c.prochaineRelance = addDays(today, 4); }
   if (["tel", "visio", "physique"].includes(t)) {
     if (c.statut !== "offre") c.statut = "entretien";
     if (!c.typeEntretien) c.typeEntretien = typeEnt[t];
@@ -5271,6 +5355,7 @@ function recruiterOf(c) {
   let email = ok(r.email) ? r.email : "", nom = person(r.nom), tel = r.tel || "";
   if (!email) { const m = mails.find((x) => ok(x.email)); if (m) { email = m.email; nom = nom || person(m.de); } }
   if (!email) { const m = [c.email, c.contact].join(" ").match(new RegExp(EMAIL_RE.source, "g")) || []; email = m.find(ok) || ""; }
+  if (!email || !nom) { const m = mails.find((x) => x.texte), p = m ? rrParse(m.texte) : {}; email = email || (ok(p.email) ? p.email : ""); nom = nom || person(p.nom); }
   nom = nom || person(c.contact);
   const viaM = mails.find((x) => x.email && isRelay(x.email) && (!nom || normTxt(x.de || "").includes(normTxt(nom.split(" ").pop())))) || mails.find((x) => x.email && isRelay(x.email));
   const via = !email && viaM ? viaM.email : "";
@@ -5305,7 +5390,7 @@ const dateEn = (d) => d === todayISO() ? "today" : d ? "on " + new Date(d + "T12
 function thanksTextEn(c, who) {
   const R = recruiterOf(c), civ = civEn(c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : ""));
   const salut = R.nom && civ ? `Dear ${civ} ${nameCase(rrLastName(R.nom))},` : "Hello,";
-  const poste = String(c.poste || "").replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
+  const poste = String(posteSur(c.poste)).replace(/\s*\(?\b[FHMW]\s*\/\s*[FHMW]\b\)?\s*$/i, "").trim(), soc = c.entreprise || "your team", quand = dateEn(c.dateEntretien);
   const sign = `Best regards,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
   const and = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0] || "";
   if (who.length) return `${salut}\n\nThank you again for arranging my interview ${quand}${poste ? " for the " + poste + " position" : ""}. I was very glad to meet ${and(who)}, and I would be grateful if you could pass on my sincere thanks for the time and the conversation we shared.\n\nThis meeting strengthened my wish to join ${soc}. I remain very motivated by this role, curious to learn more, and available for the next steps.\n\n${sign}`;
@@ -5313,11 +5398,12 @@ function thanksTextEn(c, who) {
 }
 /* Corps du remerciement passé par la RH : remercie d'avoir organisé, demande de transmettre aux personnes rencontrées, redit la motivation */
 function merciViaRH(c, who, quand) {
-  const soc = c.entreprise || "", plur = who.length > 1, poste = String(c.poste || "").replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
+  const soc = c.entreprise || "", plur = who.length > 1, poste = String(posteSur(c.poste)).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
   return `Merci encore d'avoir organisé mon entretien ${quand}${poste ? " pour le poste " + dePoste(poste) : ""}. J'ai été très heureux de rencontrer ${listFr(who)}, et je vous serais reconnaissant de ${plur ? "leur" : "lui"} transmettre mes sincères remerciements pour le temps accordé et pour la qualité de notre échange.\n\nCette rencontre a renforcé mon envie de rejoindre ${soc ? soc : "votre équipe"}. Je reste très motivé par ce poste, curieux d'en découvrir davantage, et à votre disposition pour la suite du processus.`;
 }
 const platOf = (c) => PLATS.find((p) => norm(c.source).includes(p.nom.toLowerCase()) || norm(c.source).includes(p.id));
 function candInvite(c) {
+  c = { ...c, poste: posteSur(c.poste) };
   if (relLang(c) === "en") {
     const pr = state.profil || {}, quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
     const t = apresEntretien(c) ? `Hello, I recently had an interview for the ${posteNet(c) || "…"} position at ${c.entreprise || "…"}.${proprio() ? " I am a mechanical engineer (CNAM, 5 years in design and testing) and" : ""} the role still interests me very much. Thank you and have a nice day, ${pr.nom || ""}`.trim()
@@ -5325,7 +5411,7 @@ function candInvite(c) {
     return t.length <= 300 ? t : t.replace(/ \(ref\. [^)]*\)/, "").replace(" (CNAM, 5 years in design and testing)", "").slice(0, 300);
   }
   const pr = state.profil || {}, quand = c.dateEnvoi ? ` le ${fmt(c.dateEnvoi, { day: "numeric", month: "long" })}` : "";
-  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(c.poste || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ${accroche()} et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
+  const t = `Bonjour, j'ai postulé${quand} au poste ${dePoste(posteSur(c.poste) || "…")} chez ${c.entreprise || "…"}${c.refOffre ? " (réf. " + c.refOffre + ")" : ""}. Je suis ${accroche()} et j'aimerais beaucoup en parler avec vous. Merci et bonne journée, ${pr.nom || ""}`.trim();
   return t.length <= 300 ? t : t.replace(/ \(réf\. [^)]*\)/, "").replace(/ \([^)]*\)/g, "").slice(0, 300);
 }
 /* Adresse trouvée par Jobolino mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
@@ -5461,7 +5547,7 @@ function drawCandSum() {
   const tEnt = tir("tir-entretiens", "🗓", "Mes entretiens", [(c.entretiens || []).length ? `${(c.entretiens || []).length} passé${(c.entretiens || []).length > 1 ? "s" : ""}` : "", c.dateEntretien && !entAVenir && !entretienAnnule(c) ? "dernier le " + fmt(c.dateEntretien) : ""].filter(Boolean).join(" · "),
     (c.dateEntretien && !entAVenir ? visioBox(c) : "") + roundsHTML(c, true));
   const tEch = tir("tir-echanges", "💬", "Échanges et relances", [(c.mails || []).length ? `${c.mails.length} mail${c.mails.length > 1 ? "s" : ""} reçu${c.mails.length > 1 ? "s" : ""}` : "", fil[0] ? "dernier le " + fmt(fil[0].date) : ""].filter(Boolean).join(" · "),
-    (repFait ? replyBoxHTML(c) : "") + (merciFait ? mailAutoHTML(c) : "") + liAutoDoneHTML(c) + relanceMailDoneHTML(c) + (!urgent && relBox ? relBox : "") + (arch && c.statut !== "refus" ? "" : rrHTML(c)) + filHTML);
+    (repFait ? replyBoxHTML(c) : "") + (merciFait ? mailAutoHTML(c) : "") + liAutoDoneHTML(c) + relanceMailDoneHTML(c) + (!urgent && relBox ? relBox : "") + (arch && c.statut !== "refus" ? "" : c.reponseMail && !c.reponseMail.envoye ? "" : rrHTML(c)) + filHTML);
   const penseBete = (c.preparation || []).length && !entretienAnnule(c) ? `<div class="tip"><b>Pense-bête pour l'entretien</b><ul style="margin:4px 0 0">${c.preparation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
   const tPrep = entretienAnnule(c) ? "" : tir("tir-prepa", "🎯", "Préparer l'entretien", [c.prepa ? "prépa prête" : "", (c.questionsEntretien || []).length ? (c.questionsEntretien || []).length + " question" + ((c.questionsEntretien || []).length > 1 ? "s" : "") : "", c.analyse && !c.annonceNonLue ? "mes chances" : ""].filter(Boolean).join(" · "),
     penseBete + prepaHTML(c) + qPosteHTML(c) + (c.annonceNonLue ? "" : fitSummaryHTML(c)) + `<div id="tir-prepa-plus"></div>`);
@@ -5972,7 +6058,7 @@ ${profileText()}`, { signal: aiCtl.signal, cache: false, modelTier: "complex" })
 /* ---------- Suivi après entretien ---------- */
 const afterInterview = (c) => c.dateEntretien && c.dateEntretien <= todayISO() && c.statut === "entretien";
 const needThanks = (c) => afterInterview(c) && !c.remerciement && !mailAutoActif(c) && c.dateEntretien >= addDays(todayISO(), -2);
-const merciObjet = (c) => (merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (c.poste || "");
+const merciObjet = (c) => (merciLang(c) === "en" ? "Thank you for our conversation, " : "Merci pour notre échange, ") + (posteSur(c.poste) || "");
 const mailPret = (a, objet, corps) => `mailto:${encodeURIComponent(String(a || "").trim()).replace(/%40/g, "@")}?subject=${enc(objet)}&body=${enc(corps)}`;
 function thanksText(c) {
   const R = recruiterOf(c), civ = c.recruteur?.civ || (R.nom ? rrGuessCiv(R.nom) : "");
@@ -5981,7 +6067,7 @@ function thanksText(c) {
   if (merciLang(c) === "en") return thanksTextEn(c, interviewersOf(c));
   const who = interviewersOf(c), sign = `Bien cordialement,\n${state.profil?.nom || ""}\n${state.profil?.telephone || ""}`;
   if (who.length) return `${salut}\n\n${merciViaRH(c, who, quand)}\n\n${sign}`;
-  return `${salut}\n\nMerci pour notre échange ${quand} au sujet du poste ${dePoste(c.poste || "…")}. Cet échange confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\n${sign}`;
+  return `${salut}\n\nMerci pour notre échange ${quand} au sujet du poste ${dePoste(posteSur(c.poste) || "…")}. Cet échange confirme ma motivation à rejoindre ${c.entreprise || "votre équipe"}.\n\nJe reste à votre disposition pour toute information complémentaire et pour la suite du processus.\n\n${sign}`;
 }
 function suiviHTML(c) {
   if (!afterInterview(c)) return "";
@@ -6161,7 +6247,7 @@ function hadCallHTML(c) {
   if (!hadCallOpen) return `<div class="row"><button type="button" class="primary" data-act="hc-open"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> J'ai eu un appel / un entretien</button></div>`;
   return `<div class="relance-box" id="hc-box"><span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> J'ai eu un appel / un entretien</span>
     <div class="grid2"><div class="field"><label for="hc-date">Quand</label><input id="hc-date" type="date" value="${todayISO()}" max="${todayISO()}"></div>
-      <div class="field"><label for="hc-type">Comment</label><select id="hc-type">${opts(["Téléphone", "Visio", "Sur place"], "Téléphone")}</select></div></div>
+      <div class="field"><label for="hc-type">Comment</label><select id="hc-type">${opts(["Téléphone", "Appel manqué", "Visio", "Sur place"], "Téléphone")}</select></div></div>
     <div class="field"><label for="hc-qui">Avec qui</label><textarea id="hc-qui" class="short" rows="2" placeholder="ex. Mme Martin, recrutement, 06 12 34 56 78">${esc(c.contact || "")}</textarea><span class="muted" style="font-size:.75rem">Cette personne sera ajoutée à ton réseau.</span></div>
     <div class="field"><label for="hc-notes">Ce qui s'est dit (facultatif)</label><textarea id="hc-notes" rows="3" placeholder="questions posées, prochaines étapes…"></textarea></div>
     <div class="field"><span class="lbl">Rendez-vous proposé ? date et heure</span><div class="grid2"><input id="hc-rdv-d" type="date" min="${todayISO()}" aria-label="Date du rendez-vous proposé"><input id="hc-rdv-h" type="time" aria-label="Heure du rendez-vous proposé"></div><span class="muted" id="hc-rdv-note" role="status" style="font-size:.75rem">S'il y en a un, je le mets dans ton agenda avec ses rappels.</span></div>
@@ -6227,8 +6313,9 @@ function hcSuivre(e) {
   if (t === ent) ent.dataset.main = "1";
   if (!ent.dataset.main) { // un rendez-vous à venir : on ne coche pas « déjà fait » à sa place
     const futur = !!d.value && (d.value > todayISO() || (d.value === todayISO() && (!h.value || h.value > new Date().toTimeString().slice(0, 5))));
-    ent.checked = !futur && $("#hc-type").value !== "Téléphone";
+    ent.checked = !futur && !["Téléphone", "Appel manqué"].includes($("#hc-type").value);
   }
+  const manque = $("#hc-type").value === "Appel manqué"; if (manque) ent.checked = false; ent.closest("label").hidden = manque;
   m.hidden = !ent.checked || !!d.value;
 }
 document.addEventListener("input", hcSuivre); document.addEventListener("change", hcSuivre);
@@ -6298,7 +6385,7 @@ function roundsHTML(c, plat) {
 }
 function negoText(c) {
   const o = c.offre || {}, min = salaireMin() || "[montant]", pr = state.profil || {};
-  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${c.poste || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
+  return `Bonjour,\n\nMerci beaucoup pour votre proposition pour le poste de ${posteSur(c.poste) || "…"}. Le poste et l'équipe me plaisent vraiment et je souhaite le rejoindre.\n\nAu regard de ${window.jobelloIsOwner && window.jobelloIsOwner() ? "mon expérience de 5 ans en R&D (conception, essais de qualification, industrialisation)" : "mon parcours"} et du périmètre du poste, je souhaiterais que la rémunération puisse être portée à ${min} brut annuel${o.salaire ? ` (contre ${o.salaire} proposés)` : ""}. Je reste ouvert à en discuter, y compris sur la part variable ou les avantages.\n\nJe vous remercie par avance pour votre retour.\n\nBien cordialement,\n${pr.nom || ""}\n${pr.telephone || ""}`;
 }
 /* Écran « Offre reçue » (évolution du 23/12/2026) : Claude compare le salaire proposé au marché, liste les points à négocier
    et rédige la réponse. Rien ne part tout seul : la réponse se copie. */
@@ -6601,13 +6688,15 @@ const GEO_KEY = "jobello-geo";
 let geoCache = (() => { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}") || {}; } catch { return {}; } })();
 const geoQueue = new Set(); let geoBusy = false;
 const PAS_UNE_VILLE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest)\b/;
+// région ou département écrit seul : ce n'est pas une ville (« Gironde » serait sinon pris pour Gironde-sur-Dropt)
+const PAS_UNE_COMMUNE = /^(alentours|environs|partout|banlieue|gironde|isere|var|rhone|herault|savoie|haute[- ]savoie|vendee|dordogne|landes|gard|moselle|oise|somme|manche|drome|bretagne|normandie|occitanie|provence|paca|aquitaine|nouvelle[- ]aquitaine|auvergne|auvergne[- ]rhone[- ]alpes|rhone[- ]alpes|hauts[- ]de[- ]france|grand[- ]est|pays de la loire|centre[- ]val de loire|bourgogne|corse|alsace|lorraine|champagne|picardie|cote d'azur)$/;
 function lieuDe(v) {
   const s = String(v || "").replace(/\s+/g, " ").trim(); if (!s) return null;
   const cp = (s.match(/\b(\d{5})\b/) || [])[1] || "";
   const dep = (s.match(/\((\d{2,3}|2[AB])\)/i) || s.match(/^(\d{2,3}|2[AB])\s*-\s/i) || s.match(/\s-\s*(\d{2,3}|2[AB])$/i) || [])[1] || "";
   const nom = s.replace(/\(.*?\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/^(\d{2,3}|2[AB])\s*-\s*/i, "").replace(/\s*-\s*(\d{2,3}|2[AB])$/i, "").replace(/\b\d{1,2}\s*(e|er|ème|eme)\b/gi, " ").split(/[,;/|]/)[0].replace(/\s+/g, " ").trim();
   const n = nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-  if (!cp && (!nom || PAS_UNE_VILLE.test(n))) return null;
+  if (!cp && (!nom || PAS_UNE_VILLE.test(n) || PAS_UNE_COMMUNE.test(n))) return null;
   return { nom, dep, cp, cle: (cp || dep) + "|" + n };
 }
 const homeLieu = () => { const p = state.profil || {}; return lieuDe([p.codePostal, p.ville].filter(Boolean).join(" ") || p.fiche?.ville || ""); };
@@ -6633,20 +6722,21 @@ async function geoRun() {
   if (neuf) { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch { /* plein */ } render(); }
 }
 // d'où l'on mesure : les villes cherchées, sinon chez soi
-const departs = () => { const v = villesCherchees().map(lieuDe).filter(Boolean); return v.length ? v : [homeLieu()]; };
+// villes cherchées inconnues (région, « Télétravail », mot de trop) ignorées ; aucune de reconnue : pas de filtre de distance
+const departs = () => String(state.profil?.fiche?.villeRecherche || "").trim() ? villesCherchees().map(lieuDe).filter(Boolean).filter((l) => geoPos(l) !== 0).slice(0, 3) : [homeLieu()];
 function distKm(o) {
   if (Number.isFinite(+o?.distanceKm) && o.distanceKm !== "" && o.distanceKm != null) return Math.round(+o.distanceKm); // déjà calculée par la veille
   const b = geoPos(lieuDe(o?.ville || o?.lieu || "")), R = Math.PI / 180;
   const d = departs().map(geoPos).map((a) => { if (!a || !b) return null; const dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
     return Math.round(12742 * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2))); });
-  return d.some((x) => x == null) ? null : Math.min(...d); // une ville pas encore située : on ne juge pas
+  return !d.length || d.some((x) => x == null) ? null : Math.min(...d); // une ville pas encore située : on ne juge pas
 }
 const distTag = (o) => { const d = distKm(o); return d == null ? "" : ` <span class="dist-tag">à ${d < 2 ? "moins de 2" : d} km</span>`; };
 window.jobelloDistTag = distTag;
 function rayonField(pre) {
   const r = rayonKm(), t = state.profil?.conditions?.trajetMax;
   return `<div class="field rayon-field"><span class="lbl">Distance maximum des offres</span><div class="chips" role="group" aria-label="Distance maximum des offres">${RAYONS.map((k) => `<button type="button" data-rayon="${k}" aria-pressed="${r === k}">${k ? k + " km" : "Toute la France"}</button>`).join("")}</div>
-    <small class="muted">${r ? `À vol d'oiseau depuis ${esc(departs().map((l) => l?.nom).filter(Boolean).join(" ou ") || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
+    <small class="muted">${r ? `${departs().length ? `À vol d'oiseau depuis ${esc(departs().map((l) => l?.nom).filter(Boolean).join(" ou ") || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "« Où tu cherches » ne contient aucune ville reconnue : la distance ne filtre pas les offres."}` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-rayon]"); if (!b) return;
@@ -6766,12 +6856,32 @@ function renderPicks() {
 let prepBusy = false, apEnCours = null;
 const NON_LUE = "Je n'ai pas pu lire l'annonce : colle son texte pour un dossier sur mesure.";
 /* Fiche d'une offre dont l'annonce n'a pas été lue : on colle le texte, la lettre est réécrite */
+/* Texte collé d'une annonce (LinkedIn, Indeed…) : « Intitulé », puis « Société · Ville · il y a 2 jours » ; rien si on doute */
+function posteSocieteDuTexte(texte) {
+  const L = String(texte || "").split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+  const metier = new RegExp("(^|[^\\p{L}])(" + CV_METIERS + ")(?![\\p{L}])", "iu");
+  const i = L.findIndex((l) => l.length <= 100 && metier.test(l) && !/[.!?:]$/.test(l) && !/^(nous|vous|je |notre|votre|rejoign|en tant|poste|à propos|[àa] pourvoir)/i.test(l) && !/(^| )(recherch|recrut)/i.test(l));
+  const soc = (x) => { const s = String(x || "").split(/\s*[·•|]\s*|\s+[-–—]\s+/)[0].trim();
+    return s && s.length <= 40 && /^[\p{Lu}\d]/u.test(s) && s.split(" ").length <= 5 && !/[.!?:,]$/.test(s) && !metier.test(s) && !/^(cdi|cdd|stage|alternance|apprentissage|temps|postuler|enregistrer|à propos|description|il y a|france|sur site|hybride|à distance|offre|candidature)/i.test(s) ? s : ""; };
+  let poste = "", entreprise = "";
+  if (i >= 0) {
+    const m = L[i].match(/^(.*?)\s+(?:chez|@)\s+(.{2,40})$/i), p = L[i].split(/\s+[-–—|]\s+/);
+    poste = (m ? m[1] : p[0]).replace(/\s*\(?\b[FH]\s*\/\s*[FH]\b\)?\s*$/i, "").trim();
+    entreprise = m ? soc(m[2]) : p.length > 1 ? soc(p[1]) : soc(L[i + 1]) || (i > 0 ? soc(L[i - 1]) : "");
+  }
+  if (!entreprise) { const m = String(texte).match(/(?:^|\n)\s*(\p{Lu}[\p{L}\d&' .-]{1,30}?) (?:recrute|recherche)\b/u); if (m && !/^(nous|on|notre|l[ae]|elle|il)\b/i.test(m[1])) entreprise = m[1].trim(); }
+  if (entreprise && normTxt(entreprise) === normTxt(state.profil?.ville)) entreprise = "";
+  return { poste, entreprise };
+}
 const nonLueBox = (c) => !c.annonceNonLue || c.statut !== "a_envoyer" ? "" : `<div class="relance-box"><span class="lbl" style="font-weight:600">${NON_LUE}</span><textarea id="nl-texte" rows="6" placeholder="Colle ici le texte de l'annonce (missions, profil recherché)">${esc(brouillon("annonce." + c.id) || (String(c.description || "").split(/\s+/).length >= 20 ? c.description : ""))}</textarea><div class="row"><button type="button" class="small primary" data-act="nl-refaire">Réécrire ma lettre avec ce texte</button></div></div>`;
 async function refaireLettre(btn) {
   const c = editing, texte = ($("#nl-texte")?.value || "").trim();
   if (texte.split(/\s+/).length < 20) return toast("Colle le texte de l'annonce en entier.");
   if (!state.sample || !state.db) return toast("Claude n'est pas disponible pour le moment");
   c.description = texte.slice(0, 8000);
+  const lu = posteSocieteDuTexte(texte), neuf = {};
+  if (lu.poste && !c.poste) neuf.poste = c.poste = lu.poste;
+  if (lu.entreprise && !c.entreprise) neuf.entreprise = c.entreprise = lu.entreprise;
   const base = state.docs.find((d) => d.id === c.lettre);
   btn.disabled = true; btn.textContent = "Claude rédige ta lettre…";
   try {
@@ -6786,7 +6896,7 @@ async function refaireLettre(btn) {
     await ref.set(doc); state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
     c.lettre = ref.id; c.annonceNonLue = false;
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Texte de l'annonce collé : lettre réécrite" }];
-    if (!(await saveCand(c))) { c.annonceNonLue = true; btn.disabled = false; btn.textContent = "Réécrire ma lettre avec ce texte"; return; }
+    if (!(await saveCand(c))) { c.annonceNonLue = true; Object.keys(neuf).forEach((k) => (c[k] = "")); btn.disabled = false; btn.textContent = "Réécrire ma lettre avec ce texte"; return; }
     brouillon("annonce." + c.id, ""); toast("Lettre réécrite d'après l'annonce"); drawCandSum();
   } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Réécrire ma lettre avec ce texte"; }
 }
@@ -6839,10 +6949,12 @@ function demandesVisibles() {
   }).sort((a, b) => (a.statut === "fait") - (b.statut === "fait") || String(b.demandeLe).localeCompare(String(a.demandeLe)));
 }
 function renderPrep() {
-  const list = demandesVisibles(), html = list.map(prepItemHTML).join("");
+  const list = demandesVisibles(), gardees = window.jobelloGardeesEnAttente?.() || [];
+  const html = gardees.map((g) => `<div class="prep-it en_attente"><span class="prep-txt"><b>${esc(g.offre.entreprise || g.offre.titre || "Offre partagée")}</b><span class="muted" style="font-size:.8125rem">${esc(g.offre.entreprise ? g.offre.titre || "" : g.offre.source || "")}</span><span class="prep-st">En attente : son dossier n'est pas encore préparé. Il reprendra tout seul au retour du réseau.</span></span>
+    <span class="row"><button type="button" class="small primary" data-gard="${esc(g.url)}">Réessayer</button><a class="small ghost" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener" style="font-size:.8125rem">Voir l'offre</a></span></div>`).join("") + list.map(prepItemHTML).join("");
   const enCours = list.filter((d) => d.statut !== "fait" && d.statut !== "erreur").length;
-  [["#prep-panel", "#prep-list"], ["#prep-panel2", "#prep-list2"]].forEach(([p, l]) => { const P = $(p), L = $(l); if (!P || !L) return; P.hidden = !list.length; L.innerHTML = html; });
-  const m = $("#prep-meta"); if (m) m.textContent = enCours ? `${enCours} en cours` : "";
+  [["#prep-panel", "#prep-list"], ["#prep-panel2", "#prep-list2"]].forEach(([p, l]) => { const P = $(p), L = $(l); if (!P || !L) return; P.hidden = !(list.length + gardees.length); L.innerHTML = html; });
+  const m = $("#prep-meta"); if (m) m.textContent = gardees.length ? `${gardees.length} en attente` : enCours ? `${enCours} en cours` : "";
 }
 clearInterval(window.__prepTick); window.__prepTick = setInterval(() => { try { renderPrep(); } catch {} }, 60000);
 function prepBtn(o) {
@@ -6904,7 +7016,7 @@ function drawLive() {
   const run = live.state === "run";
   el.innerHTML = `<div class="live-head"><span class="live-dot" aria-hidden="true"></span><div class="lt"><b>${run ? "Je prépare ton dossier" : live.state === "done" ? (live.nonLue ? "Annonce non lue" : "Dossier prêt") : live.state === "pause" ? "Préparation en pause" : "Préparation interrompue"} · ${esc(live.ent || live.titre || "")}</b><span></span></div>
     <button type="button" class="small ghost" data-live="toggle" aria-expanded="${!live.min}">${live.min ? "Afficher" : "Masquer"}</button>
-    ${run ? `<button type="button" class="small ghost" data-live="stop">Arrêter</button>` : `${live.candId ? `<button type="button" class="small primary" data-live="open">Ouvrir</button>` : ""}<button type="button" class="small ghost" data-live="close" aria-label="Fermer">✕</button>`}</div>
+    ${run ? `<button type="button" class="small ghost" data-live="stop">Arrêter</button>` : `${live.state === "err" && live.url ? `<button type="button" class="small primary" data-live="retry">Réessayer</button>` : ""}${live.candId ? `<button type="button" class="small primary" data-live="open">Ouvrir</button>` : ""}<button type="button" class="small ghost" data-live="close" aria-label="Fermer">✕</button>`}</div>
     <div class="live-body"><ol class="live-steps">${LIVE_STEPS.map(([k, todo, doing], i) => {
       const st = live.state === "done" || i < curI ? "ok" : i === curI && run ? "on" : i === curI ? "stop" : "wait";
       const d = live.det[k];
@@ -6920,6 +7032,7 @@ document.addEventListener("click", (e) => {
   const a = t.dataset.live;
   if (a === "toggle") { live.min = !live.min; try { localStorage.setItem("liveMin", live.min ? "1" : "0"); } catch {} drawLive(); }
   else if (a === "stop") live.ctl?.abort();
+  else if (a === "retry") { const u = live.url; live = null; drawLive(); (window.jobelloReessayer || ((x) => prepDossier(x, document.createElement("button"))))(u); }
   else if (a === "close") { live = null; drawLive(); }
   else if (a === "open") { const id = live.candId; if (ouvrirDemande(() => openCand(id))) { live.min = true; drawLive(); } }
 });
@@ -6971,7 +7084,7 @@ async function prepDossier(url, btn, opt = {}) {
   if (!state.db) return toast("Claude n'est pas disponible pour le moment");
   if (prepBusy) return toast("Un dossier est déjà en préparation…");
   prepBusy = true; const lbl = btn.textContent; btn.disabled = true;
-  const ctl = new AbortController(); liveStart(o, ctl);
+  const ctl = new AbortController(); liveStart(o, ctl); live.url = url;
   let cache = document.hidden; const onVis = () => { if (document.hidden) cache = true; };
   document.addEventListener("visibilitychange", onVis);
   try {
@@ -7367,7 +7480,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.kind) { liKind = t.dataset.kind; document.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === liKind)); return; }
   }
   if (sheetKind === "candsum" && editing?.reponseMail) {
-    if (act === "rp-mode") { const R = editing.reponseMail; R.mode = t.dataset.m; R.draft = ""; if (R.mode === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing, 3); return drawCandSum(); }
+    if (act === "rp-mode") { const R = editing.reponseMail; R.mode = t.dataset.m; R.draft = ""; if (R.mode === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing); return drawCandSum(); }
     if (act === "rp-sent") return replySent(t);
     if (act === "rp-valider") return replyValider(t);
     if (act === "rp-annuler") { const R = { ...editing.reponseMail }; delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(editing)) { toast("Envoi annulé"); drawCandSum(); } return; }
@@ -7506,16 +7619,19 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "hc-save") {
       if (t.disabled) return;
       const c = editing, today = todayISO(), d = $("#hc-date").value || today, type = $("#hc-type").value, qui = $("#hc-qui").value.replace(/\s+/g, " ").trim(), notes = $("#hc-notes").value.trim();
+      const manque = type === "Appel manqué";
       const quoi = type === "Téléphone" ? "Appel" : "Entretien " + type.toLowerCase();
       // 26/12/2026 : un rendez-vous à venir est la date d'entretien ; une simple prise de contact ne crée jamais un entretien « aujourd'hui, déjà passé »
       let rdvD = $("#hc-rdv-d")?.value || "", rdvH = $("#hc-rdv-h")?.value || "";
       if (!rdvD && !$("#hc-rdv-d")?.dataset.main) { const r = rdvDansTexte(notes); if (r) { rdvD = r.d; rdvH = r.h; } }
       if (rdvD && (rdvD < today || (rdvD === today && rdvH && rdvH <= new Date().toTimeString().slice(0, 5)))) return toast("Ce rendez-vous est déjà passé : corrige la date ou laisse la case vide");
-      const fait = !!$("#hc-ent")?.checked, jamaisPartie = c.statut === "a_envoyer" && !c.dateEnvoi;
+      const fait = !manque && !!$("#hc-ent")?.checked, jamaisPartie = c.statut === "a_envoyer" && !c.dateEnvoi;
       const avecQui = qui ? " avec " + qui : "";
       const passe = () => ({ n: (c.entretiens || []).length + 1, date: d, heure: "", type, lieu: "", notes: [qui && "Avec " + qui, notes].filter(Boolean).join("\n"), merci: "" });
       // un seul enregistrement, même avec deux touchers sur un réseau lent
-      const ecrire = async () => { t.disabled = true; const id = await saveCand(c); if (!id) t.disabled = false; return id; };
+      // raté (réseau coupé…) : la fiche revient comme avant, réenregistrer n'ajoute pas une 2e ligne ni une 2e note
+      const avant = structuredClone(c);
+      const ecrire = async () => { t.disabled = true; const id = await saveCand(c); if (!id) { t.disabled = false; const neuf = c._idNeuf; Object.keys(c).forEach((k) => { if (!(k in avant)) delete c[k]; }); Object.assign(c, structuredClone(avant), neuf ? { _idNeuf: neuf } : {}); } return id; };
       const fini = async (message) => { hadCallOpen = false; suiteMode = ""; if (await ecrire()) { toast(message); drawCandSum(); } };
       if (rdvD) {
         const dit = sansAccent(notes), typeRdv = /visio|teams|zoom|google meet/.test(dit) ? "Visio" : /au telephone|par telephone|on vous (r)?appelle/.test(dit) ? "Téléphone" : /vous voir|venir|passer (nous|me) voir|sur place|dans nos locaux|a l agence|a l'agence|au magasin|a l entrepot|a l'entrepot/.test(dit) ? "Sur place" : "";
@@ -7525,6 +7641,17 @@ $("#overlay").addEventListener("click", async (e) => {
         Object.assign(c, { statut: "entretien", entretienAuto: null, entretienNote: today, dateEntretien: rdvD, heureEntretien: rdvH, typeEntretien: typeRdv, lienVisio: visioDe(notes), lieuEntretien: "", avecQui: qui, notesEntretien: notes, prochaineRelance: "", attente: "", dateReponse: c.dateReponse || d, ...(jamaisPartie ? { jamaisEnvoyee: true } : {}) });
         if (qui && !c.contact) c.contact = qui;
         return fini(`C'est noté : rendez-vous le ${fmt(rdvD)}${rdvH ? " à " + hFr(rdvH) : ""}, je te le rappellerai`);
+      }
+      if (manque) { // ni un entretien ni un échange : la personne est à rappeler
+        c.historique.push({ date: today, texte: `Appel manqué le ${fmt(d)}${avecQui}` });
+        if (notes) c.notes = [c.notes, `${fmt(d)}${avecQui} : ${notes}`].filter(Boolean).join("\n");
+        if (qui && !c.contact) c.contact = qui;
+        if (["envoyee", "relancee"].includes(c.statut)) c.prochaineRelance = today;
+        hadCallOpen = false; suiteMode = "";
+        if (!(await ecrire())) return;
+        const nom = normTxt(qui.split(",")[0]);
+        for (const p of contactsFiche(c).filter((p) => nom && normTxt(p.nom).split(" ").some((w) => w.length > 2 && nom.split(" ").includes(w)) && !["rdv", "sans_suite"].includes(p.etape))) { const x = { ...structuredClone(p), etape: "a_rappeler", prochaineAction: today }; if (await saveContact(x)) state.contacts = state.contacts.map((y) => y.id === p.id ? x : y); }
+        toast(qui ? "C'est noté : à rappeler" : "C'est noté : pense à rappeler"); drawCandSum(); return;
       }
       if (!fait) {
         c.historique.push({ date: today, texte: `${type === "Téléphone" ? "Appel" : "Échange"} le ${fmt(d)}${avecQui}` });
@@ -7706,7 +7833,7 @@ $("#overlay").addEventListener("input", (e) => {
   if (e.target.id === "rr-mail" && rr) rr.mail = e.target.value;
   if (e.target.id === "rr-msg" && rr) { rr.draft = e.target.value; rrRefresh(true); }
   if (e.target.dataset.rr && rr) { rr[e.target.dataset.rr] = e.target.value; rrRefresh(); }
-  if (e.target.dataset.slot != null && rr) { const sl = rr.slots[+e.target.dataset.slot]; sl[e.target.dataset.f] = e.target.value; if (e.target.dataset.f === "d") { if (sl.d && !sl.p) sl.p = "entre 12 h et 14 h"; rr.draft = ""; return rrRedraw(); } if (e.target.dataset.f === "p") try { localStorage.setItem("jb-plages", JSON.stringify(rr.slots.map((x) => x.p || ""))); } catch {} rrRefresh(); }
+  if (e.target.dataset.slot != null && rr) { const sl = rr.slots[+e.target.dataset.slot]; sl[e.target.dataset.f] = e.target.value; if (e.target.dataset.f === "d") { rr.draft = ""; return rrRedraw(); } if (e.target.dataset.f === "p") try { localStorage.setItem("jb-plages", JSON.stringify(rr.slots.map((x) => x.p || ""))); } catch {} rrRefresh(); }
   if (e.target.dataset.cr != null && editing?.reponseMail?.creneaux) { const x = editing.reponseMail.creneaux[+e.target.dataset.cr]; if (x && x.on !== e.target.checked) { x.on = e.target.checked; replyRefresh(); } }
   if (e.target.dataset.dsp && editing?.reponseMail) rpRuleChange();
   if (e.target.dataset.alt != null && editing?.reponseMail) { const R = editing.reponseMail; R.alts = R.alts || [{}, {}]; R.alts[+e.target.dataset.alt][e.target.dataset.f] = e.target.value; replyRefresh(); }

@@ -87,6 +87,10 @@
   const fiche = () => state.profil?.fiche || null;
   const PE = () => window.jobelloPeriodes || null; // etudiant.js
   const etu = () => !!F && F.objectif && F.objectif !== "emploi";
+  const titreSur = (t) => window.jbPoste ? window.jbPoste.sur(t) : String(t || "");
+  /* 26/12/2026 : métier écrit comme un SMS : on propose un intitulé propre, la personne le valide avant l'enregistrement */
+  const douteux = () => { if (!window.jbPoste) return []; const ok = state.profil?.fiche?.postesValides || []; return uniq([F.titre, ...(F.postes || [])]).filter((x) => x && window.jbPoste.phrase(x) && !ok.includes(x.trim())); };
+  const boiteIntitule = () => F.intitule === undefined || !douteux().length ? "" : `<div class="fi-found" id="fi-intitule-box"><label for="fi-intitule" style="font-weight:600">« ${esc(douteux()[0])} » ressemble à une phrase. Quel intitulé écrire dans tes messages ?</label><input id="fi-intitule" data-fi="intitule" value="${esc(F.intitule)}" placeholder="ex. Électricien en alternance" style="width:100%;margin-top:6px"><p class="fi-note" style="margin:6px 0 0">Corrige-le si besoin, puis touche « Enregistrer ma fiche ».</p></div>`;
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
   /* Brouillon de la fiche, pré-rempli avec ce qui existe déjà */
@@ -105,7 +109,7 @@
       jobs: (f.jobs || []).map((j) => ({ ...j })), trajetMax: c.trajetMax || "", permis: f.permis || "", voiture: typeof f.voiture === "boolean" ? f.voiture : undefined, deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "", tempsPartielPct: f.tempsPartielPct || "", jamaisContacter: [].concat(f.jamaisContacter || []).join("\n"), tempsPartiel: f.tempsPartiel === true, interruption: f.interruption || "",
       // alternants et stagiaires (17/12/2026, etudiant.js)
       reconversion: f.reconversion === true, metierActuel: f.metierActuel || "", genre: f.genre || "",
-      objectif: PE() ? PE().objectif(f) : "emploi", ecole: f.ecole || "", diplome: f.diplome || "", periodes: JSON.parse(JSON.stringify(p.periodes || [])),
+      objectif: PE() ? PE().objectif(f) : "emploi", ecole: f.ecole || "", diplome: f.diplome || "", diplomeObtenu: f.diplomeObtenu ? "oui" : "", periodes: JSON.parse(JSON.stringify(p.periodes || [])),
     };
     // 25/12/2026 4e passe : un brouillon (fiche fermée avant « Enregistrer ») est repris, même pour une fiche déjà faite,
     // sauf si elle a été enregistrée depuis. Il ne contient que ce qui a été changé.
@@ -420,7 +424,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       <div class="field"><label for="fi-genre">Pour les textes (facultatif)</label><select id="fi-genre" data-fi="genre">${[["", "À préciser"], ["f", "au féminin"], ["m", "au masculin"], ["n", "neutre"]].map(([v, l]) => `<option value="${v}"${F.genre === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       <p class="fi-note">Les formulaires de candidature demandent souvent l'adresse : Claude la recopie pour toi. Elle n'est jamais montrée ailleurs.</p>`; }
     if (st === 2) return `${!owner() && PE() ? PE().choixHTML(F.objectif || "emploi") : ""}
-      <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Assistant RH")}${champ("diplome", "Le diplôme que tu prépares", "ex. BTS CPRP, BUT GMP")}${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${F.reconversion ? champ("metierActuel", "Ton métier actuel ou ton dernier métier", "ex. Serveuse") + champ("titre", "Le métier que tu vises", "ex. Assistante dentaire") : champ("titre", "Ton métier", "ex. Comptable")}${choix("experience", F.reconversion ? "Ton expérience dans ton métier actuel" : "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
+      <div class="grid2">${etu() ? `${champ("titre", "Le métier que tu prépares", "ex. Assistant RH")}${champ("diplome", "Ton diplôme (préparé ou obtenu)", "ex. BTS CPRP, BUT GMP")}<div class="field"><label for="fi-diplomeObtenu">Ce diplôme</label><select id="fi-diplomeObtenu" data-fi="diplomeObtenu"><option value="">Je le prépare</option><option value="oui"${F.diplomeObtenu === "oui" ? " selected" : ""}>Je l'ai déjà obtenu</option></select></div>${champ("ecole", "Ton école ou ton CFA", "ex. IUT de Créteil")}${choix("etudes", "Ton niveau d'études actuel", ETUDES)}` : `${F.reconversion ? champ("metierActuel", "Ton métier actuel ou ton dernier métier", "ex. Serveuse") + champ("titre", "Le métier que tu vises", "ex. Assistante dentaire") : champ("titre", "Ton métier", "ex. Comptable")}${choix("experience", F.reconversion ? "Ton expérience dans ton métier actuel" : "Ton expérience", EXP)}${choix("etudes", "Ton niveau d'études", ETUDES)}`}</div>
       ${etu() ? "" : `<label style="display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer"><input type="checkbox" data-fi-coche="reconversion"${F.reconversion ? " checked" : ""} style="width:auto;min-height:0;flex:none"> Je me reconvertis (je vise un autre métier que le mien)</label>`}
       <div class="field"><span class="lbl">Les postes que tu vises</span><p class="fi-note">Écris les intitulés tels qu'ils apparaissent dans les annonces : c'est avec eux que l'appli cherche les offres.</p>${chips("postes", F.titre && !F.postes.length ? [F.titre] : [], "ex. Vendeuse")}</div>
       ${propZone(2)}
@@ -454,6 +458,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
       ${propZone(0)}
+      ${boiteIntitule()}
       <div class="fi-recap">${L("Toi", [F.nom, F.ville].filter(Boolean).join(" · "))}${L("Tu cherches à", F.villeRecherche)}${L("Adresse", [F.adresse, F.codePostal].filter(Boolean).join(", "))}${L("Photo", state.profil?.photoAssetId ? "Ajoutée" : "")}${F.reconversion && !etu() ? L("Métier actuel", [F.metierActuel, F.experience].filter(Boolean).join(" · ")) + L("Métier visé", F.titre) + L("Études", F.etudes) : F.titre ? L("Métier", [F.titre, F.experience, F.etudes].filter(Boolean).join(" · ")) : L("Expérience", F.experience) + L("Études", F.etudes)}${L("Postes visés", F.postes.join(", ") || F.titre.trim())}${L("Secteurs", F.secteurs.join(", "))}${L("Expériences, jobs, bénévolat", lignesJobs(F.jobs).join(" ; "))}${L("Pause dans le parcours", F.interruption)}${L("Compétences", F.competences.join(", "))}${L("Logiciels", F.logiciels.join(", "))}${L("Langues", F.langues.join(", "))}${L("Permis et CACES", F.permis)}${L("Voiture", F.voiture === true ? "Oui" : F.voiture === false ? "Non" : "")}${L("Contrat", [F.contrats.join(", "), F.tempsPartiel && "temps partiel" + (String(F.tempsPartielPct || "").trim() ? " à " + String(F.tempsPartielPct).trim().replace(/\s*%$/, "") + " %" : "")].filter(Boolean).join(" · "))}${L("Employeur", (TYPES.find(([v]) => v === F.typeEntreprise) || [])[1])}${L("Trajet max", F.trajetMax)}${L("Déplacements", F.deplacements)}${L("Télétravail", F.teletravail)}${etu() ? "" : L("Disponible", F.disponibilite)}${L("Salaire", F.salaire)}${L("À éviter", F.eviter)}${L("Jamais contacter", String(F.jamaisContacter || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean).join(", "))}${L("Mes comptes", [...plats().filter((x) => F.comptes.includes(x.id)).map((x) => x.nom), ...F.sites].join(", "))}${L("Portfolio", (() => { const q = state.profil?.portfolio || {}, n = (q.fichiers || []).length; return [n && `${n} fichier${n > 1 ? "s" : ""}`, q.lien && "1 lien"].filter(Boolean).join(" · "); })())}${L("Mon Claude", (CLAUDES.find(([v]) => v === F.claude) || [])[1])}</div>
       ${!claudeOk() ? `<p class="fi-found">Il te manque Claude (étape « Ton Claude ») : c'est lui qui prépare et envoie tes candidatures.</p>` : ""}
       ${!F.postes.length && !F.titre.trim() ? `<p class="fi-found">Ajoute au moins un poste visé (écran « Toi et ton métier ») : c'est ce qui sert à chercher les offres.</p>` : ""}
@@ -566,6 +571,17 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
     if (viseManque()) return demanderVise();
     viser();
+    let valide = "";
+    if (douteux().length) {
+      if (F.intitule === undefined || !ovEl.querySelector("#fi-intitule")) {
+        F.intitule = window.jbPoste.propose(douteux()[0], F.genre, F.objectif); garder(); draw();
+        ovEl.querySelector("#fi-intitule-box")?.scrollIntoView({ block: "center" });
+        return toast("Vérifie l'intitulé de ton métier avant d'enregistrer");
+      }
+      valide = ovEl.querySelector("#fi-intitule").value.trim();
+      if (valide) { const faux = douteux(), rempl = (x) => faux.includes(x) ? valide : x; F.titre = rempl(F.titre); F.postes = uniq((F.postes || []).map(rempl)); }
+      delete F.intitule;
+    }
     clearTimeout(minuterie); btn.disabled = true; btn.textContent = "Enregistrement…";
     const now = new Date().toISOString(), p = state.profil || {}, f0 = p.fiche || {};
     try {
@@ -581,7 +597,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       const fiche = { version: 2, faite: f0.faite || now, maj: now, source: cvFile ? "cv" : cvText ? "texte" : "main", cvDocId,
         ville: F.ville, villeRecherche: String(F.villeRecherche || "").trim(), experience: F.experience, etudes: F.etudes, secteurs: F.secteurs, competences: F.competences, logiciels: F.logiciels, langues: F.langues, permis: F.permis || "", ...(typeof F.voiture === "boolean" ? { voiture: F.voiture } : {}),
         jobs: (F.jobs || []).filter((j) => lignesJobs([j]).length), contrats: F.contrats, typeEntreprise: F.typeEntreprise, teletravail: F.teletravail, disponibilite: F.disponibilite, eviter: F.eviter, jamaisContacter: String(F.jamaisContacter || "").trim(), tempsPartiel: !!F.tempsPartiel, tempsPartielPct: F.tempsPartiel ? String(F.tempsPartielPct || "").trim() : "", interruption: String(F.interruption || "").trim(),
-        sitesCarriere: F.sites, claude: F.claude, genre: F.genre || "", reconversion: !etu() && !!F.reconversion, metierActuel: String(F.metierActuel || "").trim(), postesCV: F.duCV?.postes || f0.postesCV || [], objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "" };
+        sitesCarriere: F.sites, claude: F.claude, genre: F.genre || "", reconversion: !etu() && !!F.reconversion, metierActuel: String(F.metierActuel || "").trim(), postesCV: F.duCV?.postes || f0.postesCV || [], objectif: owner() ? "emploi" : F.objectif || "emploi", ecole: F.ecole || "", diplome: F.diplome || "", diplomeObtenu: F.diplomeObtenu === "oui",
+        postesValides: uniq([...(f0.postesValides || []), valide]).slice(-10) };
       // comptes cochés : même format que « Plateformes » (id → date de création notée)
       const comptes = { ...(p.comptes || {}) };
       plats().forEach((x) => { if (F.comptes.includes(x.id)) comptes[x.id] = comptes[x.id] || todayISO(); else delete comptes[x.id]; });
@@ -628,7 +645,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       ...(estCadre() ? [["APEC", `https://www.apec.fr/candidat/recherche-emploi.html/emploi?motsCles=${e(q)}`]] : []),
       ["Welcome to the Jungle", `https://www.welcometothejungle.com/fr/jobs?query=${e(q)}`]];
   }
-  const recherche = () => { const p = state.profil || {}; return `<div class="fi-search">${(p.postes || []).slice(0, 6).map((q) => `<div class="fi-q"><b>${esc(q)}</b>${liens(q, p.fiche?.villeRecherche?.split(/[,;\/]| ou /)[0] || p.fiche?.ville || p.mobilite).map(([n, u]) => `<a class="btn small" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>`).join("")}</div>`; };
+  const recherche = () => { const p = state.profil || {}; return `<div class="fi-search">${(p.postes || []).slice(0, 6).map((q) => `<div class="fi-q"><b>${esc(q)}</b>${liens(q, p.fiche?.villeRecherche?.split(/[,;\/]| ou | et /)[0] || p.fiche?.ville || p.mobilite).map(([n, u]) => `<a class="btn small" href="${esc(u)}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>`).join("")}</div>`; };
 
   /* ---------- Refaire le CV ---------- */
   /* 25/12/2026 4e passe : le CV refait ne contient que ce que la personne a écrit. Jamais de poste, d'employeur ni de date
@@ -656,12 +673,12 @@ ${text.slice(0, 12000)}`, { cache: false });
     // la rubrique Projets du CV (le site fait en formation…) est gardée
     const projets = Object.keys(sec).filter((k) => /^autre:projet/.test(k)).map(bloc).filter(Boolean).join("\n");
     const loisirs = Object.keys(sec).filter((k) => /^autre:(loisir|centre|interet)/.test(k)).map(bloc).filter(Boolean).join("\n");
-    const tete = [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || ""];
+    const tete = [p.nom || "Prénom Nom", titreSur((p.postes || [])[0] || p.titre || "")];
     if (PE() && PE().etudiant()) { // CV étudiant : la formation d'abord, puis les projets et les stages, sur une page
-      const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || niveau(f.etudes);
+      const forma = bloc("formation") || [f.diplome && f.diplome + (f.diplomeObtenu ? " (obtenu)" : ""), f.ecole].filter(Boolean).join(" · ") || niveau(f.etudes);
       const g = typeof genreMoi === "function" ? genreMoi() : "";
       const etudiante = g === "f" ? "Étudiante en " : g === "m" ? "Étudiant en " : "En formation : ";
-      const profil = bloc("profil") || [f.diplome ? etudiante + f.diplome : p.titre, f.ecole].filter(Boolean).join(", ");
+      const profil = bloc("profil") || (f.diplome && f.diplomeObtenu ? "Titulaire d'un " + f.diplome : [f.diplome ? etudiante + f.diplome : titreSur(p.titre), f.ecole].filter(Boolean).join(", "));
       return [...tete, PE().ligneCV(), contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("FORMATION", forma),
         ...rub("PROJETS ET EXPÉRIENCES", [projets, experiences].filter(Boolean).join("\n")), ...rub("COMPÉTENCES", competences), ...rub("INFORMATIQUE ET LANGUES", mixte), ...rub("LANGUES", langues), ...rub("LOISIRS", loisirs)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     }
@@ -670,7 +687,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const profil = rc ? [`${recoPhrase(rc).replace(/^e/, "E")}.`, rc.actuel && `Métier exercé jusqu'ici : ${rc.actuel}${rc.exp ? ` (${rc.exp})` : ""}.`,
         // phrase par phrase (sans « lookbehind », iOS 15) : sinon « En reconversion… » au milieu d'une ligne était dit deux fois
         ...bloc("profil").replace(/([.!?])\s+/g, "$1\n").split("\n").filter((l) => l && !/, expérience : |^\s*En reconversion[^,;\d]{0,70}$|^\s*Métier exercé jusqu/i.test(l))].filter(Boolean).join(" ")
-      : bloc("profil") || [casseTitre(p.titre), f.experience ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ");
+      : bloc("profil") || [casseTitre(titreSur(p.titre)), f.experience ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ");
     return [...tete, contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("EXPÉRIENCE PROFESSIONNELLE", experiences), ...rub("PROJETS", projets),
       ...rub("FORMATION", bloc("formation") || niveau(f.etudes)), ...rub("COMPÉTENCES", competences), ...rub("INFORMATIQUE ET LANGUES", mixte), ...rub("LANGUES", langues), ...rub("LOISIRS", loisirs)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
@@ -760,7 +777,7 @@ ${text.slice(0, 12000)}`, { cache: false });
         btn.disabled = true; btn.textContent = "Claude refait ton CV…";
         try {
           const { text } = await state.sample(`Réécris ce CV au propre, en français, pour qu'il passe les logiciels de tri (ATS) et tienne sur une page.
-${PE() && PE().etudiant() ? `C'est le CV d'un étudiant qui cherche ${PE().objectif() === "stage" ? "un stage" : "une alternance"}${f.diplome ? " (" + f.diplome + (f.ecole ? ", " + f.ecole : "") + ")" : ""}.
+${PE() && PE().etudiant() ? `C'est le CV d'un étudiant qui cherche ${PE().objectif() === "stage" ? "un stage" : "une alternance"}${f.diplome ? " (" + f.diplome + (f.diplomeObtenu ? ", diplôme déjà obtenu : ne l'écris pas « en formation »" : "") + (f.ecole ? ", " + f.ecole : "") + ")" : ""}.
 Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 exactement « ${PE().ligneCV()} » ; ligne 4 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES, dans cet ordre : PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES.
 La formation en premier (diplôme préparé, école, années). Chaque stage, projet d'école ou job : une ligne « Intitulé · Entreprise ou école · AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.` : `Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES : PROFIL, EXPÉRIENCE PROFESSIONNELLE, PROJETS (si le CV en a), FORMATION, COMPÉTENCES, LANGUES.
 Chaque expérience : une ligne « Intitulé · Société · AAAA - AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.`}
@@ -768,7 +785,7 @@ Garde toutes les expériences, tous les projets et tous les faits. N'ajoute aucu
 N'invente jamais un poste, un employeur ni une date : si l'un manque, écris la ligne sans lui. Une rubrique sans contenu est omise.${genreIA()}
 Réponds uniquement par le texte du CV.
 
-FICHE : ${reconversion() ? recoFaits(reconversion()) : "métier " + (p.titre || "")} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; permis et CACES ${f.permis || ""} ; expériences, jobs, bénévolat ${lignesJobs(f.jobs).join(" | ")} ; pause dans le parcours ${f.interruption || ""} (en parler honnêtement, sans s'excuser, ne rien inventer ; rien si vide)${f.tempsPartiel ? " ; je cherche un temps partiel" : ""} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
+FICHE : ${reconversion() ? recoFaits(reconversion()) : "métier " + titreSur(p.titre)} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; permis et CACES ${f.permis || ""} ; expériences, jobs, bénévolat ${lignesJobs(f.jobs).join(" | ")} ; pause dans le parcours ${f.interruption || ""} (en parler honnêtement, sans s'excuser, ne rien inventer ; rien si vide)${f.tempsPartiel ? " ; je cherche un temps partiel" : ""} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
 
 CV ACTUEL :
 ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
