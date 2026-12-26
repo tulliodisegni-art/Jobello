@@ -5,6 +5,7 @@
 //   recruteur, remerciement, candidature par e-mail. Le texte validé part tel quel. Rien d'autre, jamais.
 // Le jeton Google est chiffré (même clé que les connexions gardées) : la base ne garde qu'un texte illisible.
 
+import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
@@ -488,17 +489,33 @@ export function envoyerValides(sb, cp, g, gm, qui = {}) {
   FILES.set(g.owner, suite);
   return suite.finally(() => { if (FILES.get(g.owner) === suite) FILES.delete(g.owner); });
 }
+/* Entreprise exclue : tout mail en attente est retiré, avec la raison sur la fiche. Vrai = la fiche a changé. */
+function retenirExclue(c, nom) {
+  const raison = RAISON_EXCLUE(nom); let change = false;
+  const R = c.reponseMail, M = c.mailAuto, C = c.mailCandidature, D = c.dossierCompetences;
+  if (R?.valide === true && !R.envoye && !R.enCours) { c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, enCours: null, erreur: raison }; change = true; }
+  if (M?.valide === true && M.statut === "a_envoyer") { c.mailAuto = { ...M, statut: "annule", valide: false, raison }; change = true; }
+  if (C?.valide === true && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison }; change = true; }
+  if (D?.valide === true && D.statut === "reponse_validee") { c.dossierCompetences = { ...D, statut: "reponse_a_valider", valide: false, raison }; change = true; }
+  if (change) c.historique = [...(c.historique || []), { date: today(), texte: raison }];
+  return change;
+}
 // Envoie ce que la personne a validé dans l'appli, EXACTEMENT tel quel (règle de Tullio du 17/12/2026)
 async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
   const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "candidatures")
     .or("data->reponseMail->>valide.eq.true,data->mailAuto->>statut.in.(a_envoyer,envoi_en_cours),data->mailCandidature->>statut.in.(valide,envoi_en_cours),data->dossierCompetences->>statut.in.(reponse_validee,envoi_en_cours)");
   let n = 0; const faits = [];
+  // 26/12/2026 : avant tout mail, la liste des entreprises exclues ; profil illisible = rien ne part à ce passage
+  const profilExclus = await lireProfil(sb, g.owner);
+  if (profilExclus === null) return faits;
   for (const d of data || []) {
     if (n >= MAX_ENVOIS) break;
     const id = d.path.split("/")[1];
     const relire = async () => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", d.path).maybeSingle(); return x ? { ...x.data, id } : null; };
     let c = await relire(); if (!c) continue;
     const histo = (t) => (c.historique = [...(c.historique || []), { date: today(), texte: t }]);
+    const exclue = societeExclue(profilExclus, c);
+    if (exclue) { if (retenirExclue(c, exclue)) await ecrireCand(sb, g.owner, c); continue; }
     const aVerifier = async (quoi, patch) => {
       Object.assign(c, patch); histo(`${quoi} : ${A_VERIFIER}`); await ecrireCand(sb, g.owner, c);
       await pousser(sb, g.owner, "a-verifier:" + id + ":" + today(), `À vérifier : ${c.entreprise || "une candidature"}`, A_VERIFIER, "./?ouvrir=" + id);

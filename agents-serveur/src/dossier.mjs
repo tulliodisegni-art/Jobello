@@ -9,6 +9,7 @@
 //    avec ce qui est VRAI dans le profil et le CV, et enregistre. Connexion / compte / robot : « Prends la main », puis il continue.
 // 4. Claude écrit la réponse au recruteur : statut « reponse_a_valider ». RIEN NE PART sans « Valider et envoyer » (règle de Tullio
 //    du 17/12/2026) ; c'est envoyerValides (gmail.mjs) qui l'envoie ensuite.
+import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { cout } from "./agent.mjs";
 import { texteProfil, cvDeBase } from "./chercheur.mjs";
@@ -109,6 +110,13 @@ export async function dossiersPour(sb, cp, owner, outils, client = new Anthropic
   if (!cands.length) return [];
   const profil = (L.find((x) => x.path === "profil/main") || {}).data || {};
   if (agentArrete(profil)) return [];   // 25/12/2026 4e passe : agent arrêté ou accord IA retiré
+  // entreprise exclue par la personne : son dossier n'est ni rempli ni envoyé
+  for (let i = cands.length - 1; i >= 0; i--) {
+    const c = cands[i], nom = societeExclue(profil, c); if (!nom) continue;
+    const { id, ...data } = c;
+    await sb.from("docs").upsert({ owner, path: "candidatures/" + id, col: "candidatures", data: { ...data, dossierCompetences: { ...data.dossierCompetences, statut: "annule", raison: RAISON_EXCLUE(nom) }, historique: [...(data.historique || []), { date: today(), texte: RAISON_EXCLUE(nom) }] }, updated_at: new Date().toISOString() });
+    cands.splice(i, 1);
+  }
   const docs = L.filter((x) => x.col === "documents");
   const cv = cvDeBase(docs, profil);
   const usage = {}, bilan = [];

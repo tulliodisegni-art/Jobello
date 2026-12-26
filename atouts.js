@@ -260,7 +260,7 @@
       else if (F === 0) conseil = o.statut === "relancee" ? "Tu as déjà relancé : garde-la en tête, mais mise surtout sur tes nouvelles candidatures." : "Relance une fois, puis mise surtout sur tes nouvelles candidatures.";
       else if (lien === 2) conseil = `Dès que ${pre} accepte ton invitation, demande-lui de glisser un mot à l'équipe qui recrute.`;
       else if (lien === 1) conseil = `Invite ${pre} sur LinkedIn : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
-      else if (mode !== "prestataire") conseil = `Écris à une personne de chez ${ent || "eux"} : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
+      else if (mode !== "prestataire" && !window.jobelloExclue?.(o)) conseil = `Écris à une personne de chez ${ent || "eux"} : sur une candidature déjà envoyée, c'est ce qui fait le plus bouger les choses.`;
       else conseil = "Laisse-leur quelques jours, puis relance si tu n'as pas de nouvelles.";
     }
     else if (A <= 1) conseil = "Garde ton énergie pour les offres mieux notées, sauf si cette société t'attire vraiment.";
@@ -272,6 +272,7 @@
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
     if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; if (!sent) conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
     if (partiel) { At = "Annonce à temps partiel. " + At; if (!sent) conseil = "Avant de postuler, vérifie que les heures proposées te conviennent."; }
+    if (window.jobelloExclue?.(o)) conseil = "C'est une entreprise que tu as exclue : Jobolino ne la contacte pas.";
     if (sansDiplome) { At = "Diplôme demandé, et ta fiche ne le mentionne pas. " + At; if (!sent) conseil = "Diplôme demandé : si tu l'as, ajoute-le dans « Ma fiche ». Sinon, vérifie qu'on peut postuler sans."; }
     return { n, label, total, A, At, F, Ft, Fl, R, Rt, conseil, enCours, contact, lien, ent, mode, sent };
   }

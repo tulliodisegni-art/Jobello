@@ -136,7 +136,7 @@
     const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && (!discrete(profil) || c.id === aLaMain));
+    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !window.jobelloExclue?.(c) && (!discrete(profil) || c.id === aLaMain));
     if (!L.length) return;
     enCours = true;
     try {
@@ -165,6 +165,7 @@
   window.jobelloConfierAgent = async (id) => {
     const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false;
     if (window.jobelloRefusArret(c.envoi)) return false;
+    if (window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : ton agent ne lui enverra rien."); return false; }
     // demandé à la main : l'offre n'est plus « dossier seulement »
     try { await window.jobelloEnvoyerAussi(c.lien); } catch (e) { toast(refusEcriture(e)); return false; }
     if (c.sansEnvoi) { try { c.sansEnvoi = false; await saveCand(c); } catch (e) { toast(refusEcriture(e)); return false; } }   // marque posée par le serveur (veille)

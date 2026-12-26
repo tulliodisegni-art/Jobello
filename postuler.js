@@ -363,7 +363,7 @@
         const cur = await reread(GK); gardDoc = cur;
         const L = fraiches(cur && cur.liste), now = Date.now();
         L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); else enPrep.delete(g.url); });
-        const g = L.find((x) => aFaire(x) && !enPause(x.url) && !enTri(x.url) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
+        const g = L.find((x) => aFaire(x) && !enPause(x.url) && !enTri(x.url) && (x.sansEnvoi || !window.jobelloExclue?.({ ...x.offre, url: x.url })) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
         if (!g) break;
         const deja = dejaSuivie(g.offre ? { ...g.offre, url: g.url } : { url: g.url });
         if (deja) { await majGardee(g.url, (x) => { x.cand = deja.id; delete x.prend; }); continue; }
@@ -566,6 +566,7 @@
       if (seen.has(c.id)) return; seen.add(c.id); const e = c.envoi;
       const recent = (iso) => iso && now - new Date(iso).getTime() < 3 * 864e5;
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Partie ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
+      if (e.statut === "pause" && (e.exclue || window.jobelloExclue?.(c))) return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "Exclue par toi", d: "Rien n'est envoyé à cette entreprise" });
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: "Envoi annulé : touche pour la reprendre ou la supprimer" });
       if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "Une réponse à donner, une seule fois" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: (e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (e.page ? " · touche pour ouvrir la page à finir" : "") });
       if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
@@ -702,6 +703,7 @@
         const c = cand(d.candidature); if (!c || c.envoi || c.statut !== "a_envoyer") continue;
         // annulée pendant que Claude préparait le dossier : la candidature arrive en pause, rien ne part
         const envoi = d.pause || enPause(d.url) || enPause(c.lien) ? { statut: "pause", auto: true, demandeLe: d.demandeLe || "", pauseLe: new Date().toISOString() }
+          : window.jobelloExclue?.(c) ? { statut: "pause", auto: true, exclue: true, demandeLe: d.demandeLe || "", pauseLe: new Date().toISOString() }
           : { statut: cfg.valider ? "a_valider" : "valide", auto: true, demandeLe: d.demandeLe || "", valideLe: cfg.valider ? "" : new Date().toISOString() };
         await surFiche(c, (cur) => (cur.statut === "a_envoyer" && !cur.envoi && !["pause", "stop"].includes(cur.decision) ? { envoi } : null));
       }
@@ -729,6 +731,14 @@
     const r = _openCand.apply(this, arguments);
     try {
       const c = cand(id); if (!c) return r;
+      // 26/12/2026 : entreprise exclue (employeur actuel…) : on le dit en haut de la fiche, aucun bouton d'envoi par l'agent
+      const nomExclu = window.jobelloExclue?.(c);
+      if (nomExclu && (c.statut === "a_envoyer" || c.envoi?.exclue)) {
+        const sh0 = document.querySelector("#overlay .sheet .sheet-head"); if (!sh0) return r;
+        const b = document.createElement("div"); b.className = "relance-box"; b.setAttribute("role", "alert");
+        b.innerHTML = `<p style="margin:0"><b>C'est une entreprise que tu as exclue (${esc(nomExclu)}).</b> Ton agent ne lui envoie rien. Ne postule pas si tu ne veux pas qu'elle l'apprenne.</p>`;
+        sh0.after(b); return r;
+      }
       // Coach+ : offre gardée d'un swipe dont le dossier se prépare encore (pas encore confiée à l'agent)
       const cpAttente = !c.envoi && !c.sansEnvoi && c.statut === "a_envoyer" && !!(window.jobelloCoachPlus && window.jobelloCoachPlus()) && ((c.coachplus && c.coachplus.auto) || !!(window.jobelloCoachPlusGarde && window.jobelloCoachPlusGarde(c.lien)));
       const e = c.envoi || (cpAttente ? { statut: "preparation" } : null);
@@ -810,6 +820,7 @@
     if (a === "pause" && c.envoi && c.envoi.statut === "pause") return; // 2e toucher : déjà en pause, rien à réécrire
     // agent arrêté : « Envoyer », « Réessayer », « Reprendre » ne remettent rien en route
     if (["ok", "retry", "reprendre"].includes(a) && window.jobelloRefusArret && window.jobelloRefusArret(c.envoi)) return;
+    if (["ok", "retry", "reprendre"].includes(a) && window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : rien ne part."); return; }
     if (a === "suppr") {
       if (btn && btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.textContent = "Confirmer la suppression"; return; }
       try { await supprimerCand(c.id); if (c.lien) notePause(c.lien, false).catch(() => {}); closeSheet(); render(); } catch (e) { toast(e && e.copie ? e.message : "Suppression refusée"); }
@@ -1001,9 +1012,14 @@
       return /\/(articles?|actualites?|news|blog)\//.test(p) || ((p === "/" || p === "") && !x.search && !x.hash);
     } catch { return false; }
   }
-  function confirmerPartage(o, hote, cp, rate, douteux) {
+  /* Entreprise exclue : « Ne rien faire » d'abord ; on peut au plus préparer le dossier, rien n'est envoyé */
+  function confirmerPartage(o, hote, cp, rate, douteux, exclue) {
     return new Promise((fin) => {
-      openSheet(`<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>${douteux ? "Est-ce bien une offre d'emploi ?" : "Postuler à cette offre ?"}</h2></div></div>
+      openSheet(exclue ? `<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>C'est une entreprise que tu as exclue</h2></div></div>
+        ${rate ? `<p role="alert" style="margin:0 0 10px"><b>${esc(rate)}</b></p>` : ""}
+        <p role="alert" style="margin:0 0 10px">Cette offre vient de <b>${esc(exclue)}</b>, dans ta liste à ne jamais contacter. Rien ne lui sera envoyé.</p>
+        <p class="muted" style="margin:0 0 14px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
+        <div class="row"><button type="button" class="primary" data-partage="non">Ne rien faire</button><button type="button" class="ghost" data-partage="oui">Préparer seulement le dossier</button></div>` : `<div class="sheet-head"><div style="min-width:0"><span class="label">Offre reçue</span><h2>${douteux ? "Est-ce bien une offre d'emploi ?" : "Postuler à cette offre ?"}</h2></div></div>
         ${rate ? `<p role="alert" style="margin:0 0 10px"><b>${esc(rate)}</b> Ton offre n'est pas encore enregistrée.</p>` : ""}
         <p style="margin:0 0 6px">Site : <b>${esc(hote || "inconnu")}</b></p>
         <p class="muted" style="margin:0 0 10px;word-break:break-all;font-size:.875rem">${esc(o.url.slice(0, 300))}</p>
@@ -1040,8 +1056,11 @@
     for (let k = 0; k < 20 && !(window.jobelloCoachPlusFin && window.jobelloCoachPlusFin() !== undefined); k++) await new Promise((ok) => setTimeout(ok, 250));
     let rate = "", cp = false;
     for (;;) {
-      cp = coach();
-      const reponse = await confirmerPartage(o, hote, cp, rate, douteux);
+      // le profil arrive juste après la liste : on l'attend, pour reconnaître une entreprise exclue
+      for (let k = 0; k < 40 && !state.profilVu; k++) await new Promise((ok) => setTimeout(ok, 250));
+      const exclue = window.jobelloExclue?.({ entreprise: o.entreprise, titre: o.titre, url, texte: brut + " " + url }) || "";
+      cp = !exclue && coach();
+      const reponse = await confirmerPartage(o, hote, cp, rate, douteux, exclue);
       // Fenêtre « Partager » de l'iPhone (native.js › jbFenetreFin) : « Annuler » ferme la fenêtre.
       if (reponse !== true) { if (reponse === false) { fait(); if (window.jbFenetreFin) window.jbFenetreFin(""); } window.jbPartageEnAttente = false; return; }
       if (ancienneFile()) { if (await P.demander(o)) break; rate = "La demande n'a pas pu être envoyée."; continue; }
