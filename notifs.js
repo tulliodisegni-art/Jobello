@@ -14,12 +14,12 @@
     { k: "envoi", g: "Candidatures", ic: "✉️", c: "var(--s-sent)", t: "Candidatures à envoyer", d: "Le matin, quand un dossier est prêt mais pas encore envoyé, ou qu'une réponse à un mail attend." },
     { k: "dossier", g: "Candidatures", ic: "🗂️", c: "#d9a21b", t: "Dossiers à finir", d: "Le matin, quand une candidature n'a pas encore son CV ni sa lettre." },
     { k: "relance", g: "Candidatures", ic: "🔔", c: "var(--s-follow)", t: "Relances", d: "Le matin du jour où il faut relancer une société ou passer par un contact." },
+    { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
+    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ton essai Coach+, puis quand c'est terminé." },
     { k: "entretien", g: "Entretiens", ic: "📅", c: "var(--s-interview)", t: "Rappels d'entretien", d: "La veille à 19 h, puis 1 h avant, avec le lien visio ou l'adresse." },
     { k: "apres", g: "Entretiens", ic: "💬", c: "#e0559b", t: "Après l'entretien", d: "Une heure après un entretien au téléphone, en visio ou sur place : comment ça s'est passé ?" },
     { k: "merci", g: "Entretiens", ic: "🙏", c: "var(--s-offer)", t: "Remerciement", d: "Le lendemain matin, si le mail de remerciement n'est pas encore parti." },
     { k: "offres", g: "Offres", ic: "🔎", c: "var(--accent)", t: "Nouveaux postes", d: "Dès que de nouvelles offres qui te correspondent sont repérées (jamais la nuit)." },
-    { k: "bilan", g: "Candidatures", ic: "📊", c: "var(--accent)", t: "Bilan du lundi", d: "Le lundi matin : ce que tu as fait la semaine passée et ce qui t'attend cette semaine." },
-    { k: "coachplus", g: "Candidatures", ic: "⏳", c: "var(--accent)", t: "Fin de Coach+", d: "Trois jours avant la fin de ton pass ou de ton essai Coach+, puis quand c'est terminé." },
     { k: "reseau", g: "Réseau", ic: "🤝", c: "#0a66c2", t: "Messages LinkedIn", d: "Le matin, quand des messages à ton réseau sont prévus.", off: true },
   ];
   const CLIENT_KINDS = ["envoi", "dossier", "relance", "entretien", "apres", "merci", "bilan", "reseau", "coachplus"]; // "offres" vient du serveur
@@ -93,9 +93,9 @@
       const avant = addDays(lundi, -7), dans = (x) => x && x >= avant && x < lundi, sem = (x) => x && x >= lundi && x <= addDays(lundi, 6);
       const tous = state.cands || [], pl = (n, a, b) => `${n} ${n > 1 ? b || a + "s" : a}`;
       const env = tous.filter((c) => dans(c.dateEnvoi)).length, rep = tous.filter((c) => dans(c.dateReponse)).length;
-      const entP = tous.filter((c) => (c.entretiens || []).some((x) => dans(x.date)) || dans(c.dateEntretien)).length;
+      const entP = tous.filter((c) => (c.entretiens || []).some((x) => dans(x.date)) || (dans(c.dateEntretien) && !entretienAnnule(c))).length;
       const rel = cands.filter((c) => { const pc = viaContact(c), due = pc ? actif(c) && pc.prochaineAction : ownRelance(c) ? c.prochaineRelance : ""; return due && due <= addDays(lundi, 6); }).length;
-      const entS = cands.filter((c) => sem(c.dateEntretien)).length, aEnv = cands.filter((c) => c.statut === "a_envoyer" && actif(c)).length;
+      const entS = cands.filter((c) => sem(c.dateEntretien) && !["refus", "abandon"].includes(c.statut)).length, aEnv = cands.filter((c) => c.statut === "a_envoyer" && actif(c)).length;
       const passe = env || rep || entP ? `La semaine dernière : ${[env && pl(env, "envoyée"), rep && pl(rep, "réponse"), entP && pl(entP, "entretien")].filter(Boolean).join(", ")}.` : "La semaine dernière a été calme côté candidatures.";
       const futur = rel || entS || aEnv ? `Cette semaine : ${[entS && pl(entS, "entretien"), rel && pl(rel, "relance"), aEnv && pl(aEnv, "dossier") + " à envoyer"].filter(Boolean).join(", ")}.` : "Cette semaine : rien d'urgent, c'est le moment de repérer de nouvelles offres.";
       add("bilan", "bilan:" + lundi, at(lundi, H, 5), env >= 3 ? "Belle semaine, on continue ?" : "Ta semaine en bref", passe + "\n" + futur, "./#accueil");

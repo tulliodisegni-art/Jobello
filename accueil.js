@@ -61,7 +61,7 @@
   const EXP = ["", "Débutant (moins d'1 an)", "1 à 2 ans", "3 à 5 ans", "6 à 10 ans", "Plus de 10 ans"];
   const ETUDES = ["", "Sans diplôme", "CAP / BEP", "Bac", "Bac+2 (BTS, DUT)", "Bac+3 (Licence, BUT, Bachelor)", "Bac+5 (Master, Ingénieur)", "Doctorat"];
   const DEPL = ["", "Jamais", "Occasionnels", "Fréquents"];
-  const TRAJET = ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"];
+  const TRAJET = ["", "30 min", "40 min à 1 h", "45 min", "1 h", "1 h 15", "1 h 30"];
   const DISPO = ["", "Tout de suite", "Sous 1 mois", "Sous 2 mois", "Sous 3 mois (préavis)"];
   const CLAUDE_OBLIGATOIRE = false; // 11/12 : plus besoin, Claude fait le travail des invités tout seul (tâche « Claude pour les invités Jobolino »)
   const INVITE_AUTO = true; // sans Claude, Jobolino n'est qu'un carnet de suivi : la fiche fait créer un compte Claude gratuit
@@ -153,7 +153,7 @@
     text.split("\n").forEach((l) => {
       const k = normTxt(l), maj = l.length <= 50 && l === l.toUpperCase() && /[A-ZÀ-Ý]{2}/.test(l) && !/@|\d/.test(l), kc = k.replace(/ /g, "");
       if (k && l.length <= 50 && (TITRES.test(k) || (maj && /^(profil|apropos|resume|objectif|experience|parcours|formation|etude|diplome|competence|savoirfaire|logiciel|informatique|outil|langue|centre|loisir|interet|certification|projet|reference|qualite|atout)/.test(kc)))) {
-        cur = /exper|parcours/.test(kc) ? "experience" : /format|etude|diplome/.test(kc) ? "formation" : /^langue/.test(kc) ? "langues" : /competen|savoir|logiciel|informatique|outil/.test(kc) ? "competences" : /profil|propos|resume|objectif/.test(kc) ? "profil" : "autre:" + kc;
+        cur = /^projet/.test(kc) && !/exper/.test(kc) ? "autre:" + kc : /exper|parcours/.test(kc) ? "experience" : /format|etude|diplome/.test(kc) ? "formation" : /^langue/.test(kc) ? "langues" : /competen|savoir|logiciel|informatique|outil/.test(kc) ? "competences" : /profil|propos|resume|objectif/.test(kc) ? "profil" : "autre:" + kc;
         res[cur] = res[cur] || []; return;
       }
       (res[cur] = res[cur] || []).push(l);
@@ -442,7 +442,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     const t = e.target.closest("button,[data-fi-go]"); if (!t) return;
     const d = t.dataset;
     if (d.fiGo) {
-      if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
+      if (d.fiGo === "fermer") { fermer(); ls.set("fiche.plusTard", todayISO()); return toast(!window.JB_NATIVE && innerWidth >= 820 ? "Ta fiche t'attend dans CV & lettres" : "Ta fiche t'attend dans l'onglet Moi"); }
       if (d.fiGo === "enregistrer") return enregistrer(t);
       ovEl.querySelectorAll("[data-fi-new]").forEach((i) => { if (i.value.trim()) ajout(i.dataset.fiNew); });
       if (Number(d.fiGo) > 0 && PAGES[step].includes(2)) { if (viseManque()) return demanderVise(); viser(); }
@@ -547,6 +547,8 @@ ${text.slice(0, 12000)}`, { cache: false });
     const comp = [f.competences?.length && "Savoir-faire : " + f.competences.join(", "), f.logiciels?.length && "Logiciels : " + f.logiciels.join(", "), f.permis && "Permis et CACES : " + f.permis].filter(Boolean).join("\n");
     const langues = (f.langues || []).join(" · ") || bloc("langues");
     const exp = bloc("experience"), experiences = [exp, ...lignesJobs(f.jobs).filter((l) => !exp.includes(l))].filter(Boolean).join("\n");
+    // la rubrique Projets du CV (le site fait en formation…) est gardée
+    const projets = Object.keys(sec).filter((k) => /^autre:projet/.test(k)).map(bloc).filter(Boolean).join("\n");
     const tete = [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || ""];
     if (PE() && PE().etudiant()) { // CV étudiant : la formation d'abord, puis les projets et les stages, sur une page
       const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || niveau(f.etudes);
@@ -554,14 +556,15 @@ ${text.slice(0, 12000)}`, { cache: false });
       const etudiante = g === "f" ? "Étudiante en " : g === "m" ? "Étudiant en " : "En formation : ";
       const profil = bloc("profil") || [f.diplome ? etudiante + f.diplome : p.titre, f.ecole].filter(Boolean).join(", ");
       return [...tete, PE().ligneCV(), contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("FORMATION", forma),
-        ...rub("PROJETS ET EXPÉRIENCES", experiences), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+        ...rub("PROJETS ET EXPÉRIENCES", [projets, experiences].filter(Boolean).join("\n")), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     }
     // 25/12/2026 4e passe : en reconversion, l'expérience reste attachée au métier exercé (et l'ancienne phrase « métier visé, expérience » est retirée)
     const rc = typeof reconversion === "function" ? reconversion() : null;
     const profil = rc ? [`${recoPhrase(rc).replace(/^e/, "E")}.`, rc.actuel && `Métier exercé jusqu'ici : ${rc.actuel}${rc.exp ? ` (${rc.exp})` : ""}.`,
-        ...bloc("profil").split("\n").filter((l) => l && !/, expérience : |^En reconversion|^Métier exercé jusqu/i.test(l))].filter(Boolean).join(" ")
+        // phrase par phrase (sans « lookbehind », iOS 15) : sinon « En reconversion… » au milieu d'une ligne était dit deux fois
+        ...bloc("profil").replace(/([.!?])\s+/g, "$1\n").split("\n").filter((l) => l && !/, expérience : |^\s*En reconversion[^,;\d]{0,70}$|^\s*Métier exercé jusqu/i.test(l))].filter(Boolean).join(" ")
       : bloc("profil") || [p.titre, f.experience ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ");
-    return [...tete, contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("EXPÉRIENCE PROFESSIONNELLE", experiences),
+    return [...tete, contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("EXPÉRIENCE PROFESSIONNELLE", experiences), ...rub("PROJETS", projets),
       ...rub("FORMATION", bloc("formation") || niveau(f.etudes)), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
   let cvDem = null;
@@ -578,6 +581,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const et = PE() && PE().etudiant() ? { etudiant: { objectif: PE().objectif(), diplome: fiche()?.diplome || "", ecole: fiche()?.ecole || "", ligne3: PE().ligneCV(), periode: PE().phrase() },
         consigne: "CV d'étudiant : ligne 3 = la ligne « ligne3 », puis les coordonnées ; rubriques dans l'ordre PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES ; une page." } : {};
       et.regle = "N'invente aucun poste, employeur, date, diplôme ni compétence : ce qui manque n'apparaît pas."; // 25/12/2026 4e passe
+      et.regle += " Si le CV a une rubrique Projets, garde-la (rubrique PROJETS).";
       et.jobs = lignesJobs(fiche()?.jobs);
       const rc = reconversion(); if (rc) et.reconversion = { metierVise: rc.vise, metierActuel: rc.actuel, experienceMetierActuel: rc.exp };
       et.genre = genreMoi(); et.regle += genreIA().replace(/\n- /g, " ");
@@ -588,7 +592,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       cvDem = { statut: "en_attente" }; panneaux();
       return toast("C'est envoyé à Claude : ton CV refait arrive dans Mes CV d'ici une heure environ. Tu n'as rien d'autre à faire.");
     }
-    let texte = cvPropre();
+    let texte = cvPropre(), echec = "";
     if (aiKey() && state.sample) {
       const p = state.profil || {}, f = p.fiche || {}, base = state.docs.find((d) => d.id === f.cvDocId) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
       if (base) {
@@ -597,9 +601,9 @@ ${text.slice(0, 12000)}`, { cache: false });
           const { text } = await state.sample(`Réécris ce CV au propre, en français, pour qu'il passe les logiciels de tri (ATS) et tienne sur une page.
 ${PE() && PE().etudiant() ? `C'est le CV d'un étudiant qui cherche ${PE().objectif() === "stage" ? "un stage" : "une alternance"}${f.diplome ? " (" + f.diplome + (f.ecole ? ", " + f.ecole : "") + ")" : ""}.
 Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 exactement « ${PE().ligneCV()} » ; ligne 4 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES, dans cet ordre : PROFIL, FORMATION, PROJETS ET EXPÉRIENCES, COMPÉTENCES, LANGUES.
-La formation en premier (diplôme préparé, école, années). Chaque stage, projet d'école ou job : une ligne « Intitulé · Entreprise ou école · AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.` : `Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES : PROFIL, EXPÉRIENCE PROFESSIONNELLE, FORMATION, COMPÉTENCES, LANGUES.
+La formation en premier (diplôme préparé, école, années). Chaque stage, projet d'école ou job : une ligne « Intitulé · Entreprise ou école · AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.` : `Format exact, en texte brut : ligne 1 le prénom et le nom ; ligne 2 l'intitulé visé ; ligne 3 les coordonnées séparées par « · » (Tél. : …, E-mail : …, Lieu : …, LinkedIn : …) ; puis les rubriques en MAJUSCULES : PROFIL, EXPÉRIENCE PROFESSIONNELLE, PROJETS (si le CV en a), FORMATION, COMPÉTENCES, LANGUES.
 Chaque expérience : une ligne « Intitulé · Société · AAAA - AAAA », puis des lignes de réalisations commençant par un verbe. Pas de tableau, pas de symbole, pas de flèche.`}
-Garde toutes les expériences et tous les faits. N'ajoute aucune compétence, aucun chiffre ni aucun fait absent du CV ou de la fiche.
+Garde toutes les expériences, tous les projets et tous les faits. N'ajoute aucune compétence, aucun chiffre ni aucun fait absent du CV ou de la fiche.
 N'invente jamais un poste, un employeur ni une date : si l'un manque, écris la ligne sans lui. Une rubrique sans contenu est omise.${genreIA()}
 Réponds uniquement par le texte du CV.
 
@@ -608,19 +612,23 @@ FICHE : ${reconversion() ? recoFaits(reconversion()) : "métier " + (p.titre || 
 CV ACTUEL :
 ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
           if (String(text || "").trim().length > 200) texte = String(text).replace(/^```\w*\n?|```$/g, "").trim();
-        } catch (e) { toast(aiError(e)); }
+          else echec = "Claude n'a pas répondu";
+        } catch (e) { echec = ["ai_refused", "rate_limited", "session_expired", "cancelled"].includes(e?.code) ? aiError(e).replace(/\.$/, "") : "Claude n'a pas répondu"; }
         btn.disabled = false; btn.textContent = "Refaire mon CV";
       }
     }
     editDoc(null, "cv");
-    const nom = $("#d-nom"), ct = $("#d-contenu"); if (nom) nom.value = "CV refait"; if (ct) ct.value = texte;
+    const nom = $("#d-nom"), ct = $("#d-contenu"); if (nom) nom.value = echec ? "CV mis au propre" : "CV refait"; if (ct) ct.value = texte;
     $("#cv-fab")?.remove();
     // 25/12/2026 4e passe : un CV écrit par l'appli n'est pas enregistré : fermer demande « Fermer sans enregistrer ? »
     setTimeout(() => { if ($("#d-nom")) $("#overlay").__vals = "non enregistré"; }, 0);
     // 25/12/2026 4e passe : sans emploi écrit, on le demande au lieu d'en inventer
     const sansEmploi = !/^(EXPÉRIENCE|EXPERIENCE|PROJETS)/m.test(texte);
     if (sansEmploi && ct) ct.closest(".field").insertAdjacentHTML("beforebegin", `<p class="tip" role="status">Il manque tes emplois. Ajoute dans le texte un titre EXPÉRIENCE PROFESSIONNELLE, puis pour chacun : le métier, l'employeur, les années et ce que tu y faisais. Jobolino n'en invente aucun.</p>`);
-    toast(sansEmploi ? "Ajoute tes emplois avant d'enregistrer" : "Relis et corrige : en enregistrant, l'appli en fait un PDF propre");
+    // Claude en échec : dit clairement et gardé à l'écran (le message passager seul était remplacé aussitôt)
+    const rate = echec && `${echec} : voici une mise au propre simple de ton CV, à relire.`;
+    if (rate && ct) ct.closest(".field").insertAdjacentHTML("beforebegin", `<p class="tip" id="cv-sans-claude" role="alert">${esc(rate)}</p>`);
+    toast(sansEmploi ? "Ajoute tes emplois avant d'enregistrer" : rate || "Relis et corrige : en enregistrant, l'appli en fait un PDF propre");
   }
 
   /* ---------- Panneaux : « Ma fiche » (CV & lettres) et « Chercher avec ma fiche » (Offres) ---------- */
@@ -695,7 +703,7 @@ ${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
   function slides3(cl) {
     const S = slides(cl), sans = (t) => String(t).replace(/^\d+\.\s*/, "");
     const duo = (a, b, titre, apres) => [a[0], titre, `${sans(a[1]) === titre ? "" : `<h3 class="vi-s">${esc(sans(a[1]))}</h3>`}${a[2]}<h3 class="vi-s">${esc(sans(b[1]))}</h3>${b[2]}${apres || ""}`];
-    const ou = innerWidth >= 820 ? "« CV & lettres »" : "« Moi »";
+    const ou = !window.JB_NATIVE && innerWidth >= 820 ? "« CV & lettres »" : "« Moi »";
     return [duo(S[1], S[2], "Les offres viennent à toi"), duo(S[3], S[4], "Ton dossier se prépare"),
       duo([S[5][0], S[5][1], S[5][2] + mailsVisite()], S[6], "Jobolino suit tout", `<p class="fi-note">Tu peux revoir cette visite quand tu veux dans ${ou}, bouton « Comment marche Jobolino ? ».</p>`)];
   }

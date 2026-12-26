@@ -523,7 +523,7 @@
   }
 
   /* Entretien blanc (carte du haut) */
-  const candsEntretien = () => (S0().cands || []).filter((c) => c.statut === "entretien" || (c.dateEntretien && c.dateEntretien >= todayISO())).sort((a, b) => String(a.dateEntretien || "9").localeCompare(String(b.dateEntretien || "9")));
+  const candsEntretien = () => (S0().cands || []).filter((c) => c.statut === "entretien" || (c.dateEntretien && c.dateEntretien >= todayISO() && !["refus", "abandon"].includes(c.statut))).sort((a, b) => String(a.dateEntretien || "9").localeCompare(String(b.dateEntretien || "9")));
   const texteCand = (c) => [c.poste, c.entreprise, c.description, c.annonce ? JSON.stringify(c.annonce) : "", (c.prepa?.techniques || []).map((x) => x.q).join(" "), (c.competences || []).join?.(" ") || ""].join(" ");
   function domsPour(c) {
     if (!c) return ["u", "t", "p"];

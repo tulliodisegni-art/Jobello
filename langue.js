@@ -22,10 +22,15 @@
   const docsLang = (c) => c.langueDocs || "fr";
   const demande = (c) => (state.demandes?.liste || []).find((d) => d.candidature === c.id && d.traduire && ["en_attente", "en_preparation"].includes(d.statut));
 
+  const proprio = () => !!(window.jobelloIsOwner && window.jobelloIsOwner());
+  // Hors propriétaire, aucune tâche ne traduit : seule reste la bascule vers une version déjà écrite
+  const autreVersion = (c) => !!(c.versions && c.versions[docsLang(c) === "fr" ? "en" : "fr"]?.lettre);
   function boxHTML(c) {
     const v = c.langue || "", dl = docsLang(c), dem = demande(c), aDocs = !!(c.lettre || c.cvAdapte);
     const btn = (k, l) => `<button type="button" class="small${v === k ? " on" : ""}" data-lg="${k}" data-id="${esc(c.id)}">${l}</button>`;
     let info;
+    if (!proprio()) return `<span class="lbl" style="font-weight:600">🌐 Postuler en</span>
+      <div class="row">${["fr", "en"].map((k) => `<button type="button" class="small${dl === k ? " on" : ""}" data-lg="${k}" data-id="${esc(c.id)}">${k === "fr" ? "🇫🇷 Français" : "🇬🇧 English"}</button>`).join("")}</div><p>${esc(`Ton dossier est en ${NOMS[dl]}. La version en ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.`)}</p>`;
     if (dem) info = `Claude écrit ton CV et ta lettre en ${NOMS[dem.traduire]} ⏳ Ils arrivent au prochain passage (toutes les heures à h47), ou avant si tes agents l'envoient.`;
     else if (!aDocs) info = v === "en" ? "Ton dossier sera écrit en anglais." : v === "fr" ? "Ton dossier sera écrit en français." : "Claude choisit d'après l'annonce et le site : en anglais si le site est en anglais.";
     else info = `${c.lettre && c.cvAdapte ? "Ton CV et ta lettre sont" : c.lettre ? "Ta lettre est" : "Ton CV est"} en ${NOMS[dl]}.${v ? "" : (window.jobelloIsOwner && window.jobelloIsOwner()) || (window.jobelloCoachPlus && window.jobelloCoachPlus()) ? " En Auto, si le site est en anglais, les agents remplissent en anglais et font la version anglaise avant d'envoyer." : " Si le site est en anglais, touche English : Claude refait ton dossier en anglais."}${c.versions && c.versions[dl === "fr" ? "en" : "fr"] ? ` La version ${NOMS[dl === "fr" ? "en" : "fr"]} est gardée aussi.` : ""}`;
@@ -65,7 +70,7 @@
   openCand = function (id) {
     const r = _openCand.apply(this, arguments);
     try {
-      const c = cand(id); if (!c || !["a_envoyer"].includes(c.statut)) return r;
+      const c = cand(id); if (!c || !["a_envoyer"].includes(c.statut) || (!proprio() && !autreVersion(c))) return r;
       const sh = document.querySelector("#overlay .sheet .sheet-head"); if (!sh) return r;
       const box = document.createElement("div"); box.className = "lg-box"; box.innerHTML = boxHTML(c);
       const ag = sh.nextElementSibling && sh.nextElementSibling.classList.contains("relance-box") ? sh.nextElementSibling : sh;

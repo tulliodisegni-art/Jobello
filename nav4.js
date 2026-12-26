@@ -15,7 +15,7 @@
   css.textContent = `
     nav.tabs a[data-tab="moi"] { display: none; }
     .nav4-seg { display: none; }
-    @media (max-width: 819px) {
+    @media ${window.JB_NATIVE ? "all" : "(max-width: 819px)"} {
       nav.tabs a[data-tab="contacts"], nav.tabs a[data-tab="agenda"], nav.tabs a[data-tab="documents"], nav.tabs a[data-tab="entrainement"] { display: none !important; }
       nav.tabs a[data-tab="moi"] { display: flex; }
       .nav4-seg { display: flex; gap: 4px; padding: 4px; margin: 0 0 14px; background: var(--surface, #fff); border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }

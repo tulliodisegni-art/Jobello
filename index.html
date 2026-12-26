@@ -966,7 +966,7 @@ button.primary, .btn.primary { background-image: var(--accent); border-color: tr
 .hd-none { color: var(--muted); font-size: .875rem; padding: 6px 2px; }
 .home-day .pl-it.late { --c: var(--s-refused); }
 @media (max-width: 819px) {
-  nav.tabs { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); margin: 0; z-index: 35; padding: 6px; gap: 2px;
+  nav.tabs { position: fixed; top: auto; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); margin: 0; z-index: 35; padding: 6px; gap: 2px;
     background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
     border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px color-mix(in srgb, #0b2e4a 22%, transparent), 0 2px 6px color-mix(in srgb, #000 8%, transparent); }
   nav.tabs a { padding: 7px 2px 6px; border-radius: 18px; }
@@ -1267,7 +1267,7 @@ function toastAnnuler(t, annuler) {
   const btn = el.lastChild;
   let fin;
   const ailleurs = (e) => { if (!el.contains(e.target)) fermer(); };
-  const fermer = () => { clearTimeout(fin); document.removeEventListener("pointerdown", ailleurs, true); el.remove(); };
+  const fermer = () => { clearTimeout(fin); document.removeEventListener("click", ailleurs, true); el.remove(); };
   el.__fermer = fermer;
   const attendre = () => { clearTimeout(fin); };
   const compter = () => { clearTimeout(fin); if (!btn.disabled) fin = setTimeout(fermer, 6000); };
@@ -1280,8 +1280,9 @@ function toastAnnuler(t, annuler) {
     catch (x) { toast(x?.copie ? x.message : "Pas remise : réessaie."); btn.disabled = false; compter(); }
   };
   document.body.appendChild(el);
-  // Le toucher qui a lancé la suppression est déjà passé : on n'écoute les suivants qu'après
-  setTimeout(() => { if (el.isConnected) document.addEventListener("pointerdown", ailleurs, true); }, 0);
+  // Le toucher qui a lancé la suppression est déjà passé : on n'écoute les suivants qu'après.
+  // « click » et pas « pointerdown » : faire défiler la liste du doigt ne doit pas faire partir « Annuler »
+  setTimeout(() => { if (el.isConnected) document.addEventListener("click", ailleurs, true); }, 0);
 }
 function banner(t) { $("#banner").textContent = t || ""; $("#banner").hidden = !t; }
 /* 25/12/2026 (4e passe) : une fiche qui s'ouvre toute seule (dossier prêt, notification, widget) ne remplace jamais une fenêtre
@@ -1361,13 +1362,21 @@ function showTab(t) {
   else if (t === "agenda" && !focus) { plWeek = mondayOf(todayISO()); renderAgenda(); }
   if (focus) setTimeout(() => { const e = document.getElementById("ev-" + focus); if (e) { for (let x = e; x; x = x.parentElement?.closest("details")) if (x.tagName === "DETAILS") x.open = true; e.scrollIntoView({ block: "center" }); e.classList.add("hl"); setTimeout(() => e.classList.remove("hl"), 2400); } }, 60);
 }
+/* Appli des stores, iPhone en paysage (plus de 820 px de large) : la barre de l'ordinateur sortait de l'écran. L'appli garde
+   la barre du bas quelle que soit la largeur : ses règles « téléphone » s'appliquent toujours, celles « ordinateur » jamais. */
+const grandEcran = matchMedia(window.JB_NATIVE ? "not all" : "(min-width: 820px)");
+if (window.JB_NATIVE) [...document.styleSheets].forEach((s) => { try { [...s.cssRules].forEach((r) => {
+  if (!r.media || !/nav\.tabs|body::before/.test(r.cssText)) return;
+  if (r.media.mediaText === "(max-width: 819px)") r.media.mediaText = "all";
+  else if (r.media.mediaText === "(min-width: 820px)") r.media.mediaText = "not all";
+}); } catch (e) {} });
 if (matchMedia("(min-width: 1024px)").matches) document.querySelectorAll(".home-side > details.fold").forEach((d, i) => { if (i < 1) d.open = true; });
 let satProbe = null;
 function heroStick() {
-  const bar = matchMedia("(min-width: 820px)").matches ? document.querySelector(".topbar") : $("#tabs"), root = document.documentElement;
+  const bar = grandEcran.matches ? document.querySelector(".topbar") : $("#tabs"), root = document.documentElement;
   if (!satProbe) { satProbe = document.createElement("div"); satProbe.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)"; document.body.appendChild(satProbe); }
   const sat = window.__satTest ?? (parseFloat(getComputedStyle(satProbe).paddingTop) || 0);
-  const inset = sat >= 80 && !matchMedia("(min-width: 820px)").matches;
+  const inset = sat >= 80 && !grandEcran.matches;
   root.classList.toggle("hm-inset", inset); root.style.setProperty("--sat", sat + "px");
   root.style.setProperty("--stick-top", ((bar && getComputedStyle(bar).position === "sticky" ? bar.offsetHeight : 0)) + "px");
 }
@@ -1380,8 +1389,8 @@ function heroMini() {
 }
 addEventListener("scroll", () => { if (!heroRaf) heroRaf = requestAnimationFrame(heroMini); }, { passive: true });
 addEventListener("hashchange", () => setTimeout(heroMini, 50));
-function placeNav() { const slot = $("#nav-slot"), nav = $("#tabs"); if (matchMedia("(min-width: 820px)").matches) { if (nav.parentNode !== slot) slot.appendChild(nav); } else if (nav.parentNode === slot) $(".topbar").after(nav); }
-placeNav(); matchMedia("(min-width: 820px)").addEventListener("change", placeNav);
+function placeNav() { const slot = $("#nav-slot"), nav = $("#tabs"); if (grandEcran.matches) { if (nav.parentNode !== slot) slot.appendChild(nav); } else if (nav.parentNode === slot) $(".topbar").after(nav); }
+placeNav(); grandEcran.addEventListener("change", placeNav);
 
 window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
 document.addEventListener("click", async (e) => {
@@ -1481,7 +1490,10 @@ function entretienFait(c) {
   if (!m) return false;
   const n = new Date(); return n.getHours() * 60 + n.getMinutes() >= +m[1] * 60 + +m[2] + 120;
 }
-const entretienAVenir = (c) => !!(c && c.dateEntretien && c.dateEntretien >= todayISO() && !entretienFait(c));
+const entretienAVenir = (c) => !!(c && c.dateEntretien && c.dateEntretien >= todayISO() && !entretienFait(c) && !["refus", "abandon"].includes(c.statut));
+/* Refusée ou abandonnée avant l'entretien : il n'aura pas lieu (ni bloc, ni « Rejoindre », ni compte), même une fois sa date passée */
+const dateRefus = (c) => (c.historique || []).filter((h) => /refus|abandon/i.test(h.texte || "") && !/pas un refus/i.test(h.texte || "")).map((h) => h.date || "").sort().pop() || "";
+const entretienAnnule = (c) => !!(c && c.dateEntretien && ["refus", "abandon"].includes(c.statut) && (!entretienFait(c) || (!!dateRefus(c) && c.dateEntretien > dateRefus(c))));
 
 /* ---------- Rendu : accueil ---------- */
 /* Accueil : une seule liste de choses à faire, la plus urgente mise en avant. Le reste vit dans les onglets. */
@@ -1586,7 +1598,7 @@ function renderHome() {
   if (!state.loaded) $("#todo").innerHTML = skelRows(3);
 
   const sentN = all.filter(estEnvoyee).length, rep = all.filter(answered).length, live = all.filter((c) => !archivedCand(c)).length;
-  const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => c.statut === "entretien").length;
+  const act = all.filter((c) => !archivedCand(c)), nDue = T.filter((x) => x.p <= 2).length, nEnt = act.filter((c) => c.statut === "entretien" || entretienAVenir(c)).length;
   const kpi = (n, l, href, cls) => `<a class="kpi ${cls || ""}" href="${href}"><b data-compteur="kpi-${href}-${cls || l}">${n}</b><span>${l}</span></a>`;
   $("#kpis").innerHTML = state.loaded ? kpi(nDue, nDue > 1 ? "urgentes" : "urgente", "#accueil:a-faire", nDue ? "hot" : "") + kpi(act.filter((c) => c.statut !== "a_envoyer").length, "en cours", "#candidatures") + kpi(nEnt, nEnt > 1 ? "entretiens" : "entretien", "#candidatures", nEnt ? "ent" : "") + kpi(act.filter((c) => c.statut === "a_envoyer").length, "à envoyer", "#candidatures") : "";
   // semaine : 7 jours à partir d'aujourd'hui
@@ -1771,7 +1783,7 @@ function renderAgenda() {
   const doneOf = (from, to) => {
     const out = [];
     state.cands.forEach((c) => (c.historique || []).forEach((h) => { if (h.date >= from && h.date <= to && h.date <= today && !/^Dossier créé/i.test(h.texte || "")) out.push({ date: h.date, c, texte: h.texte }); }));
-    state.cands.forEach((c) => { if (c.dateEntretien && c.dateEntretien < today && c.dateEntretien >= from && c.dateEntretien <= to) out.push({ date: c.dateEntretien, c, texte: "Entretien" + (c.heureEntretien ? " à " + hm(c.heureEntretien) : ""), ent: true }); });
+    state.cands.forEach((c) => { if (c.dateEntretien && !entretienAnnule(c) && c.dateEntretien < today && c.dateEntretien >= from && c.dateEntretien <= to) out.push({ date: c.dateEntretien, c, texte: "Entretien" + (c.heureEntretien ? " à " + hm(c.heureEntretien) : ""), ent: true }); });
     state.contacts.forEach((p) => (p.historique || []).forEach((h) => { if (h.date >= from && h.date <= to && h.date <= today && !/^Ajouté/i.test(h.texte || "")) out.push({ date: h.date, li: true }); }));
     return out;
   };
@@ -1902,7 +1914,7 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   ouvrirMailIOS(liens, a.getAttribute("href"));
 }, true);
-const eueEntretien = (c) => ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
+const eueEntretien = (c) => entretienAnnule(c) ? !!c.offre || (c.entretiens || []).length > 0 || (c.historique || []).some((h) => ENT_HIST.test(h.texte || "") && !/pr[ée]vu|fix[ée]/i.test(h.texte || "")) : ["entretien", "offre"].includes(c.statut) || !!c.offre || (c.entretiens || []).length > 0 || !!c.dateEntretien || (c.mails || []).some((m) => m.type === "entretien") || (c.historique || []).some((h) => ENT_HIST.test(h.texte || ""));
 /* Sans nouvelles (04/12) : envoyée ou relancée, et rien de la société depuis 3 semaines (envoi, relance, mail, réponse, entretien)
    → Jobolino demande sur la fiche et dans « À faire » : je continue / c'est un refus / j'abandonne.
    Sans réponse 2 semaines de plus (35 j), elle passe seule en refus auto comme avant. */
@@ -2309,7 +2321,7 @@ document.addEventListener("click", (e) => {
 async function entrGenerer() {
   if (entrGen) return;
   if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
-  if (!state.profil?.fiche && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
+  if (!state.profil?.fiche && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${!window.JB_NATIVE && innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
   entrGen = true; renderEntr();
   try {
     const r = await state.sample.json(`Prépare 12 questions d'entretien d'embauche qu'on pose presque partout, pour ce candidat (${metierIA() || "voir son profil"}). Thèmes : « Parcours » (dont « Parlez-moi de vous »), « Motivation », « Qualités et défauts », « Situations » (une fois où…), « Salaire et conditions », « Questions pièges ». Pour chacune, une réponse de 60 à 120 mots à la première personne, naturelle à l'oral, fondée uniquement sur des faits réels de son CV ; mets entre [crochets] ce qu'il doit compléter lui-même (nom de l'entreprise, chiffre exact…). N'invente aucune expérience. Ajoute un conseil court.${genreIA()}
@@ -2472,7 +2484,7 @@ document.addEventListener("click", (e) => { if (e.target.closest("a[data-fav]"))
 /* Kit d'inscription : chaque texte se modifie sur place (clé = où il est rangé dans profil/main) */
 /* ---------- Mes compétences : niveaux 0-3, servent à noter les offres ---------- */
 const COMP_LV = ["Jamais fait", "Notions", "Pratiqué", "Maîtrisé"];
-const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "45 min", "40 min à 1 h", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
+const COMP_COND = [["deplacements", "Déplacements", ["", "Jamais", "Occasionnels", "Fréquents"]], ["trajetMax", "Trajet maximum", ["", "30 min", "40 min à 1 h", "45 min", "1 h", "1 h 15", "1 h 30"]], ["encadrement", "Encadrer une équipe", ["", "Non", "Un plus, pas indispensable", "Oui, quelques techniciens", "Oui, une équipe"]]];
 const compList = () => (state.profil?.competencesDetail || []).filter((x) => x && x.nom);
 function compText() {
   const L = compList(); if (!L.length) return "";
@@ -2640,7 +2652,7 @@ async function carGenerer() {
   if (carGen) return;
   if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
   const m = metierProfil(), v = villeProfil();
-  if (!m && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
+  if (!m && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${!window.JB_NATIVE && innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
   carGen = true; renderPlats();
   try {
     const deja = state.cibles.map((c) => c.nom).filter(Boolean).slice(0, 80);
@@ -3000,7 +3012,7 @@ function contactLang(p) {
 const langBtns = (L, act) => `<div class="row lang-row" style="gap:6px;align-items:center"><span class="muted" style="font-size:.8125rem">Langue :</span><button type="button" class="small${L === "fr" ? " primary" : " ghost"}" data-act="${act}" data-v="fr">🇫🇷 Français</button><button type="button" class="small${L === "en" ? " primary" : " ghost"}" data-act="${act}" data-v="en">🇬🇧 English</button></div>`;
 function visioBox(c) {
   const isVisio = /visio/i.test(c.typeEntretien || "") || !!c.lienVisio;
-  if (!c.dateEntretien) return "";
+  if (!c.dateEntretien || entretienAnnule(c)) return "";
   const when = c.dateEntretien ? fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) + (c.heureEntretien ? " à " + c.heureEntretien.replace(":", " h ") : "") : "date à préciser";
   return `<div class="visio-box"><div><span class="label">Entretien${(c.entretiens || []).length ? " n° " + ((c.entretiens || []).length + 1) : ""}</span><strong style="display:block">${esc(when)}${c.typeEntretien ? " · " + esc(c.typeEntretien) : ""}</strong>${c.avecQui ? `<span class="muted" style="font-size:.875rem;display:block">Avec ${esc(c.avecQui)}</span>` : ""}</div>
     ${adresseHTML(c)}
@@ -3066,7 +3078,7 @@ function drawDossier(isNew) {
         <div class="field"><label for="f-typeent">Type d'entretien</label><select id="f-typeent"><option value="">Non précisé</option>${opts(["Visio Teams", "Visio Zoom", "Visio Google Meet", "Téléphone", "Sur place"], c.typeEntretien)}</select></div>
         <div class="field"><label for="f-visio">Lien de la visio ou adresse</label><input id="f-visio" value="${esc(c.lienVisio || c.lieuEntretien || "")}" placeholder="Colle le lien Teams reçu par e-mail"></div>
       </div>
-      ${c.lienVisio ? joinHTML(c) : ""}
+      ${c.lienVisio && !entretienAnnule(c) ? joinHTML(c) : ""}
       ${canRelance ? `<div class="field"><div class="row between"><span class="lbl">Message de relance</span><button type="button" class="small" data-act="copy-relance">Copier</button></div><div class="msg" id="relance-msg">${esc(relMsg(c))}</div>${c.messageTel ? `<div class="row between" style="margin-top:6px"><span class="lbl">Au téléphone</span><button type="button" class="small" data-copy="tel-msg">Copier</button></div><div class="msg" id="tel-msg">${esc(c.messageTel)}</div>` : ""}
         <button type="button" class="primary" data-act="relanced">J'ai relancé aujourd'hui</button></div>` : ""}
     </div></details>
@@ -4252,7 +4264,7 @@ async function openLiMaj() {
     <div class="field"><label for="lm-text">Ce qui change, en quelques lignes</label><textarea id="lm-text" rows="5" placeholder="${proprio() ? "Ex. : depuis novembre, ingénieur R&D chez X à Massy (CDI). Je conçois… / Nouveau projet chez TOHTEM : banc d'essai de fatigue pour…, résultats…" : "Ex. : depuis novembre, " + esc(metierProfil() ? metierProfil().charAt(0).toLowerCase() + metierProfil().slice(1) : "chargé de clientèle") + " chez X à Lyon (CDI). Je m'occupe de… / Nouveau projet : …, résultats…"}"></textarea></div>
     <div class="row"><span id="m-img-wrap" hidden><label class="btn small" for="m-imgs">Ajouter des captures</label><input type="file" id="m-imgs" accept="image/*" multiple hidden></span></div>
     <div class="thumbs" id="m-thumbs"></div>
-    <label class="check"><input type="checkbox" id="lm-post" checked> Préparer aussi un post d'annonce</label>
+    <label class="check" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="lm-post" style="width:auto;flex:none;margin-top:3px" checked><span>Préparer aussi un post d'annonce</span></label>
     ${cvs.length ? `<div class="field"><label for="lm-cv">CV à mettre à jour dans l'appli</label><select id="lm-cv"><option value="">Aucun</option>${cvs.map((d) => `<option value="${esc(d.id)}">${esc(d.nom)}</option>`).join("")}</select></div>` : ""}
     <div class="row"><button type="button" class="primary" data-act="lm-go" id="lm-go">Préparer les textes</button></div>
     <div id="lm-out"></div>`, "limaj");
@@ -4929,7 +4941,7 @@ function drawCandSum() {
   /* 17/12/2026 (Tullio) : fiche rangée en une page : où j'en suis + 4 boutons en haut, ce qui presse juste dessous, puis 5 tiroirs fermés. Rien n'a disparu. */
   const today = todayISO(), arch = archivedCand(c), R = c.reponseMail, ma = c.mailAuto;
   const repFait = !!(R && R.envoye && R.envoyeAuto), merciFait = !!(ma && ma.statut === "envoye");
-  const entAVenir = !!c.dateEntretien && c.dateEntretien >= today;
+  const entAVenir = !!c.dateEntretien && c.dateEntretien >= today && !entretienAnnule(c);
   const tir = (id, ico, t, sub, body) => body && body.trim() ? `<details class="sec tir" id="${id}"><summary><span class="tir-t">${ico} ${t}${sub ? `<small>${esc(sub)}</small>` : ""}</span><span class="tir-c" aria-hidden="true">›</span></summary><div class="body">${body}</div></details>` : "";
   const ico = (d) => `<svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I_TEL = ico('<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>');
@@ -4963,12 +4975,12 @@ function drawCandSum() {
   const fil = mailsEv.concat(histEv).map((e, i) => ({ ...e, i })).sort((a, b) => b.date.localeCompare(a.date) || b.i - a.i);
   const filHTML = fil.length ? `<span class="lbl">Tout le fil, du plus récent au plus ancien</span><div class="timeline">${fil.map((e) => `<div><span class="mono muted">${fmt(e.date)}</span> ${e.html}</div>`).join("")}</div>` : "";
   // Contenu des tiroirs
-  const tEnt = tir("tir-entretiens", "🗓", "Mes entretiens", [(c.entretiens || []).length ? `${(c.entretiens || []).length} passé${(c.entretiens || []).length > 1 ? "s" : ""}` : "", c.dateEntretien && !entAVenir ? "dernier le " + fmt(c.dateEntretien) : ""].filter(Boolean).join(" · "),
+  const tEnt = tir("tir-entretiens", "🗓", "Mes entretiens", [(c.entretiens || []).length ? `${(c.entretiens || []).length} passé${(c.entretiens || []).length > 1 ? "s" : ""}` : "", c.dateEntretien && !entAVenir && !entretienAnnule(c) ? "dernier le " + fmt(c.dateEntretien) : ""].filter(Boolean).join(" · "),
     (c.dateEntretien && !entAVenir ? visioBox(c) : "") + roundsHTML(c, true));
   const tEch = tir("tir-echanges", "💬", "Échanges et relances", [(c.mails || []).length ? `${c.mails.length} mail${c.mails.length > 1 ? "s" : ""} reçu${c.mails.length > 1 ? "s" : ""}` : "", fil[0] ? "dernier le " + fmt(fil[0].date) : ""].filter(Boolean).join(" · "),
     (repFait ? replyBoxHTML(c) : "") + (merciFait ? mailAutoHTML(c) : "") + liAutoDoneHTML(c) + relanceMailDoneHTML(c) + (!urgent && relBox ? relBox : "") + (arch && c.statut !== "refus" ? "" : rrHTML(c)) + filHTML);
-  const penseBete = (c.preparation || []).length ? `<div class="tip"><b>Pense-bête pour l'entretien</b><ul style="margin:4px 0 0">${c.preparation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
-  const tPrep = tir("tir-prepa", "🎯", "Préparer l'entretien", [c.prepa ? "prépa prête" : "", (c.questionsEntretien || []).length ? (c.questionsEntretien || []).length + " question" + ((c.questionsEntretien || []).length > 1 ? "s" : "") : "", c.analyse ? "mes chances" : ""].filter(Boolean).join(" · "),
+  const penseBete = (c.preparation || []).length && !entretienAnnule(c) ? `<div class="tip"><b>Pense-bête pour l'entretien</b><ul style="margin:4px 0 0">${c.preparation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+  const tPrep = entretienAnnule(c) ? "" : tir("tir-prepa", "🎯", "Préparer l'entretien", [c.prepa ? "prépa prête" : "", (c.questionsEntretien || []).length ? (c.questionsEntretien || []).length + " question" + ((c.questionsEntretien || []).length > 1 ? "s" : "") : "", c.analyse ? "mes chances" : ""].filter(Boolean).join(" · "),
     penseBete + prepaHTML(c) + qPosteHTML(c) + fitSummaryHTML(c) + `<div id="tir-prepa-plus"></div>`);
   const tPoste = tir("sec-poste", "📄", "Le poste et la société", [c.analyse ? `${c.analyse.score} % · ${VERD[c.analyse.verdict] || ""}` : c.ville, societeOf(c) ? "qui sont-ils" : ""].filter(Boolean).join(" · "),
     poste + (c.contact ? `<p class="muted" style="margin:0;font-size:.875rem">Contact : ${esc(c.contact)}</p>` : "")
@@ -5377,7 +5389,7 @@ document.addEventListener("click", (e) => {
 });
 
 /* ---------- Préparation d'entretien ---------- */
-const hasInterview = (c) => c.statut === "entretien" || !!c.dateEntretien;
+const hasInterview = (c) => c.statut === "entretien" || (!!c.dateEntretien && !entretienAnnule(c));
 function fitSummaryHTML(c) {
   const a = c.analyse; if (!a || !(a.competences || []).length && !a.resume) return "";
   const sk = a.competences || [];
@@ -5589,10 +5601,10 @@ function hadCallHTML(c) {
   return `<div class="relance-box" id="hc-box"><span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg> J'ai eu un appel / un entretien</span>
     <div class="grid2"><div class="field"><label for="hc-date">Quand</label><input id="hc-date" type="date" value="${todayISO()}" max="${todayISO()}"></div>
       <div class="field"><label for="hc-type">Comment</label><select id="hc-type">${opts(["Téléphone", "Visio", "Sur place"], "Téléphone")}</select></div></div>
-    <div class="field"><label for="hc-qui">Avec qui</label><textarea id="hc-qui" class="short" rows="2" placeholder="ex. Mme Martin, recrutement, 06 12 34 56 78 : elle sera ajoutée à ton réseau">${esc(c.contact || "")}</textarea></div>
+    <div class="field"><label for="hc-qui">Avec qui</label><textarea id="hc-qui" class="short" rows="2" placeholder="ex. Mme Martin, recrutement, 06 12 34 56 78">${esc(c.contact || "")}</textarea><span class="muted" style="font-size:.75rem">Cette personne sera ajoutée à ton réseau.</span></div>
     <div class="field"><label for="hc-notes">Ce qui s'est dit (facultatif)</label><textarea id="hc-notes" rows="3" placeholder="questions posées, prochaines étapes…"></textarea></div>
-    <label class="check"><input type="checkbox" id="hc-mail" checked> Me préparer le mail de remerciement (tu le relis et le valides avant qu'il parte)</label>
-    <div class="field"><label for="hc-a">À l'adresse</label><input id="hc-a" type="email" value="${esc(recruiterOf(c).email || "")}" placeholder="prenom.nom@societe.com (sinon je la cherche dans tes mails)"></div>
+    <label class="check" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="hc-mail" style="width:auto;flex:none;margin-top:3px" checked><span>Me préparer le mail de remerciement (tu le relis et le valides avant qu'il parte)</span></label>
+    <div class="field"><label for="hc-a">À l'adresse</label><input id="hc-a" type="email" value="${esc(recruiterOf(c).email || "")}" placeholder="prenom.nom@societe.com"><span class="muted" style="font-size:.75rem">Vide, je la cherche dans tes mails.</span></div>
     <div class="row"><button type="button" class="primary" data-act="hc-save">Enregistrer et passer à la suite</button><button type="button" class="ghost" data-act="hc-cancel">Annuler</button></div></div>`;
 }
 const ROUND_TYPES = ["Téléphone", "Visio", "Sur place", "Technique sur place", "Avec le manager", "Avec les dirigeants", "RH / dernier entretien"];
@@ -6093,6 +6105,7 @@ function prepItemHTML(d) {
 function demandesVisibles() {
   const lim = Date.now() - 3 * 864e5;
   return (state.demandes?.liste || []).filter((d) => {
+    if (d.traduire && !(window.jobelloIsOwner && window.jobelloIsOwner())) return false; // personne ne la traiterait
     if (d.auto) return false; // offre swipée : suivie dans « Mes agents » (un seul bloc, pas de doublon)
     if (d.statut !== "fait") return !(window.JB_NATIVE && state.cands.some((c) => c.lien === d.url));
     const c = state.cands.find((x) => x.id === d.candidature);
@@ -6548,7 +6561,11 @@ $("#overlay").addEventListener("click", async (e) => {
       if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
       if (!lienCorrect()) return toast("Le lien de l'offre n'a pas l'air d'une adresse : corrige-le ou efface-le");
       if (!editing.id && act === "save" && proposerDoublon()) return;
-      t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast("Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
+      // Date d'entretien saisie ou changée sur une candidature envoyée (sans toucher au statut) : elle passe en « Entretien »
+      const av = editing.id && state.cands.find((x) => x.id === editing.id);
+      const passeEnEntretien = !!av && !!editing.dateEntretien && editing.dateEntretien !== av.dateEntretien && editing.statut === av.statut && ACTIVE.includes(editing.statut);
+      if (passeEnEntretien) setStatut("entretien");
+      t.disabled = true; if (await saveCand(editing)) { oublierSaisie(); toast(passeEnEntretien ? "Entretien noté : la candidature passe en « Entretien »" : "Dossier enregistré"); closeSheet(); } else t.disabled = false; return; }
     if (act === "dup-ouvrir") { oublierSaisie(); closeSheet(); return openCand(t.dataset.id); }
     if (act === "delete") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.dataset.quand = Date.now(); t.textContent = "Confirmer la suppression"; return; }
       if (Date.now() - t.dataset.quand < 600 || t.disabled) return; // 25/12/2026 4e passe : un double appui ne supprime pas
