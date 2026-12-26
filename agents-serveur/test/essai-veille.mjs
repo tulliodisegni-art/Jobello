@@ -3,6 +3,7 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { ADAPTATEURS, detecter, completer, creerLecteur, creerJooble, creerFranceTravail, lireRobots, permis, hoteInterdit, UA } from "../src/veille-sources.mjs";
 import { CATALOGUE, villeOffre, choisirSources, trier, limiterGroupes, occupes, fusionner, modeDe, quotaPassage, veillePour, veilleTous, lireSources } from "../src/veille.mjs";
+import { filtrer } from "../src/alertes.mjs";
 
 const lit = (f) => fs.readFileSync(new URL("./fixtures/veille/" + f, import.meta.url), "utf8");
 const MAINTENANT = new Date("2026-12-25T06:00:00Z");
@@ -225,5 +226,24 @@ function fausseBase(docs, journal = []) {
   b = fausseBase(docs()); delete b.tables.abonnes;
   assert.equal((await tous(b)).length, 0, "base muette : sauté");
 }
-for (const f of ["veille.mjs", "veille-sources.mjs"]) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8")), "pas de lookbehind");
+// ---------- aucun contrat choisi et pas étudiant : ni stage ni alternance ----------
+{
+  const titres = ["Ingénieur mécanique", "Ingénieur mécanique - Stage", "Stagiaire ingénieur mécanique", "Mechanical engineer intern", "Internship ingénieur mécanique", "Alternance ingénieur mécanique",
+    "Alternant(e) ingénieur mécanique", "Apprenti ingénieur mécanique", "Apprentissage ingénieur mécanique", "VIE ingénieur mécanique", "Ingénieur mécanique apprentissage automatique"];
+  const brutes = titres.map((titre, i) => ({ url: "https://e.fr/s" + i, titre, entreprise: "Soc" + i, ville: "Paris", type: "", description: "", siteCarriere: false }));
+  brutes.push({ url: "https://e.fr/type", titre: "Ingénieur mécanique", entreprise: "Autre", ville: "Paris", type: "intern", description: "" });
+  const passe = (profil) => trier(brutes, { profil, postes: ["ingénieur mécanique"], alertes: {}, cands: [], maintenant: MAINTENANT }).map((x) => x.titre).sort();
+  const senior = [titres[0], titres[9], titres[10]].sort();
+  assert.deepEqual(passe({}), senior, "aucune fiche");
+  assert.deepEqual(passe({ fiche: { contrats: [] } }), senior, "contrats vides");
+  for (const p of [{ fiche: { objectif: "stage" } }, { fiche: { objectif: "alternance", contrats: [] } }, { periodes: [{ type: "stage" }] }, { postes: ["alternance mécanique"] }])
+    assert.equal(passe(p).length, brutes.length, "étudiant : rien d'écarté " + JSON.stringify(p));
+  assert.ok(passe({ fiche: { contrats: ["Stage"] } }).includes(titres[1]), "contrats choisis : comme avant");
+  const offres = [{ url: "https://e.fr/a", titre: "Stage mécanique", entreprise: "A", type: "" }, { url: "https://e.fr/b", titre: "Ingénieur", entreprise: "B", type: "Alternance" }, { url: "https://e.fr/c", titre: "Ingénieur", entreprise: "C", type: "CDI" }];
+  assert.deepEqual(filtrer(offres, { profil: {}, site: "Indeed", jour: "2026-12-25" }).map((x) => x.entreprise), ["C"], "alerte mail");
+  assert.deepEqual(fusionner({ offres }, [], [], { lues: [], maintenant: MAINTENANT }).offres.map((x) => x.entreprise), ["C"], "offres déjà proposées");
+  const bloc = (f) => { const s = fs.readFileSync(new URL(f, import.meta.url), "utf8"); const x = s.slice(s.indexOf("// stages : début"), s.indexOf("// stages : fin")); assert.ok(x.length > 500, f); return x; };
+  for (const f of ["../../index.html", "../../supabase/functions/offres/index.ts"]) assert.equal(bloc(f), bloc("../src/exclusions.mjs"), f + " : règle des stages différente");
+}
+for (const f of ["veille.mjs", "veille-sources.mjs", "exclusions.mjs"]) assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(new URL("../src/" + f, import.meta.url), "utf8")), "pas de lookbehind");
 console.log(`Veille : adaptateurs, robots.txt, tri, 3 par groupe, quota Jooble, passage complet (catalogue : ${CATALOGUE.length} employeurs)`);

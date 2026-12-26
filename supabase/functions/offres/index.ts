@@ -193,7 +193,7 @@ function dateRel(s: string): string | null {
   return null;
 }
 const CONTRAT = /^(CDI|CDD|Intérim|Interim|Stage|Alternance|Freelance|Indépendant|Saisonnier)\b/i;
-type Brute = { url: string; titre: string; entreprise: string; ville: string; type: string; salaire: string; date: string | null; description: string; source: string; lienPostuler?: string };
+type Brute = { url: string; titre: string; entreprise: string; ville: string; type: string; salaire: string; date: string | null; description: string; source: string; lienPostuler?: string; alternance?: boolean };
 
 async function chercherHelloWork(quoi: string, ville: string): Promise<Brute[]> {
   const p = new URLSearchParams({ k: quoi, st: "date", d: "w" }); if (ville) p.set("l", ville);
@@ -272,7 +272,8 @@ async function chercherFranceTravailApi(quoi: string, ville: string, rayon: numb
       url: `https://candidat.francetravail.fr/offres/recherche/detail/${o.id}`, titre: String(o.intitule), entreprise: String(o.entreprise?.nom || ""),
       ville: String(o.lieuTravail?.libelle || ""), type: o.typeContrat === "MIS" ? "Intérim" : o.typeContrat === "SAI" ? "CDD" : String(o.typeContrat || ""), salaire: String(o.salaire?.libelle || ""),
       date: String(o.dateActualisation || o.dateCreation || "").slice(0, 10) || null, description: String(o.description || "").slice(0, 4000),
-      source: "France Travail", lienPostuler: lienDirect(o) }));
+      source: "France Travail", lienPostuler: lienDirect(o),
+      alternance: o.alternance === true || /apprentissage|professionnalisation/i.test(String(o.natureContrat || "")) }));
   } catch (e) { console.log("ft api", String(e).slice(0, 80)); return null; } finally { clearTimeout(t); }
 }
 async function chercherFranceTravail(quoi: string, ville: string, rayon: number): Promise<Brute[]> {
@@ -500,6 +501,21 @@ function societeExclue(profil, o) {
   return t ? t.nom : "";
 }
 // exclusions : fin
+// stages : début — bloc identique dans index.html, agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-veille.mjs le vérifie)
+// Aucun type de contrat choisi et personne pas étudiante : ni stage ni alternance proposés (un VIE reste proposé).
+const MOTS_STAGE = / (stages?|stagiaires?|interns?|internships?|alternances?|alternante?s?|apprentie?s?|apprentissage(?! automatique| profond| par renforcement)|apprenticeship) /;
+const platStage = (x) => " " + String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
+function pasEtudiant(profil) {
+  const p = profil || {}, f = p.fiche || {};
+  if ((f.contrats || []).length) return false; // des contrats choisis : le filtre par contrat suffit
+  if (f.objectif) return f.objectif !== "stage" && f.objectif !== "alternance";
+  return !(p.periodes || []).length && !(p.postes || []).some((q) => MOTS_STAGE.test(platStage(q)));
+}
+/* o : { titre, type, alternance } */
+function stageEnTrop(profil, o) {
+  return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
+}
+// stages : fin
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const titre = norm(o.titre), desc = norm(o.titre + " " + o.description);
   // un mot compte s'il est dans le titre, ou s'il partage ses 5 premières lettres avec un mot du titre (avocat / avocate)
@@ -595,6 +611,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       if (societeExclue(profil, o)) continue; // entreprise exclue (employeur actuel…)
       const ct = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : o.type;
       if (ct && contrats.length && ["CDI", "CDD", "Intérim", "Stage", "Alternance", "Freelance"].includes(ct) && !contrats.includes(ct)) continue;
+      if (stageEnTrop(profil, { titre: o.titre, type: ct, alternance: o.alternance })) continue;
       const n = noter({ ...o, type: ct }, fiche, q);
       if (n.mode === "prestataire" && sansPresta) continue;
       if (n.mode === "prestataire" && fiche.typeEntreprise === "direct" && n.score < 50) continue;
@@ -624,7 +641,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
         }
         vuesCles.add(k);
         if (eviter.some((e) => contient(norm(o.titre), e))) continue;
-        if (societeExclue(profil, o)) continue;
+        if (societeExclue(profil, o) || stageEnTrop(profil, o)) continue;
         const n = noter(o, fiche, o.q);
         nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: "", salaire: "", source: "Site carrière", date: o.date || "", description: "", recherche: o.q, auto: true, siteCarriere: true, ...n, mode: "direct" });
       }
@@ -636,7 +653,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 25);
   if (essai) return { owner, ville, postes, stats, trouvees: garder.length, exemples: garder.slice(0, 5).map((o) => [o.source, o.titre, o.entreprise, o.ville, o.date, o.score]) };
   const vusL: string[] = alertes.vus || [];
-  const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url) && !societeExclue(profil, o));
+  const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url) && !societeExclue(profil, o) && !stageEnTrop(profil, o));
   const doc = { ...alertes, date: new Date().toISOString().slice(0, 10), offres: garder.concat(anciennes).slice(0, 40), vus: vusL.slice(-400), auto: { le: new Date().toISOString(), trouvees: garder.length, source: SOURCES_TXT } };
   await setDoc(owner, "alertes/jour", "alertes", doc);
   return { owner, trouvees: garder.length, stats };

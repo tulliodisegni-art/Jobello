@@ -6708,6 +6708,21 @@ function societeExclue(profil, o) {
   return t ? t.nom : "";
 }
 // exclusions : fin
+// stages : début — bloc identique dans index.html, agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-veille.mjs le vérifie)
+// Aucun type de contrat choisi et personne pas étudiante : ni stage ni alternance proposés (un VIE reste proposé).
+const MOTS_STAGE = / (stages?|stagiaires?|interns?|internships?|alternances?|alternante?s?|apprentie?s?|apprentissage(?! automatique| profond| par renforcement)|apprenticeship) /;
+const platStage = (x) => " " + String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
+function pasEtudiant(profil) {
+  const p = profil || {}, f = p.fiche || {};
+  if ((f.contrats || []).length) return false; // des contrats choisis : le filtre par contrat suffit
+  if (f.objectif) return f.objectif !== "stage" && f.objectif !== "alternance";
+  return !(p.periodes || []).length && !(p.postes || []).some((q) => MOTS_STAGE.test(platStage(q)));
+}
+/* o : { titre, type, alternance } */
+function stageEnTrop(profil, o) {
+  return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
+}
+// stages : fin
 /* Société exclue pour la personne connectée : même règle partout (offres, swipe, partage, agent, mails) */
 const exclu = (o) => societeExclue(state.profil, o && { entreprise: o.entreprise, groupe: o.groupe, titre: o.titre, poste: o.poste, url: o.url || o.lien, texte: o.texte });
 window.jobelloExclue = exclu;
@@ -6859,7 +6874,7 @@ function openOffers(avecPresta) {
   if (veilleArretee()) return []; // veille arrêtée : plus aucune offre proposée (15/12/2026)
   const vus = new Set(state.alertes?.vus || []), seen = new Set();
   const list = [...(state.alertes?.offres || []), ...(state.sites?.offres || [])].filter((o) => {
-    if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o)) return false; const k = offerKey(o);
+    if (!o.url || horsMetier(o) || tooOld(o) || tropLoin(o) || stageEnTrop(state.profil, o)) return false; const k = offerKey(o);
     if (!avecPresta && sansPresta() && (o.mode || guessMode(o.entreprise, o.titre)) === "prestataire") return false;
     const kv = k + "|" + villeCle(o.ville);
     if (vus.has(o.url) || vus.has(k) || seen.has(kv) || state.cands.some((c) => memeLien(c.lien, o.url) || (offerKey(c) === k && memeVille(c.ville, o.ville)))) return false;

@@ -4,7 +4,7 @@
 // au plus par jour, et rangement dans alertes/jour. Appelée par la base 3 fois par jour (POST /veille).
 // Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
 // automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
-import { societeExclue } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
 import { cout } from "./agent.mjs";
@@ -164,7 +164,7 @@ export function lieuOk(o) {
 }
 export function typeContrat(o) {
   const t = norm(o.type), titre = norm(o.titre);
-  if (/ (alternance|alternant\w*|apprenti\w*|apprenticeship) /.test(t + titre)) return "Alternance";
+  if (/ (alternance|alternant\w*|apprenti(?!ssage (automatique|profond|par renforcement) )\w*|apprenticeship) /.test(t + titre)) return "Alternance";
   if (/ (stage|stagiaire|intern|internship) /.test(t + titre)) return "Stage";
   if (/ (interim|mis) /.test(t)) return "Intérim";
   if (/ (cdd|fixed term|temporary) /.test(t) || / cdd /.test(titre)) return "CDD";
@@ -206,6 +206,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
     if (societeExclue(profil, o)) continue;
     const type = typeContrat(o);
     if (type && contrats.length && !contrats.includes(type)) continue;
+    if (stageEnTrop(profil, { ...o, type })) continue;
     if (fiche.tempsPartiel === true && tempsPleinSeul(o)) continue;
     const mode = !o.siteCarriere && !o.public && PRESTA.test(o.entreprise) ? "prestataire" : "direct";
     if (mode === "prestataire" && sansPresta) continue;
@@ -252,7 +253,7 @@ export function fusionner(alertes, nouvelles, cands, { lues, maintenant = new Da
   const vus = alertes.vus || [], non = new Set(vus);
   const limite = new Date(maintenant.getTime() - FRAICHEUR_JOURS * 864e5).toISOString().slice(0, 10);
   const urls = new Set(nouvelles.map((o) => o.url));
-  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
+  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !stageEnTrop(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
   const offres = limiterGroupes([...nouvelles, ...anciennes], occupes(cands, maintenant)).slice(0, MAX_OFFRES);
   const trouvees = offres.filter((o) => urls.has(o.url)).length;
   return { ...alertes, date: maintenant.toISOString().slice(0, 10), offres, vus: vus.slice(-400),

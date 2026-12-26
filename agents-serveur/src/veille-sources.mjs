@@ -321,7 +321,8 @@ export function creerFranceTravail(lire, { id = process.env.FT_CLIENT_ID || "", 
       const j = await lire.json(`https://api.francetravail.io/partenaire/offresdemploi/v2/offres/search?${p}`, { api: true, headers: { Authorization: `Bearer ${await jeton}` } });
       return (j?.resultats || []).filter((o) => o.id && o.intitule).map((o) => brute({ url: `https://candidat.francetravail.fr/offres/recherche/detail/${o.id}`, titre: o.intitule, entreprise: o.entreprise?.nom || "",
         ville: o.lieuTravail?.libelle || "", type: o.typeContrat === "MIS" ? "Intérim" : o.typeContrat === "SAI" ? "CDD" : o.typeContrat || "", salaire: o.salaire?.libelle || "",
-        date: jour(o.dateActualisation || o.dateCreation), description: String(o.description || "").slice(0, 4000), source: "France Travail", lienPostuler: direct(o) }));
+        date: jour(o.dateActualisation || o.dateCreation), description: String(o.description || "").slice(0, 4000), source: "France Travail", lienPostuler: direct(o),
+        alternance: o.alternance === true || /apprentissage|professionnalisation/i.test(String(o.natureContrat || "")) }));
     },
   };
 }

@@ -5,7 +5,7 @@
 // La candidature arrive dans l'appli « À envoyer », marquée coachplus.auto : l'appli fabrique les PDF et la confie
 // à l'agent, qui l'envoie. Jamais d'offre au hasard : s'il n'y en a pas assez à 50 %, il en envoie moins.
 
-import { societeExclue } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop } from "./exclusions.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
@@ -292,7 +292,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
   const oublis = choix.gardees.map((g) => cle({ url: g.url })).filter((k) => !vues.has(k));
   if (oublis.length) { await cp.from("vues").upsert([...new Set(oublis)].map((k) => ({ owner, cle: k, score: null }))); oublis.forEach((k) => vues.add(k)); }
   const offres = (((L.find((d) => d.path === "alertes/jour") || {}).data || {}).offres || [])
-    .filter((o) => o && o.url && !enFiche(o) && !vues.has(cle(o)) && !choix.refusee(o))
+    .filter((o) => o && o.url && !enFiche(o) && !vues.has(cle(o)) && !choix.refusee(o) && !stageEnTrop(profil, o))
     .filter((o) => { const j = jours(o.date || o.publieLe); return j == null || j <= FRAICHEUR_JOURS; })
     .filter((o) => !(sansPresta && o.mode === "prestataire"))
     .filter((o) => !(profil.fiche?.tempsPartiel === true && tempsPleinSeul(o)))
