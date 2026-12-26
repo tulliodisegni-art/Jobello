@@ -147,7 +147,7 @@
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
 
   function offreOf(o) {
-    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}), ...(o.contact ? { contact: o.contact } : {}) };
+    return { titre: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", url: o.url || "", jobId: o.jobId || "", type: o.type || "", salaire: o.salaire || "", source: o.source || "", description: String(o.description || "").slice(0, 8000), score: o.score ?? null, pourquoi: o.pourquoi || "", mode: o.mode || "", ...(o.partage ? { partage: true } : {}), ...(o.contact ? { contact: o.contact } : {}), ...(o.lienPostuler ? { lienPostuler: o.lienPostuler } : {}), ...(o.lienOrigine ? { lienOrigine: o.lienOrigine } : {}), ...(o.aToi ? { aToi: true } : {}), ...(o.carriere ? { carriere: o.carriere } : {}) };
   }
   /* Langue de la candidature : "" = Claude choisit d'après le site (anglais si le site ou l'annonce est en anglais), "fr", "en" */
   const LANGS = [["", "Auto"], ["fr", "🇫🇷 Français"], ["en", "🇬🇧 English"]];
@@ -547,6 +547,8 @@
     if (deck && deck.oui) toast(confiees(deck.oui));
     deck = null; render();
   }
+  // offre d'un site d'annonces, introuvable chez l'employeur (veille) : sa page carrière, sinon une recherche
+  const pageEmployeur = (o) => (/^https?:\/\//i.test(o.carriere || "") ? o.carriere : "https://www.google.com/search?q=" + encodeURIComponent((o.entreprise || o.titre || "") + " carrières recrutement"));
   function cardHTML(o, back) {
     const sal = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
     return `<div class="sw-card${back ? " back" : ""}">
@@ -555,6 +557,7 @@
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société non précisée")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
       <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
+      ${o.aToi ? `<span class="inf sw-atoi">À envoyer par toi : l'agent ne peut pas postuler ici <button type="button" class="small" data-sw="employeur" data-url="${esc(pageEmployeur(o))}">${o.carriere ? "Ouvrir le site de l'employeur" : "Chercher le site de l'employeur"}</button></span>` : ""}
       <div class="sw-scroll">${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
       ${back || !window.jobelloChancesLigne ? "" : window.jobelloChancesLigne(o)}
       <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div></div>
@@ -1116,6 +1119,7 @@
     if (a === "lier") return openLien();
     if (a === "lien-ok" || a === "lien-off") return lienAction(a);
     if (a === "open") return openDeck();
+    if (a === "employeur") return window.jobelloOuvrirPage ? window.jobelloOuvrirPage(s.dataset.url) : void window.open(s.dataset.url, "_blank", "noopener");
     if (a === "direct") { closeDeck(); if (window.jobelloDirect) window.jobelloDirect(); return; }
     if (a === "plustard") {
       const rendues = deck ? deck.garde.slice() : []; if (deck) deck.oui = 0; closeDeck();
