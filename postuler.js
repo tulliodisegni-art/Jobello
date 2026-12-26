@@ -692,7 +692,9 @@
   function panelHTML() {
     // 26/12/2026 : les envois faits (3 jours) et les pauses restent dans la liste, avec « Voir tout » au-delà de 12
     const n = ready() ? aDefiler().length : 0, L = suivi(), cfgP = cfg.passage;
-    const run = L.filter((x) => x.k === "run").length, ok = L.filter((x) => x.k === "ok").length, enAttente = L.filter((x) => x.k === "wait").length, enPauseN = L.filter((x) => x.k === "pause").length;
+    const run = L.filter((x) => x.k === "run").length, ok = L.filter((x) => x.k === "ok").length, enAttente = L.filter((x) => x.k === "wait").length;
+    // « en pause » : ce que « Tout reprendre » reprendrait ; le reste (mis de côté par toi, exclues) est compté à part
+    const enPauseN = state.cands.filter(window.jobelloReprenable).length, deCote = L.filter((x) => x.k === "pause" && !(x.id && window.jobelloReprenable(cand(x.id)))).length;
     const go = `<button type="button" class="ag-go" data-sw="open"><span class="ic"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 14a8 8 0 0 1-8 8"/><path d="M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1"/><path d="M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></span><span class="tx"><b>${n ? `Fais glisser ${n} offre${n > 1 ? "s" : ""}` : retenu() || sansAgents() ? "Fais glisser tes offres" : "Fais glisser, ça part"}</b><small>${n ? (sansAgents() ? "À droite : Claude prépare CV et lettre" : retenu() ? "À droite : dossier préparé, rien ne part" : "À droite : les agents postulent pour toi") : plusRien()}</small></span><span class="ch">›</span></button>`;
     const stop = !!(window.jobelloAgentArrete && window.jobelloAgentArrete()), ng = sansAccord() || stop ? gardeesEnAttente() : 0;
     const prep = ng ? `<div class="ag-link run" style="cursor:default"><span class="tx"><b>${ng} offre${ng > 1 ? "s" : ""} gardée${ng > 1 ? "s" : ""} en attente</b><small>${stop ? "Ton agent est arrêté : " : ""}Claude prépare CV et lettre seulement quand tu le demandes</small></span><button type="button" class="small primary" data-sw="gardees">Préparer</button></div>` : "";
@@ -709,7 +711,7 @@
       : relie() ? "Les agents partent dès que tu fais glisser une offre et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert."
       : chrome ? `Ton Claude dans Chrome passe à ${(chrome.heures || []).join(", ") || "l'heure que tu as choisie"} et postule depuis ton ordinateur : laisse-le allumé avec Chrome ouvert.`
       : proprio ? "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "";
-    return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
+    return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", deCote && deCote + " mis de côté", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       ${!stop && window.jobelloCoachPlus?.() && window.jobelloArreterAgent ? `<div class="row" style="margin:0 2px 8px"><button type="button" class="small ghost danger" data-sw="arreter-agent">Arrêter mon agent</button></div>` : ""}
       <div class="ag-list">${L.slice(0, toutVoir ? L.length : 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
       ${L.length > 12 ? `<button type="button" class="small ghost" data-sw="tout" style="width:100%">${toutVoir ? "Voir moins" : `Voir tout (${L.length})`}</button>` : ""}
@@ -1229,10 +1231,13 @@
     const VIDES = /^(travail|travailler|de|d|des|du|la|le|les|l|un|une|en|pas|jamais|sans|eviter|surtout|horaires?|postes?)$/;
     const mots = (x) => normTxt(x).split(" ").filter((w) => w && !VIDES.test(w)).join(" ");
     const refus = String(f.eviter || "").replace(/\([^)]*\)?/g, " ").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => mots(x).replace(/ /g, "").length >= 3);
-    // les mentions niées (« aucun horaire de nuit », « pas de démarchage ») sont retirées, phrase par phrase
-    const nie = new RegExp("(^| )(aucune?|sans|pas( de| d)?|jamais|ni)( (?!(mais|et|ou|que|uniquement|seulement) )[a-z0-9]+){0,3}? (" + ["nuits?", "temps partiel", "mi temps", ...refus.map(mots)].join("|") + ")(?= |$)", "g");
+    // les mentions niées (« aucun horaire de nuit », « pas de démarchage ») sont retirées, phrase par phrase : la négation ne
+    // porte que sur ce qui la suit tout de suite (« sans expérience temps partiel » garde « temps partiel »)
+    const nie = new RegExp("(^| )(aucune?|sans|pas( de| d)?|jamais|ni) ((de|d|du|des|la|le|les|l|en|a|un|une|travail|travailler|horaires?|astreintes?|postes?|service) )*(" + ["nuits?", "temps partiel", "mi temps", ...refus.map(mots)].join("|") + ")(?= |$)", "g");
     const t = " " + [o.titre, o.description].join("\n").split(/[.;:!?,()|•\n]+/).map((p) => normTxt(p).replace(/(boites?|tables?|chemises?|tenues?|creme) de nuit/g, " ").replace(nie, " ")).filter((p) => p.trim()).join(" ") + " ";
-    const plein = / temps (plein|complet) /.test(t), partiel = / (temps partiel|mi temps) /.test(t), auChoix = plein && partiel; // les deux sont proposés : rien à signaler
+    // les deux sont proposés (« temps plein ou partiel ») : rien à signaler
+    const ouBien = / (temps (plein|complet) (ou |et )?(a )?((temps )?partiel|mi temps)|(temps partiel|mi temps) (ou |et )?(a )?(temps )?(plein|complet)) /.test(t);
+    const plein = ouBien || / temps (plein|complet) /.test(t), partiel = ouBien || / (temps partiel|mi temps) /.test(t), auChoix = plein && partiel;
     const veux = refus.filter((x) => t.includes(" " + mots(x) + " ") && !(auChoix && /partiel|mi temps|temps (plein|complet)/.test(normTxt(x))));
     const points = veux.map((x) => `« ${x} » (dans ce que tu ne veux pas)`), dit = normTxt(veux.join(" "));
     const vise = normTxt([state.profil?.titre, ...(state.profil?.postes || [])].join(" "));

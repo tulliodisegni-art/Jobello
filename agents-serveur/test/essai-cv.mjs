@@ -72,6 +72,16 @@ for (const l of ["Vendeuse Nantes", "Comptable Saint-Nazaire", "Chauffeur VL et 
   assert.ok(r.split("\n").includes(l), l + "\n" + r); assert.ok(r.includes(T), l);
 }
 for (const l of ["Aide-soignante", "Aide à domicile", "Chargée de communication", "Élève ingénieur", "Assistante sociale", "Infirmière", "Assistante de direction", "Office assistant"]) assert.ok(!tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P).split("\n").includes(l), l);
+// revérification 16 : ces intitulés sont bien remplacés (pas deux titres à la suite)
+state.profil = { nom: "Clara Martin" };
+for (const l of ["Chef de projet", "Préparateur de commandes", "Auxiliaire de puériculture", "Chargée de recrutement", "Chauffeur livreur", "Responsable de magasin", "Conseillère de vente", "Développeur full stack", "Chef de Projet", "CHARGÉE DE CLIENTÈLE", "Agent d'entretien", "Employé de libre-service", "Responsable des ressources humaines"]) {
+  const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
+  assert.equal(r.split("\n")[1], T, l + "\n" + r);
+}
+for (const l of ["Responsable de magasin Nantes", "Chef de projet Bordeaux", "Chargée de mission Aix-en-Provence", "Chauffeur de PL", "Assistante de direction disponible", "Vendeuse de Saint-Nazaire"]) {
+  const r = tailorCV("Clara Martin\n" + l + "\nclara@mail.fr\n" + EXP, T, P);
+  assert.ok(r.split("\n").includes(l), l + "\n" + r);
+}
 /* Majuscules : sigles gardés, un seul mot non touché */
 const casseTitre = new Function("state", bloc("const CV_SIGLES", "/* Qui je suis, en une") + "return casseTitre;")(state);
 for (const [a, b] of [["CHU DE NICE", "CHU de Nice"], ["CHARGÉE DE COMMUNICATION", "Chargée de communication"], ["AGENT SNCF", "Agent SNCF"], ["AIDE-SOIGNANTE EN EHPAD", "Aide-soignante en EHPAD"],

@@ -9,7 +9,7 @@
    (la tâche ouvre https://…/Jobello/?agent=1&direct=1 dans Chrome sur l'ordinateur). */
 (function () {
   const css = `
-  .dv-ov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
+  .dv-ov{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column;overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(12px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
   .dv-top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
   .dv-top h2{margin:0;font-family:var(--display);font-size:1.125rem;display:flex;align-items:center;gap:8px}
   .dv-live{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:800;letter-spacing:.06em;color:#fff;background:#c23b2e;padding:2px 8px;border-radius:999px}
@@ -65,7 +65,7 @@
   .bu-stats{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
   .bu-stats span{font-size:.8rem;padding:4px 10px;border-radius:99px;background:var(--surface);border:1px solid var(--line)}
   .bu-stats b{font-size:.95rem}
-  .bu-wall{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
+  .bu-wall{flex:none;display:flex;flex-direction:column;gap:12px;padding-bottom:6px}
   .bu-row{border-radius:18px;background:var(--surface);border:1px solid var(--line);padding:10px;cursor:pointer;position:relative}
   .bu-row.ok{border-color:var(--accent)}.bu-row.ko{border-color:#e8782f}
   .bu-rh{display:flex;align-items:center;gap:8px;margin:0 2px 8px;min-width:0}
@@ -227,6 +227,9 @@
   const depuisHier = (iso) => !!iso && new Date(iso).getTime() >= new Date().setHours(0, 0, 0, 0) - 864e5;
   const enPause = (x) => !x.file && x.e.statut === "pause";
   const exclueX = (x) => !!window.jobelloExclue?.(x.c);
+  // « en pause » = ce que « Tout reprendre » reprendrait (postuler.js) ; les autres pauses sont « mises de côté »
+  const reprise = (x) => enPause(x) && !!window.jobelloReprenable?.(state.cands.find((c) => c.id === x.id));
+  const deCote = (x) => enPause(x) && !reprise(x);
   const quandParti = (iso) => (iso ? " le " + new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + " à " + hm(iso) : "");
   // candidature déjà au bout (envoyée, annulée, refusée…) : plus rien ne travaille dessus
   const finie = (c, e) => e.statut === "envoyee" || e.statut === "annulee" || e.statut === "pause" || (c.statut && c.statut !== "a_envoyer");
@@ -582,11 +585,11 @@
   // aucun CV : des dossiers attendent et rien ne part : on le dit, avec le bouton
   const cvHTML = () => window.jobelloSansCv && window.jobelloSansCv() && (state.cands.some((c) => c.statut === "a_envoyer" && !(c.envoi && c.envoi.statut) && !c.cv && !c.cvAdapte && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop") || (window.jobelloEnPreparation?.() || []).length) ? `<div class="tl-stop"><div class="t">Il manque ton CV</div><p>Ajoute-le, tes candidatures partiront.</p><button type="button" data-dv="cv">Ajouter mon CV</button></div>` : "";
   function telListe(L, lancer) {
-    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(enPause), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
-    const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`, pz.length && `${pz.length} en pause`].filter(Boolean).join(" · ");
+    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(reprise), mc = L.filter(deCote), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
+    const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`, pz.length && `${pz.length} en pause`, mc.length && `${mc.length} mis de côté`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
-      <div class="tl-scroll">${arretHTML()}${arreterHTML()}${cvHTML()}${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("En pause", pz)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
+      <div class="tl-scroll">${arretHTML()}${arreterHTML()}${cvHTML()}${accordHTML(L)}${ko.map((x) => stopHTML(x, true)).join("")}${sec("En ce moment", run)}${sec("Ensuite", att)}${sec("Envoyées", ok)}${sec("En pause", pz)}${sec("Mis de côté", mc)}${sec("Annulées", st)}<div class="dv-foot">${lancer}</div></div>`;
   }
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
@@ -641,11 +644,11 @@
     if (x) sel = x.id;
     try { majFeuille(L); } catch {}
     const enCours = L.some((i) => etatOf(i) === "run");
-    const nPause = L.filter(enPause).length;
+    const nPause = L.filter(enPause).length, nRep = L.filter(reprise).length;
     const toutFini = !enCours && L.length && !nPause && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
     const finA = toutFini ? L.map((i) => i.e.fin).filter(Boolean).sort().pop() : "";
     const nOk = L.filter((i) => etatOf(i) === "ok").length;
-    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.attente) ? "En attente de ton accord" : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : nPause ? `${nPause} envoi${nPause > 1 ? "s" : ""} en pause` : L.length ? "Les agents n'ont pas encore démarré" : "";
+    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.attente) ? "En attente de ton accord" : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : nPause ? [nRep && `${nRep} envoi${nRep > 1 ? "s" : ""} en pause`, nPause - nRep && `${nPause - nRep} mis de côté`].filter(Boolean).join(" · ") : L.length ? "Les agents n'ont pas encore démarré" : "";
     const A = window.jobelloAgents || {};
     const lancer = !enCours && L.some((i) => i.file || ["valide"].includes(i.e.statut)) && A.lancerMode && A.lancerMode() && !A.occupe() ? `<a class="btn primary" href="${E(A.tacheURL())}" target="_blank" rel="noopener" data-lancer>⚡ Lancer mes agents maintenant</a>` : "";
     if (tel()) { if (!L.some((i) => i.id === sel)) vue = "bureau"; return drawTel(ov, L, lancer); }
@@ -657,8 +660,8 @@
       // pauses et envois anciens : en lignes, sans les trois fenêtres
       const vieux = (i) => enPause(i) || (etatOf(i) === "ok" && ago(i.e.fin) > FINI_MS);
       const lignes = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
-      const reste = lignes("Envoyées", L.filter((i) => vieux(i) && !enPause(i))) + lignes("En pause", L.filter(enPause));
-      ov.innerHTML = head + arretHTML() + cvHTML() + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L.filter((i) => !vieux(i)), L) + (reste ? `<div style="overflow:auto;max-height:45%">${reste}</div>` : "") + `<div class="dv-foot">${lancer}</div>`;
+      const reste = lignes("Envoyées", L.filter((i) => vieux(i) && !enPause(i))) + lignes("En pause", L.filter(reprise)) + lignes("Mis de côté", L.filter(deCote));
+      ov.innerHTML = head + arretHTML() + cvHTML() + accordHTML(L) + (stops ? `<div class="bu-stops">${stops}</div>` : "") + bureauHTML(L.filter((i) => !vieux(i)), L) + (reste ? `<div>${reste}</div>` : "") + `<div class="dv-foot">${lancer}</div>`;
       const w = ov.querySelector(".bu-wall"); if (w) w.scrollTop = yW; ov.scrollTop = yO;
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;

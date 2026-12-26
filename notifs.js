@@ -361,8 +361,11 @@
     return { debut: date.replace(/-/g, ""), fin: addDays(date, 1).replace(/-/g, "") };
   };
   const calInfo = (c) => {
+    const discret = !!ls.get("notifDiscret", false); // « Mode discret » : un agenda se lit aussi au bureau
     const ty = typeOf(c), e = c.entreprise || "", date = c.dateEntretien, heure = heureCal(c.heureEntretien), lien = safeUrl(c.lienVisio);
     const T = visioNom(lien) === "Teams" ? teamsIds(c, lien) : null;
+    if (discret) return { date, heure, ...bornes(date, heure), discret, titre: "Rendez-vous", lien, lieu: lien || (e ? String(c.lieuEntretien || "").split(e).join("").replace(/^[\s,·-]+/, "") : c.lieuEntretien || ""),
+      notes: [lien && "Rejoindre la réunion : " + lien, T && T.id && "ID de réunion Teams : " + T.id, T && T.code && "Code secret : " + T.code].filter(Boolean).join("\n") };
     return { date, heure, ...bornes(date, heure), titre: `Entretien ${ty.adj ? ty.adj + " " : ""}chez ${e}`.trim(), lieu: lien || c.lieuEntretien || "", lien,
       notes: [c.poste && "Poste : " + c.poste, e && "Société : " + e, c.avecQui && "Avec : " + c.avecQui, c.typeEntretien && "Type : " + c.typeEntretien, lien && "Rejoindre la réunion : " + lien,
         T && T.id && "ID de réunion Teams : " + T.id, T && T.code && "Code secret : " + T.code, "Ta préparation est dans Jobolino."].filter(Boolean).join("\n") };
@@ -383,7 +386,7 @@
     return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobello//FR", "CALSCALE:GREGORIAN", "METHOD:" + (ev.annule ? "CANCEL" : "PUBLISH"), "BEGIN:VEVENT",
       "UID:" + ev.uid, "SEQUENCE:" + ev.seq, "DTSTAMP:" + utc(new Date()), `DTSTART${jour}:${i.debut}`, `DTEND${jour}:${i.fin}`,
       "STATUS:" + (ev.annule ? "CANCELLED" : "CONFIRMED"), "SUMMARY:" + e(i.titre), i.lieu && "LOCATION:" + e(i.lieu), i.lien && "URL:" + i.lien.replace(/\s/g, ""), i.notes && "DESCRIPTION:" + e(i.notes),
-      ...(!ev.annule && !jour ? ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Entretien dans 1 heure", "TRIGGER:-PT1H", "END:VALARM"] : []),
+      ...(!ev.annule && !jour ? ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + (i.discret ? "Rendez-vous" : "Entretien") + " dans 1 heure", "TRIGGER:-PT1H", "END:VALARM"] : []),
       "END:VEVENT", "END:VCALENDAR"].filter(Boolean).map(plier).join("\r\n") + "\r\n";
   }
   const googleUrl = (i) => "https://calendar.google.com/calendar/render?" + new URLSearchParams({ action: "TEMPLATE", text: i.titre, dates: i.debut + "/" + i.fin, details: i.notes, location: i.lieu }).toString();
@@ -411,7 +414,7 @@
     if (fnOK && fnIcs >= 2) return ouvrirUrl(q);
     // fonction serveur pas encore à jour : sur iPhone, un premier ajout passe par elle comme avant (avec son identifiant à elle)
     if (fnOK && !ev.seq && !ev.annule && (window.JB_NATIVE || /iPhone|iPad|iPod/.test(navigator.userAgent))) { ev.uid = `${String(c.id).replace(/[^\w-]/g, "")}-${i.date.replace(/-/g, "")}${i.heure.replace(":", "")}@jobello`; return ouvrirUrl(q); }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([icsLocal(i, ev)], { type: "text/calendar" })); a.download = `entretien-${(c.entreprise || "jobello").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([icsLocal(i, ev)], { type: "text/calendar" })); a.download = i.discret ? "rendez-vous.ics" : `entretien-${(c.entreprise || "jobello").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.ics`; document.body.appendChild(a); a.click(); a.remove();
   }
   // note ce qui est parti sur la fiche, sans enregistrer au passage une saisie en cours
   function calNoter(c, k) {

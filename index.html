@@ -1606,7 +1606,7 @@ function renderHome() {
   const T = homeTasks(), urgent = T.filter((x) => x.p <= 2).length;
   // 26/12/2026 : une offre « À toi de jouer » est affichée (agent arrêté compris) : jamais « Rien à faire »
   const aToi = state.cands.some((c) => c.statut === "a_envoyer" && c.envoi?.statut === "bloquee" && c.decision !== "stop" && !exclu(c));
-  const enPauseN = state.cands.filter((c) => c.statut === "a_envoyer" && c.envoi?.statut === "pause" && c.decision !== "stop" && !exclu(c)).length;
+  const enPauseN = state.cands.filter((c) => window.jobelloReprenable?.(c)).length; // même compte que « Tout reprendre » et « Mes agents » (postuler.js)
   const pausesTxt = enPauseN ? `${enPauseN} envoi${enPauseN > 1 ? "s" : ""} en pause` : "";
   $("#hero-summary").textContent = !state.loaded ? "On ouvre ton carnet…" : !all.length ? "Ton carnet est prêt. Ajoute une candidature ou trouve une offre dans l'onglet Offres."
     : !T.length ? (aToi ? "Ton agent attend un geste de toi, dans « Mes agents »." : pausesTxt ? pausesTxt + ". Rien ne part tant que tu ne reprends pas." : "Tout est à jour. Rien à faire aujourd'hui.") : urgent ? `${urgent} chose${urgent > 1 ? "s" : ""} urgente${urgent > 1 ? "s" : ""} aujourd'hui.` : "Rien d'urgent. Tu peux avancer tes candidatures.";
@@ -2716,7 +2716,7 @@ function renderKit() {
    Pas d'adresse inventée : chaque carte ouvre la recherche « <société> carrières recrutement ». */
 let carGen = false;
 function carIntroHTML(n) {
-  const m = metierProfil(), v = villeProfil();
+  const m = metierProfil(), v = villeCherche();
   const comment = `<details class="sec"><summary>Comment trouver les sites carrières pour ton métier</summary><div class="body" style="font-size:.875rem;line-height:1.45">
     <ol style="margin:0;padding-left:18px"><li>Pense aux employeurs de ton métier près de chez toi : ceux où tu aimerais travailler, ceux de tes anciens collègues, ceux qui publient souvent sur Indeed ou France Travail.</li>
     <li>Cherche « <i>nom de la société</i> carrières » ou « <i>nom</i> recrutement » : c'est leur site candidat.</li>
@@ -2730,7 +2730,7 @@ function carIntroHTML(n) {
 async function carGenerer() {
   if (carGen) return;
   if (!state.db) return toast("Connecte-toi à Jobolino pour enregistrer");
-  const m = metierProfil(), v = villeProfil();
+  const m = metierProfil(), v = villeCherche();
   if (!m && !(state.profil?.postes || []).length) return toast(`Remplis d'abord ta fiche (${!window.JB_NATIVE && innerWidth >= 820 ? "CV & lettres" : "onglet Moi"}, « Remplir ma fiche »)`);
   carGen = true; renderPlats();
   try {
@@ -3328,6 +3328,7 @@ function setStatut(s, f = editing) {
   if (s === "envoyee" && !f.dateEnvoi) f.dateEnvoi = todayISO();
   if (ACTIVE.includes(s) && !f.prochaineRelance) f.prochaineRelance = addDays(f.dateEnvoi || todayISO(), 7);
   if (["entretien", "offre", "refus"].includes(s) && !f.dateReponse) f.dateReponse = todayISO();
+  if (s === "offre" && !f.offre?.date) f.offre = { ...(f.offre || {}), date: todayISO() }; // le « Tu as accepté ? » attend 7 jours
   f.statut = s;
 }
 /* Fiche ouverte pendant qu'un agent ou l'autre appareil la modifie (jugement du 23/12/2026) : on garde la version de départ.
@@ -3802,7 +3803,7 @@ function cvSansNom(nom, tete, tout) {
    un « Permis B » ou une recherche d'alternance ne doivent jamais disparaître (au pire, le titre adapté est ajouté) */
 /* La ligne sous le nom n'est-elle QU'un intitulé de métier ? Au moindre doute (virgule, « · », « à », parenthèse, chiffre,
    ville, permis, RQTH, quartier…), on la garde et le titre adapté est ajouté */
-const CV_METIERS = "assistante?|charg[ée]e?|responsable|technicien(ne)?|ing[ée]nieure?|agente?|aide|vendeu(r|se)|conseill(er|[èe]re)|secr[ée]taire|directeur|directrice|chef(fe)?|employ[ée]e?|op[ée]rat(eur|rice)|consultante?|d[ée]veloppeu(r|se)|graphiste|designer|commercial(e)?|comptable|gestionnaire|coordina(teur|trice)|[ée]ducat(eur|rice)|serveu(r|se)|chauffeur|magasinier|cariste|ma[çc]on|h[ôo]te(sse)?|manager|[ée]l[èe]ve|[ée]tudiante?|apprentie?|stagiaire|formatrice|assistant|clerk|engineer|developer|officer|specialist|boulang(er|[èe]re)|boucher|bouch[èe]re|p[âa]tissi(er|[èe]re)|peintre|menuisier|coiffeu(r|se)|jardinier|paysagiste|architecte|styliste|journaliste|photographe|traducteur|traductrice|interpr[èe]te|psychologue|m[ée]decin|sage-femme|dessinat(eur|rice)|soudeu(r|se)|ouvri(er|[èe]re)|man(oe|œ)uvre|nounou|auxiliaire|moniteur|monitrice|professeur|enseignante?|vigile|juriste|analyste|pilote|fleuriste|couvreur|carreleur|livreu(r|se)|cuisini(er|[èe]re)|caissi(er|[èe]re)|plombier|infirmi(er|[èe]re)|[ée]lectricien(ne)?|m[ée]canicien(ne)?|animat(eur|rice)|pr[ée]parat(eur|rice)|r[ée]ceptionniste|t[ée]l[ée]conseill(er|[èe]re)";
+const CV_METIERS = "assistante?|charg[ée]e?|responsable|technicien(ne)?|ing[ée]nieure?|agente?|aide|vendeu(r|se)|conseill(er|[èe]re)|secr[ée]taire|directeur|directrice|chef(fe)?|employ[ée]e?|op[ée]rat(eur|rice)|consultante?|d[ée]veloppeu(r|se)|graphiste|designer|commercial(e)?|comptable|gestionnaire|coordina(teur|trice)|[ée]ducat(eur|rice)|serveu(r|se)|chauffeur|magasinier|cariste|ma[çc]on|h[ôo]te(sse)?|manager|[ée]l[èe]ve|[ée]tudiante?|apprentie?|stagiaire|formatrice|assistant|clerk|engineer|developer|officer|specialist|boulang(er|[èe]re)|boucher|bouch[èe]re|p[âa]tissi(er|[èe]re)|peintre|menuisier|coiffeu(r|se)|jardinier|paysagiste|architecte|styliste|journaliste|photographe|traducteur|traductrice|interpr[èe]te|psychologue|m[ée]decin|sage-femme|dessinat(eur|rice)|soudeu(r|se)|ouvri(er|[èe]re)|man(oe|œ)uvre|nounou|auxiliaire|moniteur|monitrice|professeur|enseignante?|vigile|juriste|analyste|pilote|fleuriste|couvreur|carreleur|livreu(r|se)|cuisini(er|[èe]re)|caissi(er|[èe]re)|plombier|infirmi(er|[èe]re)|[ée]lectricien(ne)?|m[ée]canicien(ne)?|puériculteur|animat(eur|rice)|pr[ée]parat(eur|rice)|r[ée]ceptionniste|t[ée]l[ée]conseill(er|[èe]re)";
 function cvEstMetier(t) {
   const x = t.replace(/\*\*/g, "").trim(), p = state.profil || {};
   if (!x || x.length > 70 || /[\d@:,;·•|(]|\s[-–—\/]\s|[.!?]$/.test(x) || cvContact(x) || cvAdresse(x) || CV_PERSO.test(x) || /^(recherche|à la recherche|je )/i.test(x)
@@ -3810,11 +3811,17 @@ function cvEstMetier(t) {
   if ([p.titre, ...(p.postes || [])].some((m) => m && cvMots(m) === cvMots(x))) return true;
   const ville = cvMots(String(p.fiche?.ville || p.mobilite || p.ville || "").replace(/\(.*?\)/g, ""));
   if (ville && (" " + cvMots(x) + " ").includes(" " + ville + " ")) return false;
-  return CV_INTITULE.test(x);
+  return CV_INTITULE.test(x) && !CV_PAS_METIER.test(x) && !cvNomPropre(x);
 }
 /* La ligne entière doit être un intitulé : un métier, au plus suivi d'un complément connu. « Vendeuse Nantes » n'en est pas un */
-const CV_SUITES = "de direction|de communication|de gestion|de vie( scolaire)?|de caisse|de rayon|de production|de cuisine|de chantier|de maintenance|de ménage|de s[ée]curit[ée]|de client[èe]le|d['’]accueil|d['’]entretien|[àa] domicile|en pharmacie|en communication|social(e)?|commercial(e)?|administrati(f|ve)|comptable|polyvalente?|maternel(le)?|dentaire|logistique|juridique|m[ée]dicale?|marketing|web|informatique|digitale?|RH|ing[ée]nieure?|-soignante?";
-const CV_INTITULE = new RegExp("^((office|sales|marketing) )?(" + CV_METIERS + ")(( |(?=-))(" + CV_SUITES + "))?$", "iu");
+const CV_SUITES = "de direction|de communication|de gestion|de vie( scolaire)?|de caisse|de rayon|de production|de cuisine|de chantier|de maintenance|de ménage|de s[ée]curit[ée]|de client[èe]le|d['’]accueil|d['’]entretien|[àa] domicile|en pharmacie|en communication|social(e)?|commercial(e)?|administrati(f|ve)|comptable|polyvalente?|maternel(le)?|dentaire|full[- ]?stack|front[- ]?end|back[- ]?end|logistique|juridique|m[ée]dicale?|marketing|web|informatique|digitale?|RH|ing[ée]nieure?|-soignante?";
+// « de/du/d'/des + nom » (projet, commandes, puériculture, recrutement, magasin…), avec au plus un mot qui le précise
+const CV_DE = "(de la |de l['’]|de |du |des |d['’])[\\p{L}-]+( [\\p{L}-]+)?";
+const CV_INTITULE = new RegExp("^((office|sales|marketing) )?(" + CV_METIERS + ")( (" + CV_METIERS + "))?((( |(?=-))(" + CV_SUITES + "|" + CV_DE + ")))*$", "iu");
+/* Pas un intitulé : une ville, un permis ou une mention personnelle glissés après le métier */
+const CV_PAS_METIER = /(^|[^\p{L}])(paris|marseille|lyon|toulouse|nice|nantes|montpellier|strasbourg|bordeaux|lille|rennes|reims|toulon|grenoble|dijon|angers|n[îi]mes|brest|limoges|amiens|metz|besan[çc]on|orl[ée]ans|rouen|caen|nancy|avignon|poitiers|la rochelle|le havre|le mans|saint-[\p{L}-]+|[\p{L}]+-(sur|sous|en|l[èe]s)-[\p{L}-]+|vl|pl|spl|caces|permis|disponible|imm[ée]diatement|mobile|mobilit[ée]|v[ée]hicul[ée]e?|recherche|cherche|cdi|cdd|ans|exp[ée]rience)(?![\p{L}])/iu;
+// « de magasin Nantes » : un nom propre après un mot en minuscules est un lieu ou une enseigne
+const cvNomPropre = (x) => { const w = x.split(/\s+/), d = w[w.length - 1], a = w[w.length - 2] || ""; return /^\p{Lu}\p{Ll}/u.test(d) && /^\p{Ll}/u.test(a) && !/^(de|du|des|en|la|d['’])$/i.test(a); };
 /* Remplace la ligne de titre (juste après le nom) ; renvoie false s'il n'y en a pas */
 function cvRemplacerTitre(tete, nom, titre) {
   const mots = cvMots(nom).split(" ").filter((w) => w.length > 1);
@@ -3931,6 +3938,9 @@ const estMecanique = () => /m[ée]cani/i.test(`${metierProfil()} ${((state.profi
 /* Préfère-t-il les entreprises qui recrutent en direct (fiche d'accueil, ou profil/main.preferenceDirect) ? */
 const prefereDirect = () => { const p = state.profil || {}; return p.fiche?.typeEntreprise ? p.fiche.typeEntreprise === "direct" : !!p.preferenceDirect; };
 const villeProfil = () => { const p = state.profil || {}; return String(p.mobilite || p.fiche?.ville || p.ville || "").split("·")[0].trim(); };
+/* « Où tu cherches » (fiche.villeRecherche, facultatif, jusqu'à 3 villes) : passe avant « Ta ville » pour tout ce qui cherche */
+const villesCherchees = () => String(state.profil?.fiche?.villeRecherche || "").split(/[,;\/]| ou /).map((v) => v.trim()).filter((v) => v.replace(/\(.*?\)|\d/g, "").trim().length > 1).slice(0, 3);
+const villeCherche = () => villesCherchees()[0] || villeProfil();
 function messageRules(c) {
   const kw = (c?.motsCles || []).filter(Boolean), p = state.profil || {}, en = enCandidature(c);
   return `RÈGLES DU MESSAGE DE CANDIDATURE (champ « message au recruteur » d'une plateforme, formulaire de site carrière ou e-mail) :${genreIA()}${en ? CONSIGNE_EN : ""}
@@ -4725,7 +4735,7 @@ async function readMail() {
     const r = await state.sample.json(`Tu aides un candidat à suivre ses candidatures. Lis ce mail reçu d'une entreprise ou d'une plateforme de recrutement${mailImgs.length ? " (texte collé et/ou captures d'écran du mail jointes)" : ""} et dis à quelle candidature il se rapporte.
 Aujourd'hui : ${todayISO()}.
 Réponds uniquement avec un objet JSON :
-{"type":"accuse|refus|entretien|relance|demande|offre|autre","entreprise":"","poste":"","match":"id de la candidature existante ou vide","dateMail":"AAAA-MM-JJ","canal":"site|plateforme|recruteur|spontanee|","plateforme":"Indeed, LinkedIn, APEC, Welcome to the Jungle, site carrière… ou vide","expediteur":"Nom et rôle de la personne ou service","emailExpediteur":"","ville":"","refOffre":"","lienOffre":"lien vers l'offre s'il y en a un, sinon vide","dateEntretien":"AAAA-MM-JJ ou vide","heureEntretien":"HH:MM ou vide","typeEntretien":"Visio Teams|Visio Zoom|Visio Google Meet|Téléphone|Sur place|","lienVisio":"lien complet de la réunion ou vide","lieu":"adresse si entretien sur place","resume":"1 à 2 phrases en tutoiement sur ce que dit le mail","conseil":"1 phrase : ce que le candidat doit faire maintenant","objetMail":"objet du mail reçu ou vide","salutation":"Bonjour Madame X, / Bonjour Monsieur Y, / Bonjour Prénom, (comme l'expéditeur s'adresse à lui) ou Bonjour,","reponse":"corps de la réponse du candidat si le mail en attend une, sinon vide"}
+{"type":"accuse|refus|entretien|relance|demande|offre|autre","entreprise":"","poste":"","match":"id de la candidature existante ou vide","dateMail":"AAAA-MM-JJ","canal":"site|plateforme|recruteur|spontanee|","plateforme":"Indeed, LinkedIn, APEC, Welcome to the Jungle, site carrière… ou vide","expediteur":"Nom et rôle de la personne ou service","emailExpediteur":"","ville":"","refOffre":"","lienOffre":"lien vers l'offre s'il y en a un, sinon vide","dateEntretien":"AAAA-MM-JJ ou vide","heureEntretien":"HH:MM ou vide","typeEntretien":"Visio Teams|Visio Zoom|Visio Google Meet|Téléphone|Sur place|","lienVisio":"lien complet de la réunion ou vide","lieu":"adresse si entretien sur place","salaire":"offre d'embauche : salaire proposé, tel qu'écrit (ex. 44 000 € brut par an), sinon vide","dateLimite":"offre d'embauche : date limite pour répondre, AAAA-MM-JJ, sinon vide","resume":"1 à 2 phrases en tutoiement sur ce que dit le mail","conseil":"1 phrase : ce que le candidat doit faire maintenant","objetMail":"objet du mail reçu ou vide","salutation":"Bonjour Madame X, / Bonjour Monsieur Y, / Bonjour Prénom, (comme l'expéditeur s'adresse à lui) ou Bonjour,","reponse":"corps de la réponse du candidat si le mail en attend une, sinon vide"}
 Règles :
 - "accuse" = accusé de réception ou confirmation de candidature ; "refus" = réponse négative ; "entretien" = invitation ou confirmation d'entretien ; "relance" = nouvelles sans décision ; "demande" = on lui demande un document ou une info ; "offre" = proposition d'embauche.
 - "match" : choisis dans la LISTE l'id de la même candidature (même société ou même groupe, poste proche). Laisse vide si aucune ne correspond vraiment. Une même société peut avoir plusieurs postes : départage par l'intitulé.
@@ -4742,41 +4752,60 @@ MAIL :
 ${text.slice(0, 12000) || "(voir les captures)"}`, { signal: aiCtl.signal, cache: false, ...(mailImgs.length ? { images: mailImgs } : {}) });
     if (!r || typeof r !== "object" || !r.type) throw { code: "invalid_json" };
     r.type = MAILTYPES[r.type] ? r.type : "autre";
-    if (r.entreprise && pasUneSociete(r)) r.entreprise = ""; // ni dans l'aperçu, ni dans la fiche créée
-    if (r.match && !state.cands.some((c) => c.id === r.match)) r.match = "";
-    if (!r.match && r.entreprise) {
-      const e = normTxt(r.entreprise), same = state.cands.filter((c) => { const a = normTxt(c.entreprise), g = normTxt(c.groupe); return a && (a.includes(e) || e.includes(a) || (g && (g.includes(e) || e.includes(g)))); });
-      if (same.length === 1) r.match = same[0].id;
-      r.memeSociete = same.length;
-    }
+    rattacherMail(r);
     r.lienVisio = visioDe(r.lienVisio) || extractUrl(r.lienVisio || "") || (r.type === "entretien" ? visioDe(text) : "");
     r.texte = text; r.hash = hashTxt(text || r.resume || "");
     mailRes = r; drawMailResult();
   } catch (e) { if (e?.code !== "cancelled") out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "Claude n'a pas réussi à lire ce mail. Vérifie que le texte est complet, puis réessaie." : e?.code === "image_rejected" ? "Une des captures n'a pas pu être lue. Retire-la ou colle le texte." : aiError(e))}</p>`; out.querySelector("p")?.setAttribute("data-rate", "1"); }
   btn.disabled = false; btn.textContent = mailRes ? "Relire le mail" : "Lire le mail"; // refusé ou raté : rien n'a été lu
 }
-const WEBMAIL = /^(gmail|googlemail|outlook|hotmail|yahoo|ymail|orange|wanadoo|free|sfr|neuf|bbox|numericable|laposte|icloud|me|mac|live|msn|aol|gmx|proton|protonmail)$/;
-const MOTS_SOCIETE = /(^| )(sas|sarl|sa|eurl|ets|groupe|mairie|ville|clinique|hopital|ehpad|chu|centre|boulangerie|boucherie|garage|cabinet|agence|atelier|transports?|services?|societe|entreprise|restaurant|hotel|pharmacie|association|ecole|college|lycee|institut|fondation|maison|auto|bati|conseil|interim|securite|nettoyage|distribution|logistique)( |$)/;
+/* Domaines de messagerie personnelle (orange.com, laposte.fr sont des sociétés : pas ceux-là) */
+const WEBMAIL = /^((gmail|googlemail|ymail|icloud|me|mac|aol)\.com|(outlook|hotmail|yahoo|live|msn|gmx|proton|protonmail)\.[a-z.]+|(orange|wanadoo|free|sfr|neuf|bbox|numericable)\.(fr|net)|laposte\.net)$/;
+const MOTS_SOCIETE = /(^| )(sas|sarl|sa|eurl|ets|groupe|societe|banque|mairie|ville|clinique|hopital|ehpad|chu|centre|boulangerie|boucherie|garage|cabinet|agence|atelier|transports?|services?|entreprise|restaurant|hotel|pharmacie|association|ecole|college|lycee|institut|fondation|maison|auto|bati|conseil|interim|securite|nettoyage|distribution|logistique)( |$)/;
+const PRENOMS = new Set(("adam adrien agnes aicha alain alban alex alexandra alexandre alexis alice aline amandine amelie anais andre andrea angelique anne annie anthony antoine arnaud arthur audrey aurelie aurelien axel baptiste barbara beatrice benjamin benoit bernadette bernard bertrand brigitte bruno camille carine carole caroline catherine cecile cedric celine chantal charles charlotte chloe christelle christian christiane christine christophe claire clara claude claudine clement clementine colette coralie corinne cyril damien daniel danielle david deborah delphine denis denise didier dominique dorian dylan edith edouard elisabeth elise elodie emeline emilie emilien emma emmanuel emmanuelle enzo eric estelle etienne eva evelyne fabien fabienne fabrice fanny fatima fatou florence florent florian francis francois francoise franck frederic frederique gabriel gael gaelle gautier geoffrey georges gerard geraldine gilbert gilles gregory guillaume gwenaelle hakim helene henri herve hugo ines isabelle jacqueline jacques jade jean jeanne jeremie jeremy jerome jessica joel joelle johan johanna jonathan jordan joseph josiane julia julie julien juliette justine karim karine kevin laetitia laura laure laurence laurent lea leila leo lionel lise loic louis louise luc lucas lucie ludovic lydie magali maelle manon marc marcel margaux margot marguerite maria marie marine marion martine mathieu mathilde matthieu maud maurice maxime melanie melissa michael michel michele mickael mireille mohamed monique morgane muriel myriam nadia nadine nathalie nathan nicolas nicole noemie nora olivia olivier ophelie pascal pascale patricia patrick paul paulette pauline philippe pierre quentin rachel raphael raymond regis remi rene richard robert roger romain romane roxane sabine sabrina said samia samir samuel sandra sandrine sarah sebastien serge severine simon simone solene sonia sophie stephane stephanie sylvain sylvie tatiana teddy thibaud thibault thierry thomas tiphaine tristan valentin valentine valerie vanessa veronique victor victoria vincent virginie vivien william xavier yann yannick yasmine yves yvette yvonne youssef zoe").split(" "));
+/* Les fiches de cette société (nom ou groupe), mot entier : « EY » n'est pas dans « Disney » */
+function fichesDe(nom) {
+  const e = " " + normTxt(nom) + " ";
+  return !e.trim() ? [] : (state.cands || []).filter((c) => [c.entreprise, c.groupe].some((v) => { const a = " " + normTxt(v) + " "; return !!a.trim() && (a.includes(e) || e.includes(a)); }));
+}
 /* « entreprise » lue dans un mail qui n'en est pas une : plateforme ou logiciel de recrutement, la personne elle-même,
-   l'expéditeur, ou un nom de personne venu d'une boîte mail personnelle */
+   ou un nom de personne. Jamais une société déjà dans le carnet : le mail est rangé dessus. */
 function pasUneSociete(r) {
   const nom = String(r.entreprise || "").trim(), mots = normTxt(nom), cle = mots.replace(/ /g, "");
-  if (cle.length < 3) return true;
-  if (/indeed|linkedin|hellowork|apec|francetravail|poleemploi|welcometothejungle|meteojob|smartrecruiters|teamtailor|jobteaser|workday|taleez/.test(cle)) return true;
+  if (cle.length < 2) return true;
+  if (fichesDe(nom).length) return false;
+  // la plateforme elle-même (nom entier) : « Indeed Apply », pas un employeur dont le nom en contient un bout
+  if (/^(indeed|linkedin|hellowork|apec|francetravail|poleemploi|welcometothejungle|meteojob|smartrecruiters|teamtailor|jobteaser|workday|taleez)(apply|jobs?|emploi|recrutement|recruiting|careers?|fr|france)?$/.test(cle)) return true;
   // les listes de l'appli (plateformes d'emploi hors intérim, logiciels de recrutement) : nom entier seulement
   const plats = [...(window.JB_PLATEFORMES || []).filter((p) => !(p.metiers || []).includes("interim")).flatMap((p) => [p.nom, p.id]),
     ...(typeof RELAY_PLATS === "undefined" ? [] : RELAY_PLATS.flat()), "Monster", "Lever", "Greenhouse", "Gmail", "Outlook", "Yahoo"];
   if (plats.some((p) => normTxt(String(p).replace(/\(.*?\)/g, "")).replace(/ /g, "") === cle)) return true;
-  const memes = (v) => { const a = normTxt(v).split(" ").sort().join(" "); return !!a && a === mots.replace(/^(madame|monsieur|mme|mr|m) /, "").split(" ").sort().join(" "); };
+  const civ = /^(madame|monsieur|mme|mr|m) /;
+  const memes = (v) => { const a = normTxt(v).split(" ").sort().join(" "); return !!a && a === mots.replace(civ, "").split(" ").sort().join(" "); };
   if (memes(state.profil?.nom)) return true;
   const mail = String(r.emailExpediteur || "").toLowerCase(), [local, dom = ""] = mail.split("@");
   const d = normTxt(dom.split(".").slice(0, -1).join(" ")).replace(/ /g, "");
-  const perso = WEBMAIL.test(d);
+  const perso = WEBMAIL.test(dom);
   if (d && !perso && d.includes(cle)) return false; // le domaine de l'expéditeur porte ce nom
-  if (memes(String(r.expediteur || "").split(/[,(|\/]|\s[-–—]\s/)[0]) && (perso || nom.split(/\s+/).length > 1)) return true;
-  if (normTxt(local).replace(/ /g, "") === cle && nom.split(/\s+/).length > 1) return true; // jean.dupont@… : c'est la personne
-  if (perso && !MOTS_SOCIETE.test(mots) && (/^(madame|monsieur|mme|mr|m) /.test(mots) || /^\p{Lu}[\p{Ll}'’-]+( \p{Lu}[\p{L}'’-]+){1,2}$/u.test(nom))) return true;
-  return false;
+  if (MOTS_SOCIETE.test(mots)) return false;
+  const forme = /^\p{Lu}[\p{Ll}'’-]+( \p{Lu}[\p{L}'’-]+){1,2}$/u.test(nom); // « Prénom Nom »
+  const personne = civ.test(mots) || (forme && PRENOMS.has(mots.split(" ")[0]));
+  const luiMeme = normTxt(local).replace(/ /g, "") === cle && nom.split(/\s+/).length > 1; // jean.dupont@…
+  if (luiMeme && (perso || personne)) return true;
+  if (!perso) return false; // boîte de société, de logiciel, ou pas d'adresse : « nom = expéditeur » est normal
+  const expediteur = memes(String(r.expediteur || "").split(/[,(|\/]|\s[-–—]\s/)[0]);
+  return personne || (expediteur && (forme || (dom !== "free.fr" && !/\s/.test(nom))));
+}
+/* La fiche à laquelle le mail se rapporte (celle choisie par Claude, sinon la seule de la société) */
+function rattacherMail(r) {
+  if (r.entreprise && pasUneSociete(r)) r.entreprise = ""; // ni dans l'aperçu, ni dans la fiche créée
+  if (r.match && !state.cands.some((c) => c.id === r.match)) r.match = "";
+  if (!r.match && r.entreprise) {
+    const same = fichesDe(r.entreprise);
+    if (same.length === 1) r.match = same[0].id;
+    r.memeSociete = same.length;
+  }
+  return r;
 }
 /* La société du mail, seulement si elle est claire : le domaine de l'expéditeur ou sa signature la disent */
 function societeDuMail(r) {
@@ -4784,9 +4813,14 @@ function societeDuMail(r) {
   const nom = String(r.entreprise || "").trim(), mots = normTxt(nom), cle = mots.replace(/ /g, "");
   const mail = String(r.emailExpediteur || ""), dom = (mail.split("@")[1] || "").toLowerCase();
   const d = normTxt(dom.split(".").slice(0, -1).join(" ")).replace(/ /g, "");
-  if (d && !isRelay(mail) && !WEBMAIL.test(d) && (d.includes(cle) || (d.length >= 4 && cle.includes(d)))) return nom;
+  if (d && !isRelay(mail) && !WEBMAIL.test(dom) && (d.includes(cle) || (d.length >= 4 && cle.includes(d)))) return nom;
   const signature = String(r.texte || "").split("\n").map((x) => x.trim()).filter(Boolean).slice(-6).join(" ");
   return (" " + normTxt(signature) + " ").includes(" " + mots + " ") ? nom : "";
+}
+/* Mail d'offre : salaire proposé et date limite de réponse rangés dans c.offre (la date limite donne le rappel « dernier jour ») */
+function offreDuMail(c, r) {
+  const o = c.offre || {}, salaire = String(r.salaire || "").trim().slice(0, 80), limite = /^\d{4}-\d{2}-\d{2}$/.test(r.dateLimite || "") ? r.dateLimite : "";
+  return { ...o, ...(salaire ? { salaire } : {}), ...(limite ? { limite } : {}), date: o.date || r.dateMail || todayISO() };
 }
 function mailChanges(c, r) {
   const ch = [], set = (k, v, label) => { if (v && c[k] !== v) ch.push([k, v, label]); };
@@ -4797,7 +4831,12 @@ function mailChanges(c, r) {
     else ch.push(["refusAuto", null, "Sort du refus auto : la société a répondu"], ["refusAutoRepris", r.dateMail || todayISO(), ""]);
   }
   if (r.type === "refus") set("statut", "refus", "Statut : Refus");
-  if (r.type === "offre") set("statut", "offre", "Statut : Offre reçue");
+  if (r.type === "offre") {
+    set("statut", "offre", "Statut : Offre reçue");
+    const o = offreDuMail(c, r), av = c.offre || {};
+    if (o.salaire !== av.salaire || o.limite !== av.limite || o.date !== av.date) ch.push(["offre", o,
+      [o.salaire !== av.salaire && "Salaire proposé : " + o.salaire, o.limite !== av.limite && "Réponse attendue avant le " + jourMois(o.limite)].filter(Boolean).join(" · ")]);
+  }
   if (r.type === "entretien") {
     set("statut", "entretien", "Statut : Entretien");
     set("dateEntretien", r.dateEntretien, "Entretien le " + (r.dateEntretien ? fmt(r.dateEntretien, { weekday: "long", day: "numeric", month: "long" }) : ""));
@@ -4828,7 +4867,7 @@ function drawMailResult() {
     ${r.lienVisio ? `<div class="row">${joinHTML({ ...(c || {}), lienVisio: r.lienVisio }, "Rejoindre la réunion", true)}</div>` : ""}
     <div class="field"><label for="m-target">Ranger dans</label><select id="m-target">${opts}</select></div>
     ${c ? (r.memeSociete > 1 && !r.match ? `<p class="muted" style="margin:0;font-size:.875rem">Tu as plusieurs fiches chez ${esc(r.entreprise)} : vérifie que c'est la bonne.</p>` : "")
-      + (dup ? `<p class="muted" style="margin:0">Ce mail est déjà rangé dans cette fiche.</p>` : `<span class="lbl">Ce que je vais changer</span><ul class="changes">${changes.filter((x) => x[2]).map((x) => `<li>${esc(x[2])}</li>`).join("")}<li>Le mail est ajouté à l'historique de la fiche</li>${r.reponse ? "<li>Ta réponse est prête : tu la relis, tu choisis d'accepter ou de proposer un autre moment, puis tu l'envoies</li>" : ""}</ul>`)
+      + (dup ? `<p class="muted" style="margin:0">Ce mail est déjà rangé dans cette fiche.</p>` : `<span class="lbl">Ce que je vais changer</span><ul class="changes">${changes.filter((x) => x[2]).map((x) => `<li>${esc(x[2])}</li>`).join("")}<li>Le mail est ajouté à l'historique de la fiche</li>${r.reponse ? `<li>Ta réponse est prête : tu la relis, ${r.type === "entretien" ? "tu choisis d'accepter ou de proposer un autre moment, " : r.type === "offre" ? "elle remercie sans rien accepter, " : ""}puis tu l'envoies</li>` : ""}</ul>`)
       : `<p class="muted" style="margin:0;font-size:.875rem">${r.entreprise ? `Aucune fiche ${esc(r.entreprise)} dans ton carnet : je vais en créer une.` : "Choisis la fiche où ranger ce mail."}</p>`}
     ${r.lienOffre ? `<p style="margin:0;font-size:.875rem">Le mail contient un lien vers l'offre. Ouvre-la, copie son texte et colle-le dans la fiche (« Texte de l'offre ») pour que je l'analyse. <a href="${esc(safeUrl(r.lienOffre))}" target="_blank" rel="noopener">Ouvrir l'offre</a></p>` : ""}
     <div class="row"><button type="button" class="primary" data-act="m-apply" ${dup ? "disabled" : ""}>${c ? "Mettre à jour la fiche" : "Créer la fiche"}</button></div>
@@ -4848,6 +4887,7 @@ async function applyMail() {
   } else {
     c = Object.assign(blankCand(), { poste: r.poste || "", entreprise: r.entreprise || "", ville: r.ville || "", canal: r.canal || "", source: r.plateforme || "", lien: r.lienOffre || "", refOffre: r.refOffre || "", contact: r.expediteur || "",
       statut: { refus: "refus", entretien: "entretien", offre: "offre" }[r.type] || "envoyee", dateEnvoi: r.type === "accuse" ? (r.dateMail || "") : "", dateEntretien: r.dateEntretien || "", heureEntretien: r.heureEntretien || "", typeEntretien: r.typeEntretien || "", lienVisio: r.lienVisio || "", lieuEntretien: r.lieu || "" });
+    if (r.type === "offre") c.offre = offreDuMail(c, r);
     c.historique = [{ date: todayISO(), texte: "Dossier créé depuis un mail" }];
   }
   if (ACTIVE.includes(c.statut) && !c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi || r.dateMail || todayISO(), 7);
@@ -5560,8 +5600,8 @@ function lireSalaire(s) {
   if (!v.length) return null;
   const gros = v.filter((n) => n >= 10000), max = Math.max(...(gros.length ? gros : v));
   const motMois = /(par|\/|au) ?mois|mensuel/.test(t), motAn = /(par|\/) ?an\b|annuel/.test(t);
-  const mois = max < 10000 && (motMois || !motAn), net = /\bnets?\b|\bnette\b/.test(t) && !/brut/.test(t);
-  return { an: (max * (mois ? 12 : 1)) / (net ? 0.78 : 1) / 1000, max, mois, net };
+  const mois = max < 10000 && (motMois || !motAn), nb = +(t.match(/(?:sur|x|×) ?(1[34]) mois|(1[34]) ?(?:e|è|ème|eme) mois/) || []).slice(1).find(Boolean) || (/treizi[èe]me mois/.test(t) ? 13 : 12), net = /\bnets?\b|\bnette\b/.test(t) && !/brut/.test(t);
+  return { an: (max * (mois ? nb : 1)) / (net ? 0.78 : 1) / 1000, max, mois, nb, net };
 }
 const kAnnuel = (s) => lireSalaire(s)?.an || 0;
 // sous le champ « Salaire visé » : comment le montant est compris
@@ -5569,7 +5609,7 @@ window.jbSalaireDit = (s) => {
   if (!String(s || "").trim()) return "";
   const L = lireSalaire(s);
   if (!L) return "Je ne sais pas comparer ce montant aux offres : écris-le au mois ou à l'année, par exemple 2 000 € brut par mois.";
-  return `Compris : ${Math.round(L.max).toLocaleString("fr-FR")} € ${L.net ? "net" : "brut"} par ${L.mois ? "mois" : "an"}${L.mois || L.net ? `, soit environ ${Math.round(L.an)} k€ brut par an${L.net ? " (estimation)" : ""}` : ""}. Les offres en dessous sont signalées.`;
+  return `Compris : ${Math.round(L.max).toLocaleString("fr-FR")} € ${L.net ? "net" : "brut"} par ${L.mois ? "mois" : "an"}${L.mois && L.nb > 12 ? ` sur ${L.nb} mois` : ""}${L.mois || L.net ? `, soit environ ${Math.round(L.an)} k€ brut par an${L.net ? " (estimation)" : ""}` : ""}. Les offres en dessous sont signalées.`;
 };
 function sousMin(o) { const min = kAnnuel(salaireMin()), top = kAnnuel(o && o.salaire); return !!(min && top && top < min); }
 const sousMinTag = (o) => sousMin(o) ? `<span class="flag">sous ton minimum</span>` : "";
@@ -5626,8 +5666,8 @@ function salaireConsigne() {
   const E = window.jobelloPeriodes, f = state.profil?.fiche || {};
   if (E && E.etudiant()) return `rémunération habituelle d'un ${E.objectif() === "stage" ? "stagiaire (gratification)" : "alternant (pourcentage du SMIC selon l'âge et l'année)"} pour ce poste`;
   if (window.jobelloIsOwner && window.jobelloIsOwner()) return "fourchette habituelle pour ce poste avec ~5 ans d'expérience en Île-de-France";
-  if (reconversion()) return "fourchette habituelle pour ce poste pour une personne qui débute dans ce métier (reconversion)" + (villeProfil() ? " autour de " + villeProfil() : "");
-  return `fourchette habituelle pour ce poste${f.experience ? " avec une expérience de " + String(f.experience).toLowerCase().replace(/\s*\(.*\)/, "") : ""}${villeProfil() ? " autour de " + villeProfil() : ""}`;
+  if (reconversion()) return "fourchette habituelle pour ce poste pour une personne qui débute dans ce métier (reconversion)" + (villeCherche() ? " autour de " + villeCherche() : "");
+  return `fourchette habituelle pour ce poste${f.experience ? " avec une expérience de " + String(f.experience).toLowerCase().replace(/\s*\(.*\)/, "") : ""}${villeCherche() ? " autour de " + villeCherche() : ""}`;
 }
 async function aiSociete(btn) {
   if (!state.sample?.json) return toast("Claude n'est pas disponible pour le moment");
@@ -6592,19 +6632,21 @@ async function geoRun() {
   geoBusy = false;
   if (neuf) { try { localStorage.setItem(GEO_KEY, JSON.stringify(geoCache)); } catch { /* plein */ } render(); }
 }
+// d'où l'on mesure : les villes cherchées, sinon chez soi
+const departs = () => { const v = villesCherchees().map(lieuDe).filter(Boolean); return v.length ? v : [homeLieu()]; };
 function distKm(o) {
   if (Number.isFinite(+o?.distanceKm) && o.distanceKm !== "" && o.distanceKm != null) return Math.round(+o.distanceKm); // déjà calculée par la veille
-  const a = geoPos(homeLieu()), b = geoPos(lieuDe(o?.ville || o?.lieu || "")); if (!a || !b) return null;
-  const R = Math.PI / 180, dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
-  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2;
-  return Math.round(12742 * Math.asin(Math.sqrt(h)));
+  const b = geoPos(lieuDe(o?.ville || o?.lieu || "")), R = Math.PI / 180;
+  const d = departs().map(geoPos).map((a) => { if (!a || !b) return null; const dLa = (b[0] - a[0]) * R, dLo = (b[1] - a[1]) * R;
+    return Math.round(12742 * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * R) * Math.cos(b[0] * R) * Math.sin(dLo / 2) ** 2))); });
+  return d.some((x) => x == null) ? null : Math.min(...d); // une ville pas encore située : on ne juge pas
 }
 const distTag = (o) => { const d = distKm(o); return d == null ? "" : ` <span class="dist-tag">à ${d < 2 ? "moins de 2" : d} km</span>`; };
 window.jobelloDistTag = distTag;
 function rayonField(pre) {
   const r = rayonKm(), t = state.profil?.conditions?.trajetMax;
   return `<div class="field rayon-field"><span class="lbl">Distance maximum des offres</span><div class="chips" role="group" aria-label="Distance maximum des offres">${RAYONS.map((k) => `<button type="button" data-rayon="${k}" aria-pressed="${r === k}">${k ? k + " km" : "Toute la France"}</button>`).join("")}</div>
-    <small class="muted">${r ? `À vol d'oiseau depuis ${esc((homeLieu() || {}).nom || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
+    <small class="muted">${r ? `À vol d'oiseau depuis ${esc(departs().map((l) => l?.nom).filter(Boolean).join(" ou ") || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-rayon]"); if (!b) return;
@@ -7124,7 +7166,7 @@ function chromePrompt(c, stop = true) {
   L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
   L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France${dispo() ? ` ; availability: ${dispo()}, traduit en anglais` : ""}${salaireMin() ? " ; salary expectations: annual gross" : ""}${contrat ? ` ; contract: ${contrat}` : ""}). ${c.langueDocs !== "en" && !proprio() ? "Mon CV et ma lettre sont en français : joins-les tels quels." : "Mon CV et ma lettre sont en anglais."}` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
-  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}${reconversion() ? `\n- Poste actuel : ${reconversion().actuel || "non précisé"}\n- Métier visé (reconversion, jamais exercé) : ${reconversion().vise}` : `\n- Poste actuel / titre : ${p.titre || ""}`}${dispo() ? "\n- Disponibilité : " + dispo() : ""}${salaireMin() ? "\n- Prétentions : " + (/brut|net|mois|heure|jour/i.test(salaireMin()) ? salaireMin() + " minimum" : salaireMin() + " brut annuel minimum") : ""}${contrat ? "\n- Type de contrat recherché : " + contrat : ""}${p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
+  L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}${reconversion() ? `\n- Poste actuel : ${reconversion().actuel || "non précisé"}\n- Métier visé (reconversion, jamais exercé) : ${reconversion().vise}` : `\n- Poste actuel / titre : ${p.titre || ""}`}${dispo() ? "\n- Disponibilité : " + dispo() : ""}${salaireMin() ? "\n- Prétentions : " + (/brut|net|mois|heure|jour/i.test(salaireMin()) ? salaireMin() + " minimum" : salaireMin() + " brut annuel minimum") : ""}${contrat ? "\n- Type de contrat recherché : " + contrat : ""}${villesCherchees().length ? "\n- Mobilité : je cherche un poste à " + villesCherchees().join(" ou ") : p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
   const sit = situationIA(); if (sit) L.push(sit.slice(1));
   L.push(`\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
   if (lt?.contenu) L.push(`\nLettre de motivation complète (si le site demande une lettre en texte et non en fichier) :\n"""\n${lt.contenu}\n"""`);

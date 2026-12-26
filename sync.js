@@ -189,6 +189,9 @@
       .subscribe((s) => { if (s !== "SUBSCRIBED") return; if (abonne) window.jobelloRefresh(); abonne = true; });
     document.addEventListener("visibilitychange", () => { if (document.hidden) return; if (!sessionOk) verifier(true); else retour(canal); });
     addEventListener("online", () => verifier(true));
+    // compte supprimé depuis un autre appareil : on le demande au serveur à l'ouverture et à chaque retour
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) siSupprime(); });
+    siSupprime();
     ready();
   }
   /* 25/12/2026 4e passe : au retour dans l'appli, pas de relecture totale si la dernière a moins de 30 s et que le temps réel
@@ -498,7 +501,8 @@
         });
         $(d, "#jb-back").onclick = () => main();
       }
-      main();
+      let supprime = false; try { supprime = !!sessionStorage.getItem("compte.supprime"); sessionStorage.removeItem("compte.supprime"); } catch (e) {}
+      main(supprime ? "Ton compte a été supprimé." : undefined);
     });
   }
   // Lien « nouveau mot de passe » reçu par e-mail : on demande le nouveau mot de passe dans l'appli.
@@ -690,6 +694,23 @@
   async function compteExiste() { // "oui", "non" ou "?" (impossible de savoir)
     try { const { data, error } = await delai(sb.auth.getUser(), 10000); return dejaSupprime(error) ? "non" : !error && data && data.user ? "oui" : "?"; } catch (e) { return "?"; }
   }
+  /* Seul « ce compte n'existe plus » (user_not_found) vide l'appareil : réseau coupé ou session expirée ne changent rien */
+  const SUPPRIME = "compte.supprime"; // sessionStorage : le message à montrer sur l'écran de connexion
+  let regarde = false;
+  async function siSupprime() {
+    if (regarde || voulu || !sb || !user || navigator.onLine === false) return;
+    regarde = true;
+    try {
+      if ((await compteExiste()) === "non" && !voulu) {
+        voulu = true;
+        await couperNotifs();
+        try { await delai(sb.auth.signOut({ scope: "local" }), 5000); } catch (e) {}
+        await nettoyerAppareil();
+        try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); sessionStorage.setItem(SUPPRIME, "1"); } catch (e) {}
+        location.reload();
+      }
+    } finally { regarde = false; }
+  }
   // Compte supprimé : plus rien sur l'appareil, et on le dit (avec ce qui reste à faire hors de Jobolino)
   async function apresSuppression(gmailCoupe, transfert) {
     voulu = true;
@@ -697,7 +718,7 @@
     try { await sb.auth.signOut({ scope: "local" }); } catch (e) {}
     await nettoyerAppareil();
     try { localStorage.removeItem(DEJA); localStorage.removeItem("td.deja"); } catch (e) {}
-    alert("Compte supprimé."
+    alert("Compte supprimé. Pense à te déconnecter aussi de tes autres appareils."
       + (gmailCoupe ? "" : " Par contre, Jobolino n'a pas pu confirmer que l'accès à ton Gmail est coupé : par sécurité, retire « Jobolino » sur myaccount.google.com/permissions.")
       + (transfert ? " Si tu avais réglé un transfert de tes mails vers ton adresse Jobolino, supprime-le dans ta messagerie : sinon elle continue d'y envoyer tes mails." : ""));
     location.reload();
@@ -775,6 +796,7 @@
     try { if (window.jbPartagesVider) await Promise.race([window.jbPartagesVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
+    try { localStorage.removeItem("calendrier.choix"); } catch (e) {}
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }

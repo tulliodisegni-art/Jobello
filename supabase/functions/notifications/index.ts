@@ -189,9 +189,9 @@ function calendrier(q: URLSearchParams) {
   if (q.get("lieu")) lines.push(`LOCATION:${icsEsc(q.get("lieu")!)}`);
   if (q.get("notes")) lines.push(`DESCRIPTION:${icsEsc(q.get("notes")!)}`);
   if (q.get("lien")) lines.push(`URL:${q.get("lien")!.replace(/\s/g, "")}`);
-  if (heure.length === 4 && !annule) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Entretien dans 1 heure", "TRIGGER:-PT1H", "END:VALARM");
+  if (heure.length === 4 && !annule) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${q.get("titre") === "Rendez-vous" ? "Rendez-vous" : "Entretien"} dans 1 heure`, "TRIGGER:-PT1H", "END:VALARM");
   lines.push("END:VEVENT", "END:VCALENDAR");
-  return new Response(lines.map(fold).join("\r\n") + "\r\n", { headers: { ...CORS, "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `inline; filename="entretien.ics"` } });
+  return new Response(lines.map(fold).join("\r\n") + "\r\n", { headers: { ...CORS, "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `inline; filename="${q.get("titre") === "Rendez-vous" ? "rendez-vous" : "entretien"}.ics"` } });
 }
 
 Deno.serve(async (req) => {

@@ -47,6 +47,9 @@
 
   const file = [];
   function montrer(type, c, premier) {
+    // « Mode discret » : ni fenêtre ni confettis (l'écran se voit), juste un petit message qui ne dit rien
+    const d0 = typeof state !== "undefined" ? state.profil?.notifDiscret : undefined;
+    if (typeof d0 === "boolean" ? d0 : st.get("notifDiscret", false)) { if (typeof toast === "function") toast("Dossier mis à jour"); return; }
     if (document.getElementById("jb-win")) return file.push([type, c, premier]);
     const [t, p] = texte(type, c, premier);
     const d = document.createElement("div"); d.id = "jb-win"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "jb-win-t");

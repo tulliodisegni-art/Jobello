@@ -255,6 +255,14 @@
   }
   Object.assign(window.jobelloRecherche, { arreter, reprendre: feuilleReprise });
 
+  /* « Tu as accepté l'offre ? » seulement après la date limite de réponse, ou 7 jours après l'offre quand il n'y en a pas */
+  function offreATrancher(c) {
+    if (c.statut !== "offre" || c.accepte) return false;
+    if (c.offre?.limite) return c.offre.limite < today();
+    const recue = c.offre?.date || (c.mails || []).filter((m) => m.type === "offre").map((m) => m.date).pop() || c.dateReponse || "";
+    return !recue || addDays(recue, 7) <= today();
+  }
+
   /* ---------- Accueil : bandeau ---------- */
   function bandeau() {
     const home = document.getElementById("v-accueil"); if (!home || !state.loaded) return;
@@ -262,10 +270,10 @@
     if (!el) { el = document.createElement("div"); el.id = "rj-ban"; home.querySelector(".home-head")?.insertAdjacentElement("afterend", el); }
     const m = mode(), r = R();
     // quand il y a de quoi « trouver » (un entretien ou une offre), ou pour un abonné qui veut pouvoir l'arrêter
-    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some((c) => c.statut === "offre" && !c.accepte) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")) && !window.jobelloArretGroupe?.());
+    lienStop(home, m === "active" && !pauseFinie() && !(state.cands || []).some(offreATrancher) /* le bandeau du haut a déjà ce bouton */ && ((state.cands || []).some((c) => ["entretien", "offre"].includes(c.statut) || c.dateEntretien) || (formule() !== "gratuit" && A().etat !== "pause" && A().etat !== "arrete")) && !window.jobelloArretGroupe?.());
     const vt = document.getElementById("veille-top"); if (vt && (m === "pause" || m === "arret")) vt.hidden = true; // le bandeau « Ma recherche » dit déjà tout
     if (m === "active" && !pauseFinie()) {
-      const offre = state.cands.find((c) => c.statut === "offre" && !c.accepte);
+      const offre = state.cands.find(offreATrancher);
       el.innerHTML = offre ? `<div class="rj-ban soft"><span class="rj-ic">🎉</span><div class="rj-tx"><b>Tu as accepté l'offre ${offre.entreprise ? (/^[aeiouyàâéèêëîïôûh]/i.test(offre.entreprise) ? "d'" : "de ") + esc(offre.entreprise) : "de cette société"} ?</b><span>Mets ta recherche en pause, en veille douce ou garde un œil sur la suite.</span></div><button type="button" class="small" data-rj="ouvrir">J'ai trouvé</button></div>` : "";
       return;
     }

@@ -30,6 +30,12 @@ const cle = (o) => crypto.createHash("sha1").update(String(o.url || (o.titre + "
 const normSoc = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(sas|sa|sarl|group|groupe|france)\b/g, "").replace(/[^a-z0-9]/g, "");
 const jours = (iso) => { const t = Date.parse(iso || ""); return isNaN(t) ? null : (Date.now() - t) / 864e5; };
 
+const villeNet = (v) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
+/* Les villes où chercher : « Où tu cherches » (fiche.villeRecherche, jusqu'à 3) passe avant « Ta ville » */
+export function villesDe(profil) {
+  const cherchees = String(profil.fiche?.villeRecherche || "").split(/[,;\/]| ou /).map(villeNet).filter((v) => v.length > 1).slice(0, 3);
+  return cherchees.length ? cherchees : [villeNet(String(profil.fiche?.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])].filter(Boolean);
+}
 // Distance à vol d'oiseau entre deux villes (centre des communes, geo.api.gouv.fr, gratuit et sans clé)
 const centres = new Map();
 async function centre(ville) {
@@ -151,7 +157,7 @@ export function texteProfil(p) {
   const f = p.fiche || {};
   return [
     `Nom : ${p.nom || ""}`, `E-mail : ${p.email || ""}`, `Téléphone : ${p.telephone || ""}`, `LinkedIn : ${p.linkedin || ""}`,
-    `Titre : ${p.titre || ""}`, `Postes visés : ${(p.postes || []).join(", ")}`, `Ville : ${f.ville || p.ville || ""}`,
+    `Titre : ${p.titre || ""}`, `Postes visés : ${(p.postes || []).join(", ")}`, `Ville : ${f.ville || p.ville || ""}`, ...(f.villeRecherche ? [`Cherche un poste à : ${f.villeRecherche}`] : []),
     `Expérience : ${f.experience || ""}`, `Études : ${f.etudes || ""}`, `Secteurs : ${(f.secteurs || []).join?.(", ") || f.secteurs || ""}`,
     `Compétences : ${JSON.stringify(p.competencesDetail || f.competences || "")}`, `Logiciels : ${JSON.stringify(f.logiciels || "")}`,
     `Langues : ${JSON.stringify(f.langues || "")}`, `Contrats : ${(f.contrats || []).join?.(", ") || ""}`,
@@ -263,10 +269,11 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     .sort((a, b) => (b.score || 0) - (a.score || 0))
     .slice(0, MAX_NOTES * 2);
   // Distance maximum choisie par la personne (profil.conditions.rayonKm ; 0 = toute la France) : on écarte ce qui est trop loin
-  const rayon = Math.max(0, +((profil.conditions || {}).rayonKm || 0) || 0), chezSoi = (profil.fiche || {}).ville || profil.ville || "";
-  if (rayon && chezSoi) {
+  const rayon = Math.max(0, +((profil.conditions || {}).rayonKm || 0) || 0);
+  const departs = (profil.fiche || {}).villeRecherche ? villesDe(profil) : [(profil.fiche || {}).ville || profil.ville || ""].filter(Boolean);
+  if (rayon && departs.length) {
     const proches = [];
-    for (const o of offres) { const d = await distanceKm(chezSoi, o.ville); if (d == null || d <= rayon) proches.push(o); }
+    for (const o of offres) { const d = await Promise.all(departs.map((v) => distanceKm(v, o.ville))); if (d.some((x) => x == null || x <= rayon)) proches.push(o); }
     offres.splice(0, offres.length, ...proches);
   }
   offres.splice(MAX_NOTES);

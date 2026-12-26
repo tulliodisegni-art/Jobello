@@ -531,13 +531,17 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     if (modeR === "oeil" && rech.cible?.frequence === "mois" && new Date().getUTCDate() > 7) return { owner, ignore: "veille oeil : 1er lundi du mois" };
   }
   if (modeR === "oeil" && (rech.cible?.postes || []).length) postes.splice(0, postes.length, ...[...new Set((rech.cible.postes as string[]).map((x) => String(x).trim()).filter(Boolean))].slice(0, 3));
-  const ville = String(fiche.ville || profil.mobilite || profil.ville || "").replace(/\s*\(.*\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").split(/[,;]/)[0].replace(/\s+/g, " ").trim();
+  // « Où tu cherches » (fiche.villeRecherche, jusqu'à 3 villes) passe avant « Ta ville »
+  const net = (v: unknown) => String(v || "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\b\d{5}\b|\b\d{1,2}(e|er|ème)\b/gi, " ").replace(/\s+/g, " ").trim();
+  const cherchees = String(fiche.villeRecherche || "").split(/[,;\/]| ou /).map(net).filter((v) => v.length > 1).slice(0, 3);
+  const villes = cherchees.length ? cherchees : [net(String(fiche.ville || profil.mobilite || profil.ville || "").split(/[,;]/)[0])];
+  const ville = villes.join(", ");
   // distance choisie (15/12), sinon déduite du trajet ; 0 = toute la France (21/12 : Coach+ peut élargir pour trouver plus d'offres)
   const rk = profil.conditions?.rayonKm, toutLaFrance = rk === 0 || rk === "0";
   const rayon = Number(rk) || RAYON[profil.conditions?.trajetMax || ""] || 30;
   // au-delà de 60 km (le plus grand rayon de France Travail), on cherche dans toute la France : la distance est vérifiée ensuite
   // par l'appli (tropLoin) et par le chercheur Coach+ (distanceKm)
-  const lieu = toutLaFrance || rayon > 60 ? "" : ville;
+  const lieux = toutLaFrance || rayon > 60 ? [""] : villes;
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats: string[] = fiche.contrats || [];
   const sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
@@ -553,10 +557,12 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   const vuesCles = new Set<string>(), nouvelles: Offre[] = [], stats: Record<string, number> = { "France Travail": 0 };
   for (const q of postes) {
     // les 5 sites en même temps ; un site qui ne répond pas ne bloque pas les autres
-    const parts = await Promise.all([chercherFranceTravailApi(motEtu(q), lieu, rayon).then((r) => r || [])]
-      .map((p) => p.catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; })));
-    const res = parts.flat();
-    await attendre(800);
+    const res: Brute[] = [];
+    for (const lieu of lieux) {
+      res.push(...await chercherFranceTravailApi(motEtu(q), lieu, rayon).then((r) => r || [])
+        .catch((e) => { console.log("source", String(e).slice(0, 100)); return [] as Brute[]; }));
+      await attendre(800);
+    }
     for (const o of res) {
       stats[o.source] = (stats[o.source] || 0) + 1;
       if (!o.url || vus.has(o.url) || !o.titre) continue;

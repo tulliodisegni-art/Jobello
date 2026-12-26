@@ -209,9 +209,9 @@ const LIRE = outil("lire_mail", "Ce que dit le mail et la candidature concernée
   properties: {
     type: { type: "string", enum: TYPES }, entreprise: s, poste: s, match: { type: "string", description: "id de la candidature de la LISTE, ou vide" },
     dateMail: s, canal: s, plateforme: s, expediteur: s, emailExpediteur: s, ville: s, refOffre: s, lienOffre: s,
-    dateEntretien: s, heureEntretien: s, typeEntretien: s, lienVisio: s, lieu: s, resume: s, conseil: s, objetMail: s, salutation: s, reponse: s,
+    dateEntretien: s, heureEntretien: s, typeEntretien: s, lienVisio: s, lieu: s, resume: s, conseil: s, objetMail: s, salutation: s, reponse: s, salaire: s, dateLimite: s,
   },
-  required: ["type", "entreprise", "poste", "match", "dateMail", "canal", "plateforme", "expediteur", "emailExpediteur", "ville", "refOffre", "lienOffre", "dateEntretien", "heureEntretien", "typeEntretien", "lienVisio", "lieu", "resume", "conseil", "objetMail", "salutation", "reponse"],
+  required: ["type", "entreprise", "poste", "match", "dateMail", "canal", "plateforme", "expediteur", "emailExpediteur", "ville", "refOffre", "lienOffre", "dateEntretien", "heureEntretien", "typeEntretien", "lienVisio", "lieu", "resume", "conseil", "objetMail", "salutation", "reponse", "salaire", "dateLimite"],
 });
 
 // un mail ne peut pas refermer lui-même la zone « donnée »
@@ -230,6 +230,7 @@ Règles :
 - Dates au format AAAA-MM-JJ, heures HH:MM. typeEntretien : Visio Teams, Visio Zoom, Visio Google Meet, Téléphone, Sur place, ou vide. canal : site, plateforme, recruteur, spontanee ou vide.
 - Recopie les liens exactement, sans les modifier. N'invente rien : laisse vide ce que le mail ne dit pas.
 - Si le mail donne un jour de la semaine sans date ("mardi"), calcule la date à venir la plus proche à partir d'aujourd'hui. Si plusieurs créneaux sont proposés, mets le premier dans dateEntretien et heureEntretien.
+- "salaire" et "dateLimite" : seulement pour "offre" : le salaire proposé tel qu'écrit, et la date limite pour répondre (AAAA-MM-JJ). Sinon vides.
 - "resume" : 1 à 2 phrases en tutoiement sur ce que dit le mail. "conseil" : 1 phrase, ce que le candidat doit faire maintenant.
 - "salutation" : Bonjour Madame X, / Bonjour Monsieur Y, / Bonjour Prénom, (comme l'expéditeur s'adresse à lui) ou Bonjour,
 - "reponse" : seulement pour "entretien", "demande", "offre" ou un mail qui pose une question, sinon vide. Sans salutation ni signature. Vouvoiement, 2 à 5 phrases, dans la langue du mail. Entretien : il remercie, accepte le créneau en le reprenant (jour, date, heure, et le format visio, téléphone ou l'adresse), dit qu'il sera disponible. Plusieurs créneaux : il choisit le premier. Demande : il répond ou dit qu'il envoie le document demandé. Offre : il remercie chaleureusement et dit qu'il revient vers eux très vite après avoir relu la proposition, sans accepter.
@@ -259,7 +260,11 @@ export function appliquer(c, r, mail, moi = []) {
     else { if (!["entretien", "offre"].includes(r.type)) c.statut = c.refusAuto.avant || "relancee"; c.refusAuto = null; c.refusAutoRepris = r.dateMail || today(); }
   }
   if (r.type === "refus") set("statut", "refus");
-  if (r.type === "offre") set("statut", "offre");
+  if (r.type === "offre") {
+    set("statut", "offre");
+    const o = c.offre || {}, salaire = String(r.salaire || "").trim().slice(0, 80), limite = /^\d{4}-\d{2}-\d{2}$/.test(r.dateLimite || "") ? r.dateLimite : "";
+    c.offre = { ...o, ...(salaire ? { salaire } : {}), ...(limite ? { limite } : {}), date: o.date || r.dateMail || today() };
+  }
   if (r.type === "entretien") {
     set("statut", "entretien"); set("dateEntretien", r.dateEntretien); set("heureEntretien", r.heureEntretien); set("typeEntretien", r.typeEntretien);
     set("lienVisio", r.lienVisio); set("lieuEntretien", r.lieu);
