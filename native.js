@@ -160,6 +160,13 @@
       if (x) x.click(); else fen.remove();
       return;
     }
+    // 26/12/2026 : feuille « À toi » d'abord (une adresse collée ne part pas sans le demander), « Mes agents » reste ouvert
+    const feuille = document.getElementById("ts-fond");
+    if (feuille) {
+      const adr = feuille.querySelector("#ts-adr");
+      if (!adr || !adr.value.trim() || confirm("Fermer sans garder l'adresse collée ?")) feuille.querySelector('[data-dv="feuille-x"]')?.click();
+      return;
+    }
     const sheet = document.querySelector("#overlay:not([hidden])");
     // « J'ai eu un appel » : on referme ce bloc (en demandant si quelque chose a été tapé), pas toute la fiche
     const appel = sheet && sheet.querySelector('#hc-box [data-act="hc-cancel"]');
@@ -172,7 +179,8 @@
     if (sheet && typeof window.closeSheet === "function") { window.closeSheet(); return; }
     const btn = document.querySelector('#jb-close, #jb-nx, #jr [data-a="annuler"], [data-cours-fermer]');
     if (btn) { btn.click(); return; }
-    const direct = dernier('.dv-ov [data-dv="close"]'); // écran « En direct »
+    // écran « Mes agents » : du détail d'un agent on revient à la liste (« ‹ Tous ») avant de fermer
+    const direct = dernier('.dv-ov [data-dv="bureau"]') || dernier('.dv-ov [data-dv="close"]');
     if (direct) { direct.click(); return; }
     // panneau de préparation du dossier : fini ou interrompu, on le ferme ; en cours, on le réduit (sans l'arrêter)
     if (!document.querySelector(".sw-ov:not([hidden]), .jb-ov")) {

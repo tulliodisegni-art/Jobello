@@ -56,7 +56,8 @@
   // 25/12/2026 4e passe : mots entiers seulement (« Clemenceau » ne donne plus « Nucléaire », « digital » plus « Informatique »)
   const SECTEUR_MOTS = { "Automobile": /\b(automobile|automotive|equipementier auto|constructeur auto|stellantis|renault|valeo|forvia|faurecia|plastic omnium|opmobility)\b/, "Aéronautique": /\b(aeronautique|aerospace|airbus|safran|dassault aviation|aeronefs?)\b/, "Spatial": /\b(spatiale?|satellites?|lanceurs?|ariane|thales alenia)\b/, "Défense": /\b(defense|armement|mbda|naval group|nexter|knds)\b/, "Ferroviaire": /\b(ferroviaire|alstom|sncf|ratp|materiel roulant)\b/, "Naval": /\b(navale?|navires?|chantiers? de l atlantique)\b/, "Énergie": /\b(energies?|eolien|photovoltaique|hydrogene|engie|totalenergies|edf)\b/, "Nucléaire": /\b(nucleaire|framatome|orano|cea)\b/, "Dispositifs médicaux": /\b(dispositifs? medicaux|medical devices?|iso 13485|biomedical)\b/, "Santé": /\b(sante|hopital|clinique|soins|ehpad)\b/, "Pharmacie": /\b(pharma|pharmacie|pharmaceutique|bpf|gmp)\b/, "Cosmétique": /\b(cosmetiques?|l oreal|parfums?|parfumerie)\b/, "Agroalimentaire": /\b(agroalimentaire|agro alimentaire)\b/, "Luxe": /\b(luxe|lvmh|hermes|kering|chanel|joaillerie|horlogerie)\b/, "BTP et construction": /\b(btp|batiment|genie civil|construction|chantiers?(?! de l atlantique))\b/, "Électronique": /\b(electronique|semi conducteurs?|pcb)\b/, "Informatique et numérique": /\b(informatique|developpeur|developpeuse|editeur de logiciels?|developpement (web|logiciel)|saas)\b/, "Communication, marketing, médias": /\b(marketing|publicite|medias|journalisme|relations presse|community manag\w*|charge e? de communication|chargee? de communication|agence de communication|service communication|communication digitale)\b/, "Banque et assurance": /\b(banque(?! alimentaire)|bancaire|assurances?(?! qualite)|finance)\b/, "Commerce et distribution": /\b(commerce|distribution|retail|magasins?|grande distribution)\b/, "Transport et logistique": /\b(logistique|transports?|entrepot|supply chain)\b/, "Conseil": /\b(conseil(?! municipal| departemental| regional| de classe)|consulting|cabinet de conseil)\b/, "Secteur public": /\b(fonction publique|collectivite|mairie|ministere)\b/, "Éducation": /\b(enseignante?|formateur|formatrice|education|ecole (primaire|maternelle)|college|lycee)\b/, "Hôtellerie et restauration": /\b(hotellerie|restauration(?! de)|restaurants?|hotel(?! de ville))\b/ };
   const CONTRATS = ["CDI", "CDD", "Intérim", "Freelance", "Alternance", "Stage"];
-  const TYPES = [["direct", "En direct dans l'entreprise, en priorité"], ["egal", "Peu importe"], ["presta", "Société de prestation, ça me va aussi"], ["jamais", "Pas de société de prestation (embauche en direct seulement)"]];
+  // libellés courts : une liste déroulante ne passe pas à la ligne, le texte agrandi les coupait
+  const TYPES = [["direct", "En direct, de préférence"], ["egal", "Peu importe"], ["presta", "Prestataire : oui aussi"], ["jamais", "En direct seulement"]];
   const TELE = ["", "Pas important", "1 à 2 jours par semaine", "3 jours ou plus", "Uniquement en télétravail"];
   const EXP = ["", "Débutant (moins d'1 an)", "1 à 2 ans", "3 à 5 ans", "6 à 10 ans", "Plus de 10 ans"];
   const ETUDES = ["", "Sans diplôme", "CAP / BEP", "Bac", "Bac+2 (BTS, DUT)", "Bac+3 (Licence, BUT, Bachelor)", "Bac+5 (Master, Ingénieur)", "Doctorat"];
@@ -85,7 +86,6 @@
   const owner = () => { try { return !!(window.jobelloIsOwner && window.jobelloIsOwner()); } catch { return false; } };
   const fiche = () => state.profil?.fiche || null;
   const PE = () => window.jobelloPeriodes || null; // etudiant.js
-  let cdiDOffice = false; // le « CDI » précoché n'a pas été choisi par la personne
   const etu = () => !!F && F.objectif && F.objectif !== "emploi";
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
@@ -95,7 +95,6 @@
     const p = state.profil || {}, f = p.fiche || {}, c = p.conditions || {};
     const comp = (p.competencesDetail || []).filter((x) => x && x.nom && x.niveau !== 0); // jamais une compétence notée « jamais fait »
     const brouillon = ls.get("fiche.brouillon", null);
-    cdiDOffice = !f.contrats && !brouillon?.contrats;
     const base = {
       nom: p.nom || "", email: p.email || "", telephone: p.telephone || "", linkedin: p.linkedin || "", ville: f.ville || p.mobilite || "",
       titre: p.titre || "", postes: [...(p.postes || [])], experience: f.experience || "", etudes: f.etudes || "", secteurs: [...(f.secteurs || [])],
@@ -147,15 +146,26 @@
       flush(); out.push("");
     }
     // titres aux lettres espacées (« F O R M A T I O N ») recollés
-    return out.map((l) => (/^([A-ZÀ-Ý&'’]\s){3,}[A-ZÀ-Ý&'’]$/.test(l) ? l.replace(/\s/g, "") : l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    return recoller(out.map((l) => (/^([A-ZÀ-Ý&'’]\s){3,}[A-ZÀ-Ý&'’]$/.test(l) ? l.replace(/\s/g, "") : l)).join("\n").replace(/\n{3,}/g, "\n\n").trim());
   }
+  /* 26/12/2026 : une ligne coupée par la mise en page (elle commence par une minuscule, et la précédente est longue ou
+     s'arrête au milieu d'une phrase) est recollée : sinon « facturation. » devenait un titre en gras */
+  const recoller = (text) => String(text || "").split("\n").reduce((out, l) => {
+    const t = l.trim(), av = (out[out.length - 1] || "").trim();
+    if (/^\p{Ll}/u.test(t) && !/@|^(www\.|https?:|linkedin)/i.test(t) && av && !(av === av.toUpperCase() && /[A-ZÀ-Ý]{3}/.test(av)) && !/@/.test(av)
+      && (av.length >= 45 || /(,|(^|\s)(de|des|du|la|le|les|et|à|en|pour|avec|sur|d['’]|l['’]))$/i.test(av))) out[out.length - 1] = av + " " + t;
+    else out.push(l);
+    return out;
+  }, []).join("\n");
   const TITRES = /^(profil|a propos|resume|objectif|experiences?( professionnelles?)?|parcours( professionnel)?|formations?|etudes|diplomes?|competences?( techniques| cles)?|savoir faire|logiciels?|informatique|outils|langues?|centres? d interets?|loisirs|interets|certifications?|projets?|references?|contact|coordonnees|qualites|soft skills|atouts)$/;
+  // « INFORMATIQUE ET LANGUES », « Loisirs / Centres d'intérêt », « Compétences informatiques » : des titres aussi
+  const estTitre = (k) => TITRES.test(k) || /^competences? (informatiques?|bureautiques?|linguistiques?)$/.test(k) || (k.split(/ et | /).length > 1 && k.split(/ et /).every((x) => TITRES.test(x.trim())));
   function sections(text) {
     const res = { _haut: [] }; let cur = "_haut";
     text.split("\n").forEach((l) => {
       const k = normTxt(l), maj = l.length <= 50 && l === l.toUpperCase() && /[A-ZÀ-Ý]{2}/.test(l) && !/@|\d/.test(l), kc = k.replace(/ /g, "");
-      if (k && l.length <= 50 && (TITRES.test(k) || (maj && /^(profil|apropos|resume|objectif|experience|parcours|formation|etude|diplome|competence|savoirfaire|logiciel|informatique|outil|langue|centre|loisir|interet|certification|projet|reference|qualite|atout)/.test(kc)))) {
-        cur = /^projet/.test(kc) && !/exper/.test(kc) ? "autre:" + kc : /exper|parcours/.test(kc) ? "experience" : /format|etude|diplome/.test(kc) ? "formation" : /^langue/.test(kc) ? "langues" : /competen|savoir|logiciel|informatique|outil/.test(kc) ? "competences" : /profil|propos|resume|objectif/.test(kc) ? "profil" : "autre:" + kc;
+      if (k && l.length <= 50 && (estTitre(l.includes("/") ? normTxt(l.split("/")[0]) : k) || (maj && /^(profil|apropos|resume|objectif|experience|parcours|formation|etude|diplome|competence|savoirfaire|logiciel|informatique|outil|langue|centre|loisir|interet|certification|projet|reference|qualite|atout)/.test(kc)))) {
+        cur = /^projet/.test(kc) && !/exper/.test(kc) ? "autre:" + kc : /langue/.test(kc) && /informatique|logiciel|outil|competen/.test(kc) ? "mixte" : /exper|parcours/.test(kc) ? "experience" : /formation|etude|diplome/.test(kc) ? "formation" : /^langue/.test(kc) ? "langues" : /competen|savoir|logiciel|informatique|outil/.test(kc) ? "competences" : /profil|propos|resume|objectif/.test(kc) ? "profil" : "autre:" + kc;
         res[cur] = res[cur] || []; return;
       }
       (res[cur] = res[cur] || []).push(l);
@@ -169,14 +179,16 @@
     const mail = text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (mail) r.email = mail[0];
     const tel = text.match(/(?:\+33\s?\(?0?\)?\s?|\b0)[1-9](?:[\s.\-]?\d{2}){4}\b/); if (tel) r.telephone = tel[0].trim();
     const li = text.match(/linkedin\.com\/in\/[\w\-%éèà]+/i); if (li) r.linkedin = "https://www." + li[0];
-    const haut = lignes.slice(0, 12);
+    const haut = lignes.slice(0, 12).map((l) => l.replace(/^(madame|monsieur|mme\.?|mr\.?|m\.)\s+/i, ""));
     const SIGLE = /(^|\s)(BTS|CAP|BEP|DUT|BUT|BAC|SAP|CV|CDI|CDD|SQL|RH|QHSE|HSE|BTP|IUT|DEUG|VAE|TP|PL|SPL|CACES)(\s|$)/i;
     const motNom = (l) => !SIGLE.test(l) && /^[A-Za-zÀ-ÿ'’\- ]{4,40}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 4 && !TITRES.test(normTxt(l)) && !/curriculum|vitae|\bcv\b/i.test(l);
     // une ligne avec un mot en majuscules d'abord (un titre de métier peut ouvrir le CV), sinon la 1re qui ressemble à un nom
     const nom = haut.find((l) => motNom(l) && l.split(/\s+/).some((w) => w.length > 1 && w === w.toUpperCase())) || haut.find(motNom);
     if (nom) r.nom = nom.split(/\s+/).map((w) => w === w.toUpperCase() && w.length > 1 ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
     const iNom = nom ? haut.indexOf(nom) : -1;
-    const titre = haut.find((l, i) => i !== iNom && l.length >= 6 && l.length <= 90 && !/@|\d{2}[\s.]\d{2}|linkedin|http|^(tel|tél|e-?mail|adresse|lieu)/i.test(l) && !TITRES.test(normTxt(l)) && /[a-zà-ÿ]{3}/i.test(l) && (iNom < 0 || i > iNom) && !PHRASE(l));
+    // le métier s'écrit en tête : jamais une adresse, une mention personnelle, ni ce qui suit la 1re rubrique
+    const iRub = haut.findIndex((l, i) => i > iNom && TITRES.test(normTxt(l)));
+    const titre = haut.find((l, i) => i !== iNom && (iRub < 0 || i < iRub) && !cvAdresse(l) && !/^(n[ée]e?(\(e\))? le |permis |nationalit|situation |date de naissance|\d{2} ans|âge)/i.test(l) && l.length >= 6 && l.length <= 90 && !/@|\d{2}[\s.]\d{2}|linkedin|http|^(tel|tél|e-?mail|adresse|lieu)/i.test(l) && !TITRES.test(normTxt(l)) && /[a-zà-ÿ]{3}/i.test(l) && (iNom < 0 || i > iNom) && !PHRASE(l));
     if (titre) { r.titre = titre.replace(/\s*[|·•]\s*|\s{2,}/g, " · "); r.postes = [titre.split(/\s[|·•–—-]\s|\s{2,}/)[0].trim()]; }
     const cp = text.match(/\b(\d{5})\s+([A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:[ \-][A-Za-zÀ-ÿ'’]+){0,3})/);
     const lieu = text.match(/\b(?:lieu|adresse|ville|domicile)\b\s*:\s*([^\n·|]{3,50})/i);
@@ -317,7 +329,7 @@ ${text.slice(0, 12000)}`, { cache: false });
   }
   function collerTexte(text) {
     if (String(text || "").trim().length < 80) return toast("Colle tout le texte de ton CV");
-    cvText = text.trim(); cvFile = null; rangerCV(); conseil = PRIVE(cvText) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : ""; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
+    cvText = recoller(text.trim()); cvFile = null; rangerCV(); conseil = PRIVE(cvText) ? "Ton CV indique ta date de naissance ou ta situation familiale : ce n'est pas obligatoire en France, tu peux l'enlever." : ""; fusion(lireTexte(cvText)); found = "Texte lu : vérifie et complète chaque étape."; garder(); step = 1; draw();
   }
 
   /* ---------- La fiche ---------- */
@@ -489,9 +501,6 @@ ${text.slice(0, 12000)}`, { cache: false });
     }
     if ("fiConnect" in d) { return window.jobelloConnecterClaude && window.jobelloConnecterClaude().then(() => { if (ovEl) draw(); panneaux(); }); }
     if (d.fiTog) { const k = d.fiTog;
-      // « CDI » coché d'office : en touchant un autre contrat, il s'en va (personne ne l'avait choisi)
-      if (k === "contrats" && cdiDOffice && d.v !== "CDI" && !F[k].includes(d.v) && F[k].join() === "CDI") F[k] = [];
-      if (k === "contrats") cdiDOffice = false;
       F[k] = F[k].includes(d.v) ? F[k].filter((x) => x !== d.v) : [...F[k], d.v]; garder(); return draw(); }
     if (d.fiAdd) return ajout(d.fiAdd);
     if ("fiPaste" in d) return collerTexte(ovEl.querySelector("#fi-paste")?.value);
@@ -576,11 +585,14 @@ ${text.slice(0, 12000)}`, { cache: false });
     const bloc = (k) => (sec[k] || []).filter((l) => l && !TROUS.test(l.trim())).join("\n");
     const rub = (titre, corps) => String(corps || "").trim() ? ["", titre, corps] : [];
     const contact = [p.telephone && "Tél. : " + p.telephone, p.email && "E-mail : " + p.email, (f.ville || p.mobilite) && "Lieu : " + (f.ville || p.mobilite), p.linkedin && "LinkedIn : " + p.linkedin.replace(/^https?:\/\/(www\.)?/, "")].filter(Boolean).join(" · ");
-    const comp = [f.competences?.length && "Savoir-faire : " + f.competences.join(", "), f.logiciels?.length && "Logiciels : " + f.logiciels.join(", "), f.permis && "Permis et CACES : " + f.permis].filter(Boolean).join("\n");
-    const langues = (f.langues || []).join(" · ") || bloc("langues");
+    // une rubrique « INFORMATIQUE ET LANGUES » est gardée telle quelle : la fiche ne la redit pas
+    const mixte = bloc("mixte");
+    const comp = [f.competences?.length && "Savoir-faire : " + f.competences.join(", "), !mixte && f.logiciels?.length && "Logiciels : " + f.logiciels.join(", "), f.permis && "Permis et CACES : " + f.permis].filter(Boolean).join("\n");
+    const langues = mixte ? "" : (f.langues || []).join(" · ") || bloc("langues");
     const exp = bloc("experience"), experiences = [exp, ...lignesJobs(f.jobs).filter((l) => !exp.includes(l))].filter(Boolean).join("\n");
     // la rubrique Projets du CV (le site fait en formation…) est gardée
     const projets = Object.keys(sec).filter((k) => /^autre:projet/.test(k)).map(bloc).filter(Boolean).join("\n");
+    const loisirs = Object.keys(sec).filter((k) => /^autre:(loisir|centre|interet)/.test(k)).map(bloc).filter(Boolean).join("\n");
     const tete = [p.nom || "Prénom Nom", (p.postes || [])[0] || p.titre || ""];
     if (PE() && PE().etudiant()) { // CV étudiant : la formation d'abord, puis les projets et les stages, sur une page
       const forma = bloc("formation") || [f.diplome, f.ecole].filter(Boolean).join(" · ") || niveau(f.etudes);
@@ -588,7 +600,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       const etudiante = g === "f" ? "Étudiante en " : g === "m" ? "Étudiant en " : "En formation : ";
       const profil = bloc("profil") || [f.diplome ? etudiante + f.diplome : p.titre, f.ecole].filter(Boolean).join(", ");
       return [...tete, PE().ligneCV(), contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("FORMATION", forma),
-        ...rub("PROJETS ET EXPÉRIENCES", [projets, experiences].filter(Boolean).join("\n")), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+        ...rub("PROJETS ET EXPÉRIENCES", [projets, experiences].filter(Boolean).join("\n")), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("INFORMATIQUE ET LANGUES", mixte), ...rub("LANGUES", langues), ...rub("LOISIRS", loisirs)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
     }
     // 25/12/2026 4e passe : en reconversion, l'expérience reste attachée au métier exercé (et l'ancienne phrase « métier visé, expérience » est retirée)
     const rc = typeof reconversion === "function" ? reconversion() : null;
@@ -597,7 +609,7 @@ ${text.slice(0, 12000)}`, { cache: false });
         ...bloc("profil").replace(/([.!?])\s+/g, "$1\n").split("\n").filter((l) => l && !/, expérience : |^\s*En reconversion[^,;\d]{0,70}$|^\s*Métier exercé jusqu/i.test(l))].filter(Boolean).join(" ")
       : bloc("profil") || [p.titre, f.experience ? "expérience : " + f.experience.toLowerCase() : ""].filter(Boolean).join(", ");
     return [...tete, contact, ...rub("PROFIL", profil && profil.replace(/\.?$/, ".")), ...rub("EXPÉRIENCE PROFESSIONNELLE", experiences), ...rub("PROJETS", projets),
-      ...rub("FORMATION", bloc("formation") || niveau(f.etudes)), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("LANGUES", langues)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      ...rub("FORMATION", bloc("formation") || niveau(f.etudes)), ...rub("COMPÉTENCES", comp || bloc("competences")), ...rub("INFORMATIQUE ET LANGUES", mixte), ...rub("LANGUES", langues), ...rub("LOISIRS", loisirs)].join("\n").replace(/\n{3,}/g, "\n\n").trim();
   }
   /* 26/12/2026 : ville ou métier mal écrits : on propose la bonne forme, rien ne change sans le « Oui » de la personne */
   const VILLES = "Paris,Marseille,Lyon,Toulouse,Nice,Nantes,Montpellier,Strasbourg,Bordeaux,Lille,Rennes,Reims,Toulon,Saint-Étienne,Le Havre,Grenoble,Dijon,Angers,Nîmes,Villeurbanne,Saint-Denis,Aix-en-Provence,Clermont-Ferrand,Le Mans,Brest,Tours,Amiens,Limoges,Annecy,Perpignan,Boulogne-Billancourt,Metz,Besançon,Orléans,Rouen,Argenteuil,Mulhouse,Montreuil,Caen,Nancy,Roubaix,Tourcoing,Nanterre,Vitry-sur-Seine,Avignon,Créteil,Dunkerque,Poitiers,Asnières-sur-Seine,Versailles,Colombes,Aubervilliers,Aulnay-sous-Bois,Courbevoie,Cherbourg,Rueil-Malmaison,Pau,Champigny-sur-Marne,Antibes,La Rochelle,Cannes,Calais,Béziers,Saint-Maur-des-Fossés,Drancy,Mérignac,Saint-Nazaire,Colmar,Issy-les-Moulineaux,Noisy-le-Grand,Évry,Cergy,Levallois-Perret,La Seyne-sur-Mer,Antony,Troyes,Neuilly-sur-Seine,Sarcelles,Les Abymes,Vénissieux,Clichy,Lorient,Pessac,Ivry-sur-Seine,Cannes,Quimper,Valence,Chambéry,Montauban,Niort,Villejuif,Hyères,Beauvais,Cholet,Bourges,La Roche-sur-Yon,Charleville-Mézières,Meaux,Fontenay-sous-Bois,Vannes,Arles,Laval,Épinay-sur-Seine,Clamart,Chelles,Évreux,Belfort,Annemasse,Blois,Brive-la-Gaillarde,Bayonne,Châteauroux,Saint-Brieuc,Narbonne,Albi,Angoulême,Bastia,Salon-de-Provence,Chalon-sur-Saône,Tarbes,Arras,Ajaccio,Mâcon,Compiègne,Gap,Melun,Alès,Bourg-en-Bresse,Châlons-en-Champagne,Saint-Malo,Castres,Carcassonne,Boulogne-sur-Mer,Valenciennes,Douai,Lens,Saint-Quentin,Soissons,Laon,Chartres,Dreux,Nevers,Moulins,Vichy,Montluçon,Aurillac,Le Puy-en-Velay,Périgueux,Bergerac,Agen,Mont-de-Marsan,Dax,Rodez,Cahors,Auch,Foix,Lourdes,Sète,Lunel,Martigues,Aubagne,Istres,Fréjus,Draguignan,Grasse,Menton,Digne-les-Bains,Privas,Montélimar,Romans-sur-Isère,Vienne,Villefranche-sur-Saône,Roanne,Saint-Chamond,Thonon-les-Bains,Pontarlier,Dole,Lons-le-Saunier,Vesoul,Épinal,Saint-Dié,Bar-le-Duc,Verdun,Thionville,Forbach,Sarreguemines,Haguenau,Sélestat,Saint-Dizier,Chaumont,Sens,Auxerre,Fontainebleau,Montargis,Vendôme,Saumur,Alençon,Saint-Lô,Lisieux,Dieppe,Fécamp,Vernon,Abbeville,Cambrai,Maubeuge,Béthune,Saint-Omer,Morlaix,Pontivy,Guingamp,Dinan,Fougères,Vitré,Saint-Herblain,Rezé,Les Sables-d'Olonne,Thouars,Châtellerault,Rochefort,Saintes,Royan,Cognac,Libourne,Arcachon,Biarritz,Anglet,Saint-Priest,Caluire-et-Cuire,Bron,Vaulx-en-Velin,Meyzieu,Échirolles,Vincennes,Pantin,Bobigny,Bondy,Saint-Ouen,Suresnes,Puteaux,Malakoff,Montrouge,Massy,Palaiseau,Les Ulis,Corbeil-Essonnes,Sartrouville,Saint-Germain-en-Laye,Poissy,Mantes-la-Jolie,Pontoise,Franconville,Villeneuve-d'Ascq,Marcq-en-Barœul,Wattrelos,Hénin-Beaumont,Liévin,Saint-Martin-d'Hères,Sotteville-lès-Rouen,Saint-Étienne-du-Rouvray,Fort-de-France,Cayenne,Saint-Pierre,Mamoudzou,Saint-Paul,Le Tampon,Pointe-à-Pitre,Nouméa,Monaco,Bruxelles,Genève,Lausanne,Luxembourg".split(",");

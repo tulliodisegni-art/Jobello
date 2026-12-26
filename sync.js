@@ -315,7 +315,7 @@
     : /password should|weak password/i.test(m) ? "Ce mot de passe est trop faible : choisis-en un plus long, avec des lettres et des chiffres."
     : "Ça n'a pas marché. Réessaie dans un moment.";
   // 25/12/2026 4e passe : une adresse pour demander de l'aide (connexion et Réglages)
-  const AIDE = '<p style="font-size:.875rem"><a href="mailto:contact@officinadisegni.fr?subject=Aide%20Jobolino" style="color:inherit">Besoin d\'aide ? Écris-nous</a></p>';
+  const AIDE = '<p style="font-size:.875rem"><a href="mailto:contact@officinadisegni.fr?subject=Aide%20Jobolino" style="color:inherit">Besoin d\'aide ? Écris-nous : contact@officinadisegni.fr</a></p>';
   const escH = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   function login() {
     return new Promise((res) => {

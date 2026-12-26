@@ -198,6 +198,9 @@ ${d.contenu}`);
     if (!el) { anchor.insertAdjacentHTML("beforebegin", `<div class="panel" id="pc-panel"></div>`); el = document.getElementById("pc-panel"); }
     const all = (state.profil?.kit || {}).experiences || [];
     const L = all.map((x, i) => [x, i]).filter(([x]) => x && (x.contrat === "Stage" || x.contrat === "Alternance"));
+    // 26/12/2026 : pas de « stages » proposés à 61 ans : seulement aux étudiants, aux débutants, ou si on en a déjà noté
+    const jeune = window.jobelloPeriodes?.etudiant?.() || /^Débutant/.test(state.profil?.fiche?.experience || "");
+    if (!jeune && !L.length) return el.remove();
     el.innerHTML = `<h2 style="margin:0">Stages et alternances déjà faits</h2>
       <p class="muted" style="margin:2px 0 0;font-size:.875rem">Ajoute les stages et alternances que tu as déjà faits : ils s'ajoutent tout seuls à tes CV pas encore envoyés, et tes prochaines lettres en parlent.</p>
       ${L.length ? `<div class="pc-list">${L.map(([x, i]) => `<div class="pc-it"><span class="pc-tag">${esc(x.contrat)}</span><div><b>${esc(x.poste || "")}</b><span class="muted">${esc([[x.societe, x.ville].filter(Boolean).join(", "), datesTxt(x, false)].filter(Boolean).join(" · "))}</span></div><button type="button" class="small ghost" data-pc-edit="${i}">Modifier</button></div>`).join("")}</div>` : ""}
