@@ -214,13 +214,15 @@
       const enAttente = e.auto !== false && ["en_cours", "valide", "a_valider"].includes(e.statut) && c.statut === "a_envoyer" && !fige({ c, e, d: d || {} });
       // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
       const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
-      // 26/12/2026 : les envois d'aujourd'hui et d'hier, et les pauses, restent visibles
-      const garde = e.auto !== false && ((e.statut === "envoyee" && depuisHier(e.fin)) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
+      // 26/12/2026 : les pauses restent visibles ; 27/12 : une envoyée reste 2 h (avant : jusqu'au lendemain soir), puis sort de la liste
+      const garde = e.auto !== false && ((e.statut === "envoyee" && ago(e.fin) < 2 * 3600e3) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
       const vivant = garde || enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
       if (!d && !((e.auto || garde) && vivant)) return;
       if (!vivant) return;
+      // 27/12/2026 (Bichat) : une offre abandonnée sort tout de suite de « Mes agents », jamais montrée comme faite ou envoyée
+      if (c.statut === "abandon") return;
       // Annulée (offre expirée…) : on la montre 30 min avec sa raison, puis elle sort de l'écran
-      if ((e.statut === "annulee" || c.statut === "abandon") && ago(e.fin || (d && d.majLe)) > 30 * 60e3) return;
+      if (e.statut === "annulee" && ago(e.fin || (d && d.majLe)) > 30 * 60e3) return;
       L.push({ id: c.id, c, e, d: d || {} });
     });
     (state.demandes?.liste || []).filter((x) => x.auto && x.statut === "en_attente" && !x.candidature).forEach((x) => L.push({ id: "q:" + x.url, file: x, c: { entreprise: x.offre?.entreprise, poste: x.offre?.titre }, e: {}, d: {} }));
@@ -230,7 +232,6 @@
     return L.sort((a, b) => rang(a) - rang(b) || ago(a.d.majLe || a.e.debut || a.e.fin) - ago(b.d.majLe || b.e.debut || b.e.fin));
   }
   const FINI_MS = 30 * 60e3;
-  const depuisHier = (iso) => !!iso && new Date(iso).getTime() >= new Date().setHours(0, 0, 0, 0) - 864e5;
   const enPause = (x) => !x.file && x.e.statut === "pause";
   const exclueX = (x) => !!window.jobelloExclue?.(x.c);
   // « en pause » = ce que « Tout reprendre » reprendrait (postuler.js) ; les autres pauses sont « mises de côté »
@@ -520,14 +521,15 @@
   window.jobelloConfirmee = confirmee;
   window.jobelloRetenirConfirmee = retenir;
   const partie = (x) => !x.dc && !x.file && x.c.statut === "a_envoyer" && !!confirmee({ ...x.c, id: x.id, envoi: x.e });
-  const aFaireIci = (x) => !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
+  const pasSur = (x) => !!window.jobelloPasSur?.(x.e);
+  const aFaireIci = (x) => !pasSur(x) && !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée|déjà postulé à cette offre/i.test(x.e.raison || "");
   /* 26/12/2026 (Tullio) : « Prendre la main sur le site » : la page où en est l'agent (direct/<id>.url), sinon celle gardée
      sur la fiche, sinon l'annonce. Jamais un site qui refuse les robots (PAS_ICI). */
   const permise = (u) => { if (!/^https?:\/\//i.test(u || "")) return false; try { return !PAS_ICI.test(new URL(u).hostname.replace(/\.+$/, "")); } catch { return false; } };
   const urlSite = (x) => [x.d.url, x.e.page, x.c.lienPostuler, x.c.lien].find((u) => permise(u) && !pageConfirmation(u)) || "";
   // seulement les envois de l'agent Coach+ (serveur) : la pause l'arrête avant son prochain clic, rien ne part deux fois
-  const prenable = (x) => !x.file && !x.prep && !x.dc && x.e.agent === "coachplus" && x.c.statut === "a_envoyer" && ["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(x.e.statut)
+  const prenable = (x) => !pasSur(x) && !x.file && !x.prep && !x.dc && x.e.agent === "coachplus" && x.c.statut === "a_envoyer" && ["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(x.e.statut)
     && x.e.action !== "mail" && x.c.canal !== "email" && !exclueX(x) && (!!mainOf(x) || !!urlSite(x));
   // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
   let tape = false;
@@ -576,6 +578,9 @@
       quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
+    } else if (pasSur(x)) {
+      quoi = `${E(raisonOf(x))}<small>Regarde tes mails (et les indésirables) pour voir si l'employeur a bien reçu ta candidature. Ne la refais pas avant.</small>${window.jobelloReponsesHTML(x.e)}`;
+      boutons = (x.e.statut === "bloquee" ? `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>` : "") + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (partie(x) && (prise || x.e.statut === "bloquee")) {
       quoi = `On dirait que ta candidature est partie (page de confirmation).<small>Vérifie le mail de confirmation, puis touche « J'ai envoyé moi-même ».</small>`;
       boutons = `<button type="button" class="ts-go" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
@@ -586,6 +591,7 @@
       const seul = sansRobot(x);
       quoi = prise ? `Ton agent s'arrête à sa prochaine étape.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
         : `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
+      if (!prise) quoi += window.jobelloReponsesHTML?.(x.e) || "";
       boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : "Ouvrir la page"}</button>` + pdfHTML(x)
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
         + (!prise && doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
