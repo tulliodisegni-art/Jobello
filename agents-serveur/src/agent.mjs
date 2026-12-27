@@ -5,7 +5,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
-import { dejaPostule, preuveEnvoi, RAISON_SANS_PREUVE } from "./preuve.mjs";
+import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
@@ -126,6 +126,24 @@ export function pasSurAnnonces(t, site, constat, chez) {
  * @returns {{ resultat, action, raison, page, etapes, jetons, coutUsd }}
  */
 export async function envoyerCandidature(t, nav, direct, client = new Anthropic()) {
+  // suivi : ce qui est déjà fait (clic d'envoi, réponses, fichiers). t.suivi le garde même si l'agent plante en route.
+  const suivi = t.suivi || {};
+  const res = await mener(t, nav, direct, client, suivi);
+  if (suivi.clicEnvoi && res.resultat !== "envoyee" && res.action !== "doublon") {
+    const page = suivi.onglet || nav.page;
+    const vu = await texteDe(page);
+    if (suivi.confirme || confirmationApresClic(page.url(), vu, suivi.avant)) {
+      await direct("Candidature envoyée ✓");
+      return { ...res, resultat: "envoyee", action: "aucune", raison: "La page confirme l'envoi.", etat: "parti" };
+    }
+    res.extrait = vu.trim().slice(0, 1500);
+    try { await t.capture?.(page); } catch {}
+  }
+  const etat = res.resultat === "envoyee" ? "parti" : suivi.clicEnvoi || suivi.sansPreuve ? "pas_sur" : "pas_parti";
+  return { ...res, etat };
+}
+
+async function mener(t, nav, direct, client, suivi) {
   const debut = Date.now(), fait = [], parModele = {};
   let page = nav.page, etapes = 0, modele = MODELE_RAPIDE === MODELE ? MODELE : MODELE_RAPIDE, echecs = 0, vides = 0, monte = false;
   const total = () => Object.values(parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
@@ -188,7 +206,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     maxEtapes = Math.min(etapes + 20, MAX_ETAPES + 40);
     return true;
   };
-  const voir = () => { const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
+  const voir = () => { suivi.onglet = page; const u = page.url(); if (/^https?:/i.test(u)) t.adresse?.(u); };   // « En direct » : la page où est l'agent
   const cliche = async () => { try { await t.capture?.(page); } catch {} };   // « En direct » : ce que voit l'agent
   await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
@@ -215,6 +233,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
 
+    // la confirmation peut disparaître (message passager) : retenue dès qu'on la voit après le clic d'envoi
+    if (suivi.clicEnvoi && confirmationApresClic(page.url(), await texteDe(page), suivi.avant)) suivi.confirme = true;
     const lecture = await lirePage(page);
     const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
     let r;
@@ -232,7 +252,8 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
         if (!t.systeme) {
           const vu = await texteDe(page);
           if (x.action === "doublon" && x.resultat === "bloquee" || dejaPostule(page.url(), vu)) return fin("bloquee", "doublon", RAISON_DEJA);
-          if (x.resultat === "envoyee" && !preuveEnvoi(page.url(), vu)) {
+          if (x.resultat === "envoyee" && !preuveEnvoi(page.url(), vu) && !(suivi.clicEnvoi && (suivi.confirme || confirmationApresClic(page.url(), vu, suivi.avant)))) {
+            suivi.sansPreuve = true;
             if (++sansPreuve >= 2) return fin("bloquee", "site", RAISON_SANS_PREUVE);
             fait.push("(la page ne confirme pas l'envoi : relis-la, ne termine « envoyee » que sur un message de confirmation)");
             await page.waitForTimeout(2000);
@@ -250,12 +271,15 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
       if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
       if (a.name === "cliquer" && (rempli || boutonEnvoi(lecture, a.input.ref))) risque = true;
+      if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) { suivi.avant = await texteDe(page); suivi.clicEnvoi = true; }
+      const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
       catch (e) { res = "ÉCHEC : " + String(e.message || e).split("\n")[0].slice(0, 160); if (++echecs >= 2) monter("Plusieurs actions ont échoué"); }
-      if (res && typeof res === "object") { page = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
+      if (res && typeof res === "object") { page = suivi.onglet = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
       const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined, etape: undefined });
       fait.push(`- ${a.name} ${resume} → ${res}`);
+      if (!/^(ÉCHEC|REFUS)/.test(String(res))) noterFait(suivi, a.name, a.input, cible);
       await cliche();
       if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
     }
@@ -266,7 +290,22 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
 /** Tout le texte affiché, cadres compris (l'extrait donné à Claude est coupé). */
 async function texteDe(page) {
   const textes = await Promise.all(page.frames().map((f) => f.evaluate(() => document.body?.innerText || "").catch(() => "")));
-  return textes.join(" ").slice(0, 100000);
+  return textes.join("\n").slice(0, 100000);
+}
+
+/** Ce clic a-t-il pu envoyer la candidature ? Un bouton d'envoi, l'étape 7, ou tout clic après saisie qui n'est pas de la navigation. */
+const NAVIGATION = /^\W*(suivant|continuer|continue|next|precedent|retour|back|previous|ajouter|add|importer|parcourir|browse|upload|telecharger|choisir|modifier|fermer|close|accepter|tout accepter|refuser|j'accepte)\b|confidentialit|conditions|\bcgu\b|privacy|terms|cookie/;
+export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
+  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
+  const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && !NAVIGATION.test(nom));
+}
+/** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
+export function noterFait(suivi, nom, entree, element) {
+  if (nom === "joindre") (suivi.fichiers ||= []).push(entree.fichier);
+  if (nom === "remplir") noterReponse(suivi, element, entree.texte);
+  if (nom === "choisir") noterReponse(suivi, element, entree.valeur);
+  if (nom === "cocher") noterReponse(suivi, element, entree.coche ? "coché" : "décoché");
 }
 
 /** Un bouton qui envoie à coup sûr (« Envoyer », « Submit »…), même sans champ rempli par nous (formulaire pré-rempli). */

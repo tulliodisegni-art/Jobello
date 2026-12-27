@@ -50,3 +50,54 @@ export function partieALaMain(c) {
 export const RAISON_SEMBLE_PARTIE = "Ta candidature semble déjà partie (page de confirmation atteinte) : touche « J'ai envoyé moi-même ».";
 
 export const RAISON_SANS_PREUVE = "À vérifier par toi : je ne vois pas de confirmation sur la page, regarde tes mails avant de renvoyer.";
+
+/* 27/12/2026 (TerX, jobposting.pro) : APRÈS un clic d'envoi seulement, les phrases de confirmation courantes, sans accents ni
+   espaces insécables. « avant » (le texte juste avant le clic) : une phrase déjà là sur le formulaire ne prouve rien. */
+const NETTES = [
+  /merci (pour|de) (votre|ta) candidature/,
+  /(votre|ta) candidature (a|a bien) ete (bien )?(envoyee|recue|transmise|enregistree|soumise|deposee|prise en compte)/,
+  /(votre|ta) candidature est (bien )?(envoyee|partie|enregistree|transmise)/,
+  /(nous avons )?bien recue? (votre|ta) candidature|nous avons recu (votre|ta) candidature/,
+  /^candidature (bien )?(envoyee|transmise|recue|enregistree|soumise)( avec succes)?\W*$/,
+  /thank(s| you) for (applying|your application|submitting your application)/,
+  /your application (has been|was) (successfully )?(submitted|received|sent)/,
+  /^application (successfully )?(submitted|received|sent)( successfully)?\W*$/,
+  /successfully (applied|submitted your application)|we('ve| have)? received your application/,
+];
+// « Une fois votre candidature envoyée… », « once your application has been submitted… » : pas encore parti
+const PAS_ENCORE = /(^|[^a-z])(une fois|apres|des que|lorsque|quand|si|avant que|once|after|when|if|before) [^,]*$/;
+function phrases(texte) {
+  const L = [];
+  for (const bout of String(texte || "").split(/\n|(?<=[.!?])\s/)) {
+    const s = plat(bout).trim();
+    if (!s || s.endsWith("?")) continue;
+    for (const r of NETTES) { const m = r.exec(s); if (m && !PAS_ENCORE.test(s.slice(0, m.index))) L.push(m[0]); }
+  }
+  return L;
+}
+export function confirmationApresClic(url, texte, avant = "") {
+  if (dejaPostule(url, texte)) return false;
+  const deja = new Set(phrases(avant));
+  return phrases(texte).some((p) => !deja.has(p));
+}
+
+/* L'état de l'envoi et la phrase dite à la personne à chaque arrêt (serveur et Chrome). */
+export const ETATS = { parti: "la candidature est partie.", pas_parti: "la candidature n'est pas partie.", pas_sur: "pas sûr qu'elle soit partie, regarde tes mails avant de la refaire." };
+export function phraseArret(raison, { reponses = [], fichiers = [] } = {}, etat = "pas_parti") {
+  const n = reponses.length, f = new Set(fichiers);
+  const fait = [n ? `${n} champ${n > 1 ? "s remplis" : " rempli"}` : "", f.has("cv") ? "CV joint" : "", f.has("lettre") ? "lettre jointe" : ""].filter(Boolean).join(", ") || "rien";
+  const r = String(raison || "L'agent n'a pas pu terminer").trim().replace(/([^.!?…])$/, "$1.");
+  return `${r} Déjà rempli : ${fait}. Envoi : ${ETATS[etat]}`;
+}
+
+/* Les réponses données par l'agent, à recopier : jamais un mot de passe ni une donnée sensible, 40 au plus. */
+const SENSIBLE = /mot de passe|password|passwd|(?<!postal |zip )\bcode\b(?! ?postal)|\bcvv\b|\bcvc\b|\biban\b|carte (bancaire|de credit|vitale|d'identite)|card number|securite sociale|\bnir\b|social security|passeport|passport|piece d'identite|naissance|birth|handicap|rqth|disabilit|sante|health|religio|ethni|\brace\b|origine|orientation|genre|gender|sexe|syndic|politi|casier|criminal/;
+export function noterReponse(suivi, element, valeur) {
+  const libelle = String(element?.label || element?.texte || "").replace(/\s+/g, " ").trim().slice(0, 160);
+  const v = String(valeur ?? "").slice(0, 2000);
+  if (!libelle || !v || element?.type === "password" || SENSIBLE.test(plat(libelle))) return;
+  const L = (suivi.reponses ||= []), deja = L.find((x) => x.libelle === libelle);
+  if (deja) deja.valeur = v; else if (L.length < 40) L.push({ libelle, valeur: v });
+}
+/** Ce qui est gardé dans la fiche (envoi) à un arrêt : état, réponses à recopier, et si « pas sûr » la dernière page. */
+export const ficheArret = (suivi = {}, etat, extrait = "") => ({ etat, reponses: etat === "parti" ? [] : suivi.reponses || [], extrait: etat === "pas_sur" ? String(extrait || "").trim().slice(0, 1500) : "", capture: "" });
