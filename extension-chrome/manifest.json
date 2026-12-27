@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Jobolino",
   "short_name": "Jobolino",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Garde une offre d'emploi d'un clic, et laisse Jobolino envoyer tes candidatures depuis ce Chrome quand un site l'exige.",
   "default_locale": "fr",
   "icons": {
