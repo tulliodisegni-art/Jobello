@@ -112,7 +112,7 @@
   /* 26/12/2026 : « Reprendre » (après « Arrêter mon agent ») ne concerne que les envois mis en pause par cet arrêt et pas
      touchés depuis : jamais ceux que la personne a mis en pause ou arrêtés elle-même. */
   /* 27/12/2026 (TerX) : clic d'envoi sans confirmation reconnue : jamais de relance, la personne vérifie ses mails. */
-  window.jobelloPasSur = (e) => !!e && e.statut !== "envoyee" && (e.etat === "pas_sur" || /peut-être déjà partie/.test(e.raison || ""));
+  window.jobelloPasSur = (e) => !!e && e.statut !== "envoyee" && !e.verifie && (e.etat === "pas_sur" || /peut-être déjà partie/.test(e.raison || ""));
   /* Les réponses déjà données par l'agent (envoi.reponses), à recopier, et ce que disait la dernière page. */
   window.jobelloReponsesHTML = (e) => {
     if (!e || e.statut !== "bloquee") return "";
@@ -996,7 +996,9 @@
       // 26/12/2026 (Tullio : un bouton = une utilité) : bloquée = une action selon le blocage, le reste sous « Autres choix »
       const bloquee = e.statut === "bloquee";
       let B = "", autres = "";
-      if (pasSur) autres = bloquee ? `<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>` : "";
+      // 27/12/2026 (relecture #312) : « pas sûr » (bloquée ou en pause) garde toujours une sortie : envoyée, vérifiée sans mail, supprimer
+      const sortiesPasSur = `<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button><button type="button" class="small ghost" data-ag="verifie" data-id="${cid}">J'ai vérifié : aucun mail, je pourrai la relancer</button>`;
+      if (pasSur) autres = bloquee ? sortiesPasSur : "";
       else if (bloquee && e.action !== "mail") {
         const faite = `<button type="button" class="small ghost" data-ag="fait" data-id="${cid}">Je l'ai envoyée moi-même</button>`;
         const re = retry("Réessayer ⚡").replace(" primary", ""), aLaMain = e.parToi || e.action === "main", ouvre = e.parToi ? ouvrir.replace("à finir", "de l'offre") : ouvrir;
@@ -1008,7 +1010,7 @@
       }
       const annuler = !pasSur && ["preparation", "a_valider", "valide", "en_cours", "bloquee"].includes(e.statut) ? `<button type="button" class="small ghost" data-ag="pause" data-id="${cid}">Annuler l'envoi</button>` : "";
       box.innerHTML = `<span class="lbl" style="font-weight:600"><svg class="jic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg> ${window.JB_NATIVE ? "Agents Jobolino" : "Agents Jobello"}</span><p style="margin:0">${esc(t)}</p>${window.jobelloReponsesHTML(e)}${e.statut === "preparation" && c.dossierPret && !c.cv && !c.cvAdapte && !aUnCV() ? `<div class="row" style="margin-top:8px"><button type="button" class="small primary" data-action="new-doc" data-type="cv">Ajouter mon CV</button></div>` : ""}
-        <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${bloquee && e.action !== "navigateur" ? "" : annuler}${e.statut === "pause" && !pasSur ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>${bloquee ? `<details class="autres-choix"><summary>Autres choix</summary><div class="row">${autres}${e.action === "navigateur" ? "" : annuler}</div></details>` : ""}`;
+        <div class="row">${e.statut === "en_cours" && e.attente ? etape : ""}${(e.statut === "a_valider" || (attendOk(e) && !retenue)) && !plein ? `<button type="button" class="small primary" data-ag="ok" data-id="${cid}">Envoyer</button>` : ""}${e.statut === "valide" && go ? lancer("⚡ Lancer maintenant") : ""}${B}${bloquee && e.action !== "navigateur" ? "" : annuler}${e.statut === "pause" && !pasSur ? `<button type="button" class="small primary" data-ag="reprendre" data-id="${cid}">Reprendre l'envoi</button><button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}${e.statut === "pause" && pasSur ? `${sortiesPasSur}<button type="button" class="small ghost danger" data-ag="suppr" data-id="${cid}">Supprimer</button>` : ""}</div>${bloquee ? `<details class="autres-choix"><summary>Autres choix</summary><div class="row">${autres}${e.action === "navigateur" ? "" : annuler}</div></details>` : ""}`;
       sh.after(box);
       if (bloquee) replier(box, ouvertes);
       // pas sûr : plus aucun bouton pour postuler de nouveau
@@ -1051,6 +1053,8 @@
       try { await supprimerCand(c.id); if (c.lien) notePause(c.lien, false).catch(() => {}); closeSheet(); render(); } catch (e) { toast(e && e.copie ? e.message : "Suppression refusée"); }
       return;
     }
+    // « pas sûr » levé par la personne après avoir regardé ses mails : la relance redevient possible
+    if (a === "verifie") { c.envoi = { ...c.envoi, verifie: new Date().toISOString(), etat: "pas_parti" }; if (await saveCand(c)) { toast("Noté : tu peux maintenant la relancer."); render(); } return; }
     if (["ok", "retry", "reprendre"].includes(a) && window.jobelloPasSur(c.envoi)) { toast("Pas sûr qu'elle soit partie : regarde tes mails, je ne la renvoie pas."); return; }
     const avant = c.envoi ? c.envoi.statut : "";
     // 25/12/2026 (audit externe) : si l'enregistrement échoue (coupure), la fiche reprend son état d'avant au lieu d'afficher « envoyée »
