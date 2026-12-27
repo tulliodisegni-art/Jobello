@@ -360,9 +360,10 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const verifiees = new Map((await marquer((alertes.offres || []).filter((o) => o.aVerifier), site)).map((o) => [o.url, o]));
   // 26/12/2026 : offres déjà proposées sans aucun texte (Sodern) : on va chercher leur description, quelques-unes par passage
   const remplies = new Map();
-  for (const o of (alertes.offres || []).filter((x) => !x.description && x.url).slice(0, REMPLIR_PAR_PASSAGE)) {
+  const semaine = new Date(maintenant.getTime() - 7 * 864e5).toISOString();
+  for (const o of (alertes.offres || []).filter((x) => !x.description && x.url && !(x.texteEssaye > semaine)).slice(0, REMPLIR_PAR_PASSAGE)) {
     const c = await completer(lire, o);
-    if (c.description) remplies.set(o.url, c);
+    remplies.set(o.url, c.description ? c : { texteEssaye: maintenant.toISOString() }); // illisible : pas réessayée avant 7 jours
   }
 
   // relu juste avant d'écrire : offres passées à gauche ou arrêt décidé pendant le passage
@@ -370,7 +371,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const fin = choixDe(F);
   if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
-  const doc = fusionner({ ...frais, offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || (!o.description && remplies.has(o.url) ? { ...o, description: remplies.get(o.url).description, ville: o.ville || remplies.get(o.url).ville } : o)) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
+  const doc = fusionner({ ...frais, offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || (!o.description && remplies.has(o.url) ? (remplies.get(o.url).description ? { ...o, description: remplies.get(o.url).description, ville: o.ville || remplies.get(o.url).ville || "" } : { ...o, texteEssaye: remplies.get(o.url).texteEssaye }) : o)) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
   if (w?.error) throw new Error("écriture : " + w.error.message);
   return { trouvees: garder.length, notees, ia, coutUsd: cout(usage, NOTEUR), jetons: usage, sources: lues, echecs };

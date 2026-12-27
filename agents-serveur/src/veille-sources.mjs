@@ -285,7 +285,8 @@ export function texteDePage(html) {
     }
   }
   const h = html.replace(/<(script|style|noscript|svg|template|nav|header|footer|form|aside|button|select|dialog)\b[\s\S]*?<\/\1>/gi, " ");
-  const zone = (h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) || h.match(/<body\b[^>]*>([\s\S]*)<\/body>/i) || [])[1] || "";
+  const zone = (h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) || [])[1] || ""; // pas tout le <body> : bandeau cookies, liste d'offres
+  if (!/mission|profil|poste|responsabilit|comp[ée]tence|exp[ée]rience|description|requirements|responsibilit|qualification/i.test(zone)) return {};
   const t = sansBalises(zone);
   return t.split(/\s+/).length >= MOTS_MIN ? { description: t.slice(0, 4000) } : {};
 }

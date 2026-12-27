@@ -8,12 +8,8 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const TOUS = ["local", "gmail", "reponses", "transfert", "dossier", "accord", "arret-t4", "horaire", "mails-tous", "veille", "site-employeur", "catalogue-auto", "plateformes", "tour-11", "tour-12", "exclusion", "voiture-notes", "cv", "avis", "chrome", "captures", "automatismes", "deja-postule", "texte-offre", "etapes"];
+const TOUS = ["local", "gmail", "reponses", "transfert", "dossier", "accord", "arret-t4", "horaire", "mails-tous", "veille", "site-employeur", "catalogue-auto", "plateformes", "tour-11", "tour-12", "exclusion", "voiture-notes", "cv", "avis", "chrome", "captures", "automatismes", "deja-postule", "texte-offre", "etapes", "envoi-a-la-main"];
 const ici = path.dirname(fileURLToPath(import.meta.url));
-<<<<<<< HEAD
-=======
-const TOUS = ["local", "gmail", "reponses", "transfert", "dossier", "accord", "arret-t4", "horaire", "mails-tous", "veille", "site-employeur", "catalogue-auto", "plateformes", "tour-11", "tour-12", "exclusion", "voiture-notes", "cv", "avis", "chrome", "captures", "automatismes", "deja-postule", "envoi-a-la-main"];
->>>>>>> a04c4c2 (Envoi fini à la main : page de confirmation reconnue, agent jamais relancé dessus)
 const essais = process.argv.length > 2 ? process.argv.slice(2) : TOUS.map((n) => path.join(ici, `essai-${n}.mjs`));
 const journal = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "garde-")), "sorties.log");
 const noter = (s) => fs.appendFileSync(journal, s + "\n");

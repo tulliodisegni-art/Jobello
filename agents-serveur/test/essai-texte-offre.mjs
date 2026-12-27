@@ -8,9 +8,10 @@ let r = texteDePage(ld);
 assert.match(r.description, /systèmes optiques/); assert.equal(r.ville, "Limeil-Brévannes"); assert.equal(r.date, "2026-12-20");
 assert.doesNotMatch(r.description, /<p>/);
 
-r = texteDePage(`<body><nav>Accueil Carrières</nav><main><h1>Ingénieur</h1><p>${long}</p></main><footer>Mentions</footer></body>`);
-assert.match(r.description, /^Ingénieur Vous concevez/); assert.doesNotMatch(r.description, /Mentions|Accueil/);
+r = texteDePage(`<body><nav>Accueil Carrières</nav><main><h1>Ingénieur</h1><p>Missions : ${long}</p></main><footer>Mentions</footer></body>`);
+assert.match(r.description, /^Ingénieur Missions : Vous concevez/); assert.doesNotMatch(r.description, /Mentions|Accueil/);
 assert.deepEqual(texteDePage(`<body><div id="app"></div><script>x()</script></body>`), {}); // page qui n'affiche qu'avec un navigateur
+assert.deepEqual(texteDePage(`<body><div>${long} Missions</div></body>`), {}); // tout le body : jamais
 assert.deepEqual(texteDePage(`<script type="application/ld+json">{pas du json</script><body>court</body>`), {});
 
 // completer : page lue seulement sans description, jamais pour un site exclu
