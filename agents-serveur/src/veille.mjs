@@ -18,6 +18,7 @@ import { marquerAnnonce, cacheDocs } from "./site-employeur.mjs";
 export const CATALOGUE = JSON.parse(fs.readFileSync(new URL("./catalogue-employeurs.json", import.meta.url), "utf8"));
 const { cle, normSoc } = _pourEssais;
 export const MAX_SOURCES = 40, MAX_NOTES_JOUR = 40, MAX_PAR_GROUPE = 3, MAX_OFFRES = 40;
+const REMPLIR_PAR_PASSAGE = 15;
 const SEUIL = 50, FRAICHEUR_JOURS = 14;
 const LOT = +process.env.VEILLE_LOT || 100;           // personnes au plus par passage
 const MINUTES = +process.env.VEILLE_MINUTES || 45;    // au-delà, la suite au passage suivant
@@ -331,7 +332,7 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
     if (claude && notees >= notesRestantes) break;
     if (!claude && nouvelles.length >= 25) break;
     if (essais++ >= MAX_NOTES_JOUR * 2) break;
-    if (o.detail) o = await completer(lire, o);
+    if (o.detail || !o.description) o = await completer(lire, o);
     const chez = villeOffre(o.ville);
     if (rayon && departs.length && chez) {
       const d = await Promise.all(departs.map((v) => distance(v, chez)));
@@ -357,13 +358,20 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const site = { lire, cibles, cache: cacheDocs(sb, owner), maintenant, departement: outils.departement };
   garder = await marquer(garder, site);
   const verifiees = new Map((await marquer((alertes.offres || []).filter((o) => o.aVerifier), site)).map((o) => [o.url, o]));
+  // 26/12/2026 : offres déjà proposées sans aucun texte (Sodern) : on va chercher leur description, quelques-unes par passage
+  const remplies = new Map();
+  const semaine = new Date(maintenant.getTime() - 7 * 864e5).toISOString();
+  for (const o of (alertes.offres || []).filter((x) => !x.description && x.url && !(x.texteEssaye > semaine)).slice(0, REMPLIR_PAR_PASSAGE)) {
+    const c = await completer(lire, o);
+    remplies.set(o.url, c.description ? c : { texteEssaye: maintenant.toISOString() }); // illisible : pas réessayée avant 7 jours
+  }
 
   // relu juste avant d'écrire : offres passées à gauche ou arrêt décidé pendant le passage
   const F = await lireDocs(sb, owner);
   const fin = choixDe(F);
   if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
-  const doc = fusionner({ ...frais, offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || o) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
+  const doc = fusionner({ ...frais, offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || (!o.description && remplies.has(o.url) ? (remplies.get(o.url).description ? { ...o, description: remplies.get(o.url).description, ville: o.ville || remplies.get(o.url).ville || "" } : { ...o, texteEssaye: remplies.get(o.url).texteEssaye }) : o)) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
   if (w?.error) throw new Error("écriture : " + w.error.message);
   return { trouvees: garder.length, notees, ia, coutUsd: cout(usage, NOTEUR), jetons: usage, sources: lues, echecs };

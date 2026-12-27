@@ -137,7 +137,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     s.fichiers = fichiers;
     s.tache = tacheDe({ poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
     sessions.set(envoi_id, s);
-    await dir.ligne("J'ouvre l'offre " + (tel ? "sur ton téléphone" : "dans ton Chrome"));
+    await dir.ligne("J'ouvre l'offre " + (tel ? "sur ton téléphone" : "dans ton Chrome"), 1);
     console.log(`[${envoi_id}] ${tel ? "téléphone" : "chrome"} : ${c.entreprise} · ${c.poste}`);
     return { envoiId: envoi_id, url: lien, entreprise: c.entreprise || "", poste: c.poste || "" };
   }
@@ -146,7 +146,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
   function noterResultats(s, resultats) {
     s.attente.forEach((a, i) => {
       const r = texte(resultats?.[i] ?? "pas faite", 200);
-      const resume = a.nom === "remplir" ? `${a.entree.ref} = « ${String(a.entree.texte).slice(0, 60)} »` : JSON.stringify({ ...a.entree, journal: undefined });
+      const resume = a.nom === "remplir" ? `${a.entree.ref} = « ${String(a.entree.texte).slice(0, 60)} »` : JSON.stringify({ ...a.entree, journal: undefined, etape: undefined });
       s.fait.push(`- ${a.nom} ${resume} → ${r}`);
       if (/^ÉCHEC/.test(r) && ++s.echecs >= 2) monter(s, "Plusieurs actions ont échoué");
     });
@@ -226,7 +226,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           return finir(s, "bloquee", x.action, x.raison);
         }
         const entree = a.input || {};
-        if (entree.journal) await s.dir.ligne(entree.journal);
+        if (entree.journal) await s.dir.ligne(entree.journal, entree.etape);
         if (a.name === "joindre" && !s.fichiers[entree.fichier]) { s.fait.push(`- joindre → REFUSÉ : pas de fichier « ${entree.fichier} » pour cette candidature.`); continue; }
         if (a.name === "cliquer" && (s.rempli || boutonEnvoi(page, entree.ref))) {
           // noté dans la fiche AVANT le clic : si Chrome se ferme, elle n'est jamais renvoyée d'office

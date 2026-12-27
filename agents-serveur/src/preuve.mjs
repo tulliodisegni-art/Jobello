@@ -23,4 +23,30 @@ export function dejaPostule(url, texte) {
 /** Preuve positive d'envoi : un message ou une adresse de confirmation reconnus, sans « déjà postulé ». */
 export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (CONFIRMATION.test(String(texte || "")) || ADRESSE_CONFIRMATION.test(String(url || "")));
 
+/* 26/12/2026 (Sodern) : l'adresse est-elle une page « candidature envoyée » ? Même règle que direct.js (l'appli). Elle ne
+   PROUVE pas un envoi de l'agent (preuveEnvoi) : elle sert à ne pas relancer l'agent sur une candidature partie à la main. */
+const MOT = "apply|applying|applied|application|postulate|postuler|postulation|candidature|submit|submission|envoi|form|page";
+const FIN = "merci|confirmation|confirmed|success|successful|thank[-_]?you|thanks|candidature[-_]?envoyee|application[-_]?(?:sent|submitted)";
+const CONFIRMEE = new RegExp(`^(?:(?:${MOT})[-_]?)*(?:${FIN})(?:[-_]?(?:${MOT}|for|pour|your|votre|ta|de|the))*$`);
+export function pageConfirmation(u) {
+  let x; try { x = new URL(u); } catch { return false; }
+  if (!/^https?:$/.test(x.protocol)) return false;
+  let s = x.pathname + x.search + x.hash; try { s = decodeURIComponent(s); } catch {}
+  s = s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/already[-_+ ]?(applied|submitted)|deja[-_+ ]?postule|success=(false|0)/.test(s)) return false; // « déjà postulé » n'est pas un envoi
+  return s.split(/[\/?&=#]+/).some((m) => CONFIRMEE.test(m.replace(/\.[a-z]{2,5}$/, "")));
+}
+
+/**
+ * La page de confirmation atteinte par la PERSONNE ("" sinon) : notée par l'appli (envoi.confirmeePage), ou reprise d'une
+ * relance à la main qu'elle a elle-même posée (l'appli la met aussi dans lienPostuler). Une page où l'agent s'est arrêté seul
+ * n'est pas dans lienPostuler : elle ne vaut jamais « envoyée » (faux envoi Thales).
+ */
+export function partieALaMain(c) {
+  const e = c?.envoi || {};
+  if (pageConfirmation(e.confirmeePage)) return e.confirmeePage;
+  return e.parMain && e.reprise && e.reprise === c.lienPostuler && pageConfirmation(e.reprise) ? e.reprise : "";
+}
+export const RAISON_SEMBLE_PARTIE = "Ta candidature semble déjà partie (page de confirmation atteinte) : touche « J'ai envoyé moi-même ».";
+
 export const RAISON_SANS_PREUVE = "À vérifier par toi : je ne vois pas de confirmation sur la page, regarde tes mails avant de renvoyer.";
