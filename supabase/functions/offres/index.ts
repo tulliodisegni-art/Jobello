@@ -368,13 +368,21 @@ async function chercherTalent(quoi: string, ville: string): Promise<Brute[]> {
    pour les autres sites, on lit les liens de la page (un site qui n'affiche ses offres qu'avec un navigateur reste vide). */
 const MOTS_VIDES_POSTE = new Set(["charge", "chargee", "responsable", "assistant", "assistante", "senior", "junior", "confirme", "stage", "stagiaire", "alternance", "alternant", "poste", "emploi", "offre", "france", "groupe"]);
 const motsPoste = (q: string) => mots(q).filter((w) => w.length >= 3 && !MOTS_VIDES_POSTE.has(w));
+// 27/12/2026 : même règle que agents-serveur/src/veille.mjs : mots génériques exclus, plus de préfixe à 5 lettres (« qualité » ≠ « qualification »)
+const GENERIQUES = new Set(["ingenieur", "ingenieure", "ingenieurs", "engineer", "technicien", "technicienne", "etude", "etudes", "chef", "projet", "projets", "developpement", "manager", "cadre", "cdi", "cdd", "be", "rd", "r", "d", "expert", "experte", "specialiste", "consultant", "consultante", "lead", "principal"]);
+const racine = (w: string) => w.replace(/(es|s|x|e)$/, "");
+const memeMot = (a: string, b: string) => a === b || racine(a) === racine(b) || (a.length >= 7 && b.length >= 7 && a.slice(0, 7) === b.slice(0, 7));
+function motsCommuns(titre: string, q: string) {
+  const mt = mots(titre), m = motsPoste(q).length ? motsPoste(q) : mots(q);
+  const h = m.filter((w) => mt.some((x) => memeMot(w, x)));
+  return { m, h, specifiques: m.filter((w) => !GENERIQUES.has(w)), hSpec: h.filter((w) => !GENERIQUES.has(w)) };
+}
 function correspond(titre: string, postes: string[]): string {
-  const t = norm(titre), mt = mots(titre);
   let best = "", n = 0;
   for (const q of postes) {
-    const m = motsPoste(q); if (!m.length) continue;
-    const h = m.filter((w) => t.includes(" " + w + " ") || (w.length >= 5 && mt.some((x) => x.slice(0, 5) === w.slice(0, 5)))).length;
-    if (h > n && h >= Math.min(2, m.length)) { n = h; best = q; }
+    const { m, h, specifiques, hSpec } = motsCommuns(titre, q); if (!m.length) continue;
+    if (specifiques.length && !hSpec.length) continue; // au moins un mot du métier
+    if (h.length > n && h.length >= Math.min(2, m.length)) { n = h.length; best = q; }
   }
   return best;
 }
@@ -517,9 +525,8 @@ function stageEnTrop(profil, o) {
 }
 // stages : fin
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
-  const titre = norm(o.titre), desc = norm(o.titre + " " + o.description);
-  // un mot compte s'il est dans le titre, ou s'il partage ses 5 premières lettres avec un mot du titre (avocat / avocate)
-  const mt = mots(recherche), mtTitre = mots(o.titre), hits = mt.filter((w) => titre.includes(" " + w + " ") || (w.length >= 5 && mtTitre.some((x) => x.slice(0, 5) === w.slice(0, 5))));
+  const desc = norm(o.titre + " " + o.description);
+  const { specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = hSpec, mt = specifiques.length ? specifiques : [recherche];
   const savoirs = [...(fiche.logiciels || []), ...(fiche.competences || [])].filter((x: string) => contient(desc, x));
   let score = 35 + Math.round((hits.length / Math.max(1, mt.length)) * 35) + Math.min(20, savoirs.length * 5);
   const mode = PRESTA.test(o.entreprise) ? "prestataire" : "direct";
@@ -614,6 +621,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       if (!o.url || vus.has(o.url) || !o.titre || enFiche.has(cleCand(o.entreprise, o.titre))) continue;
       if (o.date && o.date < limite) continue;
       const k = norm(o.entreprise + " " + o.titre); if (vuesCles.has(k)) continue; vuesCles.add(k);
+      if (!correspond(o.titre, [q])) continue; // 27/12/2026 : un moteur de recherche renvoie aussi des métiers voisins
       const txt = norm(o.titre + " " + o.description);
       if (eviter.some((e) => contient(txt, e))) continue;
       if (societeExclue(profil, o)) continue; // entreprise exclue (employeur actuel…)
