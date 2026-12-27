@@ -1,6 +1,6 @@
 /* L'agent dans ce Chrome (26/12/2026). Allumé par la personne dans la fenêtre de l'extension, éteint sinon.
    Une fois par minute : une candidature attend-elle « le navigateur » (le site a refusé notre serveur) ? Si oui, elle est
-   faite dans un onglet en arrière-plan, puis l'onglet est fermé. Chrome fermé : elle attend. */
+   faite dans un onglet au premier plan, fermé à la fin sauf si la personne doit finir. Chrome fermé : elle attend. */
 import { SERVEUR, SITES, sessionValide, rest, direPresence } from "./commun.js";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
 import { faireCandidature } from "./agent.js";
@@ -43,7 +43,10 @@ function onglet() {
   return {
     async ouvrir(url) {
       if (!/^https:\/\//i.test(url)) throw new Error("adresse refusée");
-      id = (await chrome.tabs.create({ url, active: false })).id;
+      // au premier plan : la personne voit l'agent remplir les pages (27/12, demande de Tullio)
+      const t = await chrome.tabs.create({ url, active: true });
+      id = t.id;
+      await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
       await charger(); await dormir(2500);
     },
     async lire() {
@@ -78,7 +81,8 @@ function onglet() {
       return res;
     },
     attendre: dormir,
-    async fermer() { if (id !== null) await chrome.tabs.remove(id).catch(() => {}); id = null; },
+    // garder = bloquée : l'onglet reste ouvert sur la page où la personne doit finir (se connecter, répondre)
+    async fermer(garder = false) { if (id !== null && !garder) await chrome.tabs.remove(id).catch(() => {}); id = null; },
   };
 }
 
