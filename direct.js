@@ -214,13 +214,15 @@
       const enAttente = e.auto !== false && ["en_cours", "valide", "a_valider"].includes(e.statut) && c.statut === "a_envoyer" && !fige({ c, e, d: d || {} });
       // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
       const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
-      // 26/12/2026 : les envois d'aujourd'hui et d'hier, et les pauses, restent visibles
-      const garde = e.auto !== false && ((e.statut === "envoyee" && depuisHier(e.fin)) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
+      // 26/12/2026 : les pauses restent visibles ; 27/12 : une envoyée reste 2 h (avant : jusqu'au lendemain soir), puis sort de la liste
+      const garde = e.auto !== false && ((e.statut === "envoyee" && ago(e.fin) < 2 * 3600e3) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
       const vivant = garde || enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
       if (!d && !((e.auto || garde) && vivant)) return;
       if (!vivant) return;
+      // 27/12/2026 (Bichat) : une offre abandonnée sort tout de suite de « Mes agents », jamais montrée comme faite ou envoyée
+      if (c.statut === "abandon") return;
       // Annulée (offre expirée…) : on la montre 30 min avec sa raison, puis elle sort de l'écran
-      if ((e.statut === "annulee" || c.statut === "abandon") && ago(e.fin || (d && d.majLe)) > 30 * 60e3) return;
+      if (e.statut === "annulee" && ago(e.fin || (d && d.majLe)) > 30 * 60e3) return;
       L.push({ id: c.id, c, e, d: d || {} });
     });
     (state.demandes?.liste || []).filter((x) => x.auto && x.statut === "en_attente" && !x.candidature).forEach((x) => L.push({ id: "q:" + x.url, file: x, c: { entreprise: x.offre?.entreprise, poste: x.offre?.titre }, e: {}, d: {} }));
@@ -230,7 +232,6 @@
     return L.sort((a, b) => rang(a) - rang(b) || ago(a.d.majLe || a.e.debut || a.e.fin) - ago(b.d.majLe || b.e.debut || b.e.fin));
   }
   const FINI_MS = 30 * 60e3;
-  const depuisHier = (iso) => !!iso && new Date(iso).getTime() >= new Date().setHours(0, 0, 0, 0) - 864e5;
   const enPause = (x) => !x.file && x.e.statut === "pause";
   const exclueX = (x) => !!window.jobelloExclue?.(x.c);
   // « en pause » = ce que « Tout reprendre » reprendrait (postuler.js) ; les autres pauses sont « mises de côté »
