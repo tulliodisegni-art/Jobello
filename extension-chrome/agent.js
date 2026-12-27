@@ -7,9 +7,9 @@ export async function faireCandidature(api, nav) {
   const p = await api("prendre", {});
   if (!p || p.rien || !p.envoiId) return null;
   const envoiId = p.envoiId;
-  let resultats = [], garder = false;
+  let resultats = [], garder = false, raison = "";
   // bloquée (connexion, compte, question à la personne) : l'onglet reste ouvert sur la page, pour que la personne finisse
-  const finir = (fin) => { garder = !!fin && fin.resultat !== "envoyee" && fin.resultat !== "annulee"; return fin; };
+  const finir = (fin) => { garder = !!fin && fin.resultat !== "envoyee" && fin.resultat !== "annulee"; raison = (fin && fin.raison) || ""; return fin; };
   const serveur = async (corps) => { try { return await api("pas", { envoiId, ...corps }); } catch (e) { e.serveur = true; throw e; } };
   try {
     await nav.ouvrir(p.url);
@@ -31,5 +31,5 @@ export async function faireCandidature(api, nav) {
     // serveur injoignable : on ne dit rien, la candidature retournera attendre toute seule
     if (!e.serveur) await serveur({ resultats, ...(e.ferme ? { abandon: true } : { erreur: String(e.message || e).slice(0, 160) }) }).catch(() => {});
     return null;
-  } finally { await nav.fermer(garder); }
+  } finally { await nav.fermer(garder, raison); }
 }
