@@ -1049,8 +1049,8 @@
     }
     if (relance) {
       if (c.lienPostuler && !propre(c.lienPostuler)) c.lienPostuler = propre(c.lienOrigine);
-      if (c.envoi.lienOffre && !propre(c.envoi.lienOffre)) c.envoi.lienOffre = propre(c.lienPostuler) || propre(c.lien);
-      if (c.envoi.confirmeePage) c.envoi = { ...c.envoi, confirmeePage: "", confirmeeLe: "" };
+      if (c.envoi && c.envoi.lienOffre && !propre(c.envoi.lienOffre)) c.envoi.lienOffre = propre(c.lienPostuler) || propre(c.lien);
+      if (c.envoi && c.envoi.confirmeePage) c.envoi = { ...c.envoi, confirmeePage: "", confirmeeLe: "" };
     }
     // Annuler l'envoi : la candidature passe en pause (l'agent du serveur s'arrête à sa prochaine étape s'il travaillait dessus)
     if (a === "pause") {
