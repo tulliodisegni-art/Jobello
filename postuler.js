@@ -234,7 +234,7 @@
   // sans agents (mode relais sans Coach+) : on « garde » l'offre, Claude prépare le dossier et la personne envoie
   const sansAgents = () => parRelais() && !(window.jobelloCoachPlus && window.jobelloCoachPlus());
   const confiees = (n) => (window.jobelloIA && !window.jobelloIA.ok()) ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : touche « Préparer » sur l'accueil quand tu veux que Claude prépare CV et lettre` : sansAgents() || parRelais() || retenu() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre${retenu() ? ", rien ne part" : ""}` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
-  function openDeck() {
+  function openDeck() { if (cpMoiEnAttente()) return toast("Coach+ attend encore la confirmation du serveur : aucun swipe n'est enregistré. Réessaie après confirmation.");
     if (!ready()) return toast("Connecte-toi d'abord");
     const list = aDefiler();
     deck = { list, i: 0, hist: [], oui: 0, langue: {}, garde: [], tard: [] };
