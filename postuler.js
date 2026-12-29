@@ -95,6 +95,7 @@
   // 24/12/2026 : le propriétaire passé sur Coach+ (coachplus.js) vit le parcours des clients : rien ne part plus
   // par ses tâches Claude (ni ⚡, ni « Exécuter maintenant », ni départ immédiat par le lien téléphone ↔ ordi)
   const cpMoi = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi() && window.jobelloCoachPlus && window.jobelloCoachPlus()); } catch { return false; } };
+  const cpMoiEnAttente = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi()) && !cpMoi(); } catch { return false; } };
   const relie = () => !cpMoi() && !!(lien && lien.relie);
   // Une candidature confiée à l'agent Coach+ porte envoi.agent = "coachplus" : les agents Claude n'y touchent jamais
   const cpCand = (e) => !!(e && e.agent === "coachplus");
