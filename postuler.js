@@ -168,6 +168,8 @@
     const en = n(["the", "and", "with", "you", "your", "we", "our", "of", "to", "for", "will", "experience", "skills", "engineer", "requirements"]), fr = n(["le", "la", "les", "et", "des", "vous", "nous", "avec", "pour", "une", "du", "est", "dans", "ingénieur", "poste"]);
     return en > fr * 1.5 && en >= 4 ? "en" : "fr"; };
   const postuler = (o, lg = "") => queue(async () => {
+    // Coach+ explicitement choisi mais pas confirmé côté serveur : ne jamais mettre le swipe dans la file Claude.
+    if (cpMoiEnAttente()) { toast("Coach+ n’est pas encore confirmé côté serveur. Je ne confie pas cette offre à Claude et rien ne part."); return; }
     const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur"));
     const d = liste.find((x) => x.url === o.url || x.cle === offerKey(o));
@@ -668,6 +670,7 @@
   // la carte part : une seule décision, les autres touchers sont ignorés (sinon l'offre suivante sautait sans être vue)
   function carteSuivante() { const d = deck; d.part = true; setTimeout(() => { d.part = false; if (deck !== d) return; d.i++; drawDeck(); }, 210); }
   function decide(oui, el) {
+    if (oui && cpMoiEnAttente()) { toast("Coach+ n’est pas encore confirmé côté serveur. Ce swipe n’est pas enregistré et aucun agent Claude ne sera lancé."); return; }
     if (!deck || deck.part) return; const o = deck.list[deck.i]; if (!o) return;
     el = el || document.querySelector("#sw-ov .sw-card:not(.back)");
     if (el) { el.style.transition = "transform .25s ease-in, opacity .25s"; el.style.transform = `translateX(${oui ? 600 : -600}px) rotate(${oui ? 25 : -25}deg)`; el.style.opacity = "0"; }
