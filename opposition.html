@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ne plus être proposé · Jobolino</title>
+<meta name="description" content="S'opposer à ce que Jobolino propose votre nom à des candidats.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+<header class="top"><img src="icons/icon-192.png" alt=""><a href="./">Jobolino</a></header>
+<h1>Ne plus être proposé par Jobolino</h1>
+<p>Jobolino aide des candidats à trouver à qui écrire dans une entreprise. Il peut leur proposer un nom et une fonction publiés sur une page publique : une annonce, le site de l'entreprise, un article professionnel. Ici, vous pouvez vous y opposer, sans vous justifier.</p>
+
+<div class="card">
+<form id="opp" novalidate>
+  <label>Prénom et nom<input type="text" id="nom" name="nom" autocomplete="name" maxlength="80" required></label>
+  <button type="submit" id="go">Ne plus être proposé</button>
+  <div class="msg" id="msg" role="status"></div>
+</form>
+</div>
+
+<p class="muted">Nous ne gardons pas votre nom, seulement une empreinte qui permet de le reconnaître et de ne plus le proposer.</p>
+<p class="muted">Si quelqu'un vous a déjà enregistré dans ses contacts, écrivez-nous à <a href="mailto:contact@officinadisegni.fr?subject=Opposition%20Jobolino">contact@officinadisegni.fr</a>.</p>
+
+<footer><a href="./">Jobolino</a><a href="confidentialite.html">Confidentialité</a><a href="mentions-legales.html">Mentions légales</a></footer>
+</main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id), msg = $("msg");
+  const say = (t, ok) => { msg.textContent = t; msg.className = "msg " + (ok ? "ok" : "err"); };
+  const ECHEC = "Votre demande n'a pas pu être enregistrée. Écrivez-nous à contact@officinadisegni.fr.";
+  $("opp").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nom = $("nom").value.replace(/\s+/g, " ").trim();
+    if (nom.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length < 2) return say("Saisissez votre prénom et votre nom.");
+    $("go").disabled = true; say("Envoi…", true);
+    try {
+      const r = await fetch("https://jobolino-agents.fly.dev/opposition", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nom }), signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined });
+      const rep = await r.json();
+      if (!r.ok || rep.ok !== true) throw new Error("refus");
+      $("opp").reset();
+      say("C'est enregistré : Jobolino ne proposera plus ce nom.", true);
+    } catch (x) { say(ECHEC); }
+    $("go").disabled = false;
+  });
+})();
+</script>
+</body>
+</html>

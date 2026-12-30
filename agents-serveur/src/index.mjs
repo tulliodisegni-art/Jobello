@@ -14,6 +14,7 @@ import { societeExclue } from "./exclusions.mjs";
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
 import { demandesPour, demandesTous } from "./demandes.mjs";
+import { contactsPour, purgerContacts, opposer } from "./contact.mjs";
 import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -66,6 +67,7 @@ async function pagePublique(fichier) {
   return h;
 }
 let dernierTravail = Date.now(), recherche = null, courrier = null, veille = null;
+const oppositions = { heure: 0, n: 0 }; // garde-fou : 200 demandes par heure
 const iaEnCours = new Set(), dossiersEnCours = new Set();
 let receptions = 0;   // mails transférés en cours de traitement
 
@@ -395,6 +397,7 @@ http.createServer(async (req, res) => {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
     if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e))
       .then(() => iaTous(sb, cp)).then((b) => b.length && console.log("ia :", JSON.stringify(b))).catch((e) => console.error("ia :", e))
+      .then(() => purgerContacts(sb)).then((n) => n && console.log("contacts non gardés effacés :", n)).catch((e) => console.error("contact :", e.message))
       .then(() => demandesTous(sb, cp)).then((b) => b.length && console.log("demandes :", JSON.stringify(b))).catch((e) => console.error("demandes :", e))
       .then(() => dossiersEnAttente()).then(lancerDossiers).catch((e) => console.error("dossiers :", e.message)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
@@ -409,9 +412,23 @@ http.createServer(async (req, res) => {
       const { data: actif } = owner ? await cp.rpc("abonne_actif", { p_owner: owner }) : { data: false };
       if (!owner || !actif) { res.writeHead(403, CORS).end(); return; }
       if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message))
+        .then(() => contactsPour(sb, cp, owner)).catch((e) => console.error("contact :", e.message))
         .then(() => demandesPour(sb, cp, owner)).catch((e) => console.error("demandes :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
       res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
     } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
+  // « Ne plus être proposé » (opposition.html) : sans compte, n'importe qui peut s'opposer
+  if ((req.url || "").split("?")[0] === "/opposition") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const heure = Math.floor(Date.now() / 36e5); if (oppositions.heure !== heure) { oppositions.heure = heure; oppositions.n = 0; }
+      if (++oppositions.n > 200) { res.writeHead(429, CORS).end(); return; }
+      dernierTravail = Date.now();
+      const r = await opposer(sb, cp, await lireCorps(req, 1000));
+      res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(r));
+    } catch (e) { console.error("opposition :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
   // Offre proposée sans texte : l'appli demande sa description avant de préparer le dossier (voir lire-offre.mjs)

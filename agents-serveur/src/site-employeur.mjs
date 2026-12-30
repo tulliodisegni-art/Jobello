@@ -173,7 +173,7 @@ Ville : ${String(o.ville || "").slice(0, 80)}${ref ? "\nRéférence : " + ref : 
   return "";
 }
 // jamais une adresse inventée : elle vient d'un résultat, ou en est le début (même site)
-function verifier(url, vues) {
+export function verifier(url, vues) {
   let u; try { u = new URL(url); } catch { return ""; }
   const chemin = u.pathname.replace(/\/+$/, "");
   return vues.some((v) => { try { const x = new URL(v); return x.host === u.host && (x.href === u.href || (!u.search && (x.pathname === chemin || x.pathname.startsWith(chemin + "/")))); } catch { return false; } }) ? u.href : "";

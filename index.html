@@ -2308,10 +2308,7 @@ async function ecrireContact(e) {
       if (s.exists) fusionner(e, baseDe("contacts", e), versFiche("contacts", e.id, s.data()));
       else if (!confirm("Ce contact a été supprimé sur un autre appareil. Le garder quand même ?")) { closeSheet(); toast("Contact laissé supprimé"); return null; }
     }
-    const data = { ...e }; delete data.id; delete data._forCand; data.updatedAt = new Date().toISOString();
-    /* Un contact nommé chez une société, sans e-mail : la tâche « Relances Jobello » cherche son adresse pro */
-    if (!(data.email || "").trim() && (data.nom || "").trim().includes(" ") && (data.entreprise || "").trim() && !data.emailRecherche) data.emailRecherche = { statut: "a_faire", demandeLe: data.updatedAt };
-    if ((data.email || "").trim() && data.emailRecherche && data.emailRecherche.statut !== "trouve") data.emailRecherche = { ...data.emailRecherche, statut: "trouve" };
+    const data = { ...e }; delete data.id; delete data._forCand; delete data._trouve; data.updatedAt = new Date().toISOString();
     if (e.id) { await state.db.collection("contacts").doc(e.id).set(data); bases.set(e, structuredClone(e)); return e.id; }
     data.createdAt = data.updatedAt; if (!data.historique.length) data.historique = [{ date: todayISO(), texte: "Ajouté au réseau" }];
     const ref = state.db.collection("contacts").doc(); await ref.set(data); bases.set(e, structuredClone({ ...e, id: ref.id })); return ref.id;
@@ -5909,13 +5906,12 @@ function candInvite(c) {
 }
 /* Adresse trouvée par Jobolino mais pas confirmée (emailFiable === false) : petit avertissement, on peut quand même essayer */
 const emailWarn = (p) => p && p.email && p.emailFiable === false ? `<p class="mail-warn">⚠️ Attention : adresse pas sûre${p.emailSource ? " (" + esc(p.emailSource) + ")" : ""}. Tu peux quand même envoyer : si elle n'existe pas, Gmail te prévient en quelques minutes et on essaiera autrement.</p>` : "";
-/* Recherche automatique de l'e-mail d'un contact (c.emailRecherche, rempli par la tâche « Relances Jobello ») */
+/* Historique : e-mail que l'ancienne recherche automatique n'a pas trouvé (c.emailRecherche) */
 function emailRechercheHTML(e) {
   if ((e.email || "").trim() || FINAL.includes(e.etape || "")) return "";
   const r = e.emailRecherche || {};
-  if (r.statut === "introuvable") return `<p class="muted" style="font-size:.875rem;margin:0">✉️ Je n'ai pas trouvé son e-mail${r.raison ? " : " + esc(r.raison) : ""}. Si tu l'as, ajoute-le dans la fiche.</p>`;
-  if (!(e.nom || "").trim().includes(" ") || !(e.entreprise || "").trim()) return "";
-  return `<p class="muted" style="font-size:.875rem;margin:0">🔎 Je cherche son adresse e-mail professionnelle (dans l'heure, entre 9 h et 21 h). Plus simple qu'un message LinkedIn.</p>`;
+  if (r.statut !== "introuvable") return "";
+  return `<p class="muted" style="font-size:.875rem;margin:0">✉️ Je n'ai pas trouvé son e-mail${r.raison ? " : " + esc(r.raison) : ""}. Si tu l'as, ajoute-le dans la fiche.</p>`;
 }
 const pMail0 = (p) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p?.email || "") && !isRelay(p.email);
 function relanceRoutes(c) {
@@ -5930,7 +5926,6 @@ function relanceRoutes(c) {
   const la = c.liAuto && c.liAuto.statut !== "annule" ? c.liAuto : null, cib = la && la.cible && la.cible.url ? la.cible : null;
   if (!p) r.push({ k: "li", href: cib ? safeUrl(cib.url) : liPeople(q), cible: cib, label: cib ? `Relancer ${firstName(cib.nom) || cib.nom} sur LinkedIn` : "Relancer via LinkedIn", msg: la && la.message && (txtLang(la.message) || "fr") === relLang(c) ? la.message : candInvite(c), copy: true,
     hint: cib ? `${cib.nom}${cib.titre ? " (" + cib.titre + ")" : ""} est la meilleure personne à qui écrire chez ${c.entreprise || "eux"}. Son profil s'ouvre directement et le message est copié : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.`
-      : proprio() ? "Je choisis moi-même la meilleure personne chez eux (recruteur du poste, sinon le responsable du bureau d'études) et je cherche son e-mail : je lui envoie la relance par mail depuis ton Gmail, ou sur LinkedIn si je ne trouve pas d'adresse. Tu n'as rien à faire."
       : `Cherche sur LinkedIn la personne qui recrute chez ${c.entreprise || "eux"} (recruteur, sinon le responsable du service) : la recherche s'ouvre et le message est copié. Sur son profil : « Message » (ou « Se connecter », « Ajouter une note »), colle et envoie.` });
   const pl = platOf(c);
   if (pl?.id === "indeed") r.push({ k: "plat", href: "https://messages.indeed.com/", label: "Messagerie Indeed", msg, copy: true, hint: "Si le recruteur t'a écrit sur Indeed, réponds dans la conversation : le message est copié, colle-le puis envoie. Sinon, Indeed ne permet pas de relancer." });
@@ -5988,8 +5983,8 @@ function drawCandSum() {
       <p class="muted" style="margin:0;font-size:.875rem">${esc(rt.hint)}</p>${rt.warn ? emailWarn(rt.warn) : ""}
       ${rt.k === "contact" ? `<div class="row"><button type="button" class="primary" data-contact="${esc(rt.p.id)}">${esc(rt.label)}</button></div>` : `
       <textarea id="rl-msg" rows="${rt.k === "li" ? 5 : 8}">${esc(rt.msg)}</textarea>${rt.k === "li" ? `<span class="counter" id="rl-count">${rt.msg.length} / 300 caractères</span>` : ""}
-      ${rt.k === "li" && proprio() ? liAutoBox(c, rt) : ""}${rt.k === "mail" && proprio() ? relanceMailBox(c, rt) : ""}
-      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Je choisis moi-même sur LinkedIn") : rt.label)}</a>
+      ${rt.k === "mail" && proprio() ? relanceMailBox(c, rt) : ""}
+      <div class="row">${copyBtn("rl-msg")}${rt.k !== "li" ? `<button type="button" class="small" data-act="rl-ai">Personnaliser</button>` : ""}<a class="btn${rt.k === "li" && !rt.cible ? " small" : " primary"}" data-relance="${rt.k}" href="${esc(rt.href)}" target="_blank" rel="noopener">${esc(rt.k === "mail" ? "Ouvrir le mail prêt" : rt.k === "li" ? (rt.cible ? `Ouvrir le profil de ${firstName(rt.cible.nom) || rt.cible.nom}` : "Chercher sur LinkedIn") : rt.label)}</a>
         ${rt.k === "li" ? `<button type="button" data-act="sum-addcontact">J'ai trouvé la personne</button>${needsRecruiter(c) ? `<button type="button" class="ghost" data-act="sum-skip">Pas besoin</button>` : ""}` : `<button type="button" data-act="sum-relanced">C'est envoyé</button>`}</div>`}
     </div>` : "";
   /* 17/12/2026 (Tullio) : fiche rangée en une page : où j'en suis + 4 boutons en haut, ce qui presse juste dessous, puis 5 tiroirs fermés. Rien n'a disparu. */
@@ -6357,13 +6352,39 @@ function redessinerFiche(ouvrir) {
   open.concat(ouvrir || []).forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
   const s2 = $("#overlay .sheet"); if (s2) s2.scrollTop = sc;
 }
+/* Recopie un champ du serveur (ou son absence) dans la fiche ouverte et dans sa version de départ */
+function copierChamp(source, k) {
+  for (const o of [editing, bases.get(editing)]) { if (!o) continue; if (source[k] === undefined) delete o[k]; else o[k] = structuredClone(source[k]); }
+}
+/* Retire le contact proposé d'une candidature (gardé, refusé ou périmé) : le champ est vraiment supprimé, donc pas d'update() */
+function majContactCand(id, champs, refuse) {
+  if (!state.db) { toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(false); }
+  return enFile("candidatures/" + id, async () => {
+    try {
+      const ref = state.db.collection("candidatures").doc(id), s = await relire(ref);
+      if (!s.exists) return false;
+      const { contactTrouve, ...reste } = s.data();
+      const data = { ...reste, ...champs, updatedAt: new Date().toISOString() };
+      if (refuse) data.contactCherche = { le: reste.contactCherche?.le || data.updatedAt, trouve: false };
+      await ref.set(data);
+      const f = state.cands.find((x) => x.id === id);
+      if (f) { delete f.contactTrouve; Object.assign(f, structuredClone(data)); }
+      if (sheetKind === "candsum" && editing?.id === id) ["contactTrouve", "contactCherche"].forEach((k) => copierChamp(data, k));
+      return true;
+    } catch (err) { toast(refusEcriture(err)); return false; }
+  });
+}
 /* Quand Claude a rangé la préparation (ou l'annonce) dans la candidature ouverte, la fiche se met à jour toute seule */
 function iaRafraichir() {
   if (sheetKind !== "candsum" || !editing || !editing.id) return;
   const f = state.cands.find((x) => x.id === editing.id); if (!f) return;
   const ks = ["prepa", "questionsEntretien", "annonce"].filter((k) => f[k] && JSON.stringify(f[k]) !== JSON.stringify(editing[k] || null));
   const attente = !!(iaDemande(editing.id, "prepa") || iaDemande(editing.id, "questions") || iaDemande(editing.id, "societe")), affiche = !!$("#overlay .ia-wait");
-  if (!ks.length && attente === affiche) return;
+  // contact trouvé : arrive, ou disparaît (30 jours, opposition) ; la version de départ suit, sinon un enregistrement le réécrirait
+  const ct = ["contactTrouve", "contactCherche"].filter((k) => JSON.stringify(f[k] || null) !== JSON.stringify(editing[k] || null));
+  const ctAttente = !!$("#overlay #sec-reseau .ct-bloc") && !!iaDemande(editing.id, "contact") !== !!$("#overlay .ct-wait");
+  if (!ks.length && !ct.length && !ctAttente && attente === affiche) return;
+  ct.forEach((k) => copierChamp(f, k));
   ks.forEach((k) => { editing[k] = structuredClone(f[k]); });
   redessinerFiche(ks.includes("prepa") ? ["sec-prepa"] : ks.includes("questionsEntretien") ? ["sec-qposte"] : []);
 }
@@ -6607,18 +6628,11 @@ const mcAValider = (c) => !!(c && c.mailCandidature && c.mailCandidature.statut 
 const dcAValider = (c) => !!(c && c.dossierCompetences && c.dossierCompetences.statut === "reponse_a_valider");
 const mailsAValider = (c) => [merciAValider(c) && "ton remerciement", mcAValider(c) && "ta candidature par e-mail", dcAValider(c) && "ta réponse au dossier de compétences"].filter(Boolean);
 const mailAutoActif = (c) => !!(c && c.mailAuto && ["a_valider", "a_envoyer", "envoi_en_cours", "envoye"].includes(c.mailAuto.statut) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
-/* Relance LinkedIn automatique : la tâche « LinkedIn Jobello » choisit la personne dans le Chrome de Tullio et envoie le message (c.liAuto) */
-const LI_AUTO_ON = (c) => c.liAuto && ["a_faire", "en_cours"].includes(c.liAuto.statut);
+/* Heure du prochain passage des envois automatiques */
 function liNextRun() {
   const d = new Date(), h = d.getHours(), m = d.getMinutes();
   if (h < 9) return "vers 9 h 30"; if (h > 20 || (h === 20 && m >= 27)) return "demain vers 9 h 30";
   return `vers ${m < 27 ? h : h + 1} h 30`;
-}
-function liAutoBox(c, rt) {
-  const a = c.liAuto;
-  if (LI_AUTO_ON(c)) return `<div class="tip">🤝 <b>${a.statut === "en_cours" ? "Je suis en train de choisir la bonne personne sur LinkedIn" : "C'est parti : je m'en occupe tout seul"}</b>. Je choisis chez ${esc(c.entreprise || "eux")} la personne la mieux placée et je cherche son e-mail : si je le trouve, je lui envoie ta relance par mail depuis ton Gmail, sinon je lui écris sur LinkedIn dans ton Chrome${a.statut === "en_cours" ? "" : ", " + liNextRun()}.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="li-cancel">Ne pas l'envoyer</button></div></div>`;
-  const ko = a && ["introuvable", "erreur", "bloque"].includes(a.statut) ? `<p class="muted" style="margin:0;font-size:.875rem">⚠️ ${esc(a.raison || "Je n'ai pas pu envoyer le message")}.</p>` : "";
-  return `${ko}<div class="row"><button type="button" class="primary" data-act="li-auto">${rt.cible ? `Envoie-le à ${esc(firstName(rt.cible.nom) || rt.cible.nom)} pour moi` : "Choisis la personne et envoie pour moi"}</button></div>`;
 }
 /* Relance par e-mail envoyée toute seule depuis le Gmail de Tullio (c.relanceMail), par la tâche « Relances Jobello » */
 const RM_ON = (c) => c.relanceMail && ["a_envoyer", "envoi_en_cours"].includes(c.relanceMail.statut);
@@ -6640,7 +6654,7 @@ function liAutoDoneHTML(c) {
   const a = c.liAuto; if (!a || !["envoye", "invite"].includes(a.statut) || !a.cible || a.canal === "mail") return "";
   const qui = `<a href="${esc(safeUrl(a.cible.url))}" target="_blank" rel="noopener">${esc(a.cible.nom)}</a>${a.cible.titre ? " (" + esc(a.cible.titre) + ")" : ""}`;
   const quand = a.envoyeLe ? " le " + esc(fmt(a.envoyeLe.slice(0, 10))) : "";
-  return `<div class="tip ok-tip">🤝 <b>${a.statut === "invite" ? "Invitation LinkedIn envoyée toute seule" : "Message LinkedIn envoyé tout seul"}</b> à ${qui}${quand}.${a.statut === "invite" ? " Dès qu'elle accepte, je lui envoie ton message." : ""}${a.pourquoi ? `<br><span class="muted" style="font-size:.875rem">Pourquoi cette personne : ${esc(a.pourquoi)}</span>` : ""}${a.texte ? `<details style="margin-top:6px"><summary>Relire le message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(a.texte)}</p></details>` : ""}</div>`;
+  return `<div class="tip ok-tip">🤝 <b>${a.statut === "invite" ? "Invitation LinkedIn envoyée toute seule" : "Message LinkedIn envoyé tout seul"}</b> à ${qui}${quand}.${a.pourquoi ? `<br><span class="muted" style="font-size:.875rem">Pourquoi cette personne : ${esc(a.pourquoi)}</span>` : ""}${a.texte ? `<details style="margin-top:6px"><summary>Relire le message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(a.texte)}</p></details>` : ""}</div>`;
 }
 /* Validé mais aucun Gmail joignable : pour l'envoyer soi-même, on annule d'abord la validation (enregistrée) */
 const valideSansGmail = (k, annuler) => `<div class="tip warn-tip" data-mb="${k}">✉️ <b>Validé, mais ton Gmail n'est pas joignable : il partira dès qu'il revient.</b><div class="row" style="margin-top:6px"><button type="button" class="small" data-act="${k}-moi">Je préfère l'envoyer moi-même</button><button type="button" class="small ghost" data-act="${annuler}">Annuler l'envoi</button></div></div>`;
@@ -8201,18 +8215,6 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "ap-msg-ai") return apMsgAI(t);
     if (act === "q-ai") return qPosteAI(t);
     if (act === "hc-open" || act === "hc-cancel") { hadCallOpen = act === "hc-open"; drawCandSum(); if (hadCallOpen) $("#hc-box")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-    if (act === "li-auto" || act === "li-cancel") {
-      const c = editing;
-      if (act === "li-cancel") { if (!c.liAuto) return; c.liAuto = { ...c.liAuto, statut: "annule" }; c.historique.push({ date: todayISO(), texte: "Relance LinkedIn automatique annulée" }); }
-      else {
-        const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message");
-        const old = c.liAuto || {};
-        c.liAuto = { statut: "a_faire", message: msg, demandeLe: new Date().toISOString(), cible: old.cible && old.cible.url ? old.cible : null, essais: 0 };
-        c.historique.push({ date: todayISO(), texte: "Relance LinkedIn demandée : Jobolino choisit la personne et envoie le message" });
-      }
-      if (await saveCand(c)) { toast(act === "li-cancel" ? "D'accord, rien ne partira" : `C'est noté : le message part tout seul ${liNextRun()}`); drawCandSum(); }
-      return;
-    }
     if (act === "rm-auto" || act === "rm-cancel") {
       const c = editing, rt = relanceRoutes(c).find((x) => x.k === "mail");
       if (act === "rm-cancel") { if (!c.relanceMail) return; c.relanceMail = { ...c.relanceMail, statut: "annule" }; c.historique.push({ date: todayISO(), texte: "Relance par e-mail automatique annulée" }); }
@@ -8408,7 +8410,6 @@ $("#overlay").addEventListener("click", async (e) => {
       const c = editing; c.langueRelance = t.dataset.v;
       const rt = relanceRoutes(c).find((x) => x.k === "mail");
       if (RM_ON(c) && c.relanceMail.statut === "a_envoyer") c.relanceMail = { ...c.relanceMail, texte: relMsg(c), objet: rt ? rt.subj : c.relanceMail.objet };
-      if (LI_AUTO_ON(c) && c.liAuto.statut === "a_faire") c.liAuto = { ...c.liAuto, message: candInvite(c) };
       if (c.id) await saveCand(c); drawCandSum(); $(".relance-box .lang-row")?.scrollIntoView({ block: "center" }); return;
     }
     if (act === "rr-lang") { rr.lang = t.dataset.v; rr.draft = ""; return rrRedraw(); }
@@ -8452,7 +8453,7 @@ $("#overlay").addEventListener("click", async (e) => {
       if (!editing.nom && !editing.email && !editing.telephone && !editing.linkedin) return toast("Indique au moins un nom");
       const lblC = t.textContent; t.disabled = true; t.textContent = "Enregistrement…";
       const id = await saveContact(editing); t.textContent = lblC;
-      if (id && editing._forCand) { try { await state.db.collection("candidatures").doc(editing._forCand).update({ relancePar: id, updatedAt: new Date().toISOString() }); toast("Contact enregistré et lié à la candidature : envoie-lui l'invitation"); } catch {} delete editing._forCand; editing.id = id; liTpl = tplFor(editing); return drawContact(); }
+      if (id && editing._forCand) { try { if (!editing._trouve) await state.db.collection("candidatures").doc(editing._forCand).update({ relancePar: id, updatedAt: new Date().toISOString() }); if (!editing._trouve || await majContactCand(editing._forCand, { relancePar: id })) toast("Contact enregistré et lié à la candidature : envoie-lui l'invitation"); } catch {} delete editing._forCand; delete editing._trouve; editing.id = id; liTpl = tplFor(editing); return drawContact(); }
       if (id) { const wasNew = !editing.id; editing.id = id; toast("Contact enregistré"); if (wasNew) { liTpl = tplFor(editing); drawContact(); } else closeSheet(); } else t.disabled = false;
       return;
     }
