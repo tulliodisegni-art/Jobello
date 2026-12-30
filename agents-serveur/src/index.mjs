@@ -36,7 +36,7 @@ import { veilleTous } from "./veille.mjs";
 import { lireOffrePour } from "./lire-offre.mjs";
 import { lireArret, lireProfil, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
 import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
-import { pageAppli, pdfCandidature } from "./pdf.mjs";
+import { pageAppli, pdfCandidature, fichiersAJour } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
@@ -144,7 +144,7 @@ async function traiterUne() {
   if (demo) { finTravail(); res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
-    for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
+    for (const f of await fichiersAJour({ sb, owner, candId, c, lancer: lancerChromium })) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     // la page ouverte dès le swipe, si elle est toujours là ; sinon, un navigateur neuf comme avant
     const avance = await avances.reprendre(owner, c);
     if (avance) { nav = avance.nav; etatAgent = avance.suivi; await dir.reprendre(avance.journal, avance.adresse()); }
@@ -177,7 +177,7 @@ async function traiterUne() {
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
     res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi ? "pas_sur" : "pas_parti" };
-  } finally { finTravail(); try { await nav?.browser.close(); } catch {} }
+  } finally { finTravail(); await avances.abandonner(owner, c.lien); try { await nav?.browser.close(); } catch {} } // avances : sans effet si la page a été reprise
   // « pas sûr » : la dernière image reste (22 h au plus, purge de la base) pour vérifier ; sinon elle part avec la candidature
   const image = res?.etat === "pas_sur" ? await capture?.garder() : "";
   if (!image) await capture?.effacer();
