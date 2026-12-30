@@ -159,7 +159,7 @@ export function adresseRecruteur(c, moi = []) {
   const t = [c.email, c.contact].join(" ").match(/[^\s@<>,;:()"']+@[^\s@<>,;:()"']+\.[a-z]{2,}/gi) || [];
   return t.find((a) => ok(a) && !lues.has(a.trim().toLowerCase())) || "";
 }
-const nbRelances = (c) => (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+const nbRelances = (c) => (c.historique || []).filter((h) => /^relanc(?!e repouss)/i.test(h.texte || "")).length;
 const apresEntretien = (c) => c.statut === "entretien" && !!c.dateEntretien && c.dateEntretien < today();
 
 const MAX_PAR_JOUR = 20;
@@ -188,6 +188,9 @@ export function texteRelance(c, profil) {
   return `${qui}\n\nJ'ai postulé${quand} au poste ${dePoste(poste)}${chez}${r} et je voulais savoir où en était le recrutement.\n\nLe poste m'intéresse toujours beaucoup${kw.length ? `, en particulier pour la partie ${kw[0]}` : ""}. Si cela peut vous être utile, je suis disponible pour un échange au téléphone ou en visio.\n\nBien cordialement,\n${sig}`;
 }
 
+/** « Ne pas relancer » choisi dans « À faire » (c.sansRelance = date du choix) ; un entretien fixé depuis ouvre une nouvelle étape. Même règle : index.html */
+export const sansRelance = (c) => !!c.sansRelance && !(c.dateEntretien && c.dateEntretien > c.sansRelance);
+
 /** Les candidatures à relancer aujourd'hui (même règle que « Relancer X » dans l'appli). */
 export function aRelancer(cands, profil, moi = []) {
   const miennes = [...moi, profil.email];
@@ -201,7 +204,7 @@ export function aRelancer(cands, profil, moi = []) {
   const t = today();
   // 25/12 : une échéance passée depuis plus de 14 jours (vieille candidature, transfert tout juste réglé) ne part pas toute seule
   const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
-  return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
+  return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision) && !sansRelance(c)
     && !societeExclue(profil, c) && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
     && !(c.relanceAuto && c.relanceAuto.enCours) && !["a_envoyer", "envoi_en_cours"].includes(c.relanceMail?.statut) && (!repris || String(c.dateEnvoi || "") > repris));
 }
