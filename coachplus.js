@@ -1002,7 +1002,7 @@
       <p id="cp-r-msg" class="muted" role="status" style="margin:0"></p>`);
     const choix = () => L.find((a) => a.id === f.$("#cp-r-achat").value) || L[0], msg = f.$("#cp-r-msg"), ok = f.$("#cp-r-ok");
     const effet = () => { const a = choix();
-      f.$("#cp-r-effet").textContent = `Tu peux renoncer à cet achat jusqu'au ${jourFr(a.jusqu_au)}. ` + (a.type === "pass" ? "Dès que tu confirmes, ton pass s'arrête et ton agent ne postule plus. " : "Les candidatures de la recharge sont retirées au remboursement. ")
+      f.$("#cp-r-effet").textContent = `Tu peux renoncer à cet achat jusqu'au ${jourFr(a.jusqu_au)}. ` + (a.type === "pass" ? "Dès que tu confirmes, ton pass s'arrête et ton agent ne postule plus. " : a.type === "coach" ? "Dès que tu confirmes, Coach s'arrête. Pense à couper aussi le renouvellement dans les abonnements de ton compte Apple ou Google. " : "Les candidatures de la recharge sont retirées au remboursement. ")
         + (a.store === "APP_STORE" ? "Apple a encaissé ton paiement et fait les remboursements : après avoir confirmé, tu auras le lien pour lui faire ta demande." : a.store === "PLAY_STORE" ? "Le remboursement passe par Google Play." : "Le remboursement passe par le magasin où tu as payé."); };
     effet(); f.$("#cp-r-achat").addEventListener("change", effet);
     ok.addEventListener("click", async () => {
@@ -1013,6 +1013,11 @@
       f.fermer(); accuse(data); lire();
     });
   }
+  // L'écran Coach (coach.js) montre les mêmes boutons : un abonné Coach n'a pas forcément la carte Coach+
+  window.jobelloRenoncer = {
+    async charger() { const s = supa(); if (!s || !s.sb) return; try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} },
+    html: () => lienRenoncer(), ouvrir: () => renoncer(), accuses: () => accuses(),
+  };
   function accuse(d) {
     const url = URL.createObjectURL(new Blob([d.accuse], { type: "text/plain;charset=utf-8" }));
     const f = feuille(`<h2 style="font-size:1.375rem">Rétractation bien reçue</h2>
@@ -1090,6 +1095,7 @@
       const prod = produits.find((x) => x.id === b.dataset.cpbuy); if (!prod) return;
       b.disabled = true; msg.textContent = "Paiement en cours…";
       try {
+        try { await supa().sb.rpc("coachplus_debut", { p_produit: prod.id }); } catch {} // preuve de la case « tout de suite »
         const ok = await A.acheter(prod);
         if (!ok) { msg.textContent = ""; b.disabled = false; return; }
         if (prod.id === P.id) await noterAccord();

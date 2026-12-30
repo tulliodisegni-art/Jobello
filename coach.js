@@ -38,7 +38,8 @@
   let ouvert = false;
   async function ecran(pourquoi) {
     if (ouvert) return; ouvert = true;
-    await lire(true);
+    const Rn = window.jobelloRenoncer;
+    await Promise.all([lire(true), Rn && Rn.charger()]);
     // sans compte connecté, un paiement ne pourrait être rattaché à personne : pas de bouton d'achat
     const su = supa(), A = su && su.user ? window.jobelloAchats : null, prix = etat && etat.prix ? Number(etat.prix).toFixed(2).replace(".", ",") : "14,90";
     const abonne = etat && etat.abonne;
@@ -57,7 +58,10 @@
         : !(su && su.user) ? `<p class="muted">Connecte-toi à ton compte Jobolino pour prendre Coach.</p>`
         : `<p class="muted">L'abonnement se prend dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
       <p class="muted" style="font-size:.8125rem">Abonnement de 1 mois à ${E(prix)} €, renouvelé automatiquement chaque mois au même prix, sauf si tu l'arrêtes au moins 24 heures avant la fin du mois en cours. Paiement par ton compte Apple ou Google ; tu l'arrêtes quand tu veux dans les réglages de ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      ${Rn ? Rn.html() : ""}
       <p id="co-msg" class="muted" role="status"></p>`);
+    // « Renoncer au contrat ici » (14 jours) : l'écran est celui de Coach+
+    f.ov.addEventListener("click", (e) => { const b = e.target.closest("[data-cpp]"); if (!b || !Rn) return; e.stopPropagation(); f.fermer(); b.dataset.cpp === "renoncer" ? Rn.ouvrir() : Rn.accuses(); });
     const fin = new MutationObserver(() => { if (!f.ov.isConnected) { ouvert = false; fin.disconnect(); } }); fin.observe(document.body, { childList: true });
     if (!A) return;
     const msg = f.$("#co-msg"), zone = f.$("#co-boutons"), debut = f.$("#co-debut");
@@ -74,6 +78,7 @@
       const b = e.target.closest("[data-cobuy]"); if (!b || b.disabled || !prod) return;
       b.disabled = true; msg.textContent = "Paiement en cours…";
       try {
+        try { await su.sb.rpc("coachplus_debut", { p_produit: ID }); } catch {} // preuve de la case « tout de suite »
         const paye = await A.acheter(prod);
         if (!paye) { msg.textContent = ""; b.disabled = false; return; }
         msg.textContent = "Paiement reçu, j'active Coach…";
