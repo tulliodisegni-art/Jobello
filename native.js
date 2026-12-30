@@ -441,7 +441,8 @@
     // type : "NON_SUBSCRIPTION" (Coach+, par défaut) ou "SUBSCRIPTION" (abonnement Coach, coach.js)
     async produits(ids, type) {
       const { products } = await Purchases.getProducts({ productIdentifiers: ids, type: type || "NON_SUBSCRIPTION" });
-      return (products || []).map((p) => ({ id: p.identifier, titre: p.title, prix: p.priceString, brut: p }));
+      // Android : un abonnement arrive sous la forme « coach_mensuel:forfait » (forfait de base Google) ; on garde le début
+      return (products || []).map((p) => ({ id: String(p.identifier || "").split(":")[0], titre: p.title, prix: p.priceString, brut: p }));
     },
     // true si payé, false si la personne a annulé ; une erreur sinon
     async acheter(produit) {
