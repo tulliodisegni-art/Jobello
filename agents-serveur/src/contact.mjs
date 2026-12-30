@@ -8,6 +8,7 @@
 // Données personnelles : un seul contact professionnel, effacé après 30 jours s'il n'est pas gardé (purgerContacts) ; qui s'y
 // oppose (opposition.html) n'est plus jamais proposé, pour personne.
 import crypto from "node:crypto";
+import { isIPv6 } from "node:net";
 import Anthropic from "@anthropic-ai/sdk";
 import { cout } from "./agent.mjs";
 import { DOMAINES_SANS_ROBOT } from "./navigateur.mjs";
@@ -209,4 +210,20 @@ export async function opposer(sb, cp, corps) {
   if (error) throw new Error("opposition : " + error.message);
   await purgerContacts(sb, empreinte(nom));
   return { ok: true };
+}
+
+/** Limite de la page d'opposition : une seule connexion ne peut pas user le quota de tout le monde.
+    Une demande refusée ne compte pas dans le total. Adresses en mémoire seulement, oubliées à chaque heure ; une box IPv6 = son préfixe /64. */
+export function compteurOpposition({ parIp = 10, total = 200 } = {}) {
+  let heure = -1, n = 0, ips = new Map();
+  return (ip, maintenant = Date.now()) => {
+    const h = Math.floor(maintenant / 36e5);
+    if (h !== heure) { heure = h; n = 0; ips = new Map(); }
+    const a = String(ip || "").trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, "");
+    const cle = isIPv6(a) ? new URL(`http://[${a}]/`).hostname.slice(1, -1).replace(/^(.*)::(.*)$/, (_, g, d) => { const x = g ? g.split(":") : [], y = d ? d.split(":") : []; return [...x, ...Array(8 - x.length - y.length).fill("0"), ...y].join(":"); }).split(":").slice(0, 4).join(":") : a;
+    const deja = ips.get(cle) || 0;
+    if (deja >= parIp || n >= total) return false;
+    ips.set(cle, deja + 1); n++;
+    return true;
+  };
 }
