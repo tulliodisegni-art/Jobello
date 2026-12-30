@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src https://plfxbkyxgjeovxlahasg.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Mon Claude postule · Jobolino</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="legal.css">
+<style>
+[hidden]{display:none!important}
+.card h2{margin:0 0 4px;font-size:1.125rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.second{background:transparent;color:var(--accent);border:1.5px solid var(--line)}
+textarea{width:100%;font:.8125rem/1.45 ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg)}
+.feu{font-weight:700;padding:12px;border-radius:12px;border:1.5px solid var(--line);margin-top:12px}
+.feu.ok{border-color:var(--accent);color:var(--accent)} .feu.stop{border-color:#c8352b;color:#c8352b}
+#pied{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#pied button{padding:6px 12px;font-weight:500;font-size:.875rem}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><img src="icons/icon-192.png" alt=""><a href="decouvrir.html">Jobolino</a></header>
+<h1>Mon Claude postule</h1>
+<p id="msg" class="msg" role="status" aria-live="polite">Chargement…</p>
+
+<section id="v-mail" class="card" hidden>
+  <h2>Connecte-toi</h2>
+  <p class="muted">Avec l'adresse de ton compte dans l'appli Jobolino. Tu reçois un code par e-mail.</p>
+  <label>Ton adresse e-mail<input id="mail" type="email" autocomplete="email"></label>
+  <button type="button" id="b-mail">Recevoir le code</button>
+</section>
+<section id="v-code" class="card" hidden>
+  <h2>Écris le code reçu</h2>
+  <label>Code à 6 chiffres<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+  <div class="row"><button type="button" id="b-code">Me connecter</button><button type="button" id="b-retour" class="second">Changer d'adresse</button></div>
+</section>
+
+<section id="v-liste" hidden>
+  <div id="liste"></div>
+  <details class="card" id="aide"><summary><b>Installer (une seule fois, 3 minutes)</b></summary>
+    <ol>
+      <li>Il faut un abonnement Claude payant et un ordinateur avec Chrome. Ajoute <a href="https://claude.com/chrome" target="_blank" rel="noopener">Claude dans Chrome</a> et connecte-toi avec ton compte Claude.</li>
+      <li>Reste connecté, dans ce Chrome, à cette page et aux sites où tu postules.</li>
+      <li>Copie la consigne, colle-la dans le panneau Claude et regarde-le faire une première fois.</li>
+      <li>Si le résultat te va, programme cette consigne dans Claude aux heures que tu veux. Ton ordinateur doit être allumé, avec Chrome ouvert.</li>
+    </ol>
+    <button type="button" id="b-copier">Copier la consigne</button>
+    <p class="muted">Ton Claude ne crée pas de compte, ne tape pas de mot de passe et ne paie rien. Il peut te demander de confirmer un envoi. Son usage compte sur ton abonnement Claude.</p>
+    <textarea id="consigne" rows="12" readonly aria-label="Consigne pour Claude"></textarea>
+  </details>
+  <p id="pied" class="muted"><span id="qui"></span><button type="button" id="b-sortir" class="second">Me déconnecter</button></p>
+</section>
+<footer><a href="confidentialite.html">Confidentialité</a><a href="cgu.html">Conditions</a></footer>
+</main>
+<script type="module" src="mon-claude.js"></script>
+</body>
+</html>

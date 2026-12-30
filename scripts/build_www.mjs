@@ -15,6 +15,7 @@ rmSync(out, { recursive: true, force: true });
 const skip = new Set([
   ".git", ".github", ".gitignore", ".pub", "node_modules", "www", "ios", "android", "assets", "scripts", "supabase", "claude-ia", "agents-serveur",
   "package.json", "package-lock.json", "capacitor.config.json", "build.py",
+  "mon-claude.html", "mon-claude.js", "mon-claude-regles.js", // page ouverte sur l'ordinateur, pas dans l'appli
   "sw.js", "gate.js", "manifest.webmanifest",
   "stores", // fiches et captures de l'App Store (outil GitHub), pas dans l'appli
 ]);
