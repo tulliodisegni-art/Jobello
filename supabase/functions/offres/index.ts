@@ -620,8 +620,10 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       stats[o.source] = (stats[o.source] || 0) + 1;
       if (!o.url || vus.has(o.url) || !o.titre || enFiche.has(cleCand(o.entreprise, o.titre))) continue;
       if (o.date && o.date < limite) continue;
+      // Un moteur de recherche renvoie aussi des métiers voisins. Ici Claude ne note rien : tri strict, à la différence du
+      // serveur (horsTitre). Avant vuesCles : l'offre peut encore coller au poste suivant.
+      if (!correspond(o.titre, [q])) continue;
       const k = norm(o.entreprise + " " + o.titre); if (vuesCles.has(k)) continue; vuesCles.add(k);
-      if (!correspond(o.titre, [q])) continue; // 27/12/2026 : un moteur de recherche renvoie aussi des métiers voisins
       const txt = norm(o.titre + " " + o.description);
       if (eviter.some((e) => contient(txt, e))) continue;
       if (societeExclue(profil, o)) continue; // entreprise exclue (employeur actuel…)
