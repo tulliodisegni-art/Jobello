@@ -538,6 +538,21 @@ function stageEnTrop(profil, o) {
   return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
 }
 // stages : fin
+// metier-info : début — bloc identique dans agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-offres-adaptees.mjs le vérifie)
+// 30/12/2026 (« Ingénieur qualité logiciel » proposé à Tullio, ingénieur mécanique) : un poste d'informatique ou de logiciel n'est
+// proposé que si un des postes visés touche à ce domaine. Un développeur, un testeur ou un chef de projet digital garde tout.
+const INFO_OFFRE = / (logiciels?|softwares?|informatiques?|devops|cloud|cyber\w*|full ?stack|front ?end|back ?end|data(?! ?cent)|saas) /;
+const INFO_DEV = / (developpeu(?:r|se)s?|developers?)(?! (?:commercia\w*|foncier\w*|immobilier\w*|d affaires|affaires|economique|de marche)) /;
+const INFO_TECHNIQUE = / (ingenieure?s?|engineers?|technicien(?:ne)?s?|architectes?|testeu(?:r|se)s?|administrat(?:eur|rice)s?) /;
+const INFO_VENTE = / (commercia\w*|ventes?|avant vente|sales|presales|business) /;
+const INFO_VISE = / (logiciels?|softwares?|informati\w*|developpeu\w*|developers?|dev|devops|cloud|cyber\w*|full ?stack|front ?end|back ?end|data|donnees|web|digital\w*|numerique|saas|it|si|ia|ai|qa|tests?|testeu\w*|systemes?|reseaux?|embarque\w*|electronique|automati\w*|robotique|scrum|agile|product|erp|sap) /;
+/* o : { titre } */
+function horsInformatique(profil, o) {
+  const postes = ((profil || {}).postes || []).filter((q) => String(q || "").trim()), t = platStage((o || {}).titre || (o || {}).poste);
+  if (!postes.length || postes.some((q) => INFO_VISE.test(platStage(q)))) return false;
+  return INFO_DEV.test(t) || (INFO_TECHNIQUE.test(t) && INFO_OFFRE.test(t) && !INFO_VENTE.test(t));
+}
+// metier-info : fin
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const desc = norm(o.titre + " " + o.description);
   const { m, h, specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = specifiques.length ? hSpec : h, mt = specifiques.length ? specifiques : m;
@@ -643,7 +658,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
       if (societeExclue(profil, o)) continue; // entreprise exclue (employeur actuel…)
       const ct = /^cdi/i.test(o.type) ? "CDI" : /^cdd/i.test(o.type) ? "CDD" : /^int/i.test(o.type) ? "Intérim" : o.type;
       if (ct && contrats.length && ["CDI", "CDD", "Intérim", "Stage", "Alternance", "Freelance"].includes(ct) && !contrats.includes(ct)) continue;
-      if (stageEnTrop(profil, { titre: o.titre, type: ct, alternance: o.alternance })) continue;
+      if (stageEnTrop(profil, { titre: o.titre, type: ct, alternance: o.alternance }) || horsInformatique(profil, o)) continue;
       const n = noter({ ...o, type: ct }, fiche, q);
       if (n.mode === "prestataire" && sansPresta) continue;
       if (n.mode === "prestataire" && fiche.typeEntreprise === "direct" && n.score < 50) continue;
@@ -673,7 +688,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
         }
         vuesCles.add(k);
         if (eviter.some((e) => contient(norm(o.titre), e))) continue;
-        if (societeExclue(profil, o) || stageEnTrop(profil, o)) continue;
+        if (societeExclue(profil, o) || stageEnTrop(profil, o) || horsInformatique(profil, o)) continue;
         const n = noter(o, fiche, o.q);
         nouvelles.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville, type: "", salaire: "", source: "Site carrière", date: o.date || "", description: "", recherche: o.q, auto: true, siteCarriere: true, ...n, mode: "direct" });
       }
@@ -685,7 +700,7 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
     : nouvelles.filter((o) => o.verdict !== "bof").slice(0, 25);
   if (essai) return { owner, ville, postes, stats, trouvees: garder.length, exemples: garder.slice(0, 5).map((o) => [o.source, o.titre, o.entreprise, o.ville, o.date, o.score]) };
   const vusL: string[] = alertes.vus || [];
-  const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url) && !societeExclue(profil, o) && !stageEnTrop(profil, o));
+  const anciennes = ((alertes.offres || []) as Offre[]).filter((o) => !vusL.includes(o.url) && !societeExclue(profil, o) && !stageEnTrop(profil, o) && !(o.auto && horsInformatique(profil, o)));
   const doc = { ...alertes, date: new Date().toISOString().slice(0, 10), offres: garder.concat(anciennes).slice(0, 40), vus: vusL.slice(-400), auto: { le: new Date().toISOString(), trouvees: garder.length, source: SOURCES_TXT } };
   await setDoc(owner, "alertes/jour", "alertes", doc);
   return { owner, trouvees: garder.length, stats };
