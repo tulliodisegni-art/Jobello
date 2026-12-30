@@ -8,6 +8,7 @@ import { texteProfil, cvDeBase } from "./chercheur.mjs";
 import { today } from "./reponses.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
 import { agentArrete } from "./arret.mjs";
+import { contactsPour } from "./contact.mjs";
 
 const FORT = process.env.IA_FORT || "claude-sonnet-5-5";
 const RAPIDE = process.env.IA_RAPIDE || "claude-haiku-5-5";
@@ -118,6 +119,7 @@ export async function iaTous(sb, cp, client = new Anthropic()) {
     const { data: actif } = await cp.rpc("abonne_actif", { p_owner: a.owner });
     if (!actif) continue;
     try { const r = await iaPour(sb, cp, a.owner, client); if (r.faites) out.push({ owner: a.owner.slice(0, 8), ...r }); } catch (e) { console.error("ia", a.owner.slice(0, 8), e.message); }
+    try { const r = await contactsPour(sb, cp, a.owner, client); if (r.faites) out.push({ owner: a.owner.slice(0, 8), contacts: r.faites, coutUsd: r.coutUsd }); } catch (e) { console.error("contact", a.owner.slice(0, 8), e.message); }
   }
   return out;
 }

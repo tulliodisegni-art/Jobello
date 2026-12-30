@@ -27,7 +27,7 @@ const outil = (name, props) => ({ name, description: "Résultat.", input_schema:
 const resultat = (r) => r.content.find((b) => b.type === "tool_use")?.input || null;
 
 /** Les plafonds déjà en place (coachplus.peut_envoyer) : celui de tout Coach+ et celui du pass de la personne. null = base muette. */
-async function sousPlafond(cp, owner, depense) {
+export async function sousPlafond(cp, owner, depense) {
   try {
     const [cfg, tout, moi, budget] = await Promise.all([cp.from("config").select("*").eq("id", 1).maybeSingle(),
       cp.rpc("cout_mois", { p_owner: null }), cp.rpc("cout_mois", { p_owner: owner }), cp.rpc("budget_mois", { p_owner: owner })]);

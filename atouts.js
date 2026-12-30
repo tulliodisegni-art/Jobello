@@ -31,6 +31,7 @@
   .ch-note{margin:0;font-size:.8125rem;color:var(--muted)}
   .rs-who{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)} .rs-who:last-of-type{border-bottom:0}
   .rs-who .rs-t{font-weight:600} .rs-who .rs-s{font-size:.875rem;color:var(--muted);margin:0}
+  .rs-who .ch-note a{color:var(--accent)}
   .rs-who textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.875rem}
   .rs-cnt{font-size:.75rem;color:var(--muted)} .rs-cnt.over{color:var(--t-refused)}
   .bil{display:flex;flex-direction:column;gap:10px}
@@ -326,32 +327,102 @@
       for (const [po, js, en] of essais) { const t = f(po, js, en).replace(/\s+/g, " ").replace(/ \./g, ".").trim(); if (t.length <= MAXI) return t; }
       return f(couper(poste, 30), "", "").replace(/\s+/g, " ").trim();
     };
-    const suite = (role) => `Bonjour,\n\nMerci d'avoir accepté mon invitation. ${fait ? `J'ai postulé ${x.dateEnvoi ? "le " + fmt(x.dateEnvoi, { day: "numeric", month: "long" }) + " " : ""}au poste ${dePoste(poste)}` : `Je prépare ma candidature au poste ${dePoste(poste)}`} chez ${ent}. ${jeSuis}\n\n${role === "rh"
+    // premier = un message à quelqu'un qui n'a rien accepté de moi (contact trouvé par le serveur)
+    const suite = (role, premier, mention = "") => `Bonjour,\n\n${premier ? "" : "Merci d'avoir accepté mon invitation. "}${fait ? `J'ai postulé ${x.dateEnvoi ? "le " + fmt(x.dateEnvoi, { day: "numeric", month: "long" }) + " " : ""}au poste ${dePoste(poste)}` : `Je prépare ma candidature au poste ${dePoste(poste)}`} chez ${ent}. ${mention ? mention + " " : ""}${jeSuis}\n\n${role === "rh"
       ? "Pourriez-vous me dire où en est ce recrutement et à qui transmettre mon dossier ? Je vous envoie volontiers mon CV ici."
       : role === "manager" ? "Les projets de votre équipe m'intéressent vraiment. Auriez-vous un quart d'heure, au téléphone ou en visio, pour m'en dire un peu plus ? Ce serait précieux pour moi."
         : "Comme vous faites ce métier chez eux, j'aimerais beaucoup avoir votre regard : comment se passent le travail et l'équipe au quotidien ? Dix minutes d'échange m'aideraient beaucoup."}\n\nBonne journée,\n${m.nom || ""}`.trim();
     return {
       rh: { t: "Le recruteur ou la personne RH", s: "Elle peut te dire où en est le recrutement et sortir ton dossier du lot.",
         q: `"${ent}" talent acquisition OR recrutement OR recruteur OR RH`,
-        inv: inv((po, js) => `Bonjour, ${fait ? "j'ai postulé" : "je postule"} à votre offre ${dePoste(po)}. ${js} J'aimerais beaucoup échanger avec vous à son sujet. Merci, ${sig}`), suite: suite("rh"), type: "Recruteur / RH" },
+        inv: inv((po, js) => `Bonjour, ${fait ? "j'ai postulé" : "je postule"} à votre offre ${dePoste(po)}. ${js} J'aimerais beaucoup échanger avec vous à son sujet. Merci, ${sig}`), suite: suite("rh"), premier: (mention) => suite("rh", true, mention), type: "Recruteur / RH" },
       manager: { t: "Ton futur responsable", s: "C'est souvent lui qui décide : un échange avec lui vaut plus qu'une lettre.",
         q: `"${ent}" responsable ${metierDe(x.poste || x.titre)}`,
-        inv: inv((po, js, en) => `Bonjour, ${fait ? "j'ai postulé" : "je postule"} au poste ${dePoste(po)}${en ? " chez " + en : " dans votre équipe"}. ${js} Vos projets m'intéressent vraiment : pourrions-nous en parler ? ${sig}`), suite: suite("manager"), type: "Manager" },
+        inv: inv((po, js, en) => `Bonjour, ${fait ? "j'ai postulé" : "je postule"} au poste ${dePoste(po)}${en ? " chez " + en : " dans votre équipe"}. ${js} Vos projets m'intéressent vraiment : pourrions-nous en parler ? ${sig}`), suite: suite("manager"), premier: (mention) => suite("manager", true, mention), type: "Manager" },
       pair: { t: "Quelqu'un qui fait ce métier chez eux", s: "Les collègues répondent le plus volontiers et peuvent te recommander en interne (cooptation).",
         q: `"${ent}" ${posteCourt(x.poste || x.titre).split(/\s+/).slice(0, 3).join(" ")}`,
         inv: inv((po, js, en) => `Bonjour, je m'intéresse au poste ${dePoste(po)}${en ? " chez " + en : ""}. ${js} Accepteriez-vous de me dire en deux mots comment ça se passe chez vous ? Merci, ${sig}`), suite: suite("pair"), type: "Ingénieur / collègue" },
     };
+  }
+  /* Le contact trouvé par le serveur (candidature.contactTrouve, agents-serveur/src/contact.mjs), avec sa preuve.
+     Nom, fonction et adresse de la page viennent du web : toujours échappés. */
+  const OPPOSITION = "https://tulliodisegni-art.github.io/Jobello/opposition.html";
+  const brouillons = new Map(); // message retouché, gardé quand la fiche se redessine
+  const age = (le) => Date.now() - Date.parse(le || 0);
+  const candDe = (id) => state.cands.find((c) => c.id === id);
+  const domaine = (u) => { try { return new URL(safeUrl(u)).hostname.replace(/^www\./, ""); } catch (e) { return "une page publique"; } };
+  const jourDe = (le) => fmt(String(le || "").slice(0, 10), { day: "numeric", month: "long" });
+  const trouveRecent = (c) => c && c.contactTrouve && c.contactTrouve.nom && age(c.contactTrouve.le) < 30 * 864e5 ? c.contactTrouve : null;
+  const genre = (t) => !/recrut|talent|\brh\b|\bdrh\b|\bhr\b|ressources humaines|people|acquisition/i.test(t.fonction || "") && /responsable|manager|chef|directeur|directrice|director|head|lead|g[ée]rant|pr[ée]sident|fondat|\bceo\b|\bcto\b/i.test(t.fonction || "") ? "manager" : "rh";
+  function messageContact(x, t) {
+    const page = t.source === "page";
+    const m = messages(x)[genre(t)].premier(page ? "" : "Votre nom est indiqué dans l'annonce.");
+    return page ? `${m}\n\nJ'ai trouvé votre nom sur ${domaine(t.url)} avec l'appli Jobolino. Pour ne plus y être proposé : ${OPPOSITION}` : m;
+  }
+  function contactHTML(x) {
+    const c = x.id && x.statut && candDe(x.id);
+    if (!c || iaTache() !== "trig_coachplus") return "";
+    const bloc = (h, cls) => `<div class="rs-who ct-bloc${cls ? " " + cls : ""}" data-ct-id="${esc(c.id)}">${h}</div>`;
+    const bouton = (label) => `<div class="row"><button type="button" class="primary" data-ct="chercher">${label}</button></div>`;
+    const d = iaDemande(c.id, "contact");
+    if (d) return bloc(`<p class="ch-note">Je cherche. Ça s'affiche ici tout seul.</p>${age(d.demandeLe) > 36e5 ? `<p class="ch-note">C'est plus long que prévu.</p><div class="row"><button type="button" class="small" data-ct="chercher">Réessayer</button></div>` : ""}`, "ct-wait");
+    const t = trouveRecent(c);
+    if (t) {
+      const msg = brouillons.get(c.id + t.nom) ?? messageContact(c, t);
+      return bloc(`<span class="rs-t">${esc(t.nom)}</span>${t.fonction ? `<p class="rs-s">${esc(t.fonction)}</p>` : ""}
+        <p class="ch-note">${t.source === "page" ? `<a href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener">Vu sur ${esc(domaine(t.url))}</a>` : "Nommée dans l'annonce"}${t.pageLe ? ` · page du ${esc(fmt(t.pageLe, { day: "numeric", month: "long", year: "numeric" }))}` : ""} · trouvé le ${esc(jourDe(t.le))}</p>
+        ${t.mail ? `<p class="ch-note" style="overflow-wrap:anywhere">${t.mailDe === "societe" ? "Adresse de recrutement de la société" : "E-mail publié sur cette page"} : <b>${esc(t.mail)}</b></p>` : ""}
+        <p class="ch-note">Trouvé par une IA : vérifie que cette personne est toujours en poste avant d'écrire.</p>
+        <textarea class="ct-msg" id="ct-msg" rows="9">${esc(msg)}</textarea>
+        <div class="row">${copyBtn("ct-msg")}</div>
+        <div class="row"><button type="button" class="primary" data-ct="garder">Garder ce contact</button><button type="button" class="ghost" data-ct="refuser">Ce n'est pas la bonne personne</button></div>`);
+    }
+    const cherche = c.contactCherche || {};
+    const rate = (state.ia?.liste || []).filter((e) => e.cand === c.id && e.type === "contact").pop();
+    if (rate && rate.statut === "erreur" && age(rate.faitLe) < 3 * 864e5 && !(cherche.le > rate.faitLe))
+      return bloc(`<p class="ch-note">La recherche n'a pas abouti : ${esc(rate.raison || "problème passager")}.</p>${bouton("Réessayer")}`);
+    if (cherche.le && age(cherche.le) < 7 * 864e5)
+      return cherche.trouve ? "" : bloc(`<p class="ch-note">Je n'ai trouvé personne de sûr. Cherche plutôt sur LinkedIn avec les boutons ci-dessous.</p>`);
+    return bloc(`${bouton("Trouver la bonne personne")}<p class="ch-note">Jobolino cherche dans l'annonce et sur des pages publiques (pas LinkedIn) une personne à qui écrire. Sans preuve, il ne propose personne.</p>`);
+  }
+  async function actionContact(b) {
+    const id = b.closest("[data-ct-id]")?.dataset.ctId, c = id && candDe(id), quoi = b.dataset.ct;
+    if (!c || b.disabled) return;
+    if (quoi === "garder") {
+      const t = trouveRecent(c); if (!t) return redessinerFiche();
+      const r = messages(c)[genre(t)], mail = t.mail && t.mailDe === "personne" ? t.mail : "";
+      const message = document.getElementById("ct-msg")?.value || messageContact(c, t);
+      const notes = [`Pour ${c.statut !== "a_envoyer" ? "ma candidature" : "l'offre"} « ${posteCourt(c.poste)} ».`,
+        t.source === "page" ? `Contact trouvé sur ${safeUrl(t.url)} le ${jourDe(t.le)}.` : "Contact : personne nommée dans l'annonce.",
+        t.mail && t.mailDe === "societe" ? `Adresse de recrutement de la société : ${t.mail}` : ""].filter(Boolean).join("\n");
+      closeSheet();
+      // l'adresse reste dans la fiche contact : jamais dans la candidature, que les relances automatiques lisent
+      return openContact(null, { nom: t.nom, entreprise: societe(c), type: genre(t) === "manager" ? "Manager / responsable d'équipe" : "Recruteur / RH", role: t.fonction || "",
+        email: mail, canal: mail ? "E-mail" : "LinkedIn", etape: "a_contacter", inviteTexte: r.inv, messageTexte: message, notes, _forCand: c.id, _trouve: true });
+    }
+    b.disabled = true;
+    try {
+      if (quoi === "refuser") {
+        if (await majContactCand(c.id, {}, true)) toast("D'accord, je l'oublie");
+      } else {
+        if (window.jobelloIA && !window.jobelloIA.ok() && !(await window.jobelloIA.demander())) return toast("Rien n'a été envoyé à Claude.");
+        // une proposition périmée ferait croire au serveur qu'il a déjà répondu
+        if (c.contactTrouve && !(await majContactCand(c.id, {}))) return;
+        if (!(await demanderIA("contact", c))) return;
+      }
+      redessinerFiche();
+    } finally { b.disabled = false; }
   }
   let cible = null; // l'offre ou la candidature dont on cherche les contacts
   function reseauHTML(x) {
     cible = x;
     const M = messages(x), ent = societe(x), deja = contactsOf(x.entreprise).concat(x.groupe ? contactsOf(x.groupe) : []).filter((p) => !archivedC(p));
     const n = sentToday();
-    return (deja.length ? `<p class="ch-note">Déjà dans tes contacts chez ${esc(ent)} : ${deja.slice(0, 3).map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom || "Contact")}</button>`).join(" ")}</p>` : "")
+    return contactHTML(x) + (deja.length ? `<p class="ch-note">Déjà dans tes contacts chez ${esc(ent)} : ${deja.slice(0, 3).map((p) => `<button type="button" class="small" data-contact="${esc(p.id)}">${esc(p.nom || "Contact")}</button>`).join(" ")}</p>` : "")
       + Object.entries(M).map(([k, r]) => `<div class="rs-who"><span class="rs-t">${esc(r.t)}</span><p class="rs-s">${esc(r.s)}</p>
         <textarea class="rs-ta" id="rs-${k}" rows="3" data-max="${MAXI}">${esc(r.inv)}</textarea><span class="rs-cnt">${r.inv.length} / ${MAXI} caractères</span>
         <div class="row">${copyBtn("rs-" + k, "Copier l'invitation")}<a class="btn small primary" href="${esc(liPeople(r.q))}" target="_blank" rel="noopener">Chercher sur LinkedIn</a><button type="button" class="small" data-rs-found="${k}">J'ai trouvé la personne</button></div></div>`).join("")
-      + `<p class="ch-note">Choisis la personne et touche « J'ai trouvé la personne » : Jobolino cherche aussi son adresse e-mail (plus simple qu'un message LinkedIn) et le mail de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
+      + `<p class="ch-note">Choisis la personne et touche « J'ai trouvé la personne » : le mail de suite est prêt dans sa fiche contact. Aujourd'hui : ${n} / ${LI_LIMIT} messages envoyés${n >= LI_LIMIT ? ", garde la suite pour demain" : ""}.</p>`;
   }
   function trouve(k) {
     const x = cible; if (!x) return;
@@ -393,14 +464,17 @@
   };
 
   document.addEventListener("click", (e) => {
-    const b = e.target.closest && e.target.closest("[data-chances],[data-rs-found],[data-ch-why]"); if (!b) return;
+    const b = e.target.closest && e.target.closest("[data-chances],[data-rs-found],[data-ch-why],[data-ct]"); if (!b) return;
     e.preventDefault(); e.stopPropagation();
     if (b.dataset.chWhy) { const f = document.getElementById("sec-chances"); if (f) { for (let d = f; d; d = d.parentElement && d.parentElement.closest("details")) d.open = true; f.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
     if (b.dataset.chances != null) return ouvrirOffre(b.dataset.chances);
     if (b.dataset.rsFound) return trouve(b.dataset.rsFound);
+    if (b.dataset.ct) return actionContact(b);
   }, true);
   document.addEventListener("input", (e) => {
-    const t = e.target; if (!t.classList || !t.classList.contains("rs-ta")) return;
+    const t = e.target;
+    if (t.id === "ct-msg") { const c = candDe(t.closest("[data-ct-id]")?.dataset.ctId); if (c?.contactTrouve) brouillons.set(c.id + c.contactTrouve.nom, t.value); return; }
+    if (!t.classList || !t.classList.contains("rs-ta")) return;
     const c = t.nextElementSibling, max = +t.dataset.max || MAXI; if (!c) return;
     c.textContent = `${t.value.length} / ${max} caractères${t.value.length > max ? " : trop long pour une invitation" : ""}`; c.classList.toggle("over", t.value.length > max);
   });
