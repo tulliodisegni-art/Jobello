@@ -933,7 +933,7 @@ ${texte}`, { cache: false });
     viSlides = slides3(cl); viStep = 0;
     viEl = document.createElement("div"); viEl.className = "overlay fi-ov"; document.body.appendChild(viEl); lockScroll(); viDraw();
     viEl.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-vi]"); if (!b) return;
+      const b = e.target.closest("[data-vi]"); if (!b || !viEl) return; // double appui : déjà fermée
       const v = b.dataset.vi;
       if (v === "mails") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); window.jobelloGuideMails && window.jobelloGuideMails(); return; }
       if (v === "fin" || v === "go") { viEl.remove(); viEl = null; unlockScroll(); ls.set("visite.vue", todayISO()); const suite = () => ordiAuto() || guideClaude(); setTimeout(() => { if (!(window.jobelloEtapeAlertes && window.jobelloEtapeAlertes(suite))) suite(); }, 400); if (v === "go") location.hash = "#plateformes"; return; }
@@ -987,7 +987,7 @@ ${texte}`, { cache: false });
       ordiDraw(); }
   }
   async function ordiClic(e) {
-    const b = e.target.closest("[data-ordi]"); if (!b) return;
+    const b = e.target.closest("[data-ordi]"); if (!b || !ordiEl) return; // double appui : déjà fermée
     const a = b.dataset.ordi, url = ordiLien?.url || "";
     const texte = `Mon lien pour installer Jobolino sur mon ordinateur : ouvre-le dans Chrome, connecte-toi avec le même compte, puis clique sur « Installer » au bout de la barre d'adresse.\n\n${url}`;
     if (a === "fermer") { ordiEl.remove(); ordiEl = null; unlockScroll(); return; }

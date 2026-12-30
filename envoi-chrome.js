@@ -133,7 +133,7 @@
       ${L.map(ligne).join("")}</div>`;
   }
   async function evClic(e) {
-    const b = e.target.closest("[data-ev]"); if (!b) return;
+    const b = e.target.closest("[data-ev]"); if (!b || !evEl) return; // double appui : déjà fermée
     const a = b.dataset.ev, box = b.closest("[data-ev-id]"), c = box && state.cands.find((x) => x.id === box.dataset.evId);
     if (a === "fermer") { evEl.remove(); evEl = null; try { history.replaceState(null, "", location.pathname + location.hash); } catch {} return; }
     if (!c) return;
