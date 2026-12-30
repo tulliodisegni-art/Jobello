@@ -110,13 +110,13 @@
   let F = null, step = 0, cvFile = null, cvText = "", busy = false, found = "", scan = false;
   function depart() {
     const p = state.profil || {}, f = p.fiche || {}, c = p.conditions || {};
-    const comp = (p.competencesDetail || []).filter((x) => x && x.nom && x.niveau !== 0); // jamais une compétence notée « jamais fait »
+    const comp = (p.competencesDetail || []).filter((x) => x && x.nom && x.niveau !== 0 && x.niveau !== 1); // jamais une compétence notée « jamais fait » ou « notions » ; sans note, on la garde
     const brouillon = ls.get("fiche.brouillon", null);
     const base = {
       nom: p.nom || "", email: p.email || "", telephone: p.telephone || "", linkedin: p.linkedin || "", ville: f.ville || p.mobilite || "", villeRecherche: f.villeRecherche || "",
       titre: p.titre || "", postes: [...(p.postes || [])], experience: f.experience || "", etudes: f.etudes || "", secteurs: [...(f.secteurs || [])],
-      competences: f.competences ? [...f.competences] : comp.filter((x) => x.niveau >= 2 && (METHODE.test(normTxt(x.nom)) || !/logiciel|cao|outil|langue/i.test(x.categorie || ""))).map((x) => x.nom).slice(0, 40),
-      logiciels: f.logiciels ? [...f.logiciels] : comp.filter((x) => x.niveau >= 2 && !METHODE.test(normTxt(x.nom)) && /logiciel|cao|outil/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 30),
+      competences: f.competences ? [...f.competences] : comp.filter((x) => (METHODE.test(normTxt(x.nom)) || !/logiciel|cao|outil|langue/i.test(x.categorie || ""))).map((x) => x.nom).slice(0, 40),
+      logiciels: f.logiciels ? [...f.logiciels] : comp.filter((x) => !METHODE.test(normTxt(x.nom)) && /logiciel|cao|outil/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 30),
       langues: [...(f.langues || [])], contrats: [...(f.contrats || ["CDI"])], typeEntreprise: p.prestataires === "non" ? "jamais" : p.prestataires === "oui" && f.typeEntreprise === "jamais" ? "direct" : f.typeEntreprise || "direct", teletravail: f.teletravail || "",
       adresse: p.adresse || "", codePostal: p.codePostal || "", comptes: Object.keys(p.comptes || {}), sites: [...(f.sitesCarriere || [])], claude: f.claude || "",
       jobs: (f.jobs || []).map((j) => ({ ...j })), trajetMax: c.trajetMax || "", permis: f.permis || "", voiture: typeof f.voiture === "boolean" ? f.voiture : undefined, deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "", tempsPartielPct: f.tempsPartielPct || "", jamaisContacter: [].concat(f.jamaisContacter || []).join("\n"), tempsPartiel: f.tempsPartiel === true, interruption: f.interruption || "",
