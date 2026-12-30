@@ -10,14 +10,14 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, pasSurAnnonces, boutonEnvoi } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
 import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
 import { lireArret, lireProfil, lireEnvoi, travailCoupe } from "./arret.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { RAISON_DEJA } from "./doublon.mjs";
-import { dejaPostule, preuveEnvoi, RAISON_SANS_PREUVE } from "./preuve.mjs";
+import { dejaPostule, preuveEnvoi, confirmationApresClic, phraseArret, ficheArret, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { consignesPerso } from "./chercheur.mjs";
 import { lienSansPartenaire, pagesConnues } from "./site-employeur.mjs";
 
@@ -81,22 +81,27 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
 
   /** Fin : la fiche, l'écran « En direct » et le coût (coachplus.envois), comme le serveur. */
   async function finir(s, resultat, action, raison, { page } = {}) {
+    // clic d'envoi puis confirmation vue : c'est parti, quoi qu'il arrive ensuite
+    if (resultat !== "envoyee" && action !== "doublon" && s.suivi.confirme) [resultat, action, raison] = ["envoyee", "aucune", "La page confirme l'envoi."];
     sessions.delete(s.id);
     const maintenant = new Date().toISOString(), d = today(), ok = resultat === "envoyee", ou = page || s.page || s.lien;
     let patch, histo = "";
     // annulée : une fiche que la personne a déjà mise en pause ou close reste telle quelle ; encore « en cours » (agent arrêté,
     // accord retiré) : elle passe en pause, comme pour le serveur
+    let etat = ok ? "parti" : s.suivi.clicEnvoi || s.suivi.sansPreuve ? "pas_sur" : "pas_parti";
     if (resultat === "annulee") patch = s.encoreEnCours ? misEnPause(maintenant, "valide") : {};
-    else if (resultat === "attente") patch = { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: maintenant, par: "" } };
+    else if (resultat === "attente") patch = { envoi: { statut: "bloquee", action: "navigateur", raison: phraseArret("Ce site refuse notre serveur.", s.suivi, etat), fin: maintenant, par: "" } };
     else if (ok) {
       patch = { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+ (" + s.ou + ")", par: "" } };
       histo = "Candidature envoyée par ton agent Coach+ depuis " + s.ou;
     } else {
-      if (s.risque && ["site", "toi"].includes(action)) { action = "site"; raison = "À vérifier par toi : l'agent a cliqué, ta candidature est peut-être déjà partie. " + raison; }
+      if (s.risque && ["site", "toi"].includes(action)) { etat = "pas_sur"; action = "site"; raison = "À vérifier par toi : l'agent a cliqué, ta candidature est peut-être déjà partie. " + raison; }
+      raison = phraseArret(raison, s.suivi, etat);
       const parToi = action === "toi";
       patch = { envoi: { statut: "bloquee", fin: maintenant, action: { connexion: "connexion", compte: "compte" }[action] || "main", parToi, raison, page: ou, reprise: parToi ? "" : ou, par: "" } };
       histo = parToi ? "À envoyer par toi : " + raison : "Ton agent Coach+ s'est arrêté : " + raison;
     }
+    if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
     const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
@@ -120,7 +125,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (job.owner !== owner) throw new Error("prendre_chrome : propriétaire inattendu");
     const { envoi_id, path, data: c } = job, candId = path.split("/")[1];
     const dir = directeur(sb, owner, candId, c);
-    const s = { tel, ou: tel ? "ton téléphone" : "ton Chrome", id: envoi_id, owner, path, candId, c, dir, debut: Date.now(), vu: Date.now(), etapes: 0, parModele: {}, fait: [], attente: [], modele: MODELE_RAPIDE, monte: MODELE_RAPIDE === MODELE, echecs: 0, vides: 0, rempli: false, risque: false, refusConfirmation: 0, enCours: false, lien: "", page: "" };
+    const s = { suivi: {}, tel, ou: tel ? "ton téléphone" : "ton Chrome", id: envoi_id, owner, path, candId, c, dir, debut: Date.now(), vu: Date.now(), etapes: 0, parModele: {}, fait: [], attente: [], modele: MODELE_RAPIDE, monte: MODELE_RAPIDE === MODELE, echecs: 0, vides: 0, rempli: false, risque: false, refusConfirmation: 0, enCours: false, lien: "", page: "" };
     const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
     if (!controle) return { rien: true };
     const arreter = async (action, raison, page) => { await finir(s, "bloquee", action, raison, { page }); return { rien: true }; };
@@ -148,6 +153,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
       const r = texte(resultats?.[i] ?? "pas faite", 200);
       const resume = a.nom === "remplir" ? `${a.entree.ref} = « ${String(a.entree.texte).slice(0, 60)} »` : JSON.stringify({ ...a.entree, journal: undefined, etape: undefined });
       s.fait.push(`- ${a.nom} ${resume} → ${r}`);
+      if (!/^(ÉCHEC|REFUS|pas faite)/.test(r)) noterFait(s.suivi, a.nom, a.entree, a.element);
       if (/^ÉCHEC/.test(r) && ++s.echecs >= 2) monter(s, "Plusieurs actions ont échoué");
     });
     s.attente = [];
@@ -193,7 +199,9 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (champs.code) return finir(s, "bloquee", "connexion", "Le site demande un code reçu par e-mail ou SMS : à toi de finir.");
     if (Date.now() - s.debut > MAX_MINUTES * 60e3) return finir(s, "bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
 
-    const vu = page.cadres.map((c) => c.titres.join(" ") + " " + c.texte).join(" ");
+    const vu = page.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n");
+    s.vu_texte = vu;
+    if (s.suivi.clicEnvoi && confirmationApresClic(page.url, vu, s.suivi.avant)) s.suivi.confirme = true;
     for (let essai = 0; essai < 3; essai++) {
       if (s.etapes >= MAX_ETAPES + (s.monte ? 10 : 0)) return finir(s, "bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
       s.etapes++;
@@ -217,7 +225,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           if (x.action === "doublon" && x.resultat === "bloquee" || dejaPostule(page.url, vu)) return finir(s, "bloquee", "doublon", RAISON_DEJA);
           if (x.resultat === "envoyee") {
             // « envoyée » seulement si un clic a pu envoyer ET que la page le confirme
-            if (s.risque && preuveEnvoi(page.url, vu)) return finir(s, "envoyee", "aucune", x.raison);
+            if (s.risque && (preuveEnvoi(page.url, vu) || s.suivi.confirme)) return finir(s, "envoyee", "aucune", x.raison);
+            s.suivi.sansPreuve = true;
             if (++s.refusConfirmation >= 2) return finir(s, "bloquee", "site", RAISON_SANS_PREUVE);
             s.fait.push("(la page ne confirme pas l'envoi : relis-la, ne termine « envoyee » que sur un message de confirmation)");
             return { actions: [] };
@@ -233,15 +242,16 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           if (!(await noterClicEnvoi(sb, s.owner, s.path, s.id).catch(() => false))) return finir(s, "bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
           s.risque = true;
         }
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { s.suivi.clicEnvoi = true; s.suivi.avant = vu; }
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
-        actions.push({ nom: a.name, entree });
+        actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });
         if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
       }
       if (recommencer) continue;
       s.attente = actions;
       const fichiers = {};
       for (const a of actions) if (a.nom === "joindre") { const f = s.fichiers[a.entree.fichier]; fichiers[a.entree.fichier] = { nom: f.nom, base64: f.buffer.toString("base64") }; }
-      return { actions, fichiers };
+      return { actions: actions.map(({ element: _e, ...x }) => x), fichiers };
     }
     return { actions: [] };
   }

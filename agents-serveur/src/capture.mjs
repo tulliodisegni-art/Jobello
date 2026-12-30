@@ -111,6 +111,8 @@ export function creerCapture({ sb, owner, envoiId, dir }) {
       } catch (e) { console.error(`[${envoiId}] capture :`, e?.message || e); } // une image ratée n'arrête jamais une candidature
     },
     effacer() { fini = true; return suite(() => retirer()); },
+    /** Gardée pour vérifier un envoi « pas sûr » : son chemin, ou "" si aucune image. */
+    garder() { fini = true; return chaine.then(() => (derniere ? chemin : "")); },
   };
 }
 

@@ -19,6 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
+import { phraseArret, ficheArret } from "./preuve.mjs";
 import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
 import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur } from "./chrome.mjs";
@@ -107,6 +108,7 @@ async function traiterUne() {
   const dir = directeur(sb, owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res, capture = null;
+  const etatAgent = {}; // clic d'envoi, réponses données, fichiers joints (preuve.mjs)
   const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
   if (!controle) { dernierTravail = Date.now(); return true; }
   const { demo, reglages } = controle;
@@ -124,9 +126,10 @@ async function traiterUne() {
     capture = creerCapture({ sb, owner, envoiId: envoi_id, dir });
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
     const main = async ({ action, raison, page }) => {
-      const r = await ouvrirMain({ owner, action, raison, page, prevenir: async (m) => {
+      const dit = phraseArret(raison, etatAgent, etatAgent.clicEnvoi ? "pas_sur" : "pas_parti");
+      const r = await ouvrirMain({ owner, action, raison: dit, page, prevenir: async (m) => {
         await dir.main({ ...m, serveur: ADRESSE });
-        await notifier(owner, candId, c, raison);
+        await notifier(owner, candId, c, dit);
       } });
       await dir.main(null);
       if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
@@ -141,16 +144,22 @@ async function traiterUne() {
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
-    res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true };
-  } finally { try { await nav?.browser.close(); } catch {} await capture?.effacer(); } // l'image de la page part avec la candidature
+    res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi ? "pas_sur" : "pas_parti" };
+  } finally { try { await nav?.browser.close(); } catch {} }
+  // « pas sûr » : la dernière image reste (22 h au plus, purge de la base) pour vérifier ; sinon elle part avec la candidature
+  const image = res?.etat === "pas_sur" ? await capture?.garder() : "";
+  if (!image) await capture?.effacer();
 
   const maintenant = new Date().toISOString(), d = today();
   const ok = res.resultat === "envoyee";
+  const etat = ok ? "parti" : res.etat || "pas_parti";
+  const arretFiche = { ...ficheArret(etatAgent, etat, res.extrait), capture: image || "" };
+  if (!ok && res.action !== "exclue" && res.resultat !== "annulee") res.raison = phraseArret(res.raison, etatAgent, etat);
   if (demo) {
     // l'écran montre le parcours complet (comme une vraie candidature), et dit partout que rien n'est parti
     const patch = { statut: "envoyee", dateEnvoi: d, envoi: { statut: "envoyee", fin: maintenant, via: "Démonstration (rien n'est parti)", demo: true } };
@@ -164,14 +173,14 @@ async function traiterUne() {
     const { data: f } = await lireEnvoi(sb, owner, path);   // pause mise sur la fiche pendant le travail : l'envoi passe en pause
     const dec = decisionBloque(f?.decision) ? f.decision : "", close = plusAEnvoyer(f);
     // un envoi déjà noté « envoyée » ou en pause par la personne reste tel quel
-    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: (dec || close) && f.statut === "en_cours" ? misEnPause(maintenant, "valide") : {}, p_histo: [{ date: d, texte: close ? "Ton agent Coach+ s'est arrêté : cette candidature n'est plus « à envoyer »" : dec ? texteDecision(dec) : "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
+    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: (dec || close) && f.statut === "en_cours" ? { envoi: { ...misEnPause(maintenant, "valide").envoi, ...arretFiche } } : etatAgent.clicEnvoi ? { envoi: arretFiche } : {}, p_histo: [{ date: d, texte: close ? "Ton agent Coach+ s'est arrêté : cette candidature n'est plus « à envoyer »" : dec ? texteDecision(dec) : "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
     if (e4) console.error(`[${envoi_id}] finir (annulée) :`, e4.message);
     await dir.fin(); dernierTravail = Date.now();
     console.log(`[${envoi_id}] annulée par la personne`);
     return true;
   }
   const ACTION = { compte: "compte", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
-  const parToi = res.action === "toi";   // « à envoyer par toi » : dossier prêt, lien de l'offre d'origine
+  const parToi = res.action === "toi" && etat !== "pas_sur";   // « à envoyer par toi » : dossier prêt, lien de l'offre d'origine
   const patch = !ok && res.action === "exclue"
     ? { envoi: { statut: "pause", pauseLe: maintenant, annuleLe: maintenant, avant: "valide", exclue: true, raison: res.raison } }
     : ok
@@ -182,9 +191,11 @@ async function traiterUne() {
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
   if (patch.envoi && !parToi) patch.envoi.parToi = false;
+  // coachplus.finir fusionne l'envoi : tout est réécrit à chaque fin, rien ne reste d'un essai précédent
+  Object.assign(patch.envoi, arretFiche);
   // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
   const auNavigateur = !ok && reglages.profil.coachplus?.chrome !== false && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
-  if (auNavigateur) patch.envoi = { ...auNavigateur, fin: maintenant, page: res.page, reprise: res.page };
+  if (auNavigateur) patch.envoi = { ...auNavigateur, raison: phraseArret(auNavigateur.raison, etatAgent, "pas_parti"), ...arretFiche, fin: maintenant, page: res.page, reprise: res.page };
   const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
   if (res.employeur) {
     Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });
