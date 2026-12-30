@@ -28,17 +28,25 @@
   // ce que vivront les clients (plus de page Claude « Exécuter maintenant »). Interrupteur dans sa carte « vue propriétaire »
   // (profil/main.coachplusMoi) ; la base doit aussi avoir sa ligne dans coachplus.abonnes (écrite côté serveur).
   window.jobelloCoachPlusMoi = () => owner() && !!(typeof state !== "undefined" && state && state.profil && state.profil.coachplusMoi && state.profil.coachplusMoi.actif);
-  window.jobelloCoachPlus = () => (etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) ? etat : null);
+  /* 30/12/2026 : le site (base Jobello) n'a pas les fonctions Coach+, elles sont dans la base de l'appli (Jobolino). Le compte de
+     Tullio est recopié entre les deux chaque minute (supabase/synchro-tullio.sql) : une candidature confiée ici, marquée
+     « coachplus », est prise par le serveur. Le site ne demande donc pas l'état à une base qui ne le connaît pas. C'est le
+     serveur qui vérifie l'abonnement et les plafonds (coachplus.peut_envoyer) : ici on ne fait que confier. */
+  const RECOPIE = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2"; // le seul compte recopié (synchro.appliquer)
+  const surSite = () => !window.JB_NATIVE && !window.JOBELLO_STORE_CONFIG;
+  window.jobelloCoachPlusMiroir = () => { const s = supa(); return surSite() && !!(s && s.user && s.user.id === RECOPIE) && window.jobelloCoachPlusMoi(); };
+  const MIROIR = { actif: true, miroir: true };
+  window.jobelloCoachPlus = () => (window.jobelloCoachPlusMiroir() ? MIROIR : etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) ? etat : null);
   // pass lu et terminé (pas « pas encore lu ») : l'agent du serveur n'envoie plus rien
   window.jobelloCoachPlusFini = () => !!(etat && !etat.actif && !owner());
   window.jobelloCoachPlusEu = () => !!(etat && (etat.jusqu_au || etat.passes)); // a déjà eu un pass ou un abonnement
 
   // Fin du pass, pour les notifications (notifs.js) : undefined tant que la base n'a pas répondu, null s'il n'y a rien à prévoir
   // (un pass déjà fini compte encore : son rappel « est terminé » part le lendemain matin)
-  window.jobelloCoachPlusFin = () => (!etat ? undefined : owner() || !etat.jusqu_au || !(etat.actif || etat.palier) ? null : { le: etat.jusqu_au, palier: etat.palier, ouvert: !!etat.ouvert });
+  window.jobelloCoachPlusFin = () => (window.jobelloCoachPlusMiroir() ? null : !etat ? undefined : owner() || !etat.jusqu_au || !(etat.actif || etat.palier) ? null : { le: etat.jusqu_au, palier: etat.palier, ouvert: !!etat.ouvert });
 
   async function lireEtat() {
-    const s = supa(); if (!s || !s.sb) return;
+    const s = supa(); if (!s || !s.sb || window.jobelloCoachPlusMiroir()) return;
     try { const { data, error } = await s.sb.rpc("coachplus_etat"); if (error || !data) { clearTimeout(lireEtat.t); if ((lireEtat.n = (lireEtat.n || 0) + 1) <= 5) lireEtat.t = setTimeout(lireEtat, 30e3); } else lireEtat.n = 0; if (!error && data) { const avant = !!(etat && etat.actif); const fin = etat && etat.jusqu_au; etat = data; if (!!etat.actif !== avant || etat.jusqu_au !== fin) { try { render(); } catch {} } } } catch {}
   }
 
@@ -304,6 +312,8 @@
 
   async function ouvrirMain(cid) {
     const d = mains[cid]; if (!d || !d.main) return;
+    // site : la connexion d'ici n'est pas celle de la base de l'appli, le serveur de l'agent la refuserait
+    if (window.jobelloCoachPlusMiroir && window.jobelloCoachPlusMiroir()) return toast("Ouvre l'appli Jobolino sur ton téléphone : c'est là que tu fais cette étape, puis ton agent continue.");
     const m = d.main, base = String(m.serveur || "").replace(/\/$/, "") + "/main/" + m.id;
     if (!/^https:\/\//.test(base) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(base)) return;
     ouverte = m.id; bandeau();
@@ -427,7 +437,7 @@
     if (etat && etat.passes > 0) { try { const { data, error } = await s.sb.rpc("coachplus_retractation"); if (!error && data) retr = data; } catch {} }
     /* Tableau des coûts (24/12/2026, Tullio ne le voyait pas) : on ne le demande qu'une fois la session prête, et on
        redemande après une erreur (session pas encore là, réseau) au lieu d'abandonner jusqu'au prochain lancement. */
-    if (!adminEssaye && owner() && s.user) {
+    if (!adminEssaye && owner() && s.user && !window.jobelloCoachPlusMiroir()) { // sur le site : tableau dans l'appli seulement
       try {
         const { data, error } = await s.sb.rpc("coachplus_admin");
         if (!error && data) { admin = data; adminErr = ""; adminEssaye = true; }
@@ -528,7 +538,7 @@
     if (mailsVisibles() && (owner() || !(etat && etat.actif))) h += `<div class="cp-card"><h3>📩 Tes mails de recruteurs</h3>${resteTransfert()}${boiteMail()}${aideAlertes()}</div>`;
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
     // (aperçu sans achat possible) et ouvrir le tableau des coûts.
-    if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
+    if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : window.jobelloCoachPlusMiroir() ? " Le tableau des coûts est dans l'appli Jobolino." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
     if (p.innerHTML !== h) p.innerHTML = h;
   }
 
@@ -952,8 +962,9 @@
   function moiHtml() {
     if (moi()) {
       const u = (etat && etat.utilises) || 0, r = etat && etat.reste;
-      if (!etat) return `<p style="margin:8px 0 0"><b>Coach+ est choisi pour ton compte.</b> Je vérifie ton inscription côté serveur… En attendant, tes candidatures restent chez tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
-      return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu fais glisser, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes candidatures restent chez tes agents Claude en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+      if (window.jobelloCoachPlusMiroir()) return `<p style="margin:8px 0 0"><b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur : tu fais glisser, Claude écrit CV et lettre, et l'agent s'en occupe une ou deux minutes après. Si un site te demande de te connecter, fais l'étape dans l'appli Jobolino.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+      if (!etat) return `<p style="margin:8px 0 0"><b>Coach+ est choisi pour ton compte.</b> Je vérifie ton inscription côté serveur… En attendant, tes offres sont gardées et partiront dès sa réponse.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+      return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu fais glisser, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes offres sont gardées, rien ne part en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
     }
     return `<p style="margin:8px 0 0">Tes candidatures partent aujourd'hui par tes agents Claude.</p><div class="row" style="margin-top:6px"><button type="button" class="small" data-cpp="moi-on">Tester Coach+ avec mon compte</button></div>`;
   }

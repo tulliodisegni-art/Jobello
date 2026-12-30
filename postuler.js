@@ -94,16 +94,17 @@
   let lien = null; // départ immédiat : état du lien téléphone ↔ ordi (fonction agents_status de la base)
   // 24/12/2026 : le propriétaire passé sur Coach+ (coachplus.js) vit le parcours des clients : rien ne part plus
   // par ses tâches Claude (ni ⚡, ni « Exécuter maintenant », ni départ immédiat par le lien téléphone ↔ ordi)
-  const cpMoi = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi() && window.jobelloCoachPlus && window.jobelloCoachPlus()); } catch { return false; } };
-  const cpMoiEnAttente = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi()) && !cpMoi(); } catch { return false; } };
+  // 30/12/2026 : le choix suffit, sans attendre la réponse du serveur. L'offre est gardée (demandes/gardees), son dossier se
+  // prépare, et coachplus.js la confie dès que Coach+ répond. Jamais de repli vers la file Claude, jamais de swipe refusé.
+  const cpMoi = () => { try { return !!(window.jobelloCoachPlusMoi && window.jobelloCoachPlusMoi()); } catch { return false; } };
   const relie = () => !cpMoi() && !!(lien && lien.relie);
   // Une candidature confiée à l'agent Coach+ porte envoi.agent = "coachplus" : les agents Claude n'y touchent jamais
   const cpCand = (e) => !!(e && e.agent === "coachplus");
-  // Coach+ mis : ⚡ reste là tant que des candidatures d'avant la bascule (ou swipées sur le site) attendent tes agents Claude
+  // Des candidatures attendent tes agents Claude (compte resté sur les agents Claude ; sur Coach+, ⚡ ne s'affiche jamais)
   const claudeAttend = () => { try { return (state.cands || []).some((c) => c.statut === "a_envoyer" && c.envoi && !cpCand(c.envoi) && ["valide", "en_cours"].includes(c.envoi.statut)) || (state.demandes?.liste || []).some((d) => d.auto && ["en_attente", "en_preparation"].includes(d.statut)); } catch { return false; } };
   // … et ⚡ ne s'affiche pas quand seules des candidatures Coach+ attendent (tes agents Claude n'y ont rien à faire)
   const cpAttend = () => { try { return (state.cands || []).some((c) => c.statut === "a_envoyer" && cpCand(c.envoi) && ["valide", "en_cours", "a_valider"].includes(c.envoi.statut)); } catch { return false; } };
-  const lancerMode = () => !!(lien && lien.lancer) && (claudeAttend() || (!cpMoi() && !cpAttend())); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
+  const lancerMode = () => !cpMoi() && !!(lien && lien.lancer) && (claudeAttend() || !cpAttend()); // départ avec le bouton ⚡ (la tâche s'ouvre, « Exécuter maintenant »)
   const occupe = () => lancerMode() && !!lien.enCours; // un passage des agents est en cours
   const cand = (id) => state.cands.find((c) => c.id === id);
   // 24/12/2026 (Tullio) : « Annuler l'envoi » met en pause une offre swipée. Les adresses en pause sont gardées dans
@@ -169,8 +170,6 @@
     const en = n(["the", "and", "with", "you", "your", "we", "our", "of", "to", "for", "will", "experience", "skills", "engineer", "requirements"]), fr = n(["le", "la", "les", "et", "des", "vous", "nous", "avec", "pour", "une", "du", "est", "dans", "ingénieur", "poste"]);
     return en > fr * 1.5 && en >= 4 ? "en" : "fr"; };
   const postuler = (o, lg = "") => queue(async () => {
-    // Coach+ explicitement choisi mais pas confirmé côté serveur : ne jamais mettre le swipe dans la file Claude.
-    if (cpMoiEnAttente()) { toast("Coach+ n’est pas encore confirmé côté serveur. Je ne confie pas cette offre à Claude et rien ne part."); return; }
     const cur = (await relireListe("demandes/dossiers")) || { liste: [] };
     const liste = (cur.liste || []).filter((d) => !(d.url === o.url && d.statut === "erreur"));
     const d = liste.find((x) => x.url === o.url || x.cle === offerKey(o));
@@ -234,8 +233,10 @@
   // sans agents (mode relais sans Coach+) : on « garde » l'offre, Claude prépare le dossier et la personne envoie
   const sansAgents = () => parRelais() && !(window.jobelloCoachPlus && window.jobelloCoachPlus());
   const confiees = (n) => (window.jobelloIA && !window.jobelloIA.ok()) ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : touche « Préparer » sur l'accueil quand tu veux que Claude prépare CV et lettre` : sansAgents() || parRelais() || retenu() ? `${n} offre${n > 1 ? "s" : ""} gardée${n > 1 ? "s" : ""} : Claude prépare CV et lettre${retenu() ? ", rien ne part" : ""}` : `${n} candidature${n > 1 ? "s" : ""} confiée${n > 1 ? "s" : ""} aux agents`;
-  function openDeck() { if (cpMoiEnAttente()) return toast("Coach+ attend encore la confirmation du serveur : aucun swipe n'est enregistré. Réessaie après confirmation.");
+  function openDeck() {
     if (!ready()) return toast("Connecte-toi d'abord");
+    // propriétaire : son profil dit s'il est sur Coach+ ; pas encore lu, le swipe partirait dans la file Claude
+    if (window.jobelloIsOwner && window.jobelloIsOwner() && !state.profilVu) return toast("Ton profil se charge : réessaie dans un instant");
     const list = aDefiler();
     deck = { list, i: 0, hist: [], oui: 0, langue: {}, garde: [], tard: [] };
     let ov = document.getElementById("sw-ov");
@@ -671,7 +672,6 @@
   // la carte part : une seule décision, les autres touchers sont ignorés (sinon l'offre suivante sautait sans être vue)
   function carteSuivante() { const d = deck; d.part = true; setTimeout(() => { d.part = false; if (deck !== d) return; d.i++; drawDeck(); }, 210); }
   function decide(oui, el) {
-    if (oui && cpMoiEnAttente()) { toast("Coach+ n’est pas encore confirmé côté serveur. Ce swipe n’est pas enregistré et aucun agent Claude ne sera lancé."); return; }
     if (!deck || deck.part) return; const o = deck.list[deck.i]; if (!o) return;
     el = el || document.querySelector("#sw-ov .sw-card:not(.back)");
     if (el) { el.style.transition = "transform .25s ease-in, opacity .25s"; el.style.transform = `translateX(${oui ? 600 : -600}px) rotate(${oui ? 25 : -25}deg)`; el.style.opacity = "0"; }
@@ -706,6 +706,8 @@
         return L.push({ k: "pause", t: d.offre?.entreprise, s: d.offre?.titre, st: x ? "Exclue par toi" : "En pause", d: x ? "Rien ne se prépare ni ne part vers cette entreprise" : d.exclue ? "Tu l'avais exclue : rien ne part si tu ne touches pas Reprendre" : "Annulée : rien ne se prépare ni ne part", reprendre: x ? "" : d.url, at: d.demandeLe });
       }
       if (d.statut === "erreur") return L.push({ k: "ko", t: d.offre?.entreprise, s: d.offre?.titre, st: "Échec", d: d.raison || "Dossier non préparé", url: d.url });
+      // swipée avant le passage sur Coach+ : l'ancienne file n'est plus lue, la personne la confie d'un geste
+      if (cpMoi() && d.statut === "en_attente" && d.offre) return L.push({ k: "wait", t: d.offre.entreprise, s: d.offre.titre, st: "Pas partie", d: "Restée dans l'ancienne file Claude : confie-la à ton agent Coach+", url: d.url, confier: d.url, annuler: d.url, at: d.demandeLe });
       L.push({ k: "wait", t: d.offre?.entreprise, s: d.offre?.titre, st: d.statut === "en_preparation" ? "CV et lettre…" : "En file", d: d.statut === "en_preparation" ? "Claude écrit ta lettre et adapte ton CV" : relie() ? "Les agents démarrent sur ton ordinateur" : lancerMode() ? (occupe() ? "Tes agents la prennent pendant ce passage" : "Touche ⚡ pour lancer tes agents") : `Prochain passage des agents vers ${nextSlot()}`, url: d.url, annuler: d.url, at: d.demandeLe });
     });
     state.cands.filter((c) => c.envoi && c.envoi.auto !== false).forEach((c) => {
@@ -751,7 +753,7 @@
       : proprio ? "Les agents passent toutes les heures (8h17-21h17) et travaillent dans Chrome sur ton ordinateur : laisse-le allumé avec Chrome ouvert." : "";
     return go + pauses + prep + lienHTML() + `<div class="row between" style="margin:4px 2px 8px"><h2 class="home-h" style="margin:0">Mes agents</h2><span class="home-more">${[run && run + " au travail", enAttente && enAttente + " en attente", enPauseN && enPauseN + " en pause", deCote && deCote + " mis de côté", ok && ok + " envoyée" + (ok > 1 ? "s" : "")].filter(Boolean).join(" · ")}</span></div>
       ${!stop && window.jobelloCoachPlus?.() && window.jobelloArreterAgent ? `<div class="row" style="margin:0 2px 8px"><button type="button" class="small ghost danger" data-sw="arreter-agent">Arrêter mon agent</button></div>` : ""}
-      <div class="ag-list">${L.slice(0, toutVoir ? L.length : 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
+      <div class="ag-list">${L.slice(0, toutVoir ? L.length : 12).map((x) => `<div class="ag-it ${x.k}" ${x.id ? `data-open="${esc(x.id)}"` : ""}><span class="dot"></span><span class="t"><b>${esc(x.t || "Offre")}</b><span>${esc(x.s || "")}${x.d ? " · " + esc(x.d) : ""}</span></span><span class="st">${esc(x.st)}</span>${x.confier ? `<button type="button" class="small primary" data-sw="confier-file" data-url="${esc(x.confier)}">Confier</button>` : ""}${x.annuler ? `<button type="button" class="small ghost" data-sw="annuler" data-url="${esc(x.annuler)}">Annuler</button>` : ""}${x.reprendre ? `<button type="button" class="small" data-sw="reprendre" data-url="${esc(x.reprendre)}">Reprendre</button><button type="button" class="small ghost danger" data-sw="retirer" data-url="${esc(x.reprendre)}">Supprimer</button>` : ""}</div>`).join("")}</div>
       ${L.length > 12 ? `<button type="button" class="small ghost" data-sw="tout" style="width:100%">${toutVoir ? "Voir moins" : `Voir tout (${L.length})`}</button>` : ""}
       ${pc && !passFini() ? `<p class="ag-meta">${esc(pc)}</p>` : qui ? `<p class="ag-meta">${esc(qui)}</p>` : ""}
       ${caseOk}`;
@@ -1208,6 +1210,12 @@
     if (a === "accepter") return window.jobelloIA?.demander().then((oui) => { if (!oui) return; if (deck) drawDeck(); return reprendreGardees(true); });
     if (a === "preparer") return preparerGardees();
     if (a === "gardees") return reprendreGardees(true);
+    if (a === "confier-file") { // ancienne file Claude → agent Coach+ : gardée d'abord, retirée ensuite (rien ne se perd si le réseau coupe)
+      const d = (state.demandes?.liste || []).find((x) => x.url === s.dataset.url); if (!d || !d.offre) return;
+      if (exclueDem(d)) return toast("C'est une entreprise que tu as exclue : rien ne part.");
+      s.disabled = true;
+      return noterGardees([{ ...d.offre, url: d.url, langue: d.langue || "" }], !!retenu()).then(() => retirerDemande(d.url)).then(() => { drawPanel(); return reprendreGardees(true); }).catch(() => { s.disabled = false; toast("Pas enregistré : vérifie ta connexion"); });
+    }
     if (a === "tout") { toutVoir = !toutVoir; return drawPanel(); }
     if (a === "arreter-agent") { if (window.jbTropTot?.("arreter")) return; return Promise.resolve(window.jobelloArreterAgent?.()).then(() => drawPanel()); }
     if (a === "relancer-pauses") {
