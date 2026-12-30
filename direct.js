@@ -197,7 +197,8 @@
     if (!ready()) return [];
     const L = [];
     state.cands.forEach((c) => {
-      const e = c.envoi || {}, d = directs[c.id];
+      const part = window.jobelloDemarre?.(c), d = directs[c.id]; // 30/12/2026 : l'agent démarre, montré au travail sans attendre son premier signe
+      const e = part ? { ...c.envoi, statut: "en_cours", debut: part.debut, etape: part.etape, fin: "", raison: "", action: "", attente: null } : c.envoi || {};
       // Dossier de compétences d'un prestataire, rempli par Claude (tâche « Dossiers de compétences ») : montré comme un envoi en cours,
       // même si la candidature est déjà en entretien (sinon l'écran la cache).
       const dc = c.dossierCompetences || {};

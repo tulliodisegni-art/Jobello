@@ -156,6 +156,17 @@
   const quotaVide = () => { const r = window.jobelloCoachPlus?.()?.reste; return typeof r === "number" && r <= 0; };
   const quand = (e) => cpCand(e) ? (passFini() ? "quand ton pass Coach+ sera renouvelé" : quotaVide() ? "quand ton pass aura de nouveau des candidatures" : window.jobelloAgentArrete && window.jobelloAgentArrete() ? "quand tu auras relancé ton agent" : attendOk(e) ? "seulement après ton OK" : retenu() && !e.parMain && !e.relanceLe ? "quand tu ne seras plus en veille" : "tout de suite par ton agent Coach+") : relie() ? "tout de suite" : lancerMode() ? (occupe() ? "pendant ce passage" : "dès que tu touches ⚡") : "vers " + nextSlot();
 
+  /* 30/12/2026 (Tullio : « je ne vois pas mes agents travailler ») : un envoi dure souvent moins d'une minute, et son état peut arriver
+     ici après coup. Dès que l'agent Coach+ prend la candidature (confiée, ou reprise par Chrome), elle est montrée au travail,
+     8 minutes au plus ; ensuite, elle redevient « en attente ». Rien si l'agent est arrêté, en veille, ou attend un accord. */
+  window.jobelloDemarre = (c) => {
+    const e = c && c.envoi; if (!e || !cpCand(e) || c.statut !== "a_envoyer") return null;
+    const chrome = e.statut === "bloquee" && !!window.jobelloAttendChrome?.(e);
+    const debut = chrome ? e.fin : e.statut === "valide" ? [e.valideLe, e.relanceLe].filter(Boolean).sort().pop() : "", age = Date.now() - Date.parse(debut || "");
+    if (!(age > -6e4 && age < 8 * 60e3) || (window.jobelloAgentArrete && window.jobelloAgentArrete()) || !/^tout de suite/.test(quand(e))) return null;
+    return { debut, etape: chrome ? "Le site refuse notre serveur : ton Chrome prend le relais" : "Ton agent prend ta candidature, le détail arrive" };
+  };
+
   /* ---------- File d'attente (écritures l'une après l'autre, pour ne rien perdre en swipant vite) ---------- */
   const queue = (fn) => enListe(fn); // index.html : même file que les autres écritures de ces listes
   async function reread(path) { try { const s = await state.db.doc(path).get(); return s.exists ? s.data() : null; } catch { return null; } }
@@ -729,6 +740,8 @@
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Envoyée ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : c.dateEnvoi ? "le " + fmt(c.dateEnvoi, { day: "numeric", month: "long" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause" && window.jobelloExclue?.(c)) return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "Exclue par toi", d: "Rien n'est envoyé à cette entreprise" });
       if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: e.horsFiche ? (e.raison || "Ne correspond pas à ta fiche") : e.exclue ? "Tu l'avais exclue : touche pour la reprendre ou la supprimer" : "Envoi annulé : touche pour la reprendre ou la supprimer" });
+      const part = window.jobelloDemarre(c);
+      if (part) return L.push({ k: "run", id: c.id, t: c.entreprise, s: c.poste, st: "Agent au travail", d: part.etape, at: part.debut });
       if (window.jobelloAttendChrome?.(e)) return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : "Attend ton ordinateur", d: window.jobelloTexteNavigateur() });
       if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "À répondre" : window.jobelloPasSur(e) ? "Regarde tes mails" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: ((e.action === "navigateur" && window.jobelloTexteNavigateur?.()) || e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (window.jobelloMainOuverte?.(c.id) ? " · touche pour faire l'étape" : e.page && !window.jobelloPasSur(e) ? " · touche pour ouvrir la page à finir" : "") });
       if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
