@@ -789,11 +789,13 @@
     if (!g.adresse) return `<div class="cp-adr"><b>Ton adresse de réception</b><p>Crée-la maintenant : rien ne sera lu pour l'instant.</p><button type="button" data-auto-adr="creer">Créer mon adresse</button></div>`;
     return `<div class="cp-adr"><b>Ton adresse de réception</b><p class="mono">${E(g.adresse)}</p><button type="button" class="ghost" data-auto-adr="copier">Copier</button><p>Rien n'est lu pour l'instant.</p><details><summary>Comment me faire suivre tes mails</summary>${etapes(source(), g)}</details></div>`;
   }
+  // 30/12/2026 (Tullio le cherchait ici) : sans Gmail connecté, ni relance ni réponse ne part
+  const relierGmail = () => (delegue() || !mailsVisibles() || !etat || !gmailLu || gmailOk() ? "" : `<div class="cp-adr"><b>${gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : "Ton Gmail n'est pas connecté"}</b><p>Sans lui, aucune relance ni réponse ne part toute seule.</p><button type="button" data-auto-gmail="1">${gmail && gmail.erreur ? "Reconnecter mon Gmail" : "Connecter mon Gmail"}</button></div>`);
   function dessinerAuto() {
     const z = auto && auto.feuille.$("#cp-autos"); if (!z) return;
     const actif = document.activeElement?.dataset?.auto;
     z.innerHTML = lignesAuto().map((x) => `<div class="cp-auto"><div><b id="cpa-${x.k}">${x.t}</b><span id="cpd-${x.k}">${x.d}</span>${x.n ? `<em id="cpn-${x.k}">${E(x.n)}</em>` : ""}</div>
-      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : ""}`).join("");
+      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : x.k === "reponses" ? relierGmail() : ""}`).join("");
     if (actif) z.querySelector(`[data-auto="${actif}"]`)?.focus();
   }
   const ecrireReglage = (patch, msg) => saveProfil({ coachplus: { ...(profilLu()?.coachplus || {}), ...patch } }, msg);
@@ -836,6 +838,7 @@
     const moi = (auto = { feuille: f, adresse: null });
     let occupe = false;
     f.ov.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-auto-gmail]")) { f.fermer(); guide(false); return; }
       const adr = e.target.closest("[data-auto-adr]");
       if (adr && adr.dataset.autoAdr === "copier") { try { await navigator.clipboard.writeText(moi.adresse.adresse); toast("Adresse copiée"); } catch { toast("Copie-la à la main"); } return; }
       const b = e.target.closest("[data-auto]"); if ((!b && !adr) || occupe) return;
