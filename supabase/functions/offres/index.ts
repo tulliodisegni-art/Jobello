@@ -677,51 +677,6 @@ async function pourUtilisateur(owner: string, essai = false, test?: Record<strin
   return { owner, trouvees: garder.length, stats };
 }
 
-/* 30/12/2026 (Arabelle Solutions) : le site n'a pas le droit d'appeler le serveur des agents (autre base) : une offre sans texte
-   y était préparée d'après son titre seul. Même lecture que agents-serveur/src/lire-offre.mjs : seulement une offre de la liste
-   de la personne, robots.txt et sites interdits respectés (lirePage gardée), fiche « JobPosting » sinon rien. */
-function ficheOffre(html: string): { description: string; ville: string } | null {
-  for (const m of html.slice(0, 3e6).matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
-    let j: unknown; try { j = JSON.parse(m[1].trim()); } catch { continue; }
-    const pile: unknown[] = [j];
-    for (let n = 0; pile.length && n < 200; n++) {
-      const x = pile.shift() as Record<string, any>;
-      if (!x || typeof x !== "object") continue;
-      if (Array.isArray(x)) { pile.push(...x); continue; }
-      if ([].concat(x["@type"] || []).includes("JobPosting" as never) && x.description) {
-        const lieu = ([] as Record<string, any>[]).concat(x.jobLocation || [])[0]?.address;
-        const description = sansBalises(decoder(String(x.description))).slice(0, 4000);
-        return description ? { description, ville: lieu && typeof lieu === "object" ? String(lieu.addressLocality || "") : "" } : null;
-      }
-      if (x["@graph"]) pile.push(x["@graph"]);
-    }
-  }
-  // sinon le texte principal (même règle que texteDePage, veille-sources.mjs) : jamais tout le <body>
-  const h = html.slice(0, 3e6).replace(/<(script|style|noscript|svg|template|nav|header|footer|form|aside|button|select|dialog)\b[\s\S]*?<\/\1>/gi, " ");
-  const zone = (h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) || [])[1] || "";
-  if (!/mission|profil|poste|responsabilit|comp[ée]tence|exp[ée]rience|description|requirements|responsibilit|qualification/i.test(zone)) return null;
-  const t = sansBalises(zone);
-  return nbMots(t) >= 60 ? { description: t.slice(0, 4000), ville: "" } : null;
-}
-const nbMots = (s: unknown) => String(s || "").split(/\s+/).filter(Boolean).length;
-// Workday : la fiche publique que sa page charge, par la même adresse que la liste des offres (chercherSiteCarriere)
-async function ficheWorkday(url: string): Promise<{ description: string; ville: string } | null> {
-  const u = new URL(url); if (!u.hostname.toLowerCase().endsWith(".myworkdayjobs.com")) return null;
-  const seg = u.pathname.split("/").filter(Boolean).filter((x) => !/^[a-z]{2}-[A-Z]{2}$/.test(x)); if (seg[1] !== "job" || seg.length < 3) return null;
-  const adresse = `https://${u.hostname}/wday/cxs/${u.hostname.split(".")[0]}/${seg.join("/")}`;
-  if (!(await robotsPermet(adresse))) return null;
-  const i = (await lireJson(adresse))?.jobPostingInfo, description = sansBalises(decoder(String(i?.jobDescription || ""))).slice(0, 4000);
-  return description ? { description, ville: String(i.location || "") } : null;
-}
-async function lireOffre(owner: string, url: string) {
-  if (url.length > 2000 || !/^https?:\/\//i.test(url)) return { ok: false, raison: "adresse" };
-  const o = (((await getDoc(owner, "alertes/jour"))?.offres || []) as Offre[]).find((x) => x && x.url === url);
-  if (!o && !(((await getDoc(owner, "demandes/gardees"))?.liste || []) as Record<string, unknown>[]).some((g) => g && g.url === url && !g.abandon)) return { ok: false, raison: "inconnue" };
-  if (o && nbMots(o.description) >= 50) return { ok: true, description: String(o.description) };
-  const pg = await lirePage(url, 1, true), f = (pg && ficheOffre(pg.html)) || await ficheWorkday(url);
-  return f ? { ok: true, ...f } : { ok: false, raison: "illisible" };
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -748,8 +703,6 @@ Deno.serve(async (req) => {
       const u = jeton ? await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: PUB, Authorization: `Bearer ${jeton}` } }) : null;
       if (!u || !u.ok) return json({ erreur: "connexion nécessaire" }, 401);
       const id = (await u.json()).id as string;
-      const corps = await req.json().catch(() => ({}));
-      if (corps && typeof corps.lire === "string") return json(await lireOffre(id, corps.lire));
       const a = await getDoc(id, "alertes/jour");
       if (a?.auto?.le && Date.now() - Date.parse(a.auto.le) < 60 * 60e3) return json({ attendre: true, le: a.auto.le });
       cibles = [id];

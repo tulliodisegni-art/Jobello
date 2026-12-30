@@ -881,7 +881,7 @@
     } catch {}
     try {
       const site = surSite() && window.JOBELLO_CONFIG && window.JOBELLO_CONFIG.url;
-      const r = await fetch(site ? site + "/functions/v1/offres" : SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify(site ? { lire: url } : { url }) });
+      const r = await fetch(site ? site + "/functions/v1/lire-offre" : SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify(site ? { lire: url } : { url }) });
       const j = r.ok ? await r.json() : null; if (j && j.ok && j.description) return j;
     } catch { if (signal && signal.aborted) return null; }
     // site qui refuse les serveurs : dans l'appli, la page s'ouvre quelques secondes dans le navigateur du téléphone (telephone.js)
