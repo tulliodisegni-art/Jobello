@@ -14,7 +14,7 @@ import { agentArrete } from "./arret.mjs";
 import { cleOffre, memeCle, memeOffre, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot, siteACompte } from "./navigateur.mjs";
 import { completer, creerLecteur } from "./veille-sources.mjs";
-import { MOTS_ANNONCE, motsDe } from "./lire-offre.mjs";
+import { MOTS_ANNONCE, motsDe, luParChrome } from "./lire-offre.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
 export const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
@@ -349,7 +349,7 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     if (ch.refusee(o)) continue;
     // Pas de CV ni de lettre d'après un titre : l'annonce est lue d'abord, sinon l'offre reste dans la liste de la personne
     if (motsDe(o.description) < MOTS_ANNONCE) {
-      const lu = await completer(outilsSite.lire || (lecteur ||= creerLecteur({ corpsMax: 3e6 })), { ...o, description: "", detail: undefined });
+      const lu = (await luParChrome(sb, owner, o.url).catch(() => null)) || await completer(outilsSite.lire || (lecteur ||= creerLecteur({ corpsMax: 3e6 })), { ...o, description: "", detail: undefined });
       if (motsDe(lu.description) < MOTS_ANNONCE) { console.log("annonce non lue, rien d'écrit :", o.url.slice(0, 90)); continue; }
       o.description = lu.description; if (!o.ville && lu.ville) o.ville = lu.ville;
     }

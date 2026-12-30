@@ -2,8 +2,9 @@
    Une fois par minute : une candidature attend-elle « le navigateur » (le site a refusé notre serveur) ? Si oui, elle est
    faite dans un onglet au premier plan, fermé à la fin sauf si la personne doit finir. Chrome fermé : elle attend. */
 import { SERVEUR, SITES, sessionValide, rest, direPresence } from "./commun.js";
-import { jbLire, jbSignaux, jbAgir, jbBandeau, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
+import { jbLire, jbSignaux, jbAgir, jbBandeau, jbAnnonce, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
 import { faireCandidature } from "./agent.js";
+import { lireAnnonces } from "./annonces.js";
 
 const ALARME = "jobolino-agent";
 // toutes les 5 minutes : l'appli du téléphone ne propose de faire la candidature que si cet ordinateur ne donne plus signe de vie
@@ -96,6 +97,23 @@ function onglet() {
   };
 }
 
+/* 30/12/2026 (Tullio) : certains sites (Workday…) ne montrent l'annonce qu'à un vrai navigateur. Onglet en arrière-plan,
+   fermé dès que le texte est lu ; rien n'est cliqué ni rempli. Page de vérification ou vide : on n'insiste pas. */
+async function lireAnnonce(url) {
+  const t = await chrome.tabs.create({ url, active: false });
+  try {
+    for (let i = 0; i < 20; i++) {
+      await dormir(1000);
+      const o = await chrome.tabs.get(t.id);
+      if (o.status !== "complete") continue;
+      if (!/^https:/i.test(o.url || "") || SANS_ROBOT.test(new URL(o.url).hostname)) return null;
+      const r = (await chrome.scripting.executeScript({ target: { tabId: t.id }, func: jbAnnonce }))[0].result;
+      if (r) return r;
+    }
+    return null;
+  } finally { await chrome.tabs.remove(t.id).catch(() => {}); }
+}
+
 let occupe = false;
 async function tic() {
   if (occupe) return;
@@ -110,7 +128,7 @@ async function tic() {
     if (Date.now() - (presenceLe || 0) > PRESENCE_MS) { await direPresence(s, true); await chrome.storage.local.set({ presenceLe: Date.now() }); }
     // on regarde d'abord la base : le serveur n'est réveillé que s'il y a quelque chose à faire
     const L = await rest(s, "docs?select=path&col=eq.candidatures&data->>statut=eq.a_envoyer&data->envoi->>action=eq.navigateur&data->envoi->>statut=in.(bloquee,en_cours)&limit=1");
-    if (!L || !L.length) return;
+    if (!L || !L.length) return await lireAnnonces({ rest: (c, o) => rest(s, c, o), moi: s.user.id, lirePage: lireAnnonce, interdit: SANS_ROBOT });
     // pendant une candidature, on continue de dire « je suis là » : sinon le téléphone proposerait de la faire à sa place
     eveil = setInterval(() => {
       chrome.runtime.getPlatformInfo(() => {});

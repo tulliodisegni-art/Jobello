@@ -155,6 +155,28 @@ export async function jbAgir(nom, entree, fichier, sansRobot) {
   return "action inconnue";
 }
 
+/** Le texte de l'annonce affichée : sa fiche « JobPosting » (celle que lit Google), sinon le texte principal ; rien s'il est trop court. */
+export function jbAnnonce() {
+  const net = (s) => String(s || "").replace(/\s+/g, " ").trim(), mots = (s) => net(s).split(" ").filter(Boolean).length;
+  const texte = (html) => { const d = new DOMParser().parseFromString(String(html || ""), "text/html"); const t = d.body.textContent || ""; return /<[a-z][^>]*>/i.test(t) ? new DOMParser().parseFromString(t, "text/html").body.textContent : t; };
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+    let j; try { j = JSON.parse(s.textContent); } catch { continue; }
+    const pile = [j];
+    for (let n = 0; pile.length && n < 200; n++) {
+      const x = pile.shift();
+      if (!x || typeof x !== "object") continue;
+      if (Array.isArray(x)) { pile.push(...x); continue; }
+      if ([].concat(x["@type"] || []).includes("JobPosting") && mots(x.description) >= 50) {
+        const lieu = [].concat(x.jobLocation || [])[0]?.address;
+        return { description: net(texte(String(x.description).replace(/<(br|\/p|\/li|\/h\d|\/div)\b[^>]*>/gi, " $&"))).slice(0, 4000), ville: lieu && typeof lieu === "object" ? net(lieu.addressLocality) : "" };
+      }
+      if (x["@graph"]) pile.push(x["@graph"]);
+    }
+  }
+  const zone = document.querySelector("main, [role=main], article"), t = net(zone && zone.innerText); // jamais tout le <body> : bandeau cookies, liste d'offres
+  return mots(t) >= 60 && /mission|profil|poste|responsabilit|comp[ée]tence|exp[ée]rience|requirements|responsibilit|qualification/i.test(t) ? { description: t.slice(0, 4000), ville: "" } : null;
+}
+
 /** Le petit bandeau « Jobolino remplit… » en bas de l'onglet de l'agent (cadre principal). Dans une ombre fermée :
     jbLire ne le voit pas, la page ne peut pas le toucher. etat = "marche" (bouton Arrêter) ou "bloque" (texte = à toi de finir). */
 export function jbBandeau(etat, texte) {

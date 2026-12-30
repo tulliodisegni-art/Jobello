@@ -875,6 +875,10 @@
   // Offre proposée sans texte (page carrière, alerte mail) : le serveur va lire sa page avant le dossier (agents-serveur/src/lire-offre.mjs)
   // Sur le site, le serveur refuse le jeton (autre base) : c'est la fonction « offres » de la base du site qui lit (30/12/2026)
   window.jobelloLireOffre = async (url, signal) => {
+    try { // déjà lue par l'extension dans le Chrome de la personne (alertes/textes)
+      const d = await state.db.doc("alertes/textes").get(), t = d.exists && (d.data().liste || []).find((x) => x && x.url === url && x.description);
+      if (t) return { description: t.description, ville: t.ville || "" };
+    } catch {}
     try {
       const site = surSite() && window.JOBELLO_CONFIG && window.JOBELLO_CONFIG.url;
       const r = await fetch(site ? site + "/functions/v1/offres" : SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify(site ? { lire: url } : { url }) });

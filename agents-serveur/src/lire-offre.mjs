@@ -11,6 +11,13 @@ export const motsDe = (t) => String(t || "").split(/\s+/).filter(Boolean).length
 const essais = new Map(); // owner -> instants des dernières demandes
 let lecteurPartage = null;
 
+/** Texte lu d'avance dans le Chrome de la personne (extension-chrome/annonces.js), quand le site refuse notre serveur. */
+export async function luParChrome(sb, owner, url) {
+  const { data } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "alertes/textes").maybeSingle();
+  const t = (data?.data?.liste || []).find((x) => x && x.url === url && motsDe(x.description) >= MOTS_ANNONCE);
+  return t ? { description: String(t.description).slice(0, 4000), ville: String(t.ville || "") } : null;
+}
+
 export async function lireOffrePour(sb, owner, url, { lire, maintenant = Date.now } = {}) {
   url = String(url || "");
   if (!owner || url.length > 2000 || !/^https?:\/\//i.test(url)) return { ok: false, raison: "adresse" };
@@ -23,6 +30,8 @@ export async function lireOffrePour(sb, owner, url, { lire, maintenant = Date.no
   const o = (data?.data?.offres || []).find((x) => x && x.url === url);
   if (!o) return { ok: false, raison: "inconnue" };
   if (motsDe(o.description) >= MOTS_ANNONCE) return { ok: true, description: String(o.description) };
+  const chrome = await luParChrome(sb, owner, url).catch(() => null);
+  if (chrome) return { ok: true, ...chrome };
   const c = await completer(lire || (lecteurPartage ||= creerLecteur({ corpsMax: 3e6 })), { ...o, description: "", detail: undefined });
   return c.description ? { ok: true, description: c.description, ville: c.ville || "" } : { ok: false, raison: "illisible" };
 }

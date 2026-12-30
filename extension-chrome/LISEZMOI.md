@@ -1,4 +1,4 @@
-# Extension Chrome « Jobolino » (1.3.0)
+# Extension Chrome « Jobolino » (1.4.0)
 
 Deux choses, pour les gens qui ont un ordinateur :
 
@@ -13,7 +13,10 @@ Deux choses, pour les gens qui ont un ordinateur :
 - Éteint : l'extension ne lit que l'onglet ouvert, et seulement au clic de la personne (`activeTab`).
 - Allumé : Chrome demande l'accès aux sites en `https` (permission facultative, retirée quand on éteint).
   Elle ne lit et ne remplit que la page de l'employeur, dans l'onglet qu'elle a ouvert, pour une candidature que la
-  personne a choisie. Rien d'autre.
+  personne a choisie.
+- Allumé, elle lit aussi le texte des offres de la liste (`alertes/jour`) dont Jobolino n'a que le titre, dans un onglet en
+  arrière-plan fermé aussitôt : 2 par minute au plus, un échec n'est réessayé que le lendemain, jamais sur les sites qui
+  interdisent les robots. Rien n'est cliqué. Le texte est rangé dans `alertes/textes` (30/12/2026). Rien d'autre.
 - Jamais de mot de passe, de code, de moyen de paiement ni de « je ne suis pas un robot » : la candidature repasse
   « à toi ». Jamais sur les sites qui interdisent les robots. Rien n'est contourné.
 - « Garder cette offre » reste `sansEnvoi: true` et `via: "chrome"` : rien ne part sans un geste dans l'appli.
@@ -22,7 +25,7 @@ Deux choses, pour les gens qui ont un ordinateur :
   `/chrome/`, réveillé seulement quand une candidature attend).
 
 ## Fichiers
-`popup.*` (fenêtre), `commun.js` (session), `background.js` (alarme 1 minute, onglet), `agent.js` (boucle),
+`popup.*` (fenêtre), `commun.js` (session), `background.js` (alarme 1 minute, onglet), `agent.js` (boucle), `annonces.js` (offres à lire),
 `page.js` (lecture et actions dans la page, portage de `agents-serveur/src/navigateur.mjs`).
 
 ## Avant de l'utiliser
