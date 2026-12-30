@@ -32,7 +32,7 @@ export const OUTILS = [
   outil("attendre", "Attendre que la page finisse de charger.", { secondes: { type: "integer" } }, ["secondes"]),
   outil("terminer", "Finir cette candidature. « envoyee » SEULEMENT si la page confirme l'envoi (message de remerciement, « candidature reçue »…).", {
     resultat: { type: "string", enum: ["envoyee", "bloquee"] },
-    action: { type: "string", enum: ["aucune", "compte", "connexion", "captcha", "question", "case", "offre_fermee", "site", "doublon"], description: "Pour « bloquee » : ce que la personne doit faire" },
+    action: { type: "string", enum: ["aucune", "compte", "connexion", "captcha", "question", "case", "inscription", "offre_fermee", "site", "doublon"], description: "Pour « bloquee » : ce que la personne doit faire" },
     raison: { type: "string", description: "Une phrase simple en français pour la personne" },
   }, ["resultat", "action", "raison"]),
 ];
@@ -51,6 +51,7 @@ Ta méthode :
 
 Quand il faut la main de la personne (termine « bloquee » avec la bonne action) :
 - créer un compte, taper un identifiant ou un mot de passe, se connecter (action « compte » ou « connexion ») ;
+- la page dit que déposer le CV « inscrit » la personne ou crée son espace candidat, SANS mot de passe à choisir : ce n'est pas un compte à créer. Si « Inscription sans mot de passe » est ACCEPTÉE plus bas, continue la candidature (joins le CV, « Suivant », remplis la suite), même si la page propose aussi de se connecter. Sinon, termine « bloquee », action « inscription », sans rien déposer. Un dépôt de CV ordinaire, sans inscription annoncée, ne demande aucun accord ;
 - recopier un code reçu par e-mail ou SMS (action « connexion ») ;
 - un « je ne suis pas un robot » (action « captcha ») ;
 - une question obligatoire sans réponse dans ses informations (action « question »).
@@ -84,8 +85,10 @@ export const SYSTEME_CHROME = remplacer(remplacer(SYSTEME, "sur un serveur, sans
   "La personne le fait alors elle-même, depuis son téléphone, sur cette même page. Ensuite tu reprends : le journal te le dit (« La personne a pris la main… »). Relis alors la page telle qu'elle est et continue la candidature jusqu'à l'envoi, sans refaire ce qu'elle a fait.",
   "La personne finira alors la candidature elle-même. Son navigateur peut déjà être connecté à des sites : ne va que là où cette candidature l'exige, et ne lis ni ne modifie rien d'autre.");
 
+// 30/12/2026 (MBDA, logiciel Gestmax) : « inscrivez-vous en téléchargeant votre CV ». L'accord se donne sur la fiche (envoi.inscriptionOk)
+export const RAISON_INSCRIPTION = "Pour postuler, ce site t'inscrit comme candidat en déposant ton CV, sans mot de passe. Ton agent attend ton accord.";
 /** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
-export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""\n\nInscription sans mot de passe sur le site de l'employeur : ${t.inscriptionOk ? "ACCEPTÉE par la personne pour cette candidature" : "pas encore acceptée"}.`, cache_control: { type: "ephemeral" } }];
 
 /** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
 export function appelAgent(client, { modele, systeme, tache, texte }) {
@@ -264,7 +267,7 @@ async function mener(t, nav, direct, client, suivi) {
         if (x.resultat === "bloquee" && ["site", "question", "case"].includes(x.action) && monter("Le petit agent s'est arrêté (" + x.raison + ")")) break;
         if (x.resultat === "bloquee" && await prendreLaMain(x.action, x.raison)) break;
         if (x.resultat === "envoyee") await direct("Candidature envoyée ✓");
-        return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.raison);
+        return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.resultat === "bloquee" && x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
       }
       if (a.input.journal) await direct(a.input.journal, a.input.etape);
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »

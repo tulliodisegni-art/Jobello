@@ -523,7 +523,7 @@
   window.jobelloRetenirConfirmee = retenir;
   const partie = (x) => !x.dc && !x.file && x.c.statut === "a_envoyer" && !!confirmee({ ...x.c, id: x.id, envoi: x.e });
   const pasSur = (x) => !!window.jobelloPasSur?.(x.e);
-  const aFaireIci = (x) => !pasSur(x) && !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && x.e.action !== "mail" && !/question/i.test(x.e.raison || "") && !!pageIci(x);
+  const aFaireIci = (x) => !pasSur(x) && !x.dc && !x.file && !mainOf(x) && x.e.statut === "bloquee" && x.c.statut === "a_envoyer" && !["mail", "inscription"].includes(x.e.action) && !/question/i.test(x.e.raison || "") && !!pageIci(x);
   const doublon = (x) => /déjà une candidature envoyée|déjà postulé à cette offre/i.test(x.e.raison || "");
   /* 26/12/2026 (Tullio) : « Prendre la main sur le site » : la page où en est l'agent (direct/<id>.url), sinon celle gardée
      sur la fiche, sinon l'annonce. Jamais un site qui refuse les robots (PAS_ICI). */

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
-import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS } from "../src/agent.mjs";
+import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS, tacheDe } from "../src/agent.mjs";
 import { routesChrome, attenteNavigateur, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
 import { faireCandidature } from "../../extension-chrome/agent.js";
@@ -265,7 +265,18 @@ console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respe
   assert.equal(r2.fin?.resultat, "bloquee");
   S.fermer();
 }
-console.log("✓ 3 quater. connexion facultative à côté d'un dépôt de CV");
+{ // « inscrivez-vous en téléchargeant votre CV » : la personne donne son accord sur la fiche, une fois ; l'agent le sait ensuite
+  let tache = "";
+  const S = await serveur("https://employeur.fr/offre", fauxClaude((_, p) => { tache = JSON.stringify(p?.messages || ""); return rep(tu("terminer", { resultat: "bloquee", action: "inscription", raison: "Merci de créer le compte vous-même" })); }));
+  const { envoiId } = await S.appel("prendre", {});
+  const r = await S.appel("pas", { envoiId, page: page("https://employeur.fr/offre", "Inscrivez-vous en téléchargeant votre CV", bouton), signaux: rien });
+  assert.equal(r.fin?.action, "inscription"); assert.equal(S.fiche().envoi.action, "inscription");
+  assert.match(S.fiche().envoi.raison, /sans mot de passe/); assert.ok(!/vous-même/.test(S.fiche().envoi.raison));
+  S.fermer();
+}
+assert.match(tacheDe({ fichiers: {}, consigne: "x" }, "l")[0].text, /pas encore acceptée/);
+assert.match(tacheDe({ fichiers: {}, consigne: "x", inscriptionOk: true }, "l")[0].text, /ACCEPTÉE/);
+console.log("✓ 3 quater. connexion facultative, et inscription par le CV avec accord");
 
 // ---------- 3 ter. le domaine ----------
 assert.equal(domaine("https://jobs.employeur.co.uk/x"), "employeur.co.uk");

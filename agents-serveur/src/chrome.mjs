@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
 import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
@@ -100,7 +100,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
       if (s.risque && ["site", "toi"].includes(action)) { etat = "pas_sur"; action = "site"; raison = "À vérifier par toi : l'agent a cliqué, ta candidature est peut-être déjà partie. " + raison; }
       raison = phraseArret(raison, s.suivi, etat);
       const parToi = action === "toi";
-      patch = { envoi: { statut: "bloquee", fin: maintenant, action: { connexion: "connexion", compte: "compte" }[action] || "main", parToi, raison, page: ou, reprise: parToi ? "" : ou, par: "" } };
+      patch = { envoi: { statut: "bloquee", fin: maintenant, action: { connexion: "connexion", compte: "compte", inscription: "inscription" }[action] || "main", parToi, raison, page: ou, reprise: parToi ? "" : ou, par: "" } };
       histo = parToi ? "À envoyer par toi : " + raison : "Ton agent Coach+ s'est arrêté : " + raison;
     }
     if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
@@ -142,7 +142,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     try { for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner); }
     catch (e) { console.error(`[${envoi_id}] chrome :`, e.message); return arreter("main", "Je n'arrive plus à lire ton CV ou ta lettre : relance l'envoi depuis la fiche.", lien); }
     s.fichiers = fichiers;
-    s.tache = tacheDe({ poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
+    s.tache = tacheDe({ inscriptionOk: !!c.envoi.inscriptionOk, poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
     sessions.set(envoi_id, s);
     await dir.ligne("J'ouvre l'offre " + (tel ? "sur ton téléphone" : "dans ton Chrome"), 1);
     console.log(`[${envoi_id}] ${tel ? "téléphone" : "chrome"} : ${c.entreprise} · ${c.poste}`);
@@ -240,7 +240,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
             return { actions: [] };
           }
           if (["site", "question", "case"].includes(x.action) && monter(s, "Le petit agent s'est arrêté (" + x.raison + ")")) { recommencer = true; break; }
-          return finir(s, "bloquee", x.action, x.raison);
+          return finir(s, "bloquee", x.action, x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
         }
         const entree = a.input || {};
         if (entree.journal) await s.dir.ligne(entree.journal, entree.etape);
