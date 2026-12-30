@@ -53,7 +53,7 @@ jobs:
         run: |
           motif='^https://[A-Za-z0-9./_%~=&?-]+$'
           [[ "$PAGE_A_VOIR" =~ $motif ]] || { echo "Adresse refusée (https et caractères simples seulement)."; exit 1; }
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master au 30/12/2026, celle du dernier déploiement
       # même contrôle que agents-fly.yml, une seule fois
       - name: Vérifier qu'aucun agent ne travaille
         env:

@@ -2,7 +2,7 @@
 // Lancé à la main par .github/workflows/voir-page.yml (30/12/2026 : pages Workday blanches chez Airbus, Arabelle, GE Vernova).
 // Deux ouvertures : sans la garde réseau du serveur (navigateur.mjs), puis avec, pour savoir laquelle des deux bloque.
 // Sur le serveur Fly (SUR_FLY=1), qui a un réseau interne, « sans la garde » devient « garde légère » : Chromium fait toujours
-// ses requêtes lui-même, mais seulement vers le site de l'offre, Workday et le défi Cloudflare.
+// ses requêtes lui-même, mais seulement vers Workday et le défi Cloudflare.
 import { chromium } from "playwright";
 import { ouvrirNavigateur, suivreStatuts, siteRefuse, echecsDe, siteSansRobot, hoteInterne } from "../src/navigateur.mjs";
 import { pageVide } from "../src/capture.mjs";
@@ -11,13 +11,11 @@ if (url.protocol !== "https:" || siteSansRobot(url.href)) throw new Error("adres
 const surFly = process.env.SUR_FLY === "1" || !!process.env.FLY_APP_NAME; // sur Fly, jamais sans protection, même si SUR_FLY est oublié
 if (surFly && (await hoteInterne(url.href))) throw new Error("adresse refusée");
 
-// Domaine enregistrable de l'offre (ag.wd3.exemple.com → exemple.com ; exemple.co.uk reste entier)
-const morceaux = url.hostname.replace(/\.+$/, "").split(".");
-if (surFly && !/[a-z]/i.test(morceaux.at(-1))) throw new Error("adresse refusée"); // adresse IP
-const domaine = morceaux.slice(/^(co|com|org|net|gov|ac)\.[a-z]{2}$/i.test(morceaux.slice(-2).join(".")) ? -3 : -2).join(".");
-const DOMAINES = [...new Set([domaine, "myworkdayjobs.com", "myworkday.com", "myworkdaycdn.com"])];
+// Liste fixe : sur Fly, seulement les pages Workday (jamais un domaine choisi à la main, dont l'adresse pourrait viser le réseau interne)
+const DOMAINES = ["myworkdayjobs.com", "myworkday.com", "myworkdaycdn.com"];
 const DEFI = "challenges.cloudflare.com";
 const permis = (h) => h === DEFI || DOMAINES.some((d) => h === d || h.endsWith("." + d));
+if (surFly && (url.hostname === DEFI || !permis(url.hostname))) throw new Error("adresse refusée : sur le serveur, seulement les offres Workday");
 
 async function ouvrirGardeLegere() {
   // Une redirection suivie par Chromium ne repasse PAS par context.route : la même liste est donc aussi imposée à sa

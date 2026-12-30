@@ -23,7 +23,7 @@ jobs:
       APP: jobolino-agents
     steps:
       - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master au 30/12/2026, celle du dernier déploiement
       - name: Créer l'appli Fly (la première fois seulement)
         run: flyctl apps list --json | grep -q "\"$APP\"" || flyctl apps create "$APP" --org personal
       - name: Secrets du serveur
