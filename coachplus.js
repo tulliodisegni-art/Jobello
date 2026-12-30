@@ -515,9 +515,10 @@
   const carteReste = (pied) => { const x = resteMails(); return `<div class="cp-card cp-mails"><h3>📩 ${x.t}</h3><p>${x.d}</p><button type="button" class="primary" data-cpp="${x.a}">${x.b}</button>${pied ? `<p class="cp-pied">${pied}</p>` : ""}</div>`; };
   function mailsAccueil() {
     if (!mailsVisibles() || !gmailLu) return ""; // pas encore lu : on ne redemande pas à quelqu'un de déjà branché
-    if (mailsBranches()) return plafondAtteint();
-    let expres = false; try { expres = !!localStorage.getItem(DEBRANCHE); } catch {}
-    return expres && !(gmail && (gmail.email || gmail.adresse || gmail.erreur)) ? "" : carteReste("Ensuite, tout se règle dans Réglages › Mes mails.");
+    if (mailsBranches()) { try { localStorage.removeItem(DEBRANCHE); } catch {} return plafondAtteint(); }
+    let expres = false; const rebranche = !!(gmail && (gmail.email || gmail.adresse || gmail.erreur));
+    try { if (rebranche) localStorage.removeItem(DEBRANCHE); expres = !!localStorage.getItem(DEBRANCHE); } catch {}
+    return expres ? "" : carteReste("Ensuite, tout se règle dans Réglages › Mes mails.");
   }
   // une ligne pour l'écran des Réglages
   window.jobelloMailsResume = () => (!gmailLu ? "Brancher ou vérifier la lecture de tes mails" : gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : gmailOk() ? `Gmail connecté · ${gmail.email}` : gmail && gmail.adresse ? `Ta boîte ${NOMS[source()] || "mail"}${transfertOk() ? " est branchée" : " : une étape à finir"}` : "Pas encore branchés");

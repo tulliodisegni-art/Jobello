@@ -38,9 +38,10 @@ a{color:#0e7a5a}
   if (!r) return;
   document.getElementById("lien").href = "index.html?gmail=" + r;
   if (!/iPhone|iPad|Android/.test(navigator.userAgent) && !(/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return;
-  // au téléphone : « Continuer ici » ouvrirait le site, qui a un autre compte. On rouvre l'appli.
+  // au téléphone : « Continuer ici » ouvrirait le site, qui a un autre compte et ne peut pas relier Gmail
+  // (le serveur refuse son jeton) : on vient donc toujours de l'appli, on la rouvre.
   var a = document.getElementById("appli"); a.href = "jobolino://connexion?gmail=" + r; a.hidden = false;
-  document.getElementById("ici").hidden = true;
+  document.getElementById("ici").textContent = "Rien ne s'ouvre ? Ferme cette page et rouvre Jobolino.";
   if (r === "ok") document.getElementById("texte").textContent = "C'est fait, tu peux revenir dans Jobolino.";
   setTimeout(function () { location.href = a.href; }, 300);
 })();
