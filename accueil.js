@@ -437,7 +437,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       return `${found ? `<p class="fi-found">${esc(found)}</p>` : ""}${conseil ? `<p class="fi-note">${esc(conseil)}</p>` : ""}
       <div class="fi-photo">${ph ? `<img src="/_blob/${esc(ph)}" alt="Ta photo">` : `<span class="fi-ph0" aria-hidden="true">+</span>`}<div><b>Ta photo pour les CV</b><p>${ph ? "Elle sera sur tous les CV que Jobolino prépare." : "Facultative, mais appréciée. Une photo nette, de face, sur fond clair."}</p></div>
         <label class="btn small${ph ? "" : " primary"}" for="fi-photo-in">${busy === "photo" ? "Envoi…" : ph ? "Changer" : "Ajouter"}</label><input type="file" id="fi-photo-in" accept="image/png,image/jpeg" hidden></div>
-      <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}<div>${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("villeRecherche", "Où tu cherches (facultatif)", "ex. Bordeaux")}</div>${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
+      <div class="grid2">${champ("nom", "Prénom et nom", "ex. Camille Martin")}<div>${champ("ville", "Ta ville", "ex. Vincennes (94)")}${champ("villeRecherche", "Autre ville où tu cherches (facultatif)", "ex. Bordeaux")}</div>${champ("email", "E-mail", "", "email")}${champ("telephone", "Téléphone", "", "tel")}${champ("adresse", "Adresse postale (n° et rue)", "ex. 12 rue de Fontenay")}${champ("codePostal", "Code postal", "ex. 94300")}</div>
       ${champ("linkedin", "Ton profil LinkedIn (si tu en as un)", "linkedin.com/in/…")}
       ${champ("permis", "Permis et CACES (si tu en as)", "ex. permis B, CACES 3")}
       <div class="field"><label for="fi-voiture">As-tu une voiture ?</label><select id="fi-voiture" data-fi="voiture">${[["", "Pas précisé"], ["oui", "Oui"], ["non", "Non"]].map(([v, l]) => `<option value="${v}"${(F.voiture === true ? "oui" : F.voiture === false ? "non" : "") === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
@@ -475,6 +475,8 @@ ${text.slice(0, 12000)}`, { cache: false });
       ${F.claude === "non" ? `<div class="fi-act"><a class="btn small primary" href="${URL_CLAUDE}" target="_blank" rel="noopener">Créer mon compte Claude gratuit</a></div>${CLAUDE_OBLIGATOIRE ? `<p class="fi-found">Sans Claude, Jobolino ne serait qu'un carnet de suivi. Crée ton compte (c'est gratuit), puis reviens ici et choisis « J'ai un compte Claude gratuit ».</p>` : ""}` : ""}
       ${F.claude === "gratuit" ? `<p class="fi-note">Plus tard, avec un abonnement Claude payant et Chrome sur ordinateur, Claude pourra aussi remplir et envoyer tes candidatures à ta place.</p>` : ""}`;
     if (st === I_PORTFOLIO) return window.jobelloPortfolioEtape ? window.jobelloPortfolioEtape() : `<p class="fi-lead">Tu pourras ajouter ton portfolio dans « CV & lettres ».</p>`;
+    // le métier tapé dans la case de la ville (« Cariste ») : la recherche partait autour de « Cariste » au lieu de sa ville
+    const vr = normTxt(F.villeRecherche || ""); if (vr && [...(F.postes || []), F.titre, F.metierActuel].some((x) => normTxt(x || "") === vr)) F.villeRecherche = "";
     const L = (l, v) => v ? `<div><b>${l}</b><span>${esc(v)}</span></div>` : "";
     return `<p class="fi-lead">Voici ta fiche. Enregistre-la : l'appli s'en sert pour te proposer les offres qui te correspondent et pour refaire ton CV.</p>
       ${propZone(0)}

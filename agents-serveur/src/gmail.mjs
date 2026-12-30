@@ -12,7 +12,7 @@ import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
-import { validerSeul, relancer, sansRelance, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
+import { validerSeul, avecMention, relancer, sansRelance, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
 import { noterOffre, NOTEUR, cvDeBase, texteProfil } from "./chercheur.mjs";
 import { estDemo } from "./demo.mjs";
@@ -560,9 +560,10 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     const R = c.reponseMail;
     const seule = !!(R && R.envoyeAuto && (!R.seulLe || R.seulLe === R.valideLe));
     // 25/12/2026 4e passe, tour 4 : ni en veille, ni sur une fiche en pause ou close (null = profil illisible : on attend)
-    let bloque = "";
+    let bloque = "", pour = null;
     if (seule && R.valide === true && !R.envoye) {
       const p = await lireProfil(sb, g.owner);
+      pour = p;
       bloque = p === null ? null : agentArrete(p) ? "ton agent est arrêté" : veilleDiscrete(p) ? "ta recherche est en veille"
         : candidatureFermee(c) ? "cette candidature est en pause ou close"
         // « Répondre tout seul » éteint entre-temps : une réponse décidée par le serveur (seulLe) ne part plus
@@ -582,10 +583,11 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         c.reponseMail = { ...F, enCours: new Date().toISOString() };
         if (!(await reserver(sb, g.owner, c, "reponseMail", null))) continue;
         const objet = /^(re|tr|fwd?)\s*:/i.test(R.objet || "") ? R.objet : "Re: " + (R.objet || c.poste || "votre message");
-        const brut = mime({ a: R.a, objet, texte: R.draft, enReponseA: R.messageId || "" });
+        const texte = seule ? avecMention(R.draft, pour) : R.draft;   // partie toute seule : dit qu'elle vient d'un assistant IA
+        const brut = mime({ a: R.a, objet, texte, enReponseA: R.messageId || "" });
         tente = true; await gm.envoyer(brut, R.gmailThread || undefined);
         parti = true;
-        c = await relire(); c.reponseMail = { ...c.reponseMail, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
+        c = await relire(); c.reponseMail = { ...c.reponseMail, draft: texte, envoye: today(), envoyeLe: new Date().toISOString(), enCours: null };
         delete c.reponseMail.erreur;
         if (c.reponseMail.mode === "decliner") c.statut = "abandon"; // refus parti à un nouvel essai
         histo(R.envoyeAuto ? `Réponse automatique envoyée à ${R.a} depuis ton Gmail` : `Réponse envoyée à ${R.a} depuis ton Gmail (validée par toi)`); await ecrireCand(sb, g.owner, c); n++; faits.push("reponse:" + id);

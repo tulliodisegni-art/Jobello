@@ -6,6 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, siteInconnu, nomSiteDAnnonces, renvoiSansRobot } from "./navigateur.mjs";
 import { pageVide } from "./capture.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
+import { sansCasier } from "./casier.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
 import { gardeOffre, ficheOffre, RAISON_NON_VERIFIEE } from "./bonne-offre.mjs";
@@ -58,7 +59,7 @@ Ta méthode :
 1. Sur l'annonce, trouve le bouton « Postuler » / « Apply » / « Je postule » et clique dessus.
 2. Remplis TOUS les champs obligatoires avec les informations de la personne. Ne garde pas un ancien contenu pré-rempli s'il diffère.
 3. CV et lettre : utilise l'outil « joindre » (fichier « cv » ou « lettre »). Ne demande jamais à la personne de sélectionner un fichier : c'est toi qui joins. S'il n'y a qu'un champ texte pour la lettre, colle le message de candidature.
-4. Questions supplémentaires : réponds uniquement avec ses informations. Questions de diversité ou facultatives : « Je préfère ne pas répondre » si cette option existe, sinon laisse vide. Questions ouvertes (motivation, expérience, pourquoi ce poste…) : rédige la réponse toi-même à partir de son CV, de son message de candidature et de ses informations. N'invente JAMAIS un fait (diplôme, expérience, nationalité, permis, casier judiciaire, salaire…). Si une question obligatoire demande un fait personnel ou une déclaration que ni ses réponses toutes prêtes, ni ses informations, ni son CV ne donnent (ou marquée « demande-moi ») : terminer, bloquee, action « question », en citant la question exacte.
+4. Questions supplémentaires : réponds uniquement avec ses informations. Questions de diversité ou facultatives : « Je préfère ne pas répondre » si cette option existe, sinon laisse vide. Questions ouvertes (motivation, expérience, pourquoi ce poste…) : rédige la réponse toi-même à partir de son CV, de son message de candidature et de ses informations. N'invente JAMAIS un fait (diplôme, expérience, nationalité, permis, salaire…). Casier judiciaire, condamnations, poursuites pénales : ne réponds JAMAIS, même si une réponse figure dans ses informations ou si elle paraît évidente ; facultative : laisse vide ; obligatoire : terminer, bloquee, action « question », en citant la question (la personne y répond elle-même sur la page). Si une question obligatoire demande un fait personnel ou une déclaration que ni ses réponses toutes prêtes, ni ses informations, ni son CV ne donnent (ou marquée « demande-moi ») : terminer, bloquee, action « question », en citant la question exacte.
 5. Case des conditions d'utilisation ou de la politique de confidentialité, obligatoire pour envoyer : tu peux la cocher (la personne l'a autorisé en prenant Coach+). Jamais de newsletter, d'alerte e-mail ou d'offre commerciale.
 6. Vérifie que tout est rempli, puis clique sur le bouton final d'envoi. Termine « envoyee » seulement quand la page confirme l'envoi. « Vous avez déjà postulé » / « already applied » n'est PAS un envoi, même sur une page de remerciement : termine « bloquee », action « doublon ».
 
@@ -124,7 +125,7 @@ const NOTE_COMPTE = "\n\nCompte : la personne a DÉJÀ un compte sur ce site. Ne
 const APRES_COMPTE = " Si elle est maintenant connectée, regarde d'abord, si le site le montre, la liste de ses candidatures (« Mes candidatures », « Mon espace »…) : si cette offre précise y est déjà envoyée, termine « bloquee », action « doublon ». Un brouillon n'est pas un envoi. Sinon, reviens à l'offre et continue.";
 export const rappelPdf = (m) => `(avant de laisser la personne créer son compte, joins d'abord : ${m.join(" et ")}. Elle n'a pas ces fichiers.)`;
 /** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
-export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""${t.offre ? ficheOffre(t.offre) : ""}${t.dejaCompte ? NOTE_COMPTE : ""}`, cache_control: { type: "ephemeral" } }];
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${sansCasier(t.consigne)}\n"""${t.offre ? ficheOffre(t.offre) : ""}${t.dejaCompte ? NOTE_COMPTE : ""}`, cache_control: { type: "ephemeral" } }];
 
 /** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
 export function appelAgent(client, { modele, systeme, tache, texte }) {

@@ -91,7 +91,7 @@ export function phraseArret(raison, { reponses = [], fichiers = [] } = {}, etat 
 }
 
 /* Les réponses données par l'agent, à recopier : jamais un mot de passe ni une donnée sensible, 40 au plus. */
-const SENSIBLE = /mot de passe|password|passwd|(?<!postal |zip )\bcode\b(?! ?postal)|\bcvv\b|\bcvc\b|\biban\b|carte (bancaire|de credit|vitale|d'identite)|card number|securite sociale|\bnir\b|social security|passeport|passport|piece d'identite|naissance|birth|handicap|rqth|disabilit|sante|health|religio|ethni|\brace\b|origine|orientation|genre|gender|sexe|syndic|politi|casier|criminal/;
+const SENSIBLE = /mot de passe|password|passwd|(?<!postal |zip )\bcode\b(?! ?postal)|\bcvv\b|\bcvc\b|\biban\b|carte (bancaire|de credit|vitale|d'identite)|card number|securite sociale|\bnir\b|social security|passeport|passport|piece d'identite|naissance|birth|handicap|rqth|disabilit|sante|health|religio|ethni|\brace\b|origine|orientation|genre|gender|sexe|syndic|politi|casier|condamn|penale|criminal|convict|felon/;
 export function noterReponse(suivi, element, valeur) {
   const libelle = String(element?.label || element?.texte || "").replace(/\s+/g, " ").trim().slice(0, 160);
   const v = String(valeur ?? "").slice(0, 2000);

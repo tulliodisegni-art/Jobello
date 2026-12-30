@@ -83,9 +83,9 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
     relire: async (id) => structuredClone(db.get(id)), ecrire: async (c) => db.set(c.id, structuredClone(c)), pousser: async (...a) => notifs.push(a) });
   assert.equal(faits.length, 2);
   assert.equal(envoyes[0].raw.a, "paul@acme.fr");
-  assert.match(envoyes[0].raw.texte, /^Bonjour,\n\nJ'ai postulé le .* au poste d'Ingénieure méthodes chez Acme/);
+  assert.match(envoyes[0].raw.texte, /^\[Message envoyé automatiquement par Jobolino, un assistant IA, au nom de Léa Martin\.\]\n\nBonjour,\n\nJ'ai postulé le .* au poste d'Ingénieure méthodes chez Acme/);
   assert.match(envoyes[0].raw.texte, /Léa Martin\n06 00 00 00 00\nlea@exemple\.fr$/);
-  assert.match(envoyes[1].raw.texte, /^Dear Anna,\n\nI am getting back to you one last time .*Mechanical Engineer position at GE/);
+  assert.match(envoyes[1].raw.texte, /^\[This message was sent automatically by Jobolino, an AI assistant, on behalf of Léa Martin\.\]\n\nDear Anna,\n\nI am getting back to you one last time .*Mechanical Engineer position at GE/);
   const r1 = db.get("r1"), r5 = db.get("r5");
   assert.equal(r1.statut, "relancee"); assert.equal(r1.prochaineRelance, J(7)); assert.match(r1.historique.at(-1).texte, /^Relance envoyée \(e-mail à paul@acme\.fr/);
   assert.equal(r5.prochaineRelance, "", "après la 2e relance, on arrête");

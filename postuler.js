@@ -605,8 +605,7 @@
       <span class="ent sw-ent">${window.jbLogo && o.entreprise ? jbLogo(o.entreprise, { taille: 44 }) : ""}<span>${esc(o.entreprise || "Société non précisée")}</span></span>
       <span class="pst">${esc(o.titre || "")}</span>
       <span class="inf">${esc([o.ville, sal, o.type].filter(Boolean).join(" · "))}${window.jobelloDistTag ? window.jobelloDistTag(o) : ""}</span>
-      ${o.aToi ? `<span class="inf sw-atoi">${/\(alerte par mail\)$/.test(o.source || "") ? "Reçue d'un site que Jobolino ne connaît pas : l'agent ne lui donnera rien. Il cherchera l'offre chez l'employeur, sinon ce sera à toi" : "Pas trouvée chez l'employeur pour l'instant : l'agent la cherchera, sinon ce sera à toi"} <button type="button" class="small" data-sw="employeur" data-url="${esc(pageEmployeur(o))}">${o.carriere ? "Ouvrir le site de l'employeur" : "Chercher le site de l'employeur"}</button></span>` : ""}
-      <div class="sw-scroll">${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
+      <div class="sw-scroll">${o.aToi ? `<span class="inf sw-atoi">${/\(alerte par mail\)$/.test(o.source || "") ? "Site inconnu : l'agent cherchera l'offre chez l'employeur, sinon ce sera à toi" : "Pas trouvée chez l'employeur pour l'instant : l'agent la cherchera, sinon ce sera à toi"} <button type="button" class="small" data-sw="employeur" data-url="${esc(pageEmployeur(o))}">${o.carriere ? "Ouvrir le site de l'employeur" : "Chercher le site de l'employeur"}</button></span>` : ""}${o.pourquoi ? `<span class="why">${esc(o.pourquoi)}</span>` : ""}
       ${back || !window.jobelloChancesLigne ? "" : window.jobelloChancesLigne(o)}
       <div class="desc">${esc(String(o.description || "").slice(0, 2500)) || "<i>Description complète sur l'annonce.</i>"}</div></div>
       ${back ? "" : langRow(o)}

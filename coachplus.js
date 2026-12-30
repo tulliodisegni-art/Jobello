@@ -79,7 +79,7 @@
     const e = e0 && e0.agent === "claude" ? { ...e0, agent: "coachplus" } : e0; // laissée en route par ton Claude : la marque de l'agent revient
     return claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e;
   };
-  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() || window.JB_NATIVE ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() || window.JB_NATIVE || (!LIEN_EXTENSION && !chromeRelie()) ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && (e.action === "claude" || (e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone)));
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
@@ -472,6 +472,8 @@
   async function noterAccord() {
     if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
     if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
+    // 30/12/2026 : preuve de l'accord (texte et date), au changement de version seulement
+    if (typeof saveProfil === "function" && state.profil && state.profil.accordCoachplus?.texte !== "2026-12-30") await saveProfil({ accordCoachplus: { texte: "2026-12-30", le: new Date().toISOString() } }, false);
   }
 
   /* 30/12/2026 (Tullio : « obligé d'appuyer deux fois ») : le navigateur réécrit un peu le HTML posé, donc comparer avec
@@ -540,7 +542,7 @@
   window.jobelloMailsResume = () => (!gmailLu ? "Brancher ou vérifier la lecture de tes mails" : gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : gmailOk() ? `Gmail connecté · ${gmail.email}` : gmail && gmail.adresse ? `Ta boîte ${NOMS[source()] || "mail"}${transfertOk() ? " est branchée" : " : une étape à finir"}` : "Pas encore branchés");
   let mesMails = null;
   function mesMailsHtml() {
-    const t = (gmail && gmail.transfert) || {}, auto = lignesAuto(), dit = (k, nom) => { const x = auto.find((y) => y.k === k); return `<p>${nom} : <b>${x.on ? "allumées" : "éteintes"}</b>${x.on && x.n ? `<br>${E(x.n)}` : ""}</p>`; };
+    const t = (gmail && gmail.transfert) || {}, auto = lignesAuto(), dit = (k, nom) => { const x = auto.find((y) => y.k === k); return `<p>${nom} : <b>${x.on ? (/^Rien ne part/.test(x.n || "") ? "à l'arrêt" : "allumées") : "éteintes"}</b>${x.on && x.n ? `<br>${E(x.n)}` : ""}</p>`; };
     const recu = t.dernier ? `Dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. ` : "";
     return `${mailsBranches() ? "" : carteReste("")}${plafondAtteint()}${lectureCoupee()}
       ${gmailOk() ? `<div class="cp-card cp-mails"><h3><i class="cp-ok" aria-hidden="true">✓</i>Gmail connecté</h3><p class="cp-mel">${E(gmail.email)}</p><p>Tes réponses validées et tes relances partent de cette adresse.</p><button type="button" class="ghost" data-cpp="gmail-off">Déconnecter mon Gmail</button></div>` : ""}
@@ -620,7 +622,7 @@
     const pas = {
       envoyer: { ok: g1, t: src === "gmail" ? "Envoyer tes mails" : "Envoyer tes mails (facultatif)",
         fait: `Tes réponses validées partent de ${E((gmail && gmail.email) || "")}${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que je reçois tes mails"}.${src === "gmail" ? "" : " Pense à me faire suivre aussi les mails de ce Gmail (mêmes gestes, dans Gmail)."}`,
-        h: `<p style="margin:0">${src === "gmail" ? "Tes réponses et tes relances partiront de ton adresse, comme si tu les écrivais toi-même." : `Avec un Gmail, tes réponses validées et tes relances partent toutes seules. Sans, elles t'attendent sur chaque fiche et tu les envoies d'un geste.${boite ? ` ${E(boite)} ne me laisse pas envoyer à ta place.` : ""}`}</p>
+        h: `<p style="margin:0">${src === "gmail" ? "Tes réponses et tes relances partiront de ton adresse. Celles que je t'envoie sans ton « Valider » disent en haut qu'elles viennent d'un assistant IA." : `Avec un Gmail, tes réponses validées et tes relances partent toutes seules. Sans, elles t'attendent sur chaque fiche et tu les envoies d'un geste.${boite ? ` ${E(boite)} ne me laisse pas envoyer à ta place.` : ""}`}</p>
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
           ${src === "gmail" ? "" : `<li>Pas encore de Gmail ? <a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a> (2 minutes, choisis « Pour mon usage personnel »).</li>`}
           <li>Touche « Connecter mon Gmail » et choisis ton compte.</li>
@@ -756,16 +758,18 @@
     const calme = stop || mode === "douce" || mode === "oeil";
     const chezClaude = window.jobelloCoachPlusMiroir() ? "Réglage suivi par l'appli Jobolino. Pour relier tes mails, ouvre l'appli sur ton téléphone." : delegue() ? "Pour ton compte, tes tâches Claude s'en occupent encore : ce bouton agira quand l'appli prendra le relais." : "";
     const mailsFermes = !delegue() && !mailsVisibles() ? "Sert quand tes mails sont ouverts dans Jobolino (Coach+)." : "";
+    // sans Gmail connecté, rien ne part tout seul (boîte Orange, iCloud… : seulement la lecture)
+    const sansGmail = !delegue() && gmailLu && !gmailOk() ? "Rien ne part : connecte ton Gmail pour ça. Sinon, c'est toi qui envoies." : "";
     const enPause = window.jobelloReprenable ? (state.cands || []).filter(window.jobelloReprenable).length : 0;
     return [
       { k: "veille", t: "Veille des offres", d: "Je cherche de nouvelles offres pour toi chaque jour.", on: veilleOn(),
         n: ["pause", "arret"].includes(mode) ? "Ta recherche est en pause : allume pour la reprendre." : "" },
       { k: "lecture", t: "Lecture des mails des recruteurs", d: "Je lis leurs réponses et je mets tes fiches à jour.", on: lectureOn(),
         n: chezClaude || mailsFermes || (lectureOn() ? (!gmail || (!gmail.adresse && !gmail.email) ? "Branche d'abord tes mails pour que ça marche." : "") : "Coupée : les mails qui arrivent ne sont pas lus. Les candidatures d'avant ne seront plus relancées toutes seules.") },
-      { k: "relances", t: "Relances automatiques", d: "Je relance les recruteurs sans réponse : après 7 jours, 2 fois au plus.", on: relancesOn(),
-        n: chezClaude || mailsFermes || (!lectureOn() ? "Rien ne part : la lecture des mails est coupée." : calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
-      { k: "reponses", t: "Réponses automatiques", d: "Je réponds seul aux invitations d'entretien. Le reste attend ton accord.", on: repAutoOn(),
-        n: chezClaude || mailsFermes || (repAutoOn() && !lectureOn() ? "Rien ne part : la lecture des mails est coupée." : repAutoOn() && calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+      { k: "relances", t: "Relances automatiques", d: "Je relance les recruteurs sans réponse : après 7 jours, 2 fois au plus. Le mail dit qu'un assistant IA l'envoie pour toi.", on: relancesOn(),
+        n: chezClaude || mailsFermes || (!lectureOn() ? "Rien ne part : la lecture des mails est coupée." : relancesOn() && sansGmail ? sansGmail : calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+      { k: "reponses", t: "Réponses automatiques", d: "Je réponds seul aux invitations d'entretien, en disant qu'un assistant IA écrit pour toi. Le reste attend ton accord.", on: repAutoOn(),
+        n: chezClaude || mailsFermes || (repAutoOn() && !lectureOn() ? "Rien ne part : la lecture des mails est coupée." : repAutoOn() && sansGmail ? sansGmail : repAutoOn() && calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
       { k: "envois", t: "Envois des candidatures par l'agent", d: "Mon agent envoie tes candidatures à ta place.", on: coach && envoisOn() && !stop, off: !coach,
         n: !coach ? "Avec Coach+." : stop ? "Ton agent est arrêté : allume pour le relancer." : envoisOn() && enPause ? `${enPause} envoi${enPause > 1 ? "s" : ""} en pause : touche « Reprendre » dans « Mes agents ».` : "" },
       { k: "chrome", t: "Agent dans Chrome", d: "Si un site refuse mon serveur, ton ordinateur envoie la candidature.", on: coach && chromeOn(), off: !coach,
@@ -1006,9 +1010,10 @@
 
   // Accord avant l'activation (règle Apple 5.1.2) : ce que l'agent envoie, à qui, et le droit de refuser
   const ACCORD_IA = `<div class="cp-card" style="font-size:.875rem"><b>Ce que ton agent envoie, et à qui</b>
-      <p style="margin:6px 0 0">À <b>Claude (Anthropic)</b>, l'IA qui fait le travail : ta fiche, ton CV et les offres trouvées, pour trier les offres, adapter ton CV et écrire tes lettres.</p>
-      <p style="margin:6px 0 0">Aussi à Claude : ton nom et tes coordonnées, les réponses que tu donnes aux questions des formulaires (casier judiciaire, handicap… si tu les remplis) et, si tu branches tes mails, les mails que tu me fais suivre.</p>
-      <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même, et tes réponses quand leur formulaire les demande.</p>
+      <p style="margin:6px 0 0">À <b>Claude (Anthropic)</b>, l'IA qui fait le travail : ta fiche, ton CV et les offres trouvées, pour trier les offres, adapter ton CV et écrire tes lettres. Il peut postuler à des offres qu'il trouve seul, pas seulement à celles que tu gardes.</p>
+      <p style="margin:6px 0 0">Aussi à Claude : ton nom et tes coordonnées, les réponses que tu donnes aux questions des formulaires (handicap… si tu les remplis ; jamais le casier judiciaire) et, si tu branches tes mails, les mails que tu me fais suivre.</p>
+      <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même, et tes réponses quand leur formulaire les demande. Il coche pour toi les conditions et la politique de confidentialité obligatoires du site.</p>
+      <p style="margin:6px 0 0">Tu ne veux pas que ton employeur actuel le sache ? Ajoute-le dans tes entreprises à ne jamais contacter.</p>
       <p class="muted" style="margin:6px 0 0">Tu peux refuser : ferme cette fenêtre, rien n'est envoyé, et Jobolino reste utilisable sans Coach+. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
     <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que Jobolino envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
   function feuille(html) {

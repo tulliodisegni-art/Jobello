@@ -73,10 +73,10 @@
     const ov = document.createElement("div"); ov.className = "cp-ov lm-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Prendre la main");
     ov.innerHTML = `<div class="lm-haut"><button type="button" data-ec="fermer" data-lm="fermer">Fermer</button><div class="t"><b>${E(o.entreprise || "Ta candidature")}</b><small>${E(o.poste || "")}</small></div><button type="button" data-lm="retour" aria-label="Page précédente du site" style="visibility:hidden;font-size:1.625rem;line-height:1">‹</button></div><div class="lm-corps" style="display:contents"></div>`;
     const corps = ov.querySelector(".lm-corps"), sous = ov.querySelector(".lm-haut small"), dos = ov.querySelector("[data-lm=retour]");
-    document.body.appendChild(ov); try { lockScroll(); } catch {}
+    document.body.appendChild(ov); const derriere = [...document.body.children].filter((x) => x !== ov && !x.inert && !/^(SCRIPT|STYLE)$/.test(x.tagName) && !x.matches("#toast,.toast,[role=status],[aria-live]")); derriere.forEach((x) => (x.inert = true)); try { lockScroll(); } catch {}
     const avantFocus = document.activeElement;
     const coupe = new AbortController();
-    const quitter = (msg) => { if (fini) return; fini = true; cherche++; coupe.abort(); mesure?.disconnect(); clearInterval(rebours); vv?.removeEventListener("resize", cadrer); vv?.removeEventListener("scroll", cadrer); removeEventListener("resize", tourner); document.removeEventListener("keydown", clavierOrdi, true); ov.remove(); ouverte = null; try { unlockScroll(); } catch {} try { avantFocus?.focus({ preventScroll: true }); } catch {} if (msg) dire(msg); try { window.jobelloMainFermee?.(); render(); } catch {} };
+    const quitter = (msg) => { if (fini) return; fini = true; cherche++; coupe.abort(); mesure?.disconnect(); clearInterval(rebours); vv?.removeEventListener("resize", cadrer); vv?.removeEventListener("scroll", cadrer); removeEventListener("resize", tourner); document.removeEventListener("keydown", clavierOrdi, true); ov.remove(); derriere.forEach((x) => (x.inert = false)); ouverte = null; try { unlockScroll(); } catch {} try { avantFocus?.focus({ preventScroll: true }); } catch {} if (msg) dire(msg); try { window.jobelloMainFermee?.(); render(); } catch {} };
 
     /* ---------- écrans simples : choix, attente, échec ---------- */
     const ecran = (h) => { corps.innerHTML = `<div class="lm-page">${h}</div>`; dos.style.visibility = "hidden"; };
@@ -90,7 +90,7 @@
     const arrete = () => !!window.jobelloAgentArrete?.();
     function choix() {
       const q = motif();
-      if (arrete()) return ecran(`<h2>Ton agent est arrêté</h2><p>${main ? "La page du site est encore ouverte : tu peux finir toi-même." : "Il ne terminera pas cette candidature tant que tu ne le relances pas, dans « Mes agents »."}</p>${main ? `<button type="button" class="lm-choix un" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>` : o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}<button type="button" class="lm-2" data-lm="fermer">Plus tard</button>`);
+      if (arrete()) return ecran(`<h2>Ton agent est arrêté</h2><p>${main ? "La page du site est encore ouverte : tu peux finir toi-même." : "Il ne terminera pas cette candidature tant que tu ne le relances pas, dans « Mes agents »."}</p>${main ? `<button type="button" class="lm-choix un" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>` : o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}`);
       ecran(`<h2>Comment veux-tu faire ?</h2>${q ? `<p>Le site attend une étape de ta part. ${E(q)}</p>` : `<p>Tu vas voir la page du site, là où en est ton agent.</p>`}
         <button type="button" class="lm-choix un" data-lm="debloquer"><b>Je débloque, l'agent termine</b><span>Tu fais juste l'étape qui coince. Il reprend au même endroit, remplit la suite et envoie.</span></button>
         <button type="button" class="lm-choix" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>`);
@@ -101,7 +101,7 @@
     // le site refuse notre serveur : réessayer ne servirait à rien, on propose tout de suite ce qui marche
     function refuse() {
       cherche++;
-      ecran(`<h2>Ce site bloque ton agent</h2><p>Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site. Rien n'est parti.</p>${o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}<button type="button" class="lm-2" data-lm="fermer">Plus tard</button>`);
+      ecran(`<h2>Ce site bloque ton agent</h2><p>Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site. Rien n'est parti.</p>${o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}`);
     }
     function echec(titre, texte) {
       cherche++;
