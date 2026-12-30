@@ -38,7 +38,7 @@ cd agents-serveur && npm install && npm test
    - Produits Apple : Actions › « App Store Connect » › « Achats Coach+ » (lit `stores/app-store/fiche.json`, crée en brouillon) : `coach_plus_pass` (abonnement non renouvelable, 49,99 €) et `coach_plus_recharge_50` (consommable, 14,99 €). Google : deux produits ponctuels avec les mêmes identifiants, consommables, après création du compte marchand.
    - Rétractation (14 jours, « Renoncer au contrat ici ») : lancer `supabase/coachplus-retractation.sql` après `coachplus-paiements.sql`. Le bouton n'apparaît qu'après un vrai achat récent. L'accusé part par e-mail si la clé API Brevo est dans le coffre (nom `brevo_cle`, posée par Tullio) ; sinon il reste dans l'appli. Demandes à traiter : tableau des coûts.
    - Avant d'ouvrir : `coachplus-retractation.sql` lancé et `brevo_cle` posée, conditions de vente publiées, RevenueCat ajouté à la confidentialité, note de relecture d'Apple (« No in-app purchases ») corrigée, capture de l'écran d'achat, achats joints à la version envoyée à Apple.
-5 bis. Gmail : lancer `supabase/coachplus-gmail.sql` ; identifiants de l'appli Google dans le coffre (`coachplus_google_id`, `coachplus_google_secret`) ; adresse de retour autorisée chez Google : `https://jobolino-agents.fly.dev/gmail/retour`.
+5 bis. Gmail : lancer `supabase/coachplus-gmail.sql` ; identifiants de l'appli Google dans le coffre (`coachplus_google_id`, `coachplus_google_secret`) ; adresse de retour autorisée chez Google : `https://jobolino.officinadisegni.fr/gmail/retour`.
 6. Offrir un pass d'essai : tableau des coûts › « Offrir 30 jours », ou `select coachplus_offrir('adresse@…')` connecté en propriétaire.
 
 
