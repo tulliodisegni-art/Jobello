@@ -1589,6 +1589,11 @@ function homeTasks() {
       const e = c.envoi, laMain = !!window.jobelloMainOuverte?.(c.id), attend = laMain || !e.parToi && !!(e.attente || e.action === "compte" || e.action === "connexion" || window.jobelloBloqueQuestion?.(e));
       return T.push({ ...base, p: 1, k: "agent", t: `À toi de jouer : ${ent}`, s: String(e.raison || (e.attente ? "Il attend une connexion de ta part" : laMain ? "Il garde la page ouverte : à toi de finir l'étape" : "L'agent n'a pas pu terminer")).replace(/[.\s]+$/, ""), w: window.jobelloPasSur?.(e) ? "regarde tes mails" : attend ? "ton agent attend" : "à finir toi-même", hot: true });
     }
+    // ton Claude s'est arrêté en route (Chrome fermé…) : personne d'autre ne la reprend, elle a pu partir
+    if (tenuParAgent(c) && c.envoi.statut === "en_cours" && c.envoi.par === "claude" && c.decision !== "stop" && c.decision !== "pause" && Date.now() - Date.parse(c.envoi.debut) > 90 * 60e3) {
+      const ps = !!window.jobelloPasSur?.(c.envoi);
+      return T.push({ ...base, p: 1, k: "agent", t: `À toi de jouer : ${ent}`, s: ps ? "Ton Claude s'est arrêté au moment d'envoyer : elle est peut-être partie" : "Ton Claude s'est arrêté en route", w: ps ? "regarde tes mails" : "à finir toi-même", hot: true });
+    }
     if (tenuParAgent(c)) return; // les agents s'en occupent (ou elle est en pause) : suivie dans « Mes agents » (postuler.js)
     if (c.statut === "a_envoyer" && c.decision !== "stop" && c.claudeLe) return T.push({ ...base, p: 3, k: "send", t: soc ? `Candidature ${soc} : elle est partie ?` : "Candidature à l'offre partagée : elle est partie ?", s: `Lancée avec Claude ${lanceeFr(c)}. Confirme l'envoi sur la fiche`, w: "à confirmer", score: 101 });
     if (c.statut === "a_envoyer" && sansPresta() && modeOf(c) === "prestataire") return; // offres de prestataires refusées dans le profil : on ne les propose plus
@@ -1642,17 +1647,19 @@ async function tacheChoisir(cle, n) {
   const [g, ...r] = cle.split(":"), id = r.join(":"), today = todayISO(), d = n ? addDays(today, n) : "", c = g === "p" ? null : state.cands.find((x) => x.id === id);
   const quand = d ? jourMois(d) : "", p = g === "p" ? state.contacts.find((x) => x.id === id) : g === "c" && c ? viaContact(c) : null, CH = ["prochaineRelance", "sansRelance", "relanceRepoussee", "relanceMail", "rappelOffre", "sansReponse"];
   if (!c && !p) return;
-  let avant = null, enCours = false, ligneH = ""; const actionP = p ? p.prochaineAction || "" : "";
+  let avant = null, enCours = false, autreChoix = false, ligneH = ""; const actionP = p ? p.prochaineAction || "" : "";
   const majP = async (v) => { if (p && state.db) { await state.db.collection("contacts").doc(p.id).update({ prochaineAction: v, updatedAt: new Date().toISOString() }); p.prochaineAction = v; } };
   if (c) {
     const ecrit = await window.jobelloSurFiche(c, (cur) => {
       if (g === "c" && (Date.now() - Date.parse(cur.relanceAuto?.enCours) < 36e5 || cur.relanceMail?.statut === "envoi_en_cours")) { enCours = true; return null; }
+      if (d && (g === "o" ? cur.sansReponse && !c.sansReponse : cur.sansRelance && !c.sansRelance)) { autreChoix = true; return null; } // choisi entre-temps sur un autre appareil
       avant = Object.fromEntries(CH.map((k) => [k, cur[k] ?? ""]));
       const texte = ligneH = g === "o" ? (d ? `Réponse à l'offre : à faire le ${quand}` : "Décision : ne pas répondre à l'offre") : d ? `Plus tard : à reprendre le ${quand}` : "Décision : pas d'autre message de ta part";
       return { ...(g === "o" ? { rappelOffre: d, sansReponse: d ? "" : today } : { prochaineRelance: p ? cur.prochaineRelance || "" : d, relanceRepoussee: d, sansRelance: d ? "" : today, ...(!p && !d ? { prochaineRelance: "" } : {}), ...(cur.relanceMail?.statut === "a_envoyer" ? { relanceMail: { ...cur.relanceMail, statut: "annule" } } : {}) }),
         historique: [...(cur.historique || []), { date: today, texte }] };
     });
     if (enCours) return toast("La relance est en train de partir : trop tard pour la changer.");
+    if (autreChoix) return toast(g === "o" ? "Tu avais déjà choisi de ne pas répondre, sur un autre appareil." : "Tu avais déjà choisi de ne pas relancer, sur un autre appareil.");
     if (!ecrit) return toast(MSG_HORS_LIGNE);
   }
   try { await majP(d); } catch { if (!c) return toast(MSG_HORS_LIGNE); }
@@ -3504,7 +3511,10 @@ function noterVus(cles) {
 // une offre est déjà suivie : même lien, ou même société et même poste (les deux connus : un lien partagé n'a souvent ni l'un ni l'autre)
 /* 26/12/2026 : la même offre partagée deux fois (adresse avec des paramètres de suivi, « / » final, identifiant LinkedIn) */
 const SUIVI_RE = /^(utm_|trk|mc_|(refid|trackingid|ebp|fbclid|gclid|msclkid|lipi|midtoken|midsig|otptoken|eid|originalsubdomain|rcm)$)/i;
-function cleLien(u) {
+// 30/12/2026 (passe) : gardée en mémoire. Comparer 60 offres à 150 fiches relisait 9 000 adresses à chaque redessin (0,7 s figée par « non »)
+const CLES_LIEN = new Map();
+function cleLien(u) { let k = CLES_LIEN.get(u); if (k === undefined) { if (CLES_LIEN.size > 5000) CLES_LIEN.clear(); CLES_LIEN.set(u, (k = lireCleLien(u))); } return k; }
+function lireCleLien(u) {
   try {
     const x = new URL(u), h = x.hostname.toLowerCase().replace(/^www\./, "");
     if (/(^|\.)linkedin\.com$/.test(h)) { const m = x.pathname.match(/\/jobs\/view\/(?:[^/]*?-)?(\d{6,})/), id = m ? m[1] : x.searchParams.get("currentJobId"); if (id) return "linkedin:" + id; }
@@ -4406,8 +4416,20 @@ const jobelloDurees = (() => {
     const P = alors === null ? { liste: [], illisible: true } : periodes(cvTexte);
     const S0 = P.illisible ? 0 : totalMois(P.liste, alors), S1 = P.illisible ? 0 : totalMois(P.liste, now);
     const enCours = alors === null ? [] : [...new Set(periodes(cvTexte).liste.filter(([d, f]) => f === null && d <= alors).map(([d]) => d))];
+    // la phrase cite l'annonce (« vous demandez 2 ans d'expérience ») ou une période finie aussi longue (« 2 ans, 2019-2021 ») :
+    // ce total-là n'avance pas. « Avec 5 ans d'expérience, je recherche un poste » est bien le sien : on regarde AVANT le nombre.
+    const DEMANDE = /demand|exig(?!eant)|requi|requér|souhait(?:ez|é|on)|(?:re)?cherch(?:ez|ons|e une?\s)|minimum|au moins|annonce|at least|look(?:ing)? for|seek/i;
+    const DEMANDE_APRES = /^[^,;:]{0,60}?(?:minimum|(?:demandé|exigé|souhaité|requis)(?:e?s?)(?!\p{L})|required|que vous (?:demand|exig|recherch|cherch|souhait))/iu;
+    const SIEN = /(?:mes|mon|j['’ʼ]ai|forte?s? de|my|i have)[\s*]*$/i;
+    const PERIODE = /((?:19|20)\d{2})\s*(?:-|–|—|à|to)\s*(?:\d{1,2}\/)?((?:19|20)\d{2})/gi;
+    const pasLeSien = (l, i, long, n) => {
+      const debut = Math.max(...[".", "!", "?", ";"].map((x) => l.lastIndexOf(x + " ", i))) + 1, avant = l.slice(debut, i), apres = l.slice(i + long).split(/[.!?;](?:\s|$)/)[0];
+      if ((DEMANDE.test(avant) && !SIEN.test(avant)) || DEMANDE_APRES.test(apres)) return true;
+      return [...(avant + " | " + apres).matchAll(PERIODE)].some((p) => Math.abs(p[2] - p[1] - n) <= 1);
+    };
     const total = (tout, n, e1, mot, e2, i, l) => {
       const N = Math.floor(S1 / 12);
+      if (pasLeSien(l, i, tout.length, +n)) return tout;
       if (P.illisible || Math.floor(S0 / 12) !== +n || N <= +n || /(plus de|moins de|près de|environ|presque|over|more than|nearly|about|dont|including|of which|\d\s*(?:à|ou|-|–|to|or)|entre \d+ et)[\s*]*$/i.test(l.slice(0, i))) return tout;
       return N + e1 + (N > 1 && /^(an|année|year)$/i.test(mot) ? mot + "s" : mot) + e2;
     };
@@ -7528,7 +7550,7 @@ function demandesVisibles() {
 function renderPrep() {
   const list = demandesVisibles(), gardees = window.jobelloGardeesEnAttente?.() || [];
   const sansIA = !!(window.jobelloIA && !window.jobelloIA.ok());
-  const html = gardees.map((g) => `<div class="prep-it en_attente"><span class="prep-txt"><b>${esc(g.offre.entreprise || g.offre.titre || "Offre partagée")}</b><span class="muted" style="font-size:.8125rem">${esc(g.offre.entreprise ? g.offre.titre || "" : g.offre.source || "")}</span><span class="prep-st">${sansIA ? "Rien n'est préparé tant que tu n'acceptes pas Claude." : "En attente : son dossier n'est pas encore préparé. Il reprendra tout seul au retour du réseau."}</span></span>
+  const html = gardees.map((g) => `<div class="prep-it en_attente"><span class="prep-txt"><b>${esc(g.offre.entreprise || g.offre.titre || "Offre partagée")}</b><span class="muted" style="font-size:.8125rem">${esc(g.offre.entreprise ? g.offre.titre || "" : g.offre.source || "")}</span><span class="prep-st">${sansIA ? "Rien n'est préparé tant que tu n'acceptes pas Claude." : (navigator.onLine === false ? "En attente du réseau : son dossier se préparera au retour." : "Son dossier n'est pas encore prêt. Si rien ne bouge, touche « Réessayer » : l'annonce est peut-être illisible pour l'instant.")}</span></span>
     <span class="row">${sansIA ? `<button type="button" class="small primary" data-gard-accepter>Accepter et préparer</button>` : `<button type="button" class="small primary" data-gard="${esc(g.url)}">Réessayer</button>`}<a class="small ghost" href="${esc(safeUrl(g.url))}" target="_blank" rel="noopener" style="font-size:.8125rem">Voir l'offre</a></span></div>`).join("") + list.map(prepItemHTML).join("");
   const enCours = list.filter((d) => d.statut !== "fait" && d.statut !== "erreur").length;
   [["#prep-panel", "#prep-list"], ["#prep-panel2", "#prep-list2"]].forEach(([p, l]) => { const P = $(p), L = $(l); if (!P || !L) return; P.hidden = !(list.length + gardees.length); L.innerHTML = html; });
@@ -7908,6 +7930,8 @@ async function apMsgAI(btn) {
 const offerHref = (o) => /to\.indeed\.com/i.test(o?.url || "") ? indeedFind({ poste: o.titre, entreprise: o.entreprise, ville: o.ville }) : safeUrl(o?.url);
 // 25/12/2026 4e passe : le site d'emploi d'une offre (d'après sa source, puis son adresse) ; "" = site de l'entreprise
 function siteEmploi(o) {
+  // 30/12/2026 (passe) : offre d'un site inconnu (alertes.mjs, « indeed-emplois.top (alerte par mail) ») : la marque est gardée, l'agent n'y postule pas
+  if (/\(alerte par mail\)$/.test(String(o.source || ""))) return "";
   let h = ""; try { h = new URL(o.url).hostname; } catch {}
   const L = [["Indeed", /indeed/i], ["HelloWork", /hellowork/i], ["LinkedIn", /linkedin/i], ["France Travail", /france ?travail|p[oô]le[ -]?emploi/i], ["Apec", /(^|\.|\b)apec(\.fr\b|$)/i], ["Jobijoba", /jobijoba/i], ["Talent.com", /(^|\.)talent\.com$/i], ["Welcome to the Jungle", /welcome ?to ?the ?jungle|^wttj$/i]];
   const x = L.find(([, m]) => m.test(String(o.source || ""))) || L.find(([, m]) => m.test(h));

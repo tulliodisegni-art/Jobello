@@ -70,6 +70,8 @@
       }
     };
   }
+  // Déconnexion / suppression du compte (sync.js nettoyerAppareil) : les fichiers partagés (CV, lettres) ne restent pas dans le téléphone
+  window.jbPartageVider = () => (FS ? Promise.resolve(FS.rmdir({ path: "partage", directory: "CACHE", recursive: true })).catch(() => {}) : Promise.resolve());
   const EXT = { "application/pdf": ".pdf", "application/json": ".json", "text/calendar": ".ics", "image/png": ".png", "image/jpeg": ".jpg", "text/plain": ".txt" };
   const shareBlob = (blob, name) => {
     let n = String(name || "fichier").trim() || "fichier";

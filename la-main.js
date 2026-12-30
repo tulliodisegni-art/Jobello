@@ -73,17 +73,24 @@
     const ov = document.createElement("div"); ov.className = "cp-ov lm-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Prendre la main");
     ov.innerHTML = `<div class="lm-haut"><button type="button" data-ec="fermer" data-lm="fermer">Fermer</button><div class="t"><b>${E(o.entreprise || "Ta candidature")}</b><small>${E(o.poste || "")}</small></div><button type="button" data-lm="retour" aria-label="Page précédente du site" style="visibility:hidden;font-size:1.625rem;line-height:1">‹</button></div><div class="lm-corps" style="display:contents"></div>`;
     const corps = ov.querySelector(".lm-corps"), sous = ov.querySelector(".lm-haut small"), dos = ov.querySelector("[data-lm=retour]");
-    document.body.appendChild(ov); try { lockScroll(); } catch {}
+    document.body.appendChild(ov); const derriere = [...document.body.children].filter((x) => x !== ov && !x.inert && !/^(SCRIPT|STYLE)$/.test(x.tagName) && !x.matches("#toast,.toast,[role=status],[aria-live]")); derriere.forEach((x) => (x.inert = true)); try { lockScroll(); } catch {}
     const avantFocus = document.activeElement;
     const coupe = new AbortController();
-    const quitter = (msg) => { if (fini) return; fini = true; cherche++; coupe.abort(); mesure?.disconnect(); clearInterval(rebours); vv?.removeEventListener("resize", cadrer); vv?.removeEventListener("scroll", cadrer); removeEventListener("resize", tourner); document.removeEventListener("keydown", clavierOrdi, true); ov.remove(); ouverte = null; try { unlockScroll(); } catch {} try { avantFocus?.focus({ preventScroll: true }); } catch {} if (msg) dire(msg); try { window.jobelloMainFermee?.(); render(); } catch {} };
+    const quitter = (msg) => { if (fini) return; fini = true; cherche++; coupe.abort(); mesure?.disconnect(); clearInterval(rebours); vv?.removeEventListener("resize", cadrer); vv?.removeEventListener("scroll", cadrer); removeEventListener("resize", tourner); document.removeEventListener("keydown", clavierOrdi, true); ov.remove(); derriere.forEach((x) => (x.inert = false)); ouverte = null; try { unlockScroll(); } catch {} try { avantFocus?.focus({ preventScroll: true }); } catch {} if (msg) dire(msg); try { window.jobelloMainFermee?.(); render(); } catch {} };
 
     /* ---------- écrans simples : choix, attente, échec ---------- */
     const ecran = (h) => { corps.innerHTML = `<div class="lm-page">${h}</div>`; dos.style.visibility = "hidden"; };
     const ICI = window.JB_NATIVE ? "" : " Fais-le ici, même si tu es déjà connecté dans ton navigateur : ton agent a le sien.";
     const motif = () => { const a = QUOI[main?.action] ? main.action : o.action; return (QUOI[a] || "") + (["connexion", "compte", "inscription", "valider"].includes(a) ? ICI : ""); };
+    /* 30/12/2026 (passe) : deux appuis rapides ne valident pas le bouton qui vient d'apparaître sous le doigt
+       (« J'ai envoyé » puis « Oui, elle est envoyée » : la candidature passait « envoyée » sans être partie). */
+    let neuf = 0;
+    const apparu = () => { neuf = Date.now() + 600; };
+    // agent arrêté par la personne : il ne terminera pas, on ne le promet plus
+    const arrete = () => !!window.jobelloAgentArrete?.();
     function choix() {
       const q = motif();
+      if (arrete()) return ecran(`<h2>Ton agent est arrêté</h2><p>${main ? "La page du site est encore ouverte : tu peux finir toi-même." : "Il ne terminera pas cette candidature tant que tu ne le relances pas, dans « Mes agents »."}</p>${main ? `<button type="button" class="lm-choix un" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>` : o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}`);
       ecran(`<h2>Comment veux-tu faire ?</h2>${q ? `<p>Le site attend une étape de ta part. ${E(q)}</p>` : `<p>Tu vas voir la page du site, là où en est ton agent.</p>`}
         <button type="button" class="lm-choix un" data-lm="debloquer"><b>Je débloque, l'agent termine</b><span>Tu fais juste l'étape qui coince. Il reprend au même endroit, remplit la suite et envoie.</span></button>
         <button type="button" class="lm-choix" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>`);
@@ -94,7 +101,7 @@
     // le site refuse notre serveur : réessayer ne servirait à rien, on propose tout de suite ce qui marche
     function refuse() {
       cherche++;
-      ecran(`<h2>Ce site bloque ton agent</h2><p>Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site. Rien n'est parti.</p>${o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}<button type="button" class="lm-2" data-lm="fermer">Plus tard</button>`);
+      ecran(`<h2>Ce site bloque ton agent</h2><p>Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site. Rien n'est parti.</p>${o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}`);
     }
     function echec(titre, texte) {
       cherche++;
@@ -128,7 +135,7 @@
         if (r && !r.enCours && !relance) { relance = Date.now(); if (!(await window.jobelloRouvrirPage?.(o.cid, !prepare))) return tour === cherche && !fini && echec("La page ne peut pas s'ouvrir", "Ton agent ne peut pas reprendre cette candidature pour l'instant. Regarde sa fiche."); }
         else if (relance && r && !r.enCours && env.statut === "bloquee" && Date.parse(env.fin) > debut && (env.action === "navigateur" || /refuse notre serveur/i.test(env.raison || ""))) return refuse();
         else if (relance && r && !r.enCours && Date.now() - relance > 8e3 && env.statut === "bloquee") return echec("Ton agent n'a pas pu ouvrir la page", (env.raison || "Le site ne répond pas").replace(/[.\s]+$/, "") + ".");
-        if (env.statut === "envoyee") return quitter("Ton agent a tout terminé : candidature envoyée ✓");
+        if (env.statut === "envoyee") return quitter(env.demo ? "Démonstration : rien n'a été envoyé." : "Ton agent a tout terminé : candidature envoyée ✓");
         const t = corps.querySelector("[data-t]"), et = corps.querySelector("[data-j]"), s = Date.now() - debut;
         if (et) et.textContent = (r?.enCours && o.etape?.()) || "";
         if (t && s > (prepare ? 150e3 : 60e3) + retard) t.textContent = "C'est plus long que prévu. Tu peux attendre ici, ou fermer : rien n'est perdu.";
@@ -181,7 +188,7 @@
 
     /* Les gestes partent un par un, dans l'ordre. */
     let file = Promise.resolve();
-    const geste = (a, siErreur) => { enVol++; fil?.classList.add("on"); return (file = file.then(async () => {
+    const geste = (a, siErreur) => { enVol++; if (a.type !== "taille") gestes++; fil?.classList.add("on"); return (file = file.then(async () => {
       if (fini || !main) return null;
       const id = main.id;
       try {
@@ -336,24 +343,28 @@
 
     /* ---------- consignes et boutons ---------- */
     const confirme = () => !!(v && window.jobelloPageConfirmation?.(v.url));
-    let quoiH = "", basH = "";
+    let quoiH = "", basH = "", puces = [], pucesPour = "", gestes = 0;
     function habiller() {
       if (!quoi) return;
+      if (mode !== "tout" && arrete()) mode = "tout";
       const L = v?.joints || [], vides = [...champs.values()].filter((f) => f.c.t === "file" && !f.c.fichiers?.length).map((f) => f.c), prets = (v?.prets || []).filter((x) => !L.includes(x));
       const pour = (x) => vides.find((c) => (x === "cv" ? /\bcv\b|curriculum|r[ée]sum[ée]/i : /lettre|motivation|cover/i).test(c.nom)) || (vides.length === 1 && !/lettre|motivation|cover/i.test(vides[0].nom) === (x === "cv") ? vides[0] : null);
       const txt = confirme() ? "Le site confirme : ta candidature est partie." : mode === "tout" ? "Touche un champ pour écrire, puis envoie sur le site." : motif() || "Fais ce qui manque, puis rends la main à ton agent.";
-      const joints = confirme() || !L.length ? "" : L.length > 1 ? "CV et lettre joints ✓" : NOM[L[0]] + (L[0] === "cv" ? " joint ✓" : " jointe ✓"), puces = confirme() ? [] : prets.map((x) => [x, pour(x)]).filter(([, c]) => c);
+      const joints = confirme() || !L.length ? "" : L.length > 1 ? "CV et lettre joints ✓" : NOM[L[0]] + (L[0] === "cv" ? " joint ✓" : " jointe ✓"), vues = confirme() ? [] : prets.map((x) => [x, pour(x)]).filter(([, c]) => c);
+      // la puce agrandit le bandeau et peut pousser le champ hors de l'image : elle reste jusqu'au prochain geste, sinon la page saute sans fin
+      const clef = (v?.url || "") + "|" + gestes, garde = confirme() || pucesPour !== clef ? [] : puces.filter(([x]) => prets.includes(x) && !vues.some(([y]) => y === x));
+      puces = [...vues, ...garde]; pucesPour = clef;
       const q = `<span${puces.length ? ' style="flex-basis:100%"' : ""}>${E(txt)}</span>${joints ? `<b class="ok">${joints}</b>` : ""}${puces.map(([x, c]) => `<button type="button" class="lm-puce" data-lm="joindre" data-f="${x}" data-r="${E(c.r)}">Joindre ${MIEN[x]}</button>`).join("")}`;
       if (q !== quoiH || !quoi.innerHTML) quoi.innerHTML = quoiH = q;
       const parti = confirme() || mode === "tout";
-      const b = `<button type="button" class="lm-go" data-lm="${parti ? "envoyee" : "fini"}">${parti ? "J'ai envoyé ma candidature" : "C'est fait, l'agent reprend"}</button>` + (confirme() ? "" : `<button type="button" class="lm-2" data-lm="${parti ? "vers-agent" : "vers-tout"}">${parti ? "Laisser l'agent terminer" : "Je finis tout moi-même"}</button>`);
-      if (b !== basH || !bas.innerHTML) bas.innerHTML = basH = b;
+      const b = `<button type="button" class="lm-go" data-lm="${parti ? "envoyee" : "fini"}">${parti ? "J'ai envoyé ma candidature" : "C'est fait, l'agent reprend"}</button>` + (confirme() || arrete() ? "" : `<button type="button" class="lm-2" data-lm="${parti ? "vers-agent" : "vers-tout"}">${parti ? "Laisser l'agent terminer" : "Je finis tout moi-même"}</button>`);
+      if (b !== basH || !bas.innerHTML) { const avant = bas.querySelector(".lm-go")?.dataset.lm; bas.innerHTML = basH = b; if (avant !== bas.querySelector(".lm-go").dataset.lm) apparu(); }
     }
     function feuille(h) {
       ov.querySelector(".lm-voile")?.remove(); ecrit()?.blur();
       const f = document.createElement("div"); f.className = "lm-voile"; f.innerHTML = `<div class="lm-feuille" role="dialog" aria-modal="true">${h}</div>`;
       f.addEventListener("click", (e) => { if (e.target === f) f.querySelector('[data-lm="rester"],[data-lm="sans-fichier"],[data-lm="attends"]')?.click(); });
-      ov.appendChild(f); f.querySelector("button")?.focus({ preventScroll: true });
+      ov.appendChild(f); apparu(); f.querySelector("button")?.focus({ preventScroll: true });
     }
     const replier = () => ov.querySelector(".lm-voile")?.remove();
     function fichiers(r, nom) {
@@ -371,13 +382,13 @@
       await toutEnvoyer();
       const j = await geste({ type }); rend = false;
       if (!j) return;
-      quitter(type === "envoyee" ? "Bravo, c'est noté : candidature envoyée par toi." : type === "abandon" ? "Ton agent s'arrête là. Elle reste dans « À toi de jouer »." : "Merci ! Ton agent reprend et termine la candidature.");
+      quitter(type === "envoyee" ? "Bravo, c'est noté : candidature envoyée par toi." : type === "abandon" ? "Ton agent s'arrête là. Elle reste dans « À toi de jouer »." : arrete() ? "C'est noté. Ton agent est arrêté : il ne continuera pas tout seul." : "Merci ! Ton agent reprend et termine la candidature.");
     }
     function fermer() {
       if (ov.querySelector(".lm-voile")) { const x = ov.querySelector('[data-lm="rester"],[data-lm="sans-fichier"],[data-lm="attends"]'); return x ? x.click() : replier(); }
       if (main && v && corps.contains(scene)) return feuille(`<h2>Tu fermes la fenêtre ?</h2><p>Ce que tu as rempli est gardé sur la page.</p>
-        ${confirme() ? `<button type="button" class="lm-go" data-lm="envoyee-ok">J'ai envoyé ma candidature</button>` : `<button type="button" class="lm-go" data-lm="fini">L'agent termine</button>`}<button type="button" class="lm-2 b" data-lm="plus-tard">Je reviens dans quelques minutes</button>
-        <button type="button" class="lm-2 r" data-lm="abandon">Arrêter l'agent sur cette candidature</button><button type="button" class="lm-2" data-lm="rester">Rester ici</button>`);
+        ${confirme() ? `<button type="button" class="lm-go" data-lm="envoyee-ok">J'ai envoyé ma candidature</button>` : arrete() ? "" : `<button type="button" class="lm-go" data-lm="fini">L'agent termine</button>`}<button type="button" class="lm-2 b" data-lm="plus-tard">Je reviens dans quelques minutes</button>
+        <button type="button" class="lm-2 r" data-lm="abandon">${arrete() ? "Laisser cette candidature" : "Arrêter l'agent sur cette candidature"}</button><button type="button" class="lm-2" data-lm="rester">Rester ici</button>`);
       if (corps.querySelector(".lm-rond")) return feuille(`<h2>Tu fermes la fenêtre ?</h2><p>La page n'est pas encore ouverte.</p>
         <button type="button" class="lm-go" data-lm="laisser">L'agent continue sans moi</button><button type="button" class="lm-2 b" data-lm="pause">Mettre cette candidature en pause</button><button type="button" class="lm-2" data-lm="rester">Attendre encore</button>`);
       quitter();
@@ -387,6 +398,7 @@
     ov.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-lm]"); if (!b || b.disabled) return; e.preventDefault();
       const a = b.dataset.lm;
+      if (Date.now() < neuf && b.closest(".lm-voile,.lm-bas")) return;
       if (a === "fermer") return fermer();
       if (a === "retour") { await toutEnvoyer(); return geste({ type: "retour" }); }
       if (a === "debloquer" || a === "tout") { mode = a; return main ? page() : obtenir(); }

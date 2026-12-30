@@ -105,7 +105,7 @@
     // Offre reçue avec une date limite : rappel la veille
     cands.forEach((c) => {
       const l = limiteOffre(c);
-      if (l) add("envoi", `limite:${c.id}:${l}`, at(addDays(l, -1), H), c.entreprise ? `Demain : dernier jour pour répondre à ${c.entreprise}` : "Demain : dernier jour pour répondre à l'offre",
+      if (l && !c.sansReponse) add("envoi", `limite:${c.id}:${l}`, at(addDays(l, -1), H), c.entreprise ? `Demain : dernier jour pour répondre à ${c.entreprise}` : "Demain : dernier jour pour répondre à l'offre",
         `La réponse est attendue avant le ${jourMois(l)}.`, link(c), "Demain : dernier jour pour répondre à une offre");
     });
     // Bilan du lundi : la semaine passée et celle qui commence

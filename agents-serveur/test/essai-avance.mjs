@@ -346,6 +346,21 @@ const couts = cas("9. coût : tout prêt au départ contre site ouvert dès le s
 
 await Promise.all([normal, ...desobeissants, unClic, presse, fermee, refuse, ...abandons, refus, compte, couts]);
 
+// 30/12/2026 (passe) : la règle elle-même, bouton par bouton. « Accepter et postuler », « Continuer » et « Ajouter ma candidature » envoyaient.
+await cas("11. clics permis sans dossier", async () => {
+  const { clicSansDossier, clicPeutEnvoyer } = await import("../src/agent.mjs");
+  const L = (nom, lien, champ) => ({ cadres: [{ elements: [{ ref: "1", tag: lien ? "a" : "button", texte: nom, lien: lien ? "/x" : "" }, ...(champ ? [{ ref: "2", tag: "input", type: "text", label: "Prénom" }] : [])] }] });
+  const sur = (nom, { lien = false, champ = false, rempli = false, connu = false } = {}) => clicSansDossier(L(nom, lien, champ), "1", rempli, 3, connu);
+  for (const nom of ["Accepter et postuler", "Continuer", "Ajouter ma candidature", "Accepter les conditions et candidater", "Accepter les conditions", "Modifier", "Continue with Google"])
+    for (const etat of [{ rempli: true }, { champ: true }, { champ: true, connu: true }]) assert.equal(sur(nom, etat), false, nom + " " + JSON.stringify(etat));
+  for (const nom of ["Postuler", "Accepter et postuler", "Continuer", "Ajouter ma candidature"]) assert.equal(sur(nom, { connu: true }), false, nom + " (connue du site)");
+  for (const nom of ["Suivant", "Précédent", "Accepter tous les cookies"]) assert.equal(sur(nom, { rempli: true, connu: true }), true, nom);
+  for (const nom of ["Postuler", "Continuer", "J'accepte", "Accepter"]) assert.equal(sur(nom), true, nom);
+  assert.equal(sur("Politique de confidentialité des candidats", { lien: true, rempli: true }), true);
+  assert.equal(clicPeutEnvoyer(L("Accepter et postuler"), "1", true, 3), true); assert.equal(clicPeutEnvoyer(L("Continuer"), "1", true, 3), false);
+  assert.equal(clicPeutEnvoyer(L("Confidentialité des candidats", true), "1", true, 3), false);
+});
+
 // seuls (ils changent un réglage ou la vitesse d'ouverture)
 process.env.AGENT_ATTENTE_DOSSIER_MS = "2000";
 await cas("6d. attente trop longue", async () => {

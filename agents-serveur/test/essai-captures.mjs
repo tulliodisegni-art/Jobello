@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { ouvrirNavigateur, lirePage, agir } from "../src/navigateur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
 import { directeur } from "../src/controles.mjs";
-import { creerCapture, ecranSensible, purger, cadre, SEAU, LARGEUR, TAILLE_MAX } from "../src/capture.mjs";
+import { creerCapture, ecranSensible, purger, oublier, cadre, SEAU, LARGEUR, TAILLE_MAX } from "../src/capture.mjs";
 
 const OWNER = "11111111-1111-1111-1111-111111111111", CHEMIN = OWNER + "/7.jpg";
 function faux() {
@@ -131,6 +131,10 @@ async function candidature(lien, client) {
   assert.equal(await purger(F.sb, [CHEMIN, "autre", "../x.jpg", 3]), 1);
   assert.deepEqual([...F.fichiers.keys()], ["autre"]);
   assert.equal(await purger(F.sb, null), 0);
+  // compte supprimé : seulement les images de cette personne
+  const A = "00000000-0000-4000-8000-00000000000a", S = new Set([A + "/1.jpg", A + "/2.jpg", "autre/3.jpg"]);
+  const stock = { storage: { from: () => ({ list: async (p) => ({ data: [...S].filter((x) => x.startsWith(p + "/")).map((x) => ({ id: x, name: x.split("/")[1] })), error: null }), remove: async (L) => { L.forEach((x) => S.delete(x)); return { error: null }; } }) } };
+  assert.equal(await oublier(stock, A), 2); assert.deepEqual([...S], ["autre/3.jpg"]); assert.equal(await oublier(stock, "../autre"), 0);
   console.log("✓ 4. purge : chemins de captures seulement");
 }
 srv.close();

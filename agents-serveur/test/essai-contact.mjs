@@ -90,6 +90,7 @@ assert.equal(doc("candidatures/c1").contactTrouve, undefined, "retiré tout de s
 assert.ok(!JSON.stringify(tables.contact_oppositions).toLowerCase().includes("martin"), "le nom n'est pas gardé");
 poser("candidatures/c1", { ...cand, description: "Acme recrute." }); demander(); await contactsPour(sb, cp, O, faux(ZOE), { lire: lire() });
 assert.equal(doc("candidatures/c1").contactTrouve, undefined, "plus jamais proposée"); assert.equal(doc("candidatures/c1").contactCherche.trouve, false);
+poser("candidatures/c1", { ...cand, description: "" }); demander(); client = faux([]); await Promise.all([1, 2].map(() => contactsPour(sb, cp, O, client, { lire: lire() }))); assert.equal(client.n, 1, "une seule recherche payée");
 poser("candidatures/c1", { ...cand }); demander(); panne = true; await contactsPour(sb, cp, O, faux(ZOE), { lire: lire() }); panne = false;
 assert.equal(statut().statut, "erreur", "liste d'opposition illisible : personne n'est proposé"); assert.equal(doc("candidatures/c1").contactTrouve, undefined);
 depense = 29.99; client = faux(ZOE); demander(); await contactsPour(sb, cp, O, client, { lire: lire() }); assert.equal(client.n, 0); assert.match(statut().raison, /limite/); depense = 0;

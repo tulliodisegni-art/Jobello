@@ -19,6 +19,7 @@ import { agentArrete } from "./arret.mjs";
 import { sousPlafond } from "./demandes.mjs";
 
 const MAX_PAR_PASSAGE = 4;
+const enCours = new Set(); // le bouton et le passage de chaque heure ne cherchent jamais deux fois la même chose
 const DEPENSE_MAX = 0.06;                      // réservée avant de chercher (3 recherches et la lecture des résultats)
 export const GARDE_JOURS = 30, PAUSE_JOURS = 7; // proposition non gardée ; nouvelle recherche pour la même candidature
 const ARTICLE_ANS = 3;
@@ -144,6 +145,11 @@ const recente = (le, jours) => Date.now() - Date.parse(le || 0) < jours * 864e5;
 
 /** Traite les demandes « contact » d'une personne (l'abonnement est vérifié par l'appelant, comme pour iaPour). */
 export async function contactsPour(sb, cp, owner, client = new Anthropic(), outils = {}) {
+  if (enCours.has(owner)) return { faites: 0 };
+  enCours.add(owner);
+  try { return await traiter(sb, cp, owner, client, outils); } finally { enCours.delete(owner); }
+}
+async function traiter(sb, cp, owner, client, outils) {
   if ((await gardeSesTaches(cp, owner)) !== false) return { faites: 0 };
   const lireDoc = async (path) => (await sb.from("docs").select("data").eq("owner", owner).eq("path", path).maybeSingle())?.data?.data || null;
   const ecrire = (path, data) => sb.from("docs").upsert({ owner, path, col: path.split("/")[0], data, updated_at: maintenant() });

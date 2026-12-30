@@ -505,6 +505,7 @@
     if (auNavigateur(x)) return (window.jobelloTexteNavigateur?.() || court(x.e.raison)) + ".";
     if (x.e.attente && x.e.agent === "coachplus") return `Connecte-toi sur ${x.e.attente.site || brState(x).site}, ou crée ton compte si tu n'en as pas.`;
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
+    if (fige(x) && x.e.statut === "en_cours" && window.jobelloPasSur?.(x.e)) return "L'agent s'est arrêté au moment d'envoyer. Elle est peut-être déjà partie : regarde tes mails avant de la refaire.";
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
   }
@@ -668,11 +669,11 @@
       <h3>${E(x.c.entreprise || "Offre")}</h3><p class="ts-poste">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}</p>
       <div class="ts-quoi">${quoi}</div>${boutons}<button type="button" class="ts-non" data-dv="feuille-x">${prise ? "Plus tard (l'agent reste en pause)" : "Plus tard"}</button>`;
   }
-  let feuilleId = null, priseEtat = "";
+  let feuilleId = null, priseEtat = "", feuilleLe = 0;
   function ouvrirFeuille(id, prise) {
     const x = items().find((i) => i.id === id); if (!x) return;
     fermerFeuille(); revenu = false; feuilleId = id; priseEtat = prise || ""; collee = ""; tape = false;
-    const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
+    const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond"; feuilleLe = Date.now();
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
     f.addEventListener("input", (e) => { if (e.target.id === "ts-adr") { collee = e.target.value; tape = true; } });
@@ -850,7 +851,7 @@
   function drawTel(ov, L, lancer) {
     ov.classList.add("tl-ov");
     const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
-    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none">${arretHTML()}${cvHTML()}<b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none">${arretHTML()}${cvHTML()}<b>Aucun agent au travail</b><span>${window.jobelloCoachPlus?.() || window.jobelloIsOwner?.() ? "Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler." : "Fais glisser des offres à droite : tu verras ici ta lettre et ton CV se préparer. C'est toi qui envoies."}</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const seule = L.length === 1, x = vue === "detail" || seule ? L.find((i) => i.id === sel) || (seule ? L[0] : null) : null;
     const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
     ov.dataset.tlCle = cle;
@@ -883,7 +884,7 @@
     const toutFini = !enCours && L.length && !nPause && L.every((i) => !i.file && ["ok", "stop", "ko"].includes(etatOf(i)));
     const finA = toutFini ? L.map((i) => i.e.fin).filter(Boolean).sort().pop() : "";
     const nOk = L.filter((i) => etatOf(i) === "ok").length;
-    const sub = enCours ? `${L.filter((i) => etatOf(i) === "run").length} candidature(s) en cours sur ton ordinateur` : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.attente) ? "En attente de ton accord" : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : nPause ? [nRep && `${nRep} envoi${nRep > 1 ? "s" : ""} en pause`, nPause - nRep && `${nPause - nRep} mis de côté`].filter(Boolean).join(" · ") : L.length ? "Les agents n'ont pas encore démarré" : "";
+    const sub = enCours ? ((R) => `${R.length} candidature${R.length > 1 ? "s" : ""} en cours${R.every((i) => i.e?.agent === "coachplus") ? "" : " sur ton ordinateur"}`)(L.filter((i) => etatOf(i) === "run")) : toutFini ? `Terminé${finA ? " à " + hm(finA) : ""} : ${nOk} envoyée${nOk > 1 ? "s" : ""}, plus aucun agent au travail` : passage && ago(passage.le) < 2 * 3600e3 ? (passage.chrome === false ? "Ton ordinateur n'était pas joignable : allume-le et ouvre Chrome" : `Dernier passage à ${hm(passage.le)} · ${passage.texte || ""}`) : L.length && L.every((i) => i.attente) ? "En attente de ton accord" : L.length && L.every((i) => i.prep) ? (L.some((i) => i.encours) ? "Ton dossier se prépare" : "Dossiers en attente de préparation") : nPause ? [nRep && `${nRep} envoi${nRep > 1 ? "s" : ""} en pause`, nPause - nRep && `${nPause - nRep} mis de côté`].filter(Boolean).join(" · ") : L.length ? "Les agents n'ont pas encore démarré" : "";
     const A = window.jobelloAgents || {};
     const lancer = !enCours && L.some((i) => i.file || ["valide"].includes(i.e.statut)) && A.lancerMode && A.lancerMode() && !A.occupe() ? `<a class="btn primary" href="${E(A.tacheURL())}" target="_blank" rel="noopener" data-lancer>⚡ Lancer mes agents maintenant</a>` : "";
     if (tel()) { if (!L.some((i) => i.id === sel)) vue = "bureau"; return drawTel(ov, L, lancer); }
@@ -901,7 +902,7 @@
       ov.querySelectorAll(".dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; el.scrollTop = el.scrollHeight; } });
       placeCursors(); return;
     }
-    if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}${cvHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
+    if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}${cvHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>${window.jobelloCoachPlus?.() || window.jobelloIsOwner?.() ? "Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler." : "Fais glisser des offres à droite : tu verras ici ta lettre et ton CV se préparer. C'est toi qui envoies."}</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
     ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${x.prep ? "" : chefLine(x)}</p>${besoin(x) && !x.file ? stopHTML(x, false) : pauseHTML(x)}
@@ -957,6 +958,8 @@
     const s = e.target.closest && e.target.closest("[data-dv]"); if (!s) return;
     e.preventDefault(); e.stopPropagation();
     const a = s.dataset.dv;
+    // 30/12/2026 (passe) : le 2e appui d'un double appui tombait sur « J'ai envoyé moi-même » de la feuille qui s'ouvrait
+    if (Date.now() - feuilleLe < 600 && s.closest("#ts-fond")) return;
     if (a === "open") return openDirect(s.dataset.id);
     if (a === "close") return closeDirect();
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
