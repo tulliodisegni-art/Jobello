@@ -22,7 +22,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { phraseArret, ficheArret } from "./preuve.mjs";
 import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
-import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
+import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { creerCapture, purger } from "./capture.mjs";
@@ -151,13 +151,14 @@ async function traiterUne() {
     const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
     // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
     const lireCibles = async () => ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
+    const lienVu = lienSansPartenaire(c, await lireCibles());
     const chercherEmployeur = async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCibles(), cache: cacheDocs(sb, owner) });
     const dejaEnvoyee = async (url) => {
       const d = await dejaPartie(sb, owner, candId, [url], { ...c, lienPostuler: url });
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, offre: offreDe(c, lienVu, reglages.profil), adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
@@ -194,7 +195,8 @@ async function traiterUne() {
   }
   const ACTION = { compte: "compte", inscription: "inscription", connexion: "connexion", captcha: "main", question: "main", case: "main", offre_fermee: "main", site: "main" };
   const parToi = res.action === "toi" && etat !== "pas_sur";   // « à envoyer par toi » : dossier prêt, lien de l'offre d'origine
-  const patch = !ok && res.action === "exclue"
+  const patch = !ok && res.action === "offre" ? patchAutreOffre(c, res, maintenant)
+    : !ok && res.action === "exclue"
     ? { envoi: { statut: "pause", pauseLe: maintenant, annuleLe: maintenant, avant: "valide", exclue: true, raison: res.raison } }
     : ok
     ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: res.parPersonne ? "toi" : "Agent Coach+" } }
@@ -204,13 +206,15 @@ async function traiterUne() {
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", raison: res.raison, page: res.page } }
       : { envoi: { statut: "bloquee", fin: maintenant, action: ACTION[res.action] || "main", raison: res.raison, page: res.page, reprise: res.page } };
   if (patch.envoi && !parToi) patch.envoi.parToi = false;
+  patch.envoi.offreRefusee ||= "";
+  if (res.offreVue && res.action !== "offre") patch.envoi.offreOk = res.offreVue; // déjà comparée : une reprise sur le formulaire seul passe
   // coachplus.finir fusionne l'envoi : tout est réécrit à chaque fin, rien ne reste d'un essai précédent
   Object.assign(patch.envoi, arretFiche);
   // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
   const auNavigateur = !ok && reglages.profil.coachplus?.chrome !== false && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
   if (auNavigateur) patch.envoi = { ...auNavigateur, ...noterRefus(res.page || c.lienPostuler || c.lien), raison: phraseArret(auNavigateur.raison, etatAgent, "pas_parti"), ...arretFiche, fin: maintenant, page: res.page, reprise: res.page };
   const histo = [{ date: d, texte: res.parPersonne ? "Candidature envoyée par toi, depuis la fenêtre de ton agent" : ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
-  if (res.employeur) {
+  if (res.employeur && res.action !== "offre") {
     Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });
     histo.unshift({ date: d, texte: "Offre retrouvée sur le site de " + res.employeur.societe });
   }

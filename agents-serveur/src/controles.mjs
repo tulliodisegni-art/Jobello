@@ -3,6 +3,7 @@
 
 import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
 import { horsFiche } from "./fiche.mjs";
+import { pageDe } from "./bonne-offre.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
 import { MODELE } from "./agent.mjs";
 import { dejaPartie, liensDe, RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
@@ -51,6 +52,20 @@ async function reglagesEnvoi(sb, owner) {
   const profil = await lireProfil(sb, owner);
   const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "demandes/envois").maybeSingle();
   return profil === null || error ? null : { profil, valider: !!data?.data?.valider };
+}
+
+/** L'offre de la fiche, à comparer avec la page où arrive l'agent (bonne-offre.mjs). lien : la page qu'il va ouvrir. */
+export function offreDe(c, lien, profil) {
+  const e = c.envoi || {}, ici = pageDe(lien);
+  return { poste: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, salaire: c.salaire, mode: c.mode, description: c.description, profil,
+    sure: ici === pageDe(c.lien) || (!!e.offreOk && ici === pageDe(e.offreOk)), confirmee: !!e.offreConfirmee && ici === pageDe(e.offreConfirmee), demandee: !!(e.parMain || e.relanceLe) };
+}
+/** Ce n'est pas la bonne offre : la fiche repart de l'annonce d'origine, la mauvaise adresse est seulement gardée pour la montrer. */
+export function patchAutreOffre(c, res, le) {
+  if (res.hors) return { envoi: { ...misEnPause(le, "valide").envoi, horsFiche: true, raison: res.raison } };
+  const vrai = c.lienOrigine || c.lien || "", autre = !!c.lienPostuler && pageDe(c.lienPostuler) !== pageDe(c.lien);
+  return { ...(autre ? { lienPostuler: pageDe(vrai) === pageDe(c.lien) || pageDe(vrai) === pageDe(c.lienPostuler) ? "" : vrai, lienOrigine: "" } : {}),
+    envoi: { statut: "bloquee", fin: le, action: "main", parToi: false, raison: res.raison, page: c.lien || vrai, reprise: "", offreRefusee: res.page || "", ...(autre ? { lienOffre: c.lien || "" } : {}), offreOk: "", offreConfirmee: "", par: "" } };
 }
 
 /**
