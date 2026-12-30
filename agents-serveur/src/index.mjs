@@ -43,6 +43,9 @@ const cp = sb.schema("coachplus");
 const PARALLELE = +(process.env.AGENTS_EN_PARALLELE || 2);
 const ARRET_INACTIF_MS = 4 * 60e3;
 const ADRESSE = (process.env.ADRESSE_PUBLIQUE || "https://jobolino-agents.fly.dev").replace(/\/$/, "");
+// 30/12/2026 : Google ne valide que des adresses sur un domaine à nous (« Google n'a pas validé cette appli ») : le retour de Google
+// passe par jobolino.officinadisegni.fr (même serveur). Cette adresse doit être dans « URI de redirection » du client Google.
+const ADRESSE_GOOGLE = (process.env.ADRESSE_GOOGLE || "https://jobolino.officinadisegni.fr").replace(/\/$/, "");
 const PAGES_SOURCE = "https://tulliodisegni-art.github.io/Jobello/";
 const PAGES = { "/": "decouvrir.html", "/decouvrir": "decouvrir.html", "/confidentialite": "confidentialite.html", "/conditions": "cgu.html", "/mentions-legales": "mentions-legales.html", "/supprimer-compte": "supprimer-compte.html" };
 const cachePages = new Map();
@@ -50,7 +53,13 @@ async function pagePublique(fichier) {
   const c = cachePages.get(fichier); if (c && Date.now() - c.t < 600e3) return c.h;
   const r = await fetch(PAGES_SOURCE + fichier); if (!r.ok) throw new Error("page " + r.status);
   // liens relatifs (images, styles, appli, autres pages) : vers l'appli en ligne
-  const h = (await r.text()).replace(/<head([^>]*)>/i, `<head$1><base href="${PAGES_SOURCE}">`);
+  // sauf les pages servies ici et les ancres (#tarifs), qui restent sur notre domaine : Google vérifie que la confidentialité y est
+  const ici = Object.entries(PAGES).filter(([k]) => k !== "/decouvrir");
+  const h = (await r.text()).replace(/<head([^>]*)>/i, `<head$1><base href="${PAGES_SOURCE}">`)
+    .replace(/href="([\w-]+\.html)?(#[\w-]*)?"/g, (tout, page, ancre) => {
+      const trouve = ici.find(([, f]) => f === (page || fichier));
+      return trouve && (page || ancre) ? `href="${ADRESSE_GOOGLE}${trouve[0]}${ancre || ""}"` : tout;
+    });
   cachePages.set(fichier, { t: Date.now(), h });
   return h;
 }
@@ -332,7 +341,7 @@ http.createServer(async (req, res) => {
     try {
       if (chemin === "/gmail/retour" && req.method === "GET") {
         const emailCompte = async (o) => { const { data } = await sb.auth.admin.getUserById(o); return data?.user?.email || ""; };
-        const aller = await retourConnexion(cp, req.url, ADRESSE, emailCompte);
+        const aller = await retourConnexion(cp, req.url, ADRESSE_GOOGLE, emailCompte);
         if (aller && aller.page) { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer" }).end(aller.page); return; }
         res.writeHead(302, { location: aller, "cache-control": "no-store" }).end(); return;
       }
@@ -351,7 +360,7 @@ http.createServer(async (req, res) => {
         }
         if (chemin === "/gmail/deconnecter") { const r = await deconnecter(cp, owner); res.writeHead(200, { ...CORS, "content-type": "application/json" }).end(JSON.stringify({ ok: true, revoque: r?.revoque !== false })); return; }
         if (!clesGoogle().id) { res.writeHead(503, CORS).end(); return; }
-        res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ url: lienConnexion(owner, ADRESSE) })); return;
+        res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ url: lienConnexion(owner, ADRESSE_GOOGLE) })); return;
       }
     } catch (e) { console.error("gmail :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); return; }
     res.writeHead(404, CORS).end(); return;
