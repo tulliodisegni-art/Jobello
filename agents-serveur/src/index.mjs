@@ -23,7 +23,7 @@ import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { phraseArret, ficheArret } from "./preuve.mjs";
 import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
 import { controlerAvantEnvoi, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
-import { routesChrome, attenteNavigateur } from "./chrome.mjs";
+import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { creerCapture, purger } from "./capture.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
@@ -124,7 +124,9 @@ async function traiterUne() {
   if (!controle) { finTravail(); dernierTravail = Date.now(); return true; }
   const { demo, reglages } = controle;
   // prise par le Chrome de la personne puis abandonnée (ordinateur éteint) : le site refuse le serveur, inutile d'essayer
-  if (c.envoi.par === "chrome") {
+  // ou site qui l'a déjà refusé cette semaine (Safran, 30/12 : relancé trois fois pour rien)
+  const cible = c.lienPostuler || c.envoi.lienOffre || c.lien;
+  if (!demo && (c.envoi.par === "chrome" || dejaRefuse(c.envoi, cible))) {
     const { error: e11 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: new Date().toISOString(), par: "" } }, p_histo: [], p_suivi: { resultat: "annulee", action: "navigateur", raison: "attend Chrome", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e11) console.error(`[${envoi_id}] finir (navigateur) :`, e11.message);
     finTravail(); await dir.fin(); dernierTravail = Date.now(); return true;
@@ -155,7 +157,7 @@ async function traiterUne() {
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
@@ -206,7 +208,7 @@ async function traiterUne() {
   Object.assign(patch.envoi, arretFiche);
   // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
   const auNavigateur = !ok && reglages.profil.coachplus?.chrome !== false && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
-  if (auNavigateur) patch.envoi = { ...auNavigateur, raison: phraseArret(auNavigateur.raison, etatAgent, "pas_parti"), ...arretFiche, fin: maintenant, page: res.page, reprise: res.page };
+  if (auNavigateur) patch.envoi = { ...auNavigateur, ...noterRefus(res.page || c.lienPostuler || c.lien), raison: phraseArret(auNavigateur.raison, etatAgent, "pas_parti"), ...arretFiche, fin: maintenant, page: res.page, reprise: res.page };
   const histo = [{ date: d, texte: res.parPersonne ? "Candidature envoyée par toi, depuis la fenêtre de ton agent" : ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
   if (res.employeur) {
     Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });

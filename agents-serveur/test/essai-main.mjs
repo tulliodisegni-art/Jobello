@@ -5,7 +5,7 @@ import http from "node:http";
 import assert from "node:assert/strict";
 import { ouvrirNavigateur } from "../src/navigateur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
-import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes } from "../src/main.mjs";
+import { proprietaireMain, ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes } from "../src/main.mjs";
 
 const recu = [];
 const H = (h) => `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><style>body{font:16px system-ui;margin:16px}input,select,textarea{display:block;margin:6px 0 14px;padding:8px;width:90%}</style>` + h;
@@ -80,5 +80,32 @@ const nav = await ouvrirNavigateur(), page = nav.page;
     assert.equal(r.resultat, attendu, r.raison); assert.equal(!!r.parPersonne, attendu === "envoyee"); assert.equal(n, appels);
   }
   console.log("✓ 3. envoyée par la personne : l'agent s'arrête là");
+}
+{ // 4. le site (autre base) : seul le compte recopié entre les deux bases, jeton vérifié par la base du site
+  const jeton = (iss, sub) => "e30." + Buffer.from(JSON.stringify({ iss, sub })).toString("base64url") + ".x", B = "https://vvxkkqcmjrwytagbxdfg.supabase.co", MOI = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2";
+  const sbNon = { auth: { getUser: async () => ({ data: null, error: new Error("autre base") }) } };
+  const essai = (iss, sub, rep) => { const vus = []; return proprietaireMain(sbNon, { headers: { authorization: "Bearer " + jeton(iss, sub) } }, async (u) => { vus.push(u); return { ok: !!rep, json: async () => rep }; }).then((uid) => [uid, vus]); };
+  assert.equal((await essai(B + "/auth/v1", "11111111-1111-1111-1111-111111111111", { id: MOI }))[0], null, "un autre compte du site : refusé");
+  assert.equal((await essai("https://pirate.supabase.co/auth/v1", MOI, { id: MOI }))[0], null, "une autre base : refusée");
+  assert.equal((await essai(B + "/auth/v1", MOI, null))[0], null, "jeton faux ou périmé : refusé par la base du site");
+  assert.equal((await essai(B + "/auth/v1", MOI, { id: "22222222-2222-2222-2222-222222222222" }))[0], null, "la base du site dit un autre compte");
+  const [uid, vus] = await essai(B + "/auth/v1", MOI, { id: MOI }); assert.equal(uid, MOI); assert.deepEqual(vus, [B + "/auth/v1/user"]);
+  console.log("✓ 4. prendre la main depuis le site : ce compte seulement");
+}
+{ // 5. site trop large pour un téléphone : la page entière tient en largeur ; mot de passe transmis tel quel
+  const page = nav.page; await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(base + "/form");
+  await page.setContent(`<meta charset=utf-8><div style="width:860px"><label>Identifiant <input id=i></label><label>Mot de passe <input id=p type=password></label></div>`);
+  let m; const fin = ouvrirMain({ owner: "marie", action: "connexion", raison: "x", candId: "c5", page, fichiers: {}, prevenir: async (x) => { m = x; } });
+  while (!m) await new Promise((ok) => setTimeout(ok, 50));
+  let v = await appel(`/${m.id}/geste`, { type: "taille", largeur: 390, hauteur: 600, dpr: 2 });
+  for (let i = 0; i < 10 && v.largeur <= 390; i++) v = await appel(`/${m.id}/vue?depuis=0`);
+  assert.ok(v.largeur >= 860 && v.largeur <= 900, "élargie : " + v.largeur); assert.ok(Math.abs(v.hauteur / v.largeur - 600 / 390) < 0.01, "mêmes proportions que l'écran");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "rien ne dépasse à droite");
+  const secret = " Été#2026 €\"'<&é ";
+  v = await appel(`/${m.id}/geste`, { type: "ecrire", r: de(v, /Mot de passe/).r, texte: secret });
+  assert.equal(await page.inputValue("#p"), secret, "accents, symboles et espaces compris"); assert.ok(!JSON.stringify(v).includes("2026 €"));
+  await appel(`/${m.id}/geste`, { type: "abandon" }); await fin;
+  console.log("✓ 5. page large ramenée à l'écran, mot de passe transmis tel quel");
 }
 await nav.browser.close(); srv.closeAllConnections(); srv.close(); site.closeAllConnections(); site.close();

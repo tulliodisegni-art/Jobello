@@ -430,12 +430,16 @@ export async function champsSensibles(page) {
   return { motDePasse: false, carte: false };
 }
 
+// page → le dernier élément que l'agent a touché : la photo de « Mes agents » se cadre dessus (capture.mjs)
+export const dernierChamp = new WeakMap();
 async function element(page, ref) {
   if (!/^(e|c\d+-)\d+$/.test(String(ref))) throw new Error("référence inconnue");
   for (const f of page.frames()) {
     const loc = f.locator(`[data-jb-ref="${ref}"]`);
     if (await loc.count().catch(() => 0)) {
       if (siteSansRobot(page.url()) || siteSansRobot(f.url())) throw new Error("REFUSÉ : ce site interdit les robots. Termine avec bloquee / site.");
+      const h = await loc.first().elementHandle({ timeout: 1000 }).catch(() => null);
+      if (h) { dernierChamp.get(page)?.dispose().catch(() => {}); dernierChamp.set(page, h); await h.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" })).catch(() => {}); }
       return loc.first();
     }
   }

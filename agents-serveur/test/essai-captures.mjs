@@ -3,10 +3,10 @@
 process.env.AGENTS_ESSAI_LOCAL = "1";
 import http from "node:http";
 import assert from "node:assert/strict";
-import { ouvrirNavigateur } from "../src/navigateur.mjs";
+import { ouvrirNavigateur, lirePage, agir } from "../src/navigateur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
 import { directeur } from "../src/controles.mjs";
-import { creerCapture, ecranSensible, purger, SEAU, LARGEUR, TAILLE_MAX } from "../src/capture.mjs";
+import { creerCapture, ecranSensible, purger, cadre, SEAU, LARGEUR, TAILLE_MAX } from "../src/capture.mjs";
 
 const OWNER = "11111111-1111-1111-1111-111111111111", CHEMIN = OWNER + "/7.jpg";
 function faux() {
@@ -82,6 +82,21 @@ async function candidature(lien, client) {
   assert.equal(M.envois.length, 0, "jamais de photo d'un mot de passe");
   assert.ok(M.vues.every((v) => !v.image && !v.capture));
   console.log("✓ 2. champ mot de passe visible : aucune capture");
+}
+
+// 2 bis. l'image suit l'agent : cadrée sur le champ qu'il vient de remplir, étiquettes comprises, lisible sur un téléphone
+{
+  const nav = await ouvrirNavigateur(), p = nav.page;
+  await p.goto(base + "/merci"); await p.setContent(`<meta charset=utf-8><form style="width:760px;margin:0 auto">${["Prénom", "Nom", "Ville", "Message"].map((n, i) => `<p style="height:${i ? 420 : 60}px"><label style="display:inline-block;width:200px" for=c${i}>${n}</label><input id=c${i} style="width:300px"></p>`).join("")}</form>`);
+  const v = { clientWidth: 1280, clientHeight: p.viewportSize().height }, ref = async (n) => (await lirePage(p)).cadres[0].elements.find((e) => e.label === n || (e.label || "").startsWith(n)).ref;
+  assert.equal(await cadre(p, v), null, "rien touché : cadrage du haut de la page");
+  for (const n of ["Prénom", "Message"]) {
+    await agir(p, { nom: "remplir", entree: { ref: await ref(n), texte: "x" } }, {});
+    const c = await cadre(p, v), b = await p.getByLabel(n).boundingBox(), l = await p.locator("label", { hasText: n }).boundingBox();
+    assert.ok(c.x <= l.x && c.x + c.width >= b.x + b.width, "étiquette et champ dans l'image"); assert.ok(c.width >= 420 && c.width <= 820); assert.ok(Math.abs(c.y - (b.y + b.height / 2)) < 2, "centrée sur " + n);
+  }
+  await nav.browser.close();
+  console.log("✓ 2 bis. l'image suit le dernier champ rempli");
 }
 
 // 3. les autres champs sensibles (visibles ou avec le curseur), cadres et shadow DOM compris ; « code postal » passe

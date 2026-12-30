@@ -55,6 +55,15 @@ export function attenteNavigateur(res, lien) {
   return { statut: "bloquee", action: "navigateur", parToi: false, raison: "Ce site refuse notre serveur.", par: "" };
 }
 
+/* 30/12/2026 (Tullio, Safran) : un site qui a refusé notre serveur le refusera encore. Le refus est noté sur la fiche pour ce site
+   (envoi.refusServeur = { hote, le }) : une semaine sans y retourner avec le serveur, même après un passage de son Chrome. */
+const REFUS_MS = 7 * 864e5;
+export const noterRefus = (lien) => ({ refusServeur: { hote: domaine(lien), le: new Date().toISOString() } });
+export function dejaRefuse(e, lien) {
+  const r = e && e.refusServeur;
+  return !!(r && r.hote && domaine(lien || "") === r.hote && Date.now() - Date.parse(r.le) < REFUS_MS);
+}
+
 // La page envoyée par l'extension : remise à la forme de lirePage (navigateur.mjs), tailles bornées, jamais un mot de passe.
 const texte = (v, n) => String(v ?? "").slice(0, n);
 const liste = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
@@ -109,6 +118,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
       patch = { envoi: { statut: "bloquee", fin: maintenant, action: { connexion: "connexion", compte: "compte", inscription: "inscription" }[action] || "main", parToi, raison, page: ou, reprise: parToi ? "" : ou, par: "" } };
       histo = parToi ? "À envoyer par toi : " + raison : "Ton agent Coach+ s'est arrêté : " + raison;
     }
+    // elle n'est ici que parce que le site a refusé le serveur : c'est retenu (sauf si le serveur prend le relais ailleurs)
+    if (patch.envoi && !ok && resultat !== "relais" && s.c.envoi.action === "navigateur") patch.envoi = { ...patch.envoi, ...(s.c.envoi.refusServeur ? {} : noterRefus(s.lien)) };
     if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);

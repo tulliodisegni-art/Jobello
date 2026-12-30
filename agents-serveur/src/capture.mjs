@@ -4,9 +4,11 @@
 // Page d'erreur ou blanche : pas d'image, la précédente est effacée et l'appli le dit (capture.vide).
 // Effacée à la fin de la candidature ; au plus tard après 24 h (route /captures/purge, appelée par la base).
 
+import { dernierChamp } from "./navigateur.mjs";
+
 export const SEAU = "captures";
 export const LARGEUR = 960;
-export const FORMAT = 0.7; // hauteur / largeur, comme la fenêtre de « Mes agents » (direct.js, .bu-cap)
+export const FORMAT = 0.95; // hauteur / largeur, comme la fenêtre de « Mes agents » (direct.js, .bu-cap)
 export const TAILLE_MAX = 98 * 1024; // le stockage refuse au-delà de 100 Ko
 const CHEMIN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/\d+\.jpg$/i;
 
@@ -61,22 +63,35 @@ export async function pageVide(page) {
   try { return !(await page.evaluate(A_VOIR)); } catch { return null; }
 }
 
-// 30/12/2026 (Tullio : « la qualité est très mauvaise ») : l'endroit où l'agent travaille, en grand et net (texte lisible dans la
-// petite fenêtre de « Mes agents »), au lieu de tout l'écran réduit. Sans toucher à la fenêtre de l'agent (« clip »).
-const OU = () => {
-  let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
-  if (!e || e === document.body || e === document.documentElement) return null;
-  const r = e.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? { x: r.left + Math.min(r.width, 600) / 2, y: r.top + Math.min(r.height, 300) / 2 } : null;
+/* 30/12/2026 (Tullio, sur son iPhone : « je dois défiler à droite et à gauche », « la page, elle bouge pas ») : le formulaire
+   autour du champ que l'agent vient de remplir, cadré sur sa vraie largeur (étiquettes comprises), pour tenir dans l'écran d'un
+   téléphone en restant lisible. Sans toucher à la fenêtre de l'agent (« clip »). */
+const ETROIT = 420, LARGE = 820;
+const ACTIF = () => { let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement; return e && e !== document.body && e !== document.documentElement ? e : null; };
+const ZONE = (e) => {
+  const r = e.getBoundingClientRect(), L = [r];
+  const bloc = e.closest("form, [role=form], [role=dialog], main, [role=main]") || document.body;
+  for (const x of bloc.querySelectorAll("input:not([type=hidden]), select, textarea, label, legend, button, h1, h2, h3")) { const q = x.getBoundingClientRect(); if (q.width > 1 && q.height > 1 && q.right > 0 && q.left < innerWidth && Math.abs(q.top - r.top) < innerHeight) L.push(q); }
+  return { g: r.left - Math.min(...L.map((q) => q.left)), d: Math.max(...L.map((q) => q.right)) - r.left };
 };
+export async function cadre(page, v) {
+  let el = dernierChamp.get(page) || null;
+  let b = el && await el.boundingBox().catch(() => null);
+  if (!b || !b.width || b.y + b.height < 0 || b.y > v.clientHeight) { el = (await page.evaluateHandle(ACTIF).catch(() => null))?.asElement() || null; b = el && await el.boundingBox().catch(() => null); }
+  if (!b || !b.width || b.y + b.height < 0 || b.y > v.clientHeight) return null;
+  const z = await el.evaluate(ZONE).catch(() => null); if (!z) return null;
+  const gauche = Math.max(0, b.x - z.g - 16), droite = Math.min(v.clientWidth, b.x + z.d + 16), width = Math.min(v.clientWidth, Math.max(ETROIT, Math.min(LARGE, droite - gauche)));
+  // plus large que l'image : on part des étiquettes, sauf si le champ sort du cadre
+  return { width, x: b.x + Math.min(b.width, 200) > gauche + width ? b.x + Math.min(b.width, 200) - width + 16 : gauche, y: b.y + Math.min(b.height, 300) / 2 };
+}
 async function photographier(page) {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics");
-    const ou = await page.evaluate(OU).catch(() => null);
-    const width = Math.min(v.clientWidth, ou ? 640 : 960), height = Math.min(v.clientHeight, width * FORMAT);
+    const ou = await cadre(page, v).catch(() => null);
+    const width = ou ? ou.width : Math.min(v.clientWidth, LARGE), height = Math.min(v.clientHeight, width * FORMAT);
     const dans = (n, max) => Math.max(0, Math.min(max, n));
-    const x = dans((ou ? ou.x : v.clientWidth / 2) - width / 2, v.clientWidth - width), y = ou ? dans(ou.y - height / 2, v.clientHeight - height) : 0;
+    const x = dans(ou ? ou.x : (v.clientWidth - width) / 2, v.clientWidth - width), y = ou ? dans(ou.y - height / 2, v.clientHeight - height) : 0;
     for (const quality of [72, 55, 38, 20]) {
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip: { x: v.pageX + x, y: v.pageY + y, width, height, scale: LARGEUR / width } });
       const img = Buffer.from(data, "base64");

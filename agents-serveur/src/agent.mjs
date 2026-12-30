@@ -229,11 +229,12 @@ async function mener(t, nav, direct, client, suivi) {
     if (!r || !r.ok) return false;
     if (r.page) page = r.page;
     if (r.envoyee) { await direct("Candidature envoyée par toi ✓"); parPersonne = { ...fin("envoyee", "aucune", "Envoyée par toi."), parPersonne: true }; return true; }
-    if (["compte", "valider", "connexion"].includes(action)) connecte = true;
+    const compte = ["compte", "valider", "connexion"].includes(action) || (action === "demande" && !!t.compteAttendu); // la page attendait une connexion
+    if (compte) connecte = true;
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await page.waitForTimeout(1500);
     await cliche();
-    fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.${["compte", "valider", "connexion"].includes(action) ? APRES_COMPTE : ""})`);
+    fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.${compte ? APRES_COMPTE : ""})`);
     await direct("Merci, je reprends");
     maxEtapes = Math.min(etapes + 20, MAX_ETAPES + 40);
     return true;

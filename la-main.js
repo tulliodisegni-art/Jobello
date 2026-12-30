@@ -33,6 +33,8 @@
   .lm-ov .lm-c:focus,.lm-ov .lm-c.sale{background:#fff;color:#0e1f2b;caret-color:#0e7a5a;-webkit-text-fill-color:#0e1f2b;touch-action:auto;user-select:text;-webkit-user-select:text}
   .lm-ov .lm-c:focus{box-shadow:0 0 0 3px #2bb38a;z-index:3}.lm-ov .lm-c:focus::placeholder{color:#7a8a96;-webkit-text-fill-color:#7a8a96}
   .lm-ov select.lm-c:focus:not(.sale){background:transparent;color:transparent;-webkit-text-fill-color:transparent}.lm-ov select.lm-c option{color:#0e1f2b}
+  .lm-ov .lm-c.avec-oeil{padding-right:76px!important}
+  .lm-ov .lm-oeil{position:absolute;z-index:4;transform:translate(-100%,-50%);min-height:44px;min-width:72px;padding:0 12px;border:0;background:transparent;color:#0e7a5a;font:700 .9375rem system-ui;touch-action:manipulation}
   .lm-ov button.lm-c{cursor:pointer;box-shadow:0 0 0 2px #2bb38a inset}
   .lm-doigt{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;z-index:5;animation:cpt .5s ease-out forwards}
   .lm-fil{position:absolute;top:0;left:0;right:0;height:3px;z-index:6;overflow:hidden;opacity:0;transition:opacity .2s}.lm-fil.on{opacity:1}
@@ -78,7 +80,8 @@
 
     /* ---------- écrans simples : choix, attente, échec ---------- */
     const ecran = (h) => { corps.innerHTML = `<div class="lm-page">${h}</div>`; dos.style.visibility = "hidden"; };
-    const motif = () => QUOI[main?.action] || QUOI[o.action] || "";
+    const ICI = window.JB_NATIVE ? "" : " Fais-le ici, même si tu es déjà connecté dans ton navigateur : ton agent a le sien.";
+    const motif = () => { const a = QUOI[main?.action] ? main.action : o.action; return (QUOI[a] || "") + (["connexion", "compte", "inscription", "valider"].includes(a) ? ICI : ""); };
     function choix() {
       const q = motif();
       ecran(`<h2>Comment veux-tu faire ?</h2>${q ? `<p>Le site attend une étape de ta part. ${E(q)}</p>` : `<p>Tu vas voir la page du site, là où en est ton agent.</p>`}
@@ -86,11 +89,16 @@
         <button type="button" class="lm-choix" data-lm="tout"><b>Je finis tout moi-même</b><span>Tu remplis et tu envoies sur le site. Ton CV et ta lettre sont prêts à être joints.</span></button>`);
     }
     function attente(prepare) {
-      ecran(`<div class="lm-rond" role="status" aria-label="Chargement"></div><h2>${prepare ? "Ton agent prépare la page" : "J'ouvre la page du site"}</h2><p data-t>${prepare ? "Il joint ton CV et ta lettre et remplit ce qu'il peut, puis te passe la main." : "Ton agent te passe la main dès que la page est prête."}</p><p data-j></p>`);
+      ecran(`<div class="lm-rond" role="status" aria-label="Chargement"></div><h2>${prepare ? "Ton agent prépare la page" : "J'ouvre la page du site"}</h2><p data-t>${prepare ? "Il joint ton CV et ta lettre et remplit ce qu'il peut, puis te passe la main." : o.lent ? "Compte une à deux minutes : ton agent démarre, puis te passe la main." : "Ton agent démarre et te passe la main : compte environ 30 secondes."}</p><p data-j></p>`);
+    }
+    // le site refuse notre serveur : réessayer ne servirait à rien, on propose tout de suite ce qui marche
+    function refuse() {
+      cherche++;
+      ecran(`<h2>Ce site bloque ton agent</h2><p>Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site. Rien n'est parti.</p>${o.surTelephone ? `<button type="button" class="lm-go" data-lm="telephone">Je finis tout moi-même</button>` : ""}<button type="button" class="lm-2" data-lm="fermer">Plus tard</button>`);
     }
     function echec(titre, texte) {
       cherche++;
-      ecran(`<h2>${E(titre)}</h2><p>${E(texte)}</p><button type="button" class="lm-go" data-lm="reessayer">Réessayer</button>${o.surTelephone ? `<button type="button" class="lm-2 b" data-lm="telephone">Ouvrir le site sur mon téléphone</button>` : ""}`);
+      ecran(`<h2>${E(titre)}</h2><p>${E(texte)}</p><button type="button" class="lm-go" data-lm="reessayer">Réessayer</button>${o.surTelephone ? `<button type="button" class="lm-2 b" data-lm="telephone">${window.JB_NATIVE ? "Ouvrir le site sur mon téléphone" : "Ouvrir le site dans un onglet"}</button>` : ""}`);
     }
 
     async function appel(chemin, corpsJson, base) {
@@ -107,6 +115,7 @@
     /* L'agent travaille encore, ou s'est arrêté : on demande la page, il la donne à sa prochaine étape. */
     async function obtenir() {
       const tour = ++cherche, debut = Date.now(); let rates = 0; relance = false;
+      const retard = o.lent ? 120e3 : 0; // site : la relance passe d'abord par la recopie entre les deux bases (une minute)
       const prepare = !!o.prepare && mode === "debloquer"; // compte à créer : l'agent joint les PDF et préremplit d'abord
       attente(prepare);
       while (!fini && tour === cherche) {
@@ -117,12 +126,13 @@
         if (r?.main) { main = { ...r.main, serveur: SERVEUR }; ouverte.id = main.id; return page(); }
         const env = (typeof state !== "undefined" && state?.cands?.find((c) => c.id === o.cid)?.envoi) || {};
         if (r && !r.enCours && !relance) { relance = Date.now(); if (!(await window.jobelloRouvrirPage?.(o.cid, !prepare))) return tour === cherche && !fini && echec("La page ne peut pas s'ouvrir", "Ton agent ne peut pas reprendre cette candidature pour l'instant. Regarde sa fiche."); }
+        else if (relance && r && !r.enCours && env.statut === "bloquee" && Date.parse(env.fin) > debut && (env.action === "navigateur" || /refuse notre serveur/i.test(env.raison || ""))) return refuse();
         else if (relance && r && !r.enCours && Date.now() - relance > 8e3 && env.statut === "bloquee") return echec("Ton agent n'a pas pu ouvrir la page", (env.raison || "Le site ne répond pas").replace(/[.\s]+$/, "") + ".");
         if (env.statut === "envoyee") return quitter("Ton agent a tout terminé : candidature envoyée ✓");
         const t = corps.querySelector("[data-t]"), et = corps.querySelector("[data-j]"), s = Date.now() - debut;
         if (et) et.textContent = (r?.enCours && o.etape?.()) || "";
-        if (t && s > (prepare ? 150e3 : 60e3)) t.textContent = "C'est plus long que prévu. Tu peux attendre ici, ou fermer : rien n'est perdu.";
-        if (s > (prepare ? 420e3 : 170e3)) return echec("Toujours pas de page", "Ton agent est occupé ailleurs. Réessaie dans un moment.");
+        if (t && s > (prepare ? 150e3 : 60e3) + retard) t.textContent = "C'est plus long que prévu. Tu peux attendre ici, ou fermer : rien n'est perdu.";
+        if (s > (prepare ? 420e3 : 170e3) + retard) return echec("Toujours pas de page", "Ton agent est occupé ailleurs. Réessaie dans un moment.");
         await dort(1500);
       }
     }
@@ -218,18 +228,31 @@
 
     /* ---------- un vrai champ sur chaque champ du site ---------- */
     const TYPES = { email: "email", tel: "tel", url: "url", password: "password", date: "date", month: "month", time: "time", week: "week", "datetime-local": "datetime-local", file: "" };
+    // voir ce qu'on tape (30/12/2026, mot de passe refusé sans savoir pourquoi) : sur cet écran seulement, recaché en quittant le champ
+    function oeil(el) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "lm-oeil"; b.tabIndex = -1;
+      const dire2 = () => { const vu = el.type === "text"; b.textContent = vu ? "Cacher" : "Voir"; b.setAttribute("aria-label", vu ? "Cacher le mot de passe" : "Voir le mot de passe"); };
+      const poserOeil = () => { b.style.left = el.offsetLeft + el.offsetWidth + "px"; b.style.top = el.offsetTop + el.offsetHeight / 2 + "px"; };
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      b.addEventListener("mousedown", (e) => e.preventDefault());
+      b.addEventListener("click", (e) => { e.stopPropagation(); const n = el.value.length; el.type = el.type === "text" ? "password" : "text"; dire2(); try { el.focus({ preventScroll: true }); el.setSelectionRange(n, n); } catch {} });
+      el.addEventListener("focus", () => { if (b.isConnected) return; dire2(); poserOeil(); plan.appendChild(b); el.classList.add("avec-oeil"); });
+      el.addEventListener("blur", () => { b.remove(); el.type = "password"; el.classList.remove("avec-oeil"); });
+    }
     function creer(c) {
       const el = document.createElement(c.t === "file" ? "button" : c.t === "liste" ? "select" : c.t === "long" ? "textarea" : "input");
       el.className = "lm-c"; const f = { el, c, sale: false, timer: null };
       if (c.t === "file") { el.type = "button"; el.addEventListener("click", () => { if (!doigt.glisse) fichiers(c.r, f.c.nom); }); return f; }
       if (el.tagName === "INPUT") el.type = TYPES[c.t] || "text";
       if (c.t === "number") el.inputMode = "decimal"; else if (c.im) el.inputMode = c.im;
-      el.autocapitalize = c.t === "text" || c.t === "long" ? "sentences" : "off"; el.spellcheck = false; el.setAttribute("autocorrect", "off");
-      el.autocomplete = /^(username|email|current-password|new-password|one-time-code|name|given-name|family-name|tel|street-address|postal-code)/.test(c.ac) ? c.ac : c.t === "password" ? "current-password" : c.t === "email" ? "username" : "off";
+      // identifiant : ni majuscule ajoutée, ni espace laissé par la suggestion de l'iPhone (le site répondait « mot de passe incorrect »)
+      const ident = c.t === "email" || /^(username|email)/.test(c.ac) || (c.t === "text" && /e-?mail|courriel|identifiant|login|utilisateur|user ?name/i.test(c.nom));
+      el.autocapitalize = !ident && (c.t === "text" || c.t === "long") ? "sentences" : "off"; el.spellcheck = false; el.setAttribute("autocorrect", "off");
+      el.autocomplete = /^(username|email|current-password|new-password|one-time-code|name|given-name|family-name|tel|street-address|postal-code)/.test(c.ac) ? c.ac : c.t === "password" ? "current-password" : ident ? "username" : "off";
       if (c.t !== "liste") el.enterKeyHint = c.t === "long" ? "enter" : "go";
       const unique = c.max === 1; // code à cases
       if (c.max > 1) el.maxLength = c.max;
-      const envoyer = () => { clearTimeout(f.timer); f.timer = null; if (!f.sale || f.parti === el.value) return; const t = f.parti = el.value; geste({ type: "ecrire", r: f.c.r, texte: t }, () => { f.parti = null; }).then((j) => { if (j && !j.message && el.value === t && !f.timer) { f.sale = false; f.parti = null; if (document.activeElement !== el) el.classList.remove("sale"); } }); };
+      const envoyer = () => { clearTimeout(f.timer); f.timer = null; if (!f.sale || f.parti === el.value) return; const t = f.parti = el.value; geste({ type: "ecrire", r: f.c.r, texte: ident ? t.trim() : t }, () => { f.parti = null; }).then((j) => { if (j && !j.message && el.value === t && !f.timer) { f.sale = false; f.parti = null; if (document.activeElement !== el) el.classList.remove("sale"); } }); };
       f.envoyer = c.t === "liste" ? () => {} : envoyer;
       el.addEventListener("pointerdown", (e) => { tactile = e.pointerType !== "mouse"; });
       el.addEventListener("focus", () => {
@@ -238,6 +261,7 @@
         if (!unique && c.t !== "liste" && v) geste({ type: "toucher", x: (f.c.x + Math.min(f.c.w / 2, 60)) / v.largeur, y: (f.c.y + f.c.h / 2) / v.hauteur });
       });
       el.addEventListener("blur", () => { envoyer2(); setTimeout(() => { if (!ecrit()) { cadrer(); tourner(); } }, 60); });
+      if (c.t === "password") oeil(el);
       const envoyer2 = () => { f.envoyer(); if (!f.sale) el.classList.remove("sale"); };
       if (c.t === "liste") el.addEventListener("change", () => { f.sale = true; el.classList.add("sale"); geste({ type: "choisir", r: f.c.r, index: el.selectedIndex }).then(() => { f.sale = false; el.classList.remove("sale"); }); el.blur(); });
       else if (unique) {

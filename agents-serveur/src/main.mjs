@@ -88,7 +88,7 @@ export function demandeMain(owner, candId, ecrite = "") {
 async function routeDemander(sb, req, res) {
   if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
   if (req.method !== "POST") return json(res, 405, { ok: false });
-  const uid = await proprietaire(sb, req).catch(() => null);
+  const uid = await proprietaireMain(sb, req).catch(() => null);
   if (!uid) return json(res, 403, { ok: false });
   let a; try { a = await lireCorps(req); } catch { return json(res, 400, { ok: false }); }
   const cand = String(a.cand || ""); if (!/^[\w-]{1,80}$/.test(cand)) return json(res, 400, { ok: false });
@@ -118,6 +118,24 @@ export async function proprietaire(sb, req) {
   cacheJetons.set(jwt, { uid: data.user.id, exp: Date.now() + 60e3 });
   if (cacheJetons.size > 500) cacheJetons.delete(cacheJetons.keys().next().value);
   return data.user.id;
+}
+
+/* 30/12/2026 (Tullio, depuis son ordinateur) : le site (base Jobello) et l'appli (base Jobolino) ont chacun leur connexion. Son
+   compte, le seul recopié entre les deux (supabase/synchro-tullio.sql, même identifiant), peut aussi prendre la main depuis le
+   site : son jeton est vérifié par la base du site elle-même. Seulement pour les routes /main, et pour ce compte-là. */
+const SITE_BASE = "https://vvxkkqcmjrwytagbxdfg.supabase.co", SITE_CLE = "sb_publishable_A-kJQIoJXxdXmjHF8iM40g_RP6myhMo"; // clé publique (config.js)
+const RECOPIE = "36cd7f8d-6cb5-4dcc-8a44-b915f98212f2";
+const jetonsSite = new Map(); // à part : un jeton du site n'ouvre aucune autre route
+export async function proprietaireMain(sb, req, lire = fetch) {
+  const jwt = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  let p = {}; try { p = JSON.parse(Buffer.from(jwt.split(".")[1] || "", "base64url").toString("utf8")) || {}; } catch {}
+  if (p.iss !== SITE_BASE + "/auth/v1") return proprietaire(sb, req);
+  if (p.sub !== RECOPIE || jwt.length > 4000) return null;
+  const c = jetonsSite.get(jwt); if (c > Date.now()) return RECOPIE;
+  const r = await lire(SITE_BASE + "/auth/v1/user", { headers: { apikey: SITE_CLE, authorization: "Bearer " + jwt }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok || (await r.json())?.id !== RECOPIE) return null;
+  jetonsSite.set(jwt, Date.now() + 60e3); if (jetonsSite.size > 20) jetonsSite.delete(jetonsSite.keys().next().value);
+  return RECOPIE;
 }
 
 export const CORS = {
@@ -216,9 +234,25 @@ async function lireChamps(page, vue) {
   return tous.flat().slice(0, 80);
 }
 
+/* 30/12/2026 (Tullio : « je dois défiler à droite et à gauche pour avoir toute la page ») : un site qui ne sait pas se faire
+   étroit déborde de l'écran du téléphone. On lui donne une fois la largeur qu'il veut (900 px au plus), aux mêmes proportions :
+   l'appli réduit l'image et la page entière tient en largeur. Une page suivante repart de la taille de l'écran. */
+async function elargir(page, m) {
+  if (!m.place) return;
+  const url = page.url().split("#")[0], v = page.viewportSize();
+  if (m.elargi && m.elargi !== url) { m.elargi = ""; if (v && v.width !== m.place.width) { await page.setViewportSize(m.place); await dort(200); } }
+  if (m.elargi) return;
+  const veut = await auPlus(page.evaluate(() => document.readyState === "loading" ? 0 : Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0)), 1500, 0);
+  if (veut <= m.place.width + 24) return;
+  const width = Math.min(900, Math.round(veut)); m.elargi = url;
+  if (width > m.place.width) { await page.setViewportSize({ width, height: Math.round(m.place.height * width / m.place.width) }); await dort(250); }
+}
+
 /** Photo + champs + adresse. « version » ne change que si la page a changé. */
 async function regarder(m, echelle = 0) {
-  const page = pageActive(m), vue = page.viewportSize() || VUE_TELEPHONE;
+  const page = pageActive(m);
+  await elargir(page, m);
+  const vue = page.viewportSize() || VUE_TELEPHONE;
   const champs = await auPlus(lireChamps(page, vue), 2500, []);
   const img = await photo(page, vue, echelle || m.dpr, echelle ? 60 : 74);
   const fait = await passe(m, page);
@@ -265,6 +299,7 @@ const GESTES = {
   async taille(page, a, m) {
     m.dpr = borne(a.dpr || 2, 1, 3);
     const vue = { width: Math.round(borne(a.largeur, 300, 1400)), height: Math.round(borne(a.hauteur, 260, 1400)) }, v = page.viewportSize();
+    m.place = vue; m.elargi = ""; // sa largeur est remesurée (elargir)
     if (!v || v.width !== vue.width || v.height !== vue.height) { await page.setViewportSize(vue); await dort(300); }
   },
   async toucher(page, a, m) {
@@ -320,7 +355,7 @@ export async function routeMain(sb, req, res) {
   if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return true; }
   const m = mains.get(m0[1]);
   if (!m) { json(res, 410, { ok: false, fini: true, message: "Cette page n'est plus ouverte (temps écoulé ou déjà terminée)." }); return true; }
-  const uid = await proprietaire(sb, req).catch(() => null);
+  const uid = await proprietaireMain(sb, req).catch(() => null);
   if (!uid || uid !== m.owner) { json(res, 403, { ok: false }); return true; }
   const page = pageActive(m);
   const vue = page.viewportSize() || VUE_TELEPHONE;

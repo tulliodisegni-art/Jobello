@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
 import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS, boutonInscription } from "../src/agent.mjs";
-import { routesChrome, attenteNavigateur, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
+import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
 import { faireCandidature } from "../../extension-chrome/agent.js";
 
@@ -54,6 +54,10 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
   assert.equal(attenteNavigateur({ ...r, action: "captcha" }, "https://employeur.fr/offre"), null);
   assert.equal(attenteNavigateur(r, "https://fr.indeed.com/viewjob"), null);
   assert.equal(attenteNavigateur(r, "http://192.168.1.1/"), null);
+  // le refus est retenu une semaine, pour ce site seulement (Safran, 30/12)
+  const e = noterRefus("https://www.employeur.fr/offre");
+  assert.equal(dejaRefuse(e, "https://jobs.employeur.fr/autre"), true); assert.equal(dejaRefuse(e, "https://employeur.gestmax.fr/apply"), false);
+  assert.equal(dejaRefuse({ refusServeur: { ...e.refusServeur, le: "2026-01-01" } }, "https://www.employeur.fr/offre"), false); assert.equal(dejaRefuse({}, "https://www.employeur.fr/offre"), false); assert.equal(dejaRefuse(e, ""), false);
   assert.ok(SYSTEME_CHROME !== SYSTEME && !/sur un serveur/.test(SYSTEME_CHROME) && /navigateur Chrome de la personne/.test(SYSTEME_CHROME));
   console.log("✓ 1. refus du site : la candidature attend le navigateur");
 }

@@ -88,7 +88,7 @@
   .bu-prendre{position:absolute;right:6px;bottom:6px;z-index:4;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#f2a65a;color:#2a1700;font:800 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
   .bu-cap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;background:#fff}
   .bu-w .pg:has(.bu-cap){padding:0}
-  .bu-w.bu-br:has(.bu-cap){height:auto;aspect-ratio:1/.76}.bu-w[data-dv="prendre"] .pg:has(.bu-cap){padding-bottom:0}
+  .bu-w.bu-br:has(.bu-cap){height:auto;aspect-ratio:1/1.03}.bu-w[data-dv="prendre"] .pg:has(.bu-cap){padding-bottom:0}
   .bu-f{font:9px system-ui;display:flex;flex-direction:column;gap:5px;padding:8px 10px}
   .bu-gm .pg{padding:0;font:8px/1.4 system-ui,sans-serif}
   .gm{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -167,10 +167,15 @@
   .tl-view .bu-w{height:auto;min-height:340px;border-radius:14px}
   .tl-view .bu-w .bar{height:30px;font-size:12.5px;gap:5px;padding:0 10px}.tl-view .bu-w .bar i{width:8px;height:8px}
   .tl-view .bu-w .pg{position:relative;inset:auto;min-height:310px}
+  /* la vraie page tient entière dans la largeur du téléphone, sans zone blanche dessous */
+  .tl-view .bu-w.bu-br:has(.bu-cap){flex:none;width:100%;min-height:0;aspect-ratio:auto}.tl-view .bu-w .pg:has(.bu-cap){min-height:0}.tl-view .bu-w.bu-br:has(.vide){flex:none;min-height:0;height:auto}.tl-view .bu-w.bu-br .pg:has(.vide){min-height:0}
+  .tl-view .bu-cap{position:static;display:block;height:auto;object-fit:contain}
+  .tl-view .bu-w:has(.bu-cap) .bu-prendre{position:static;display:block;width:calc(100% - 20px);margin:10px;min-height:48px;font-size:15px;box-shadow:none}
+  .tl-suit{list-style:none;margin:12px 2px 0;padding:0;font-size:.9375rem;line-height:1.4}.tl-suit li{display:flex;gap:10px;padding:5px 0;color:var(--muted)}.tl-suit li:first-child{color:var(--fg);font-weight:700}.tl-suit time{flex:none;font-weight:400;font-variant-numeric:tabular-nums;color:var(--muted)}
   .tl-view .bu-f{font-size:13px;gap:9px;padding:12px 14px 14px}.tl-view .bu-f .t{font-size:15px}
   .tl-view .bu-f label{font-size:12.5px;gap:3px}.tl-view .bu-f .in{height:32px;font-size:14px;border-radius:7px;padding:0 10px}
   .tl-view .bu-f .btn{font-size:13px;padding:7px 14px}.tl-view .bu-f .ok{font-size:17px}.tl-view .bu-f .lock{font-size:14px}
-  .tl-view .bu-w .vide{position:relative;inset:auto;min-height:310px;font-size:14px}
+  .tl-view .bu-w .vide{position:relative;inset:auto;min-height:310px;font-size:14px}.tl-view .bu-br .vide{min-height:180px}.tl-view .bu-w .vide.hs{font-size:15px}
   .tl-view .bu-cur span{font-size:11px;padding:2px 8px}.tl-view .bu-cur svg{width:18px;height:18px}
   .tl-view .gm-h,.tl-view .gm-l,.tl-view .gm-send,.tl-view .gm-pj{font-size:12px}.tl-view .gm-b{font-size:13px}.tl-view .gm{position:relative;min-height:310px}
   .tl-empty{padding:40px 16px;text-align:center;color:var(--muted)}
@@ -252,6 +257,14 @@
   /* 26/12/2026 : le site refuse notre serveur, la candidature attend le Chrome de la personne (coachplus.js) */
   const attendChrome = (x) => !x.file && x.c.statut === "a_envoyer" && !!window.jobelloAttendChrome?.(x.e);
   const auNavigateur = (x) => x.e.statut === "bloquee" && x.e.action === "navigateur";
+  /* 30/12/2026 (Tullio, Safran) : ce site a refusé notre serveur (il y a moins d'une semaine) : la fenêtre du serveur ne l'ouvrira pas.
+     envoi.refusServeur est noté par le serveur et vaut aussi après un passage du Chrome de la personne. */
+  const refus = (x) => {
+    const e = x.e, r = e.refusServeur;
+    if (["bloquee", "pause"].includes(e.statut) && (e.action === "navigateur" || /refuse notre serveur/i.test(e.raison || ""))) return true;
+    if (!r || !r.hote || ago(r.le) > 7 * 864e5) return false;
+    try { const h = new URL(x.c.lienPostuler || e.lienOffre || x.c.lien).hostname; return h === r.hote || h.endsWith("." + r.hote); } catch { return false; }
+  };
   const etatOf = (x) => x.file ? "wait" : x.e.statut === "annulee" || x.e.statut === "pause" || x.c.statut === "abandon" ? "stop" : x.e.statut === "envoyee" || (x.c.statut && x.c.statut !== "a_envoyer") ? "ok" : attendChrome(x) ? "wait" : x.e.statut === "bloquee" || fige(x) ? "ko" : x.e.statut === "en_cours" ? "run" : "wait";
   const docOf = (id) => id && state.docs.find((d) => d.id === id);
   const jr = (x, qui) => (x.d.journal || []).filter((j) => j.qui === qui);
@@ -319,7 +332,7 @@
     const last = J[J.length - 1];
     const sous = etat === "stop" && enPause(x) ? "En pause : rien ne part tant que tu ne la reprends pas" : etat === "stop" ? "Annulée : " + (e.raison || "les agents ne l'envoient pas").replace(/[.\s]+$/, "") : etat === "ok" ? (x.dc ? "Dossier de compétences enregistré" : "Candidature envoyée") + (e.via ? " via " + e.via : "") : etat === "ko" ? "S'est arrêté : il a besoin de toi" : etat === "run" ? (last ? last.t : e.etape || "Ouvre l'offre dans Chrome") : x.file ? "Attend le départ des agents" : e.statut === "a_valider" ? "Attend ton OK" : "Prête, attend le prochain passage";
     const st = { ok: x.dc ? "Enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit…" : "Postule…", ko: "À toi", wait: "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
-    const fin = etat === "ok" ? `<div class="dv-end ok">🎉 ${x.dc ? "Dossier enregistré et recruteur prévenu" : "Candidature envoyée"}${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}. Ouvre la fiche pour finir.</div>` : "";
+    const fin = etat === "ok" ? `<div class="dv-end ok">🎉 ${x.dc ? "Dossier enregistré et recruteur prévenu" : "Candidature envoyée"}${e.fin ? " à " + hm(e.fin) : ""}</div>` : etat === "ko" ? `<div class="dv-end ko">${E((e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, ""))}.</div>` : "";
     return `<section class="dv-lane ${etat}"><div class="dv-lh"><span class="dv-av">${x.dc ? "📝" : "📨"}</span><span class="tx"><b>${x.dc ? "Agent Dossier" : "Agent Candidature"}</b><small>${E(sous)}</small></span><span class="dv-st">${st}</span></div><ul class="dv-steps">${lis.join("")}</ul>${fin}</section>`;
   }
   /* ---------- Bureau : chaque agent a son curseur, sa couleur et sa vraie tâche ---------- */
@@ -353,7 +366,7 @@
   const caps = {}; // id -> { demande, demandeA, url, le }
   function vraiePage(x) {
     const c = x.d.capture;
-    if (!c || !c.chemin || !c.le || x.d.fin || ago(c.le) > 864e5) { delete caps[x.id]; return null; }
+    if (!c || !c.chemin || !c.le || x.d.fin || ago(c.le) > 864e5 || (x.e.debut && new Date(c.le) < new Date(x.e.debut) - 5e3)) { delete caps[x.id]; return null; }
     const m = caps[x.id] || (caps[x.id] = {});
     const s = window.jobelloSupa && window.jobelloSupa();
     if (s && (m.demande !== c.le || Date.now() - m.demandeA > 100e3)) {
@@ -362,7 +375,7 @@
       s.sb.storage.from("captures").createSignedUrl(c.chemin, 120).then(({ data, error }) => {
         if (error || !data) return rate();
         const img = new Image();
-        img.onload = () => { if (m.demande !== c.le) return; m.url = data.signedUrl; m.le = c.le; draw(); };
+        img.onload = () => { if (m.le && c.le < m.le) return; m.url = data.signedUrl; m.le = c.le; draw(); };
         img.onerror = rate;
         img.src = data.signedUrl;
       }, rate);
@@ -372,7 +385,7 @@
   // le serveur n'a rien à montrer : page d'erreur ou blanche chez l'agent (capture.mjs)
   const siteVide = (x) => !!(x.d.capture && x.d.capture.vide && !x.d.fin && ago(x.d.capture.le) <= 864e5);
   const ilYA = (iso) => { const s = Math.max(0, Math.round(ago(iso) / 1000)); return s < 90 ? s + " s" : s < 5400 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; };
-  const legende = (iso) => "Ce que voit ton agent, il y a " + ilYA(iso);
+  const legende = (iso) => (ago(iso) < 60e3 ? "Ce que voit ton agent, il y a " : "Dernière image de la page, il y a ") + ilYA(iso);
   /* Candidature par e-mail : l'agent écrit le mail dans Gmail (fenêtre « Gmail » au lieu du site carrière) */
   const isMail = (x, b) => /mail\.google/.test(b.site || "") || x.c.canal === "email" || /^e-mail/i.test(x.e.via || "");
   function gmailHTML(x, ag, etat, b) {
@@ -400,20 +413,19 @@
     else if (vrai) body = `<img class="bu-cap" src="${E(vrai.url)}" alt="La page que ton agent remplit">`;
     else if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
-    else if (etat === "ko" && b.champs.length) body = `<div class="bu-f"><div class="t" style="color:#b25a12">Arrêté ici : il a besoin de toi</div>${b.champs.slice(0, 8).map(([l, v]) => `<label>${E(l)}<span class="in">${E(v)}</span></label>`).join("")}</div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ${prendre ? "prends la main" : "ouvre la fiche"}</em></div></div>`;
-    else if (b.attente) { body = `<div class="bu-f"><div class="t">${E(b.attente.site || b.site)}</div><label>E-mail<span class="in">${E(((typeof state !== "undefined" && state.profil?.email) || "ton e-mail").replace(/@.*/, "@…"))}</span></label><label>Mot de passe<span class="in">••••••</span></label><span class="btn" data-tg>Se connecter</span><div class="lock"><em>À toi : connecte-toi sur ton ordi</em></div></div>`; cur = curHTML(a, lab, "wait"); }
     else if (etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : ton agent postulera quand le dossier sera prêt" : x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
+    else if (b.attente) body = `<div class="vide">Connecte-toi à ${E(b.attente.site || b.site)} sur ton ordinateur : ton agent continue ensuite.</div>`;
     else if (!b.n && !b.last.qui) body = `<div class="vide">Le site s'ouvrira ici quand la lettre et le CV seront prêts</div>`;
-    else if (b.n <= 2 || !b.champs.length) { body = `<div class="bu-f"><div class="t">${E(x.c.poste || "Offre")}</div><span class="in" style="height:auto;white-space:normal;border:0;color:#5b6470">${E(x.c.entreprise || "")} · ${E(b.last.t || (x.dc ? "Ouvre le dossier" : "Ouvre l'annonce"))}</span><span class="btn" data-tg>${x.dc ? "Importer le CV" : "Postuler"}</span></div>`; cur = curHTML(a, lab); }
+    /* 30/12/2026 (Tullio : « la fenêtre qu'il affiche, ce n'est pas ce qu'il met dans la réalité ») : plus jamais de faux formulaire
+       dessiné. La vraie page, ou une phrase qui dit où l'agent travaille et ce qu'il fait. */
     else {
-      const ch = b.champs.slice(0, 7), i = Math.min(anim.i, ch.length - 1);
-      body = `<div class="bu-f"><div class="t">${E(b.last.t || "Formulaire")}</div>${ch.map(([l, v], j) => `<label>${E(l)}<span class="in${j === i ? " on" : ""}" ${j === i ? "data-tg" : ""} style="--cc:${a.c}">${E(j < i ? v : j === i ? String(v || "").slice(0, anim.c) : "")}</span></label>`).join("")}</div>`;
-      cur = curHTML(a, lab);
+      const ici = !!window.jobelloTelephone?.enCours?.(), fait = b.last.t && !tel() ? `<br><b style="font-weight:700">${E(court(b.last.t))}</b>` : "";
+      body = `<div class="vide hs" role="status"><span>${x.e.par === "chrome" ? (ici ? "Ton agent remplit le site sur ce téléphone." : "Ton agent travaille dans ton Chrome, sur ton ordinateur : la page est ouverte là-bas.") : "Pas d'image de la page pour l'instant."}${fait}</span></div>`;
     }
     // la barre dit ce qu'on regarde : la vraie page (avec son âge), ou un dessin en attendant, sans fausse adresse
-    const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : `<span>${etat === "run" && !vide ? "Aperçu en attente de la vraie page" : "Aperçu de l'agent"}</span>`;
-    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main</button>` : ""}</div>`;
+    const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : "<span>Ton agent</span>";
+    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre && etat !== "ko" && etat !== "stop" && !mainOf(x) ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main</button>` : ""}</div>`;
   }
   function miniPaper(x, kind, ag, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), a = ag[kind];
@@ -549,13 +561,13 @@
   };
   /* 30/12/2026 (Tullio : « il y a trop d'options ») : la page de l'agent s'ouvre dans UNE fenêtre (la-main.js), avec les deux choix.
      Le site ouvert sur le téléphone ne reste que pour les sites qui refusent notre serveur ou les robots. */
-  const enFenetre = (x) => prenable(x) && !!window.jobelloFenetreMain && !window.jobelloCoachPlusMiroir?.() && !auNavigateur(x) && !attendChrome(x)
-    && (!!mainOf(x) || (x.e.statut !== "bloquee" || !sansRobot(x) && !/refuse notre serveur/i.test(x.e.raison || "") && !(/question/i.test(x.e.raison || "") && x.e.action !== "site")) && !partie(x) && !doublon(x));
+  const enFenetre = (x) => prenable(x) && !!window.jobelloFenetreMain && !attendChrome(x)
+    && (!!mainOf(x) || !refus(x) && (x.e.statut !== "bloquee" || !sansRobot(x) && !(/question/i.test(x.e.raison || "") && x.e.action !== "site")) && !partie(x) && !doublon(x));
   const surTelephone = (id) => { ouvrirFeuille(id, "demande"); const b = document.querySelector('#ts-fond [data-dv="prendre-ok"]'); if (b) prendreLaMain(id, b); };
   // lus par la fenêtre, d'où qu'elle soit ouverte (bandeau, fiche même ancienne, « Mes agents »)
   const xDe = (id) => { const c = state.cands.find((y) => y.id === id); return items().find((i) => i.id === id && !i.dc) || (c && c.envoi ? { id, c, e: c.envoi, d: directs[id] || {} } : null); };
   window.jobelloMainInfos = (id) => { const x = xDe(id); if (!x) return null; return {
-    entreprise: x.c.entreprise, poste: x.c.poste, main: mainOf(x), action: x.e.statut === "bloquee" ? x.e.action : "", surTelephone: urlSite(x) && items().some((i) => i.id === id) ? () => surTelephone(id) : null,
+    entreprise: x.c.entreprise, poste: x.c.poste, main: mainOf(x), action: ["bloquee", "pause"].includes(x.e.statut) ? x.e.action : "", lent: !!window.jobelloCoachPlusMiroir?.(), surTelephone: urlSite(x) && items().some((i) => i.id === id) ? () => surTelephone(id) : null,
     prepare: !mainOf(x) && x.e.statut === "bloquee" && ["inscription", "compte", "valider"].includes(x.e.action),
     etape: () => { const y = xDe(id), j = y && dernier(y); return j ? court(j.t || j.texte || "") : ""; } }; };
   window.jobelloEnFenetre = (id) => { const x = xDe(id); return !!x && enFenetre(x); };
@@ -574,6 +586,13 @@
     // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
     return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${enFenetre(x) ? "Prendre la main" : aFaireIci(x) && !doublon(x) && !partie(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
   }
+  /* 30/12/2026 (Tullio : « ouvrir la fiche, c'est pas ça qu'il fallait faire ») : en pause, le détail n'avait que « Ouvrir la fiche ».
+     Un seul gros bouton : la fenêtre avec les deux choix. */
+  const attendCompte = (x) => ["inscription", "compte", "connexion"].includes(x.e.action);
+  function pauseHTML(x) {
+    if (x.file || !enPause(x) || !enFenetre(x)) return "";
+    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${attendCompte(x) ? "À toi : connecte-toi" : "En pause"}</div><p>${attendCompte(x) ? "Le site demande un compte. Tu te connectes ici (ou tu crées ton compte), puis ton agent termine." : "Rien ne part. Ouvre la page du site pour débloquer ton agent, ou finis toi-même."}</p><button type="button" data-dv="atoi" data-id="${E(x.id)}">Prendre la main</button></div>`;
+  }
   // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)
   const siteOf = (x) => { const u = x.e.page || x.c.lienPostuler || x.e.lienOffre || x.c.lien || ""; return /^https?:\/\//i.test(u) ? u : ""; };
   // le site refuse les robots : relancer l'agent ne servirait à rien, c'est la personne qui envoie
@@ -590,13 +609,18 @@
     const m = mainOf(x), q = /question/i.test(x.e.raison || ""), site = siteOf(x), nomSite = (() => { try { return new URL(site).hostname.replace(/^www\./, ""); } catch { return "le site"; } })();
     let quoi, boutons;
     const prise = priseEtat && x.id === feuilleId ? priseEtat : ""; // "demande" (avant la pause) puis "faite"
+    if (prise === "demande" && refus(x)) {
+      return `<div class="ts-poignee"></div><h3>Ce site bloque ton agent</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
+        <div class="ts-quoi">Il refuse notre serveur, mais pas toi : finis ta candidature directement sur le site.${attendChrome(x) && !window.jobelloTelephone ? `<small>Ou laisse ton ordinateur allumé avec Chrome ouvert : ton agent la fera depuis là.</small>` : ""}</div>
+        <button type="button" class="ts-go" data-dv="prendre-ok" data-id="${E(x.id)}">Je finis tout moi-même</button>${pdfHTML(x)}<button type="button" class="ts-non" data-dv="feuille-x">Plus tard</button>`;
+    }
     if (prise === "demande") {
       return `<div class="ts-poignee"></div><h3>Prendre la main sur le site ?</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
         <div class="ts-quoi">L'agent se met en pause. Tu ouvres le vrai site, tu fais ce que tu veux, puis tu relances l'agent.</div>
         <button type="button" class="ts-go" data-dv="prendre-ok" data-id="${E(x.id)}">Mettre en pause et ouvrir le site</button><button type="button" class="ts-non" data-dv="feuille-x">Annuler</button>`;
     }
     if (revenu && !partie(x)) {
-      const seul = sansRobot(x) || auNavigateur(x) || /refuse notre serveur/i.test(x.e.raison || "");
+      const seul = sansRobot(x) || refus(x);
       return `<div class="ts-poignee"></div><h3>Tu as envoyé ta candidature ?</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
         <button type="button" class="ts-go" data-dv="envoye" data-id="${E(x.id)}">Oui, je l'ai envoyée</button><button type="button" class="ts-2" data-dv="page" data-id="${E(x.id)}">Non, j'y retourne</button>`
         + (seul || doublon(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Non, l'agent termine</button>`)
@@ -616,11 +640,11 @@
         + (sansRobot(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
         + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (prise || aFaireIci(x)) {
-      const seul = sansRobot(x);
+      const seul = sansRobot(x) || refus(x);
       quoi = prise ? `Ton agent s'arrête à sa prochaine étape.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
         : `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
       if (!prise) quoi += window.jobelloReponsesHTML?.(x.e) || "";
-      boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : "Ouvrir la page"}</button>` + pdfHTML(x)
+      boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : refus(x) ? "Je finis tout moi-même" : "Ouvrir la page"}</button>` + pdfHTML(x)
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
         + (!prise && doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
           + `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`
@@ -695,7 +719,7 @@
     if (attendChrome(x)) return window.jobelloTexteNavigateur();
     if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
     if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + quandParti(x.e.fin) + (x.e.via ? " via " + x.e.via : "");
-    if (enPause(x)) return exclueX(x) ? "Exclue par toi" : "En pause : rien ne part";
+    if (enPause(x)) return exclueX(x) ? "Exclue par toi" : attendCompte(x) && enFenetre(x) ? "En pause : connecte-toi pour continuer" : "En pause : rien ne part";
     if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
     if (x.attente) return "En attente de ton accord pour Claude";
     if (x.prep && x.relire && !x.encours) return `Annonce pas encore lisible : nouvel essai vers ${hm(x.relire)}, tout seul. Rien n'est écrit avant.`;
@@ -724,7 +748,10 @@
   // agent arrêté (accord retiré, pause, « Arrêter ») : « Mes agents » le dit, avec de quoi le relancer
   const arretHTML = () => window.jobelloCoachPlus && window.jobelloCoachPlus() && window.jobelloAgentArrete && window.jobelloAgentArrete() ? `<div class="tl-stop"><div class="t">Ton agent est arrêté</div><p>Aucune candidature ne part tant que tu ne le relances pas.</p><button type="button" data-dv="relancer-agent">Relancer mon agent</button></div>` : "";
   // « Arrêter mon agent » là où on regarde les envois partir : même action et même question que sur l'accueil
-  const arreterHTML = () => window.jobelloCoachPlus?.() && window.jobelloArreterAgent && !window.jobelloAgentArrete?.() ? `<div><button type="button" class="ghost small danger" data-dv="arreter-agent" style="margin:0 0 10px">Arrêter mon agent</button></div>` : "";
+  // 30/12/2026 (Tullio, MBDA envoyée) : seulement quand un agent travaille ou va partir ; sinon il n'y a rien à arrêter
+  const auTravail = (x) => !!x.file || ["en_cours", "valide", "a_valider"].includes(x.e.statut) && x.c.statut === "a_envoyer";
+  window.jobelloAgentOccupe = () => items().some(auTravail);
+  const arreterHTML = () => window.jobelloAgentOccupe() && window.jobelloCoachPlus?.() && window.jobelloArreterAgent && !window.jobelloAgentArrete?.() ? `<div><button type="button" class="ghost small danger" data-dv="arreter-agent" style="margin:0 0 10px">Arrêter mon agent</button></div>` : "";
   // aucun CV : des dossiers attendent et rien ne part : on le dit, avec le bouton
   const cvHTML = () => window.jobelloSansCv && window.jobelloSansCv() && (state.cands.some((c) => c.statut === "a_envoyer" && !(c.envoi && c.envoi.statut) && !c.cv && !c.cvAdapte && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop") || (window.jobelloEnPreparation?.() || []).length) ? `<div class="tl-stop"><div class="t">Il manque ton CV</div><p>Ajoute-le, tes candidatures partiront.</p><button type="button" data-dv="cv">Ajouter mon CV</button></div>` : "";
   /* 26/12/2026 : l'ordinateur ne donne plus signe de vie depuis 10 minutes : la candidature qui l'attend (ou restée en
@@ -750,6 +777,11 @@
     cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
     return `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>`;
   }
+  // sous l'image : ce que l'agent vient de faire, le plus récent en haut (« je le vois pas travailler »)
+  function suitHTML(x, et) {
+    const t0 = x.e.debut ? new Date(x.e.debut).getTime() - 5e3 : 0, J = et === "run" ? (x.d.journal || []).filter((j) => ["postuleur", "connexion"].includes(j.qui) && j.t && new Date(j.le).getTime() >= t0).slice(-4).reverse() : [];
+    return J.length ? `<ul class="tl-suit">${J.map((j) => `<li><time>${hm(j.le)}</time><span>${E(j.t)}</span></li>`).join("")}</ul>` : "";
+  }
   function telDetail(x, L, lancer) {
     if (!ongletChoisi) onglet = ongletAuto(x);
     const et = etatOf(x), N = nbEtapes(x), n = avance(x), ko = besoin(x), idx = Math.max(0, L.indexOf(x));
@@ -760,11 +792,11 @@
     const tm = t0 && et !== "wait" && et !== "stop" ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
     const lt = laneTexte(x, "lettre"), cv = laneTexte(x, "cv");
     const O = [["form", x.dc ? "Dossier" : isMail(x, brState(x)) ? "Mail" : "Formulaire"], ["lettre", (x.dc ? "Mail" : "Lettre") + (lt.fini ? " ✓" : "")], ["cv", "CV" + (cv.fini ? " ✓" : "")], ["etapes", "Étapes"]];
-    const vueH = onglet === "lettre" ? docVue(x, "lettre", et) : onglet === "cv" ? docVue(x, "cv", et) : onglet === "etapes" ? lanePost(x) : browserHTML(x, agentsOf(x, idx), et);
+    const vueH = onglet === "lettre" ? docVue(x, "lettre", et) : onglet === "cv" ? docVue(x, "cv", et) : onglet === "etapes" ? lanePost(x) : browserHTML(x, agentsOf(x, idx), et) + suitHTML(x, et);
     const retour = L.length > 1 ? `<button type="button" class="ghost dv-back" data-dv="bureau">‹ Tous</button>` : "";
     return `<div class="dv-top">${retour}${pillHTML([x])}<span style="flex:1"></span><button type="button" class="ghost" data-dv="close">Fermer</button></div><h2 class="tl-h">${E(x.c.entreprise || "Offre")}</h2>
       <div class="tl-sub">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}${tm ? " · " + tm : ""}</div>
-      <div class="tl-scroll">${telephoneHTML([x])}${ko ? stopHTML(x, false) : ""}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : attendChrome(x) ? E(window.jobelloTexteNavigateur()) : "Pas encore commencée"}</span></div>
+      <div class="tl-scroll">${telephoneHTML([x])}${ko ? stopHTML(x, false) : pauseHTML(x)}<div class="tl-prog">${segs}</div><div class="tl-pl"><span>${et === "ok" ? "Terminé" : et === "run" && !n ? "Préparation : ta lettre et ton CV" : et === "run" || ko ? `Étape ${c0 + 1} sur ${N} : ${E(lab.charAt(0).toLowerCase() + lab.slice(1))}` : attendChrome(x) ? E(window.jobelloTexteNavigateur()) : "Pas encore commencée"}</span></div>
       <div class="tl-seg">${O.map(([k, l]) => `<button type="button" class="${onglet === k ? "on" : ""}" data-dv="onglet" data-o="${k}">${E(l)}</button>`).join("")}</div>
       <div class="tl-view">${vueH}</div>
       <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div></div>`;
@@ -822,7 +854,7 @@
     if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}${cvHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
-    ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>
+    ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>${besoin(x) && !x.file ? stopHTML(x, false) : pauseHTML(x)}
       <div class="dv-grid">${laneDoc(x, "lettre")}${laneDoc(x, "cv")}${lanePost(x)}</div>
       <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div>`;
     ov.querySelectorAll(".dv-paper[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; } });
@@ -853,7 +885,8 @@
     const p = document.getElementById("ag-panel"); if (!p || !ready()) return;
     const L = items(), ecrit = L.some((i) => i.encours), run = ecrit || L.some((i) => etatOf(i) === "run" && !besoin(i));
     let b = document.getElementById("ag-direct");
-    if (!L.length) { if (b) b.remove(); return; }
+    // tout est fini (ou mis de côté) : rien à regarder en direct
+    if (!L.some((x) => auTravail(x) || besoin(x) || enPause(x) && attendCompte(x))) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement("button"); b.type = "button"; b.id = "ag-direct"; b.dataset.dv = "open"; }
     // « Mes agents » affiché : un seul accès, sur sa ligne de titre
     const tete = p.querySelector(".ag-list") ? p.querySelector(".row.between") : null;
