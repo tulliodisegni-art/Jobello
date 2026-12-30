@@ -13,6 +13,11 @@ on:
         type: choice
         options: [github, fly]
         default: github
+      essai:
+        description: "Garde réseau (un seul essai par lancement ; « sans » refusé sur fly)"
+        type: choice
+        options: [nouvelle, ancienne, sans]
+        default: nouvelle
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
       - run: node outils/voir-page.mjs
         env:
           PAGE_A_VOIR: ${{ inputs.page }}
+          ESSAI: ${{ inputs.essai }}
 
   fly:
     if: inputs.ou == 'fly'
@@ -47,10 +53,12 @@ jobs:
     env:
       APP: jobolino-agents
     steps:
-      - name: Vérifier l'adresse
+      - name: Vérifier l'adresse et l'essai
         env:
           PAGE_A_VOIR: ${{ inputs.page }}
+          ESSAI: ${{ inputs.essai }}
         run: |
+          [[ "$ESSAI" =~ ^(nouvelle|ancienne)$ ]] || { echo "Essai refusé sur le serveur (nouvelle ou ancienne seulement)."; exit 1; }
           motif='^https://[A-Za-z0-9./_%~=&?-]+$'
           [[ "$PAGE_A_VOIR" =~ $motif ]] || { echo "Adresse refusée (https et caractères simples seulement)."; exit 1; }
       - uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa # master au 30/12/2026, celle du dernier déploiement
@@ -82,5 +90,6 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           PAGE_A_VOIR: ${{ inputs.page }}
+          ESSAI: ${{ inputs.essai }}
         run: |
-          flyctl ssh console --app "$APP" --user pwuser -C "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp PLAYWRIGHT_BROWSERS_PATH=/ms-playwright SUR_FLY=1 PAGE_A_VOIR='$PAGE_A_VOIR' node /app/outils/voir-page.mjs"
+          flyctl ssh console --app "$APP" --user pwuser -C "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp PLAYWRIGHT_BROWSERS_PATH=/ms-playwright SUR_FLY=1 ESSAI='$ESSAI' PAGE_A_VOIR='$PAGE_A_VOIR' node /app/outils/voir-page.mjs"
