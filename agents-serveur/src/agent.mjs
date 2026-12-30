@@ -233,8 +233,10 @@ async function mener(t, nav, direct, client, suivi) {
   // Site d'annonces (Jooble, France Travail, Indeed…) : il sert à repérer l'offre, jamais à postuler, et n'est jamais ouvert.
   // La même offre chez l'employeur, sinon la personne envoie (action « toi »).
   // Seul le dossier de compétences (t.systeme) peut encore passer par le compte de la personne (jamais sur un site sans robots).
-  const annonce = (u) => siteDAnnonces(u) || siteInconnu(t.source, u);
-  const interditIci = (u) => siteSansRobot(u) || (!t.systeme && annonce(u));
+  // lienOrigine : l'offre a déjà été retrouvée chez l'employeur, « lien » est donc le sien ; sinon « lien » vient du mail
+  const duMail = [t.lienOrigine || t.lien], inconnu = (u) => siteInconnu(t.source, u, duMail);
+  const annonce = (u) => siteDAnnonces(u) || inconnu(u);
+  const interditIci = (u) => siteSansRobot(u) || inconnu(u) || (!t.systeme && annonce(u));
   if (annonce(lien)) {
     let r = null;
     if (t.chercherEmployeur) { await direct("Je cherche l'offre sur le site de l'employeur"); r = await t.chercherEmployeur(lien); }

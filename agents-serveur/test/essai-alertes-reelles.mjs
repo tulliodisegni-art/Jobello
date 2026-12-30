@@ -67,4 +67,14 @@ assert.equal(siteEmploi({ source: "indeed-emplois.top (alerte par mail)", url: "
 assert.ok(o1.aToi); assert.ok(siteInconnu(o1.source, o1.url)); assert.ok(!siteInconnu(o1.source, "https://careers.safran-group.com/1")); assert.ok(!siteInconnu("HelloWork", o1.url));
 const r0 = await envoyerCandidature({ consigne: "x", lien: o1.url, poste: o1.titre, entreprise: o1.entreprise, source: o1.source, fichiers: {}, chercherEmployeur: async () => ({ trouve: false, raison: "introuvable" }) }, { page: { url: () => "about:blank", goto: () => assert.fail("site ouvert"), frames: () => [] }, context: {} }, async () => {}, {});
 assert.deepEqual([r0.resultat, r0.action], ["bloquee", "toi"]); console.log(r0.raison);
+// même chose si le lien du mail est sur un autre domaine que l'expéditeur (suivi, redirection), pour toute la suite de la visite
+const ailleurs = "https://clic.suivi-mails.top/r/1"; assert.ok(siteInconnu(o1.source, ailleurs, [ailleurs])); assert.ok(!siteInconnu("HelloWork", ailleurs, [ailleurs]));
+for (const x of [{}, { systeme: "x" }]) {
+  let cherche = 0;
+  const r1 = await envoyerCandidature({ consigne: "x", lien: ailleurs, poste: o1.titre, entreprise: o1.entreprise, source: o1.source, ...x, fichiers: {}, chercherEmployeur: async () => { cherche++; return { trouve: true, url: "https://clic.suivi-mails.top/faux", societe: "Safran" }; } }, { page: { url: () => "about:blank", goto: () => assert.fail("site ouvert"), frames: () => [] }, context: {} }, async () => {}, {});
+  assert.deepEqual([r1.resultat, r1.action, cherche], ["bloquee", "toi", 1]);
+}
+// déjà retrouvée chez l'employeur : son site s'ouvre
+let ouvert = ""; await envoyerCandidature({ consigne: "x", lien: "https://careers.safran-group.com/1", lienOrigine: ailleurs, poste: o1.titre, entreprise: o1.entreprise, source: o1.source, fichiers: {}, chercherEmployeur: () => assert.fail("déjà retrouvée") }, { page: { url: () => "about:blank", goto: async (u) => { ouvert = u; throw new Error("fin de l'essai"); }, frames: () => [], on() {}, off() {} }, context: { on() {}, off() {} } }, async () => {}, {}).catch(() => {});
+assert.equal(ouvert, "https://careers.safran-group.com/1");
 console.log("✓ essai-alertes-reelles : tout passe");

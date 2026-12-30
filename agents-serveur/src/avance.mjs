@@ -86,7 +86,7 @@ export function creerAvances({ sb, cp, places, lienDe, chercheurDe, actif = () =
         if (Date.now() - luLe > 3000) { luLe = Date.now(); const x = await lireArret(sb, owner); arrete = !!x; }
         return arrete;
       };
-      a.tache = { avance: a, consigne: consigne + NOTE_AVANCE, lien: vu, offre: offreDe(c, vu, c.profil), entreprise: c.entreprise, poste: c.poste, source: c.source, fichiers: {}, suivi: a.suivi, annule,
+      a.tache = { avance: a, consigne: consigne + NOTE_AVANCE, lien: vu, offre: offreDe(c, vu, c.profil), entreprise: c.entreprise, poste: c.poste, source: c.source, lienOrigine: c.lienOrigine, fichiers: {}, suivi: a.suivi, annule,
         chercherEmployeur: chercheurDe(owner, c), exclue: (societe) => societeExclue(c.profil, { entreprise: societe }),
         dejaEnvoyee: async (u) => { const d = await dejaPartie(sb, owner, "", [u], { ...c, lienPostuler: u }); return d === "offre" ? RAISON_DEJA : d !== false; },
         adresse: (u) => { a.adresseVue = u; return a.dir?.adresse(u); }, main: async () => ({ ok: false }) };

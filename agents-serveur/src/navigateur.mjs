@@ -289,7 +289,12 @@ export const siteDAnnonces = (url) => { const h = hoteDe(url); return !!h && (si
    Il sert à repérer l'offre, comme un site d'annonces : jamais d'identité ni de CV donnés à ce site. */
 const MARQUE_INCONNU = " (alerte par mail)";
 export const sourceInconnue = (domaine) => domaine + MARQUE_INCONNU;
-export const siteInconnu = (source, url) => { const s = String(source || ""), h = hoteDe(url); if (!h || !s.endsWith(MARQUE_INCONNU)) return false; const d = s.slice(0, -MARQUE_INCONNU.length).trim().toLowerCase(); return h === d || h.endsWith("." + d); };
+// liens = ceux venus du mail : leur site n'est pas plus sûr que l'expéditeur, même sur un autre domaine (lien de suivi, redirection)
+export const siteInconnu = (source, url, liens = []) => {
+  const s = String(source || ""), h = hoteDe(url); if (!h || !s.endsWith(MARQUE_INCONNU)) return false;
+  const d = s.slice(0, -MARQUE_INCONNU.length).trim().toLowerCase();
+  return h === d || h.endsWith("." + d) || liens.some((l) => l && hoteDe(l) === h);
+};
 /** Le nom à dire à la personne. */
 export const nomSiteDAnnonces = (url) => { const h = hoteDe(url); return siteACompte(url) ? "France Travail" : plateformeDe(h)?.nom || (/(^|\.)jooble\.org$/.test(h) ? "Jooble" : "ce site d'annonces"); };
 

@@ -358,7 +358,7 @@
       if (q !== quoiH || !quoi.innerHTML) quoi.innerHTML = quoiH = q;
       const parti = confirme() || mode === "tout";
       const b = `<button type="button" class="lm-go" data-lm="${parti ? "envoyee" : "fini"}">${parti ? "J'ai envoyé ma candidature" : "C'est fait, l'agent reprend"}</button>` + (confirme() || arrete() ? "" : `<button type="button" class="lm-2" data-lm="${parti ? "vers-agent" : "vers-tout"}">${parti ? "Laisser l'agent terminer" : "Je finis tout moi-même"}</button>`);
-      if (b !== basH || !bas.innerHTML) { bas.innerHTML = basH = b; apparu(); }
+      if (b !== basH || !bas.innerHTML) { const avant = bas.querySelector(".lm-go")?.dataset.lm; bas.innerHTML = basH = b; if (avant !== bas.querySelector(".lm-go").dataset.lm) apparu(); }
     }
     function feuille(h) {
       ov.querySelector(".lm-voile")?.remove(); ecrit()?.blur();
