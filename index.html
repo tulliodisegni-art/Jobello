@@ -6042,7 +6042,7 @@ function drawCandSum() {
   const tPoste = tir("sec-poste", "📄", "Le poste et la société", [c.analyse && !c.annonceNonLue ? `${c.analyse.score} % · ${VERD[c.analyse.verdict] || ""}` : c.ville, societeOf(c) ? "qui sont-ils" : ""].filter(Boolean).join(" · "),
     poste + (c.contact ? `<p class="muted" style="margin:0;font-size:.875rem">Contact : ${esc(c.contact)}</p>${appelerBtn(c.contact)}` : "")
     + (md === "prestataire" ? `<p class="muted" style="margin:0;font-size:.875rem">Société de prestation : tu serais salarié chez eux mais en mission chez un client. Deuxième choix, garde la priorité aux postes en direct.${(societeOf(c) || cibleOf(c))?.modeNote ? " " + esc((societeOf(c) || cibleOf(c)).modeNote) : ""}</p>` : "")
-    + societeHTML(c) + `<div id="tir-poste-plus"></div>`);
+    + societeHTML(c));
   const tDos = tir("tir-dossier", "📎", "Mon dossier", [cv && "CV", lt && "lettre", c.notes && "notes"].filter(Boolean).join(" + ") || "CV, lettre, notes",
     (arch || (c.statut === "a_envoyer" && !agentEnvoie) ? "" : dossierDocsHTML(c)) + (md === "prestataire" || DC_EN_COURS.includes(c.dossierCompetences?.statut) || ["bloque", "cv_a_deposer"].includes(c.dossierCompetences?.statut) ? "" : dcAskHTML(c)) + `<div id="tir-dossier-plus"></div>` + `<span class="lbl">Mes notes</span>${c.notes ? `<p style="margin:0;white-space:pre-wrap">${esc(c.notes)}</p>` : `<p class="muted" style="margin:0;font-size:.875rem">Pas de note. « Modifier » pour en ajouter.</p>`}`);
   openSheet(`
