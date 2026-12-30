@@ -334,6 +334,15 @@
   setInterval(renouveler, 60e3);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) renouveler(); });
   window.jobelloEnvoyerAussi = (url) => (accepter([url]), ecrireGardees((L) => L.forEach((g) => { if (g.url === url) { delete g.sansEnvoi; delete g.abandon; } })));
+  /* 30/12/2026 (Tullio) : annonce illisible = rien n'est écrit. L'offre reste dans la file et l'appli relit toute seule, de moins en
+     moins souvent : 24 h si un vrai navigateur peut aider (extension Chrome, appli du téléphone), 3 h sinon. Puis « colle le texte ». */
+  const RELIRE = [2, 3, 5, 10, 20, 30, 60]; // minutes
+  const peutLire = () => !!(window.jobelloTelephone && window.jobelloTelephone.lireAnnonce) || (state.profil?.coachplusChrome === true && Date.now() - Date.parse(state.profil.coachplusChromeVu || "") < 3 * 864e5);
+  const relisible = (g) => !g || !g.lectureLe || Date.now() - Date.parse(g.lectureLe) < (peutLire() ? 24 : 3) * 3600e3;
+  const pasLue = (x) => { x.lectures = (x.lectures || 0) + 1; x.lectureLe ||= new Date().toISOString(); x.relireLe = new Date(Date.now() + RELIRE[Math.min(x.lectures, RELIRE.length) - 1] * 60e3).toISOString(); delete x.prend; };
+  let textesLus = new Set(); // lues entre-temps par l'extension : plus besoin d'attendre
+  const majTextes = async () => { try { const d = await state.db.doc("alertes/textes").get(); textesLus = new Set(((d.exists && d.data().liste) || []).filter((t) => t.description).map((t) => t.url)); } catch {} };
+  const aSonHeure = (g) => !g.relireLe || Date.parse(g.relireLe) <= Date.now() || textesLus.has(g.url);
   const majGardee = (url, f) => ecrireGardees((L) => { const g = L.find((x) => x.url === url); if (g) f(g); });
   // 25/12/2026 4e passe : sans accord pour Claude, la reprise toute seule ne lance rien (sinon la question revenait à chaque
   // ouverture). Un bouton « Préparer » reste dans « Mes agents » ; lui seul (manuel) repose la question.
@@ -442,7 +451,7 @@
       const c = state.cands.find((x) => x.lien === g.url);
       if (c) return !(c.envoi && c.envoi.statut) && c.statut === "a_envoyer" && Date.now() - (finies.get(g.url) || 0) < 15e3;
       return aFaire(g);
-    }).map((g) => ({ url: g.url, offre: g.offre, encours: !attente && reprend && ecrit === g.url, attente }));
+    }).map((g) => ({ url: g.url, offre: g.offre, encours: !attente && reprend && ecrit === g.url, attente, relire: g.relireLe || "" }));
   };
   const majDirect = () => { try { window.jobelloDirectMaj && window.jobelloDirectMaj(); } catch {} };
   async function reprendreGardees(manuel) {
@@ -466,12 +475,13 @@
     }
     reprend = true; let montre = false;
     try {
+      if (fraiches(gardDoc && gardDoc.liste).some((g) => aFaire(g) && g.relireLe)) await majTextes();
       for (let tour = 0; tour < 20; tour++) {
         if (document.hidden || prepBusy || (manuel !== true && (await arretee()))) break;
         const cur = await reread(GK); gardDoc = cur;
         const L = fraiches(cur && cur.liste), now = Date.now();
         L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); else enPrep.delete(g.url); });
-        const g = L.find((x) => aFaire(x) && !enPause(x.url) && !enTri(x.url) && (x.sansEnvoi || !window.jobelloExclue?.({ ...x.offre, url: x.url })) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
+        const g = L.find((x) => aFaire(x) && aSonHeure(x) && !enPause(x.url) && !enTri(x.url) && (x.sansEnvoi || !window.jobelloExclue?.({ ...x.offre, url: x.url })) && !(x.prend && x.prend.qui !== appareil && now - new Date(x.prend.le).getTime() < PRISE));
         if (!g) break;
         const deja = dejaSuivie(g.offre ? { ...g.offre, url: g.url } : { url: g.url });
         if (deja) { await majGardee(g.url, (x) => { x.cand = deja.id; delete x.prend; }); continue; }
@@ -481,7 +491,7 @@
         const reste = L.filter(aFaire).length;
         if (reste > 1) toast(`Je prépare ${reste} dossiers, un par un : ${g.offre?.entreprise || g.offre?.titre || "offre"}`);
         const direct = partira(g);
-        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1, direct, langue: g.langue })) || "erreur"; } catch {}
+        let r = "erreur"; try { r = (await prepDossier(g.url, document.createElement("button"), { sansOuvrir: reste > 1, direct, langue: g.langue, relire: relisible(g) })) || "erreur"; } catch {}
         const c = state.cands.find((x) => x.lien === g.url);
         if (c) {
           finies.set(g.url, Date.now());
@@ -489,6 +499,7 @@
           if (direct && r === "ok" && !montre) { versDirect = g.url; montre = await voirAgents(reste > 1); }
           majDirect(); continue;
         }
+        if (r === "nonlue") { textesLus.delete(g.url); await majGardee(g.url, pasLue); continue; } // les autres offres d'abord
         if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
         if (r === "annule") { // « Arrêter » : celle-ci et les suivantes reviennent dans le tri, comme avant
           await ecrireGardees((L2) => L2.forEach((x) => { if (aFaire(x)) { x.abandon = "arret"; delete x.prend; enPrep.delete(x.url); } }));
@@ -511,14 +522,14 @@
       if (g && g.prend && g.prend.qui !== appareil && Date.now() - new Date(g.prend.le).getTime() < PRISE) { toast("Ce dossier se prépare déjà sur un autre appareil."); return "attente"; }
       try { await majGardee(url, (x) => { x.prend = { qui: appareil, le: new Date().toISOString() }; }); } catch {}
       const direct = partira(g);
-      try { r = (await prepDossier(url, btn, { direct, langue: g?.langue })) || "erreur"; } catch {}
+      try { r = (await prepDossier(url, btn, { direct, langue: g?.langue, relire: !!g && relisible(g) })) || "erreur"; } catch {}
       const o = offerByUrl(url), c = state.cands.find((x) => x.lien === url) || (o && dejaSuivie(o));
       if (c) r = "ok";
       if (c && direct) versDirect = url;
       try {
         await majGardee(url, (x) => {
           delete x.prend;
-          if (c) x.cand = c.id; else if (r === "annule") x.abandon = "arret"; else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
+          if (c) x.cand = c.id; else if (r === "nonlue") pasLue(x); else if (r === "annule") x.abandon = "arret"; else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
         });
       } catch {}
       if (c || r === "annule") enPrep.delete(url);

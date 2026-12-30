@@ -14,7 +14,7 @@ Deux choses, pour les gens qui ont un ordinateur :
 - Allumé : Chrome demande l'accès aux sites en `https` (permission facultative, retirée quand on éteint).
   Elle ne lit et ne remplit que la page de l'employeur, dans l'onglet qu'elle a ouvert, pour une candidature que la
   personne a choisie.
-- Allumé, elle lit aussi le texte des offres de la liste (`alertes/jour`) dont Jobolino n'a que le titre, dans un onglet en
+- Allumé, elle lit aussi le texte des offres gardées (`demandes/gardees`, d'abord, toutes les 30 minutes) et de la liste (`alertes/jour`) dont Jobolino n'a que le titre, dans un onglet en
   arrière-plan fermé aussitôt : 2 par minute au plus, un échec n'est réessayé que le lendemain, jamais sur les sites qui
   interdisent les robots. Rien n'est cliqué. Le texte est rangé dans `alertes/textes` (30/12/2026). Rien d'autre.
 - Jamais de mot de passe, de code, de moyen de paiement ni de « je ne suis pas un robot » : la candidature repasse

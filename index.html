@@ -7137,7 +7137,9 @@ async function refaireLettre(btn) {
     if (!(await saveCand(c))) { c.annonceNonLue = true; Object.keys(neuf).forEach((k) => (c[k] = "")); btn.disabled = false; btn.textContent = "Réécrire mon CV et ma lettre avec ce texte"; return; }
     brouillon("annonce." + c.id, ""); toast("Lettre réécrite d'après l'annonce"); drawCandSum();
     // 30/12/2026 : le CV aussi avait été adapté sans l'annonce : il est refait avec son texte
-    if (c.cvAdapte && !cvEnColonnes(state.docs.find((d) => d.id === c.cv))) await adaptCV(document.createElement("button"));
+    if (c.cv && !cvEnColonnes(state.docs.find((d) => d.id === c.cv))) await adaptCV(document.createElement("button"));
+    // offre gardée pour l'agent : l'annonce est là, la candidature repart toute seule (coachplus.js)
+    if (c.envoiApresLecture) { c.sansEnvoi = false; c.envoiApresLecture = false; await saveCand(c); }
   } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Réécrire mon CV et ma lettre avec ce texte"; }
 }
 /* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
@@ -7346,6 +7348,20 @@ async function prepDossier(url, btn, opt = {}) {
     // l'appli n'a que quelques mots : l'annonce n'a pas été lue, on le dit (26/12/2026) et rien ne part.
     // 30/12/2026 (Tullio, Arabelle Solutions) : vrai pour toutes les offres, plus seulement les liens partagés
     const nonLue = !full && words < 50;
+    // 30/12/2026 (Tullio) : jamais de CV ni de lettre sans l'annonce. L'appli réessaie toute seule (postuler.js, demandes/gardees) ;
+    // après le dernier essai, une fiche sans aucun texte écrit, où l'annonce se colle
+    if (nonLue && opt.relire) { prepBusy = false; btn.disabled = false; btn.textContent = lbl; liveEnd("pause", "Annonce pas encore lisible : je réessaie tout seul, rien n'est écrit ni envoyé."); if (live) { live.min = true; drawLive(); } return "nonlue"; }
+    if (nonLue) {
+      const plat = siteEmploi(o), base = state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en");
+      const c = Object.assign(blankCand(), { poste: o.titre || "", contact: o.contact || "", entreprise: o.entreprise || "", ville: o.ville || "", lien: o.url, lienPostuler: o.lienPostuler || "", ...(o.lienOrigine ? { lienOrigine: o.lienOrigine } : {}), jobId: o.jobId || "",
+        canal: plat ? "plateforme" : "site", source: plat || o.source || "Site carrière", contrat: o.type === "Permanent" ? "CDI" : o.type || "", description: desc, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", cv: base?.id || "",
+        annonceNonLue: true, sansEnvoi: true, ...(opt.direct ? { envoiApresLecture: true } : {}), ...(opt.langue ? { langue: opt.langue } : {}), historique: [{ date: todayISO(), texte: "Annonce illisible après plusieurs essais : colle son texte, je m'occupe du reste" }] });
+      const id = await saveCand(c); if (!id) throw { code: "save" };
+      if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat({ ...c, id });
+      try { await noterVus([o.url, ...(o.entreprise && o.titre ? [offerKey(o)] : [])]); } catch {}
+      prepBusy = false; if (live) live.nonLue = true; liveEnd("done", NON_LUE, id); if (live) { live.min = true; drawLive(); } toast(NON_LUE); renderPicks(); renderAlerts();
+      return "ok";
+    }
     liveStep("read", { text: nonLue ? "Je n'ai pas pu lire l'annonce." : full ? `Offre complète lue sur Indeed : ${nMots}.` : desc ? `Description de l'offre lue : ${nMots}.` : "Je n'ai pas pu lire le texte de l'offre (site illisible pour moi) : je me base sur le titre du poste. Ouvre « Voir l'annonce » pour vérifier." });
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");

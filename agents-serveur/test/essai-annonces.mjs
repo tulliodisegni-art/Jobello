@@ -1,5 +1,6 @@
 // 30/12/2026 : l'extension lit d'avance, dans le Chrome de la personne, les annonces dont Jobolino n'a que le titre.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { aLire, lireAnnonces } from "../../extension-chrome/annonces.js";
 import { jbAnnonce, SANS_ROBOT } from "../../extension-chrome/page.js";
@@ -20,12 +21,24 @@ await lireAnnonces({ rest, moi: "moi", lirePage, interdit: SANS_ROBOT });
 assert.equal(await lireAnnonces({ rest, moi: "moi", lirePage, interdit: SANS_ROBOT }), 0); assert.equal(ecrit, 2, "plus rien à lire : rien d'écrit");
 assert.equal(base["alertes/jour"].offres, offres, "la liste des offres n'est pas touchée");
 
+// une offre gardée (swipe) qui attend son annonce passe devant, même sortie de la liste du jour, et est réessayée après 30 minutes
+{
+  const b = { "alertes/jour": { offres }, "alertes/textes": { liste: [{ url: U + "g1", le: new Date(J - 40 * 60e3).toISOString() }, { url: U + "g2", le: new Date(J - 10 * 60e3).toISOString() }] },
+    "demandes/gardees": { liste: [{ url: U + "g1", le: new Date(J).toISOString(), offre: { titre: "A" } }, { url: U + "g2", le: new Date(J).toISOString() }, { url: U + "g3", le: new Date(J).toISOString(), abandon: "arret" }, { url: U + "g4", le: new Date(J).toISOString(), cand: "c1" }] } }, lues = [];
+  const r2 = async (c, o) => { if (!o) return Object.entries(b).map(([path, data]) => ({ path, data })); const x = JSON.parse(o.body); b[x.path] = x.data; };
+  await lireAnnonces({ rest: r2, moi: "moi", lirePage: async (u) => { lues.push(u.slice(U.length)); return { description: long }; }, interdit: SANS_ROBOT });
+  assert.deepEqual(lues, ["g1", "1"]); assert.ok(b["alertes/textes"].liste.find((x) => x.url === U + "g1").description);
+}
+
 // le serveur prend ce texte au lieu d'ouvrir la page ; une offre hors de la liste reste refusée
 const sb = { from: () => { let p; const q = { select: () => q, eq: (k, v) => { if (k === "path") p = v; return q; }, maybeSingle: async () => ({ data: base[p] ? { data: base[p] } : null }) }; return q; } };
 const non = async () => { throw new Error("site qui refuse"); };
 assert.match((await lireOffrePour(sb, "a", U + "1", { lire: non })).description, /CATIA V5/);
 assert.equal((await lireOffrePour(sb, "a", U + "2", { lire: non })).raison, "illisible");
 assert.equal((await lireOffrePour(sb, "a", "https://ailleurs.fr/1", { lire: non })).raison, "inconnue");
+base["demandes/gardees"] = { liste: [{ url: "https://gardee.fr/1", offre: { titre: "A" } }, { url: "https://gardee.fr/2", abandon: "arret" }] };
+assert.equal((await lireOffrePour(sb, "a", "https://gardee.fr/1", { lire: non })).raison, "illisible", "gardée : lue même hors de la liste du jour");
+assert.equal((await lireOffrePour(sb, "a", "https://gardee.fr/2", { lire: non })).raison, "inconnue");
 
 // dans une vraie page
 const nav = await chromium.launch(), page = await nav.newPage(), voir = async (h) => { await page.setContent(h); return page.evaluate(jbAnnonce); };
@@ -33,5 +46,21 @@ let r = await voir(`<script type="application/ld+json">${JSON.stringify({ "@type
 assert.match(r.description, /^Vous concevez/); assert.doesNotMatch(r.description, /<|&lt;/); assert.equal(r.ville, "Nanterre");
 r = await voir(`<nav>Menu</nav><main><h1>Ingénieur</h1><p>Missions : ${long}</p></main>`); assert.match(r.description, /^Ingénieur Missions/); assert.doesNotMatch(r.description, /Menu/);
 assert.equal(await voir("<div id=root></div>"), null, "page blanche"); assert.equal(await voir(`<div>${long} missions</div>`), null, "jamais tout le body");
+
+// le téléphone (telephone.js) : la page s'ouvre dans son navigateur, le texte est lu, la page se referme ; fermée par la personne : pas rouverte
+const racine = new URL("../../", import.meta.url), tel = await nav.newPage();
+await tel.route("https://appli.test/**", async (r) => { const p = new URL(r.request().url()).pathname; return p === "/" ? r.fulfill({ contentType: "text/html", body: "<body></body>" }) : r.fulfill({ contentType: "text/javascript", body: await readFile(new URL("." + p, racine), "utf8") }); });
+await tel.goto("https://appli.test/");
+await tel.evaluate((html) => {
+  window.__ = { ouvertes: 0, fermees: 0, ecoute: {}, html };
+  let f; window.JB_AGENT_PAGE = { addListener: (n, g) => (window.__.ecoute[n] = g), possible: async () => ({ ok: true }),
+    open: async ({ url, script }) => { window.__.ouvertes++; f = document.createElement("iframe"); f.srcdoc = window.__.html; document.body.append(f); await new Promise((ok) => (f.onload = ok)); f.contentWindow.webkit = { messageHandlers: { jbAgent: { postMessage() {} } } }; f.contentWindow.eval(script); window.__.url = url; },
+    etat: async () => ({ url: window.__.url, charge: true, cadres: [{ id: 1, principal: true }] }), appel: async ({ fonction, args }) => ({ valeur: await f.contentWindow.jbAppel(fonction, args) }), close: async () => { window.__.fermees++; f.remove(); } };
+}, `<main>Missions : ${long}</main>`);
+await tel.addScriptTag({ url: "https://appli.test/telephone.js" });
+const t1 = await tel.evaluate(async () => { const r = await jobelloTelephone.lireAnnonce("https://soc.wd3.myworkdayjobs.com/1"); return { r, ...window.__ }; });
+assert.match(t1.r.description, /CATIA V5/); assert.deepEqual([t1.ouvertes, t1.fermees], [1, 1]);
+const t2 = await tel.evaluate(async () => { window.__.html = "<main></main>"; const u = "https://soc.wd3.myworkdayjobs.com/2"; setTimeout(() => window.__.ecoute.fermee(), 1500); const r = await jobelloTelephone.lireAnnonce(u), encore = await jobelloTelephone.lireAnnonce(u); return { r, encore, interdit: await jobelloTelephone.lireAnnonce("https://fr.indeed.com/x"), ouvertes: window.__.ouvertes }; });
+assert.deepEqual(t2, { r: null, encore: null, interdit: null, ouvertes: 2 });
 await nav.close();
-console.log("Annonces lues par Chrome : choix, rangement, reprise par le serveur, page réelle");
+console.log("Annonces lues par Chrome : choix, rangement, reprise par le serveur, page réelle, offre gardée d'abord, téléphone");

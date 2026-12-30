@@ -20,7 +20,7 @@
   const script = (page) => `(() => {
     "use strict";
     if (window.jbAppel) return;
-    const jb = { lire: ${page.jbLire}, signaux: ${page.jbSignaux}, agir: ${page.jbAgir},
+    const jb = { lire: ${page.jbLire}, signaux: ${page.jbSignaux}, agir: ${page.jbAgir}, annonce: ${page.jbAnnonce},
       adresse: () => location.href,
       voir: (ref) => { const e = document.querySelector('[data-jb-ref="' + String(ref).replace(/[^a-z0-9-]/gi, "") + '"]'); if (e) e.scrollIntoView({ block: "center" }); } };
     window.jbAppel = async (f, a) => JSON.stringify((await jb[f](...JSON.parse(a))) ?? null);
@@ -114,6 +114,7 @@
 
   // « fermee » (croix), « prise » (Prendre la main), « fond » (appli quittée) : le serveur est prévenu tout de suite
   function arreter(quoi) {
+    if (lecture) { lecture.arret = true; if (quoi === "fond") P.close().catch(() => {}); return; }
     if (!course || course.arret) return;
     course.arret = true; course.prise = quoi === "prise"; course.quoi = quoi;
     if (quoi === "fond") P.close().catch(() => {});
@@ -126,7 +127,7 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") arreter("fond"); });
 
   async function lancer() {
-    if (course || document.visibilityState === "hidden") return;
+    if (course || lecture || document.visibilityState === "hidden") return;
     course = { arret: false }; redessiner();
     try {
       // vieux WebView Android : on ne prend rien qu'on ne saurait pas faire
@@ -142,5 +143,27 @@
     finally { course = null; redessiner(); }
   }
 
-  window.jobelloTelephone = { lancer, enCours: () => !!course };
+  /* 30/12/2026 (Tullio) : l'annonce d'un site qui refuse les serveurs (Workday…), lue ici pour les personnes sans ordinateur ni
+     extension. Page ouverte à l'écran 15 secondes au plus, rien n'est cliqué ni rempli. Fermée par la personne : on n'insiste pas. */
+  let lecture = null; const refusees = new Set();
+  async function lireAnnonce(url, signal) {
+    if (course || lecture || refusees.has(url) || document.visibilityState === "hidden" || !/^https:\/\//i.test(url || "")) return null;
+    const l = (lecture = { arret: false }); let ouverte = false;
+    try {
+      const page = await import(MODULES + "page.js");
+      if (page.SANS_ROBOT.test(new URL(url).hostname) || !(await P.possible()).ok) return null;
+      await P.open({ url, titre: "Je lis l'annonce", script: script(page) }); ouverte = true;
+      for (let i = 0; i < 15 && !l.arret && !(signal && signal.aborted); i++) {
+        await dormir(1000);
+        const e = await P.etat(), f = e.charge && e.cadres.find((x) => x.principal);
+        if (!f) continue;
+        if (!/^https:/i.test(e.url || "") || page.SANS_ROBOT.test(new URL(e.url).hostname)) return null;
+        const r = await Promise.race([P.appel({ cadre: f.id, fonction: "annonce", args: "[]" }).catch(() => null), dormir(5000)]);
+        const v = r && JSON.parse(r.valeur || "null"); if (v && v.description) return v;
+      }
+      return null;
+    } catch { return null; }
+    finally { if (l.arret) refusees.add(url); else if (ouverte) await P.close().catch(() => {}); lecture = null; }
+  }
+  window.jobelloTelephone = { lancer, lireAnnonce, enCours: () => !!course };
 })();

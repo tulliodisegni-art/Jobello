@@ -227,7 +227,7 @@
     });
     (state.demandes?.liste || []).filter((x) => x.auto && x.statut === "en_attente" && !x.candidature).forEach((x) => L.push({ id: "q:" + x.url, file: x, c: { entreprise: x.offre?.entreprise, poste: x.offre?.titre }, e: {}, d: {} }));
     // offres gardées au tri dont le dossier s'écrit dans l'appli (postuler.js)
-    ((window.jobelloEnPreparation && window.jobelloEnPreparation()) || []).forEach((x) => L.push({ id: "g:" + x.url, file: x, prep: true, encours: x.encours, attente: x.attente, c: { entreprise: x.offre.entreprise, poste: x.offre.titre }, e: {}, d: {} }));
+    ((window.jobelloEnPreparation && window.jobelloEnPreparation()) || []).forEach((x) => L.push({ id: "g:" + x.url, file: x, prep: true, encours: x.encours, attente: x.attente, relire: x.relire, c: { entreprise: x.offre.entreprise, poste: x.offre.titre }, e: {}, d: {} }));
     const rang = (x) => (x.file ? 3 : x.e.statut === "en_cours" ? 0 : ["valide", "a_valider"].includes(x.e.statut) ? 1 : 2);
     return L.sort((a, b) => rang(a) - rang(b) || ago(a.d.majLe || a.e.debut || a.e.fin) - ago(b.d.majLe || b.e.debut || b.e.fin));
   }
@@ -294,7 +294,7 @@
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), last = J[J.length - 1];
     const nom = kind === "lettre" ? (x.dc ? "Agent Mail" : "Agent Lettre") : "Agent CV", ic = kind === "lettre" ? "✍️" : "📄";
     const etat = t.fini ? "ok" : t.texte || (last && x.e.statut === "en_cours") ? "run" : etatOf(x) === "ko" && !t.texte ? "ko" : etatOf(x) === "stop" ? "stop" : "wait";
-    const sous = etat === "stop" ? (enPause(x) ? "En pause : rien ne part" : "Rien à écrire : candidature annulée") : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.prep ? (x.encours ? "Se prépare : Claude écrit" : "Son dossier s'écrit ensuite") : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Adapte ton CV à l’offre") : "En attente";
+    const sous = etat === "stop" ? (enPause(x) ? "En pause : rien ne part" : "Rien à écrire : candidature annulée") : t.fini ? (kind === "lettre" ? (x.dc ? "Mail au recruteur prêt" : "Lettre de motivation terminée") : x.dc ? "Ce qu'il met en avant dans le dossier" : "CV adapté à l'offre terminé") : last ? last.t : x.prep ? (x.relire && !x.encours ? "Annonce pas encore lisible : je réessaie" : x.encours ? "Se prépare : Claude écrit" : "Son dossier s'écrit ensuite") : x.file ? "Attend le départ des agents" : x.e.statut === "en_cours" ? (kind === "lettre" ? (x.dc ? "Écrit la réponse au recruteur" : "Lit l'annonce et relève les mots-clés") : x.dc ? "Relève ce qu'il faut mettre en avant" : "Adapte ton CV à l’offre") : "En attente";
     const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
     if (t.texte) {
       const old = cible[k];
@@ -670,6 +670,7 @@
     if (enPause(x)) return exclueX(x) ? "Exclue par toi" : "En pause : rien ne part";
     if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
     if (x.attente) return "En attente de ton accord pour Claude";
+    if (x.prep && x.relire && !x.encours) return `Annonce pas encore lisible : nouvel essai vers ${hm(x.relire)}, tout seul. Rien n'est écrit avant.`;
     if (x.prep) return x.encours ? "En préparation : Claude écrit ta lettre et ton CV" : "En préparation : son dossier s'écrit ensuite";
     const q = A.quand ? A.quand(x.e) : "";
     return (x.file ? "En file" : x.e.statut === "a_valider" ? "Attend ton OK" : "Prête") + (q && x.e.statut !== "a_valider" ? " · part " + q : ""); // « attend ton OK » ne part pas « tout de suite »

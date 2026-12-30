@@ -27,7 +27,11 @@ export async function lireOffrePour(sb, owner, url, { lire, maintenant = Date.no
   if (essais.size > 5000) essais.delete(essais.keys().next().value);
   const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "alertes/jour").maybeSingle();
   if (error) throw new Error("alertes : " + error.message);
-  const o = (data?.data?.offres || []).find((x) => x && x.url === url);
+  let o = (data?.data?.offres || []).find((x) => x && x.url === url);
+  if (!o) { // gardée puis sortie de la liste du jour : l'appli la relit encore (demandes/gardees)
+    const { data: g } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "demandes/gardees").maybeSingle();
+    const x = (g?.data?.liste || []).find((y) => y && y.url === url && !y.abandon); if (x) o = { ...x.offre, url };
+  }
   if (!o) return { ok: false, raison: "inconnue" };
   if (motsDe(o.description) >= MOTS_ANNONCE) return { ok: true, description: String(o.description) };
   const chrome = await luParChrome(sb, owner, url).catch(() => null);

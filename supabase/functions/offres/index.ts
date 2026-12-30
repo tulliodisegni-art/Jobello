@@ -716,8 +716,8 @@ async function ficheWorkday(url: string): Promise<{ description: string; ville: 
 async function lireOffre(owner: string, url: string) {
   if (url.length > 2000 || !/^https?:\/\//i.test(url)) return { ok: false, raison: "adresse" };
   const o = (((await getDoc(owner, "alertes/jour"))?.offres || []) as Offre[]).find((x) => x && x.url === url);
-  if (!o) return { ok: false, raison: "inconnue" };
-  if (nbMots(o.description) >= 50) return { ok: true, description: String(o.description) };
+  if (!o && !(((await getDoc(owner, "demandes/gardees"))?.liste || []) as Record<string, unknown>[]).some((g) => g && g.url === url && !g.abandon)) return { ok: false, raison: "inconnue" };
+  if (o && nbMots(o.description) >= 50) return { ok: true, description: String(o.description) };
   const pg = await lirePage(url, 1, true), f = (pg && ficheOffre(pg.html)) || await ficheWorkday(url);
   return f ? { ok: true, ...f } : { ok: false, raison: "illisible" };
 }
