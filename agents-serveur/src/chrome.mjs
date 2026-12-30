@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
 import { controlerAvantEnvoi, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
@@ -93,6 +93,12 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     let etat = ok ? "parti" : s.suivi.clicEnvoi || s.suivi.sansPreuve ? "pas_sur" : "pas_parti";
     if (resultat === "annulee") patch = s.encoreEnCours ? misEnPause(maintenant, "valide") : {};
     else if (resultat === "attente") patch = { envoi: { statut: "bloquee", action: "navigateur", raison: phraseArret("Ce site refuse notre serveur.", s.suivi, etat), fin: maintenant, par: "" } };
+    /* 30/12/2026 : compte à créer sur un logiciel de recrutement : le serveur reprend cette page, il sait la garder ouverte pour la
+       personne sur son téléphone (« Prends la main »). Une seule fois (relaisLe) : s'il est refusé là aussi, on s'arrête ici. */
+    else if (resultat === "relais") {
+      patch = { lienOrigine: s.c.lienOrigine || s.c.lienPostuler || s.c.lien || "", lienPostuler: ou, envoi: { statut: "valide", relaisLe: maintenant, relanceLe: maintenant, action: "", raison: "", page: ou, reprise: ou, parToi: false, par: "" } };
+      histo = "Compte à créer sur le site : ton agent préremplit la page et la garde ouverte pour toi";
+    }
     else if (ok) {
       patch = { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+ (" + s.ou + ")", par: "" } };
       histo = "Candidature envoyée par ton agent Coach+ depuis " + s.ou;
@@ -106,14 +112,17 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
-    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
+    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
     if (error) console.error(`[${s.id}] chrome finir :`, error.message);
-    if (resultat !== "envoyee" && resultat !== "annulee" && resultat !== "attente") await s.dir.ligne("Arrêt : " + raison);
+    if (!["envoyee", "annulee", "attente", "relais"].includes(resultat)) await s.dir.ligne("Arrêt : " + raison);
     if (ok) await s.dir.ligne("Candidature envoyée ✓");
     await s.dir.fin();
     console.log(`[${s.id}] chrome ${resultat} (${action}) en ${s.etapes} étapes, ${usd} $`);
-    return { fin: { resultat: resultat === "attente" ? "annulee" : resultat, action, raison } };
+    return { fin: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison } };
   }
+  // compte à créer : la personne appuie elle-même, sur la page que le serveur garde ouverte ; sinon elle finit dans cet onglet
+  const inscrire = (s, url, action, raison) => !s.risque && !s.c.envoi.relaisLe && HEBERGEURS.has(domaine(url)) && urlSure(url)
+    ? finir(s, "relais", action, "Compte à créer : le serveur prend le relais.", { page: url }) : finir(s, "bloquee", action, raison);
 
   async function prendre(owner, tel) {
     perimer();
@@ -142,7 +151,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     try { for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner); }
     catch (e) { console.error(`[${envoi_id}] chrome :`, e.message); return arreter("main", "Je n'arrive plus à lire ton CV ou ta lettre : relance l'envoi depuis la fiche.", lien); }
     s.fichiers = fichiers;
-    s.tache = tacheDe({ inscriptionOk: !!c.envoi.inscriptionOk, poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
+    s.tache = tacheDe({ poste: c.poste, entreprise: c.entreprise, fichiers, consigne: [c.envoi.consigne, consignesPerso(controle.reglages.profil)].filter(Boolean).join("\n\n") }, lien);
     sessions.set(envoi_id, s);
     await dir.ligne("J'ouvre l'offre " + (tel ? "sur ton téléphone" : "dans ton Chrome"), 1);
     console.log(`[${envoi_id}] ${tel ? "téléphone" : "chrome"} : ${c.entreprise} · ${c.poste}`);
@@ -202,6 +211,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     // « Déjà inscrit ? » à côté d'un dépôt de CV (Gestmax) : un seul mot de passe et un champ fichier, l'agent passe par le CV.
     // Il ne remplit jamais le mot de passe (page.js le refuse). Deux mots de passe = création de compte : à la personne.
     const E = page.cadres.flatMap((c) => c.elements), mdp = E.filter((e) => e.type === "password").length;
+    if (mdp > 1 && !s.risque && !s.c.envoi.relaisLe && HEBERGEURS.has(domaine(page.url))) return inscrire(s, page.url, "compte", "");
     const parLeCv = mdp === 1 && E.some((e) => e.type === "file" && !e.desactive);
     if ((champs.motDePasse || mdp) && !parLeCv) return finir(s, "bloquee", "connexion", "Le site demande de se connecter ou de créer un compte : à toi de finir.");
     if (champs.code) return finir(s, "bloquee", "connexion", "Le site demande un code reçu par e-mail ou SMS : à toi de finir.");
@@ -240,11 +250,22 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
             return { actions: [] };
           }
           if (["site", "question", "case"].includes(x.action) && monter(s, "Le petit agent s'est arrêté (" + x.raison + ")")) { recommencer = true; break; }
-          return finir(s, "bloquee", x.action, x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
+          if (["inscription", "compte"].includes(x.action)) {
+            const manque = pdfManquants(page, s.fait, s.fichiers);
+            if (manque.length && (s.rappels = (s.rappels || 0) + 1) <= 2) { s.fait.push(rappelPdf(manque)); return { actions: [] }; }
+            return inscrire(s, page.url, x.action, x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
+          }
+          return finir(s, "bloquee", x.action, x.raison);
         }
         const entree = a.input || {};
         if (entree.journal) await s.dir.ligne(entree.journal, entree.etape);
         if (a.name === "joindre" && !s.fichiers[entree.fichier]) { s.fait.push(`- joindre → REFUSÉ : pas de fichier « ${entree.fichier} » pour cette candidature.`); continue; }
+        if (a.name === "cliquer" && boutonInscription(page, entree.ref, s.rempli)) {
+          if (actions.length) break; // d'abord les PDF et les champs, puis on relit la page
+          const manque = pdfManquants(page, s.fait, s.fichiers);
+          if (manque.length && (s.rappels = (s.rappels || 0) + 1) <= 2) { s.fait.push(rappelPdf(manque)); return { actions: [] }; }
+          return inscrire(s, page.url, "inscription", RAISON_INSCRIPTION);
+        }
         if (a.name === "cliquer" && (s.rempli || boutonEnvoi(page, entree.ref))) {
           // noté dans la fiche AVANT le clic : si Chrome se ferme, elle n'est jamais renvoyée d'office
           if (!(await noterClicEnvoi(sb, s.owner, s.path, s.id).catch(() => false))) return finir(s, "bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");

@@ -50,8 +50,8 @@ Ta méthode :
 6. Vérifie que tout est rempli, puis clique sur le bouton final d'envoi. Termine « envoyee » seulement quand la page confirme l'envoi. « Vous avez déjà postulé » / « already applied » n'est PAS un envoi, même sur une page de remerciement : termine « bloquee », action « doublon ».
 
 Quand il faut la main de la personne (termine « bloquee » avec la bonne action) :
-- créer un compte, taper un identifiant ou un mot de passe, se connecter (action « compte » ou « connexion ») ;
-- la page dit que déposer le CV « inscrit » la personne ou crée son espace candidat, SANS mot de passe à choisir : ce n'est pas un compte à créer. Si « Inscription sans mot de passe » est ACCEPTÉE plus bas, continue la candidature (joins le CV, « Suivant », remplis la suite), même si la page propose aussi de se connecter. Sinon, termine « bloquee », action « inscription », sans rien déposer. Un dépôt de CV ordinaire, sans inscription annoncée, ne demande aucun accord ;
+- se connecter, taper un identifiant ou un mot de passe (action « connexion », raison : « Connecte-toi si tu as déjà un compte, sinon crée-le. ») ;
+- la page crée un compte ou un espace candidat (« inscrivez-vous en téléchargeant votre CV », « nouvelle inscription »…) : prépare tout, la personne n'a pas ses PDF sous la main. Joins le CV ET la lettre dans les champs prévus, remplis tous les autres champs de l'inscription avec ses informations (son e-mail aussi), sauf les mots de passe et les codes ; laisse vide la partie « déjà inscrit ». N'appuie JAMAIS sur le bouton qui crée le compte (« Suivant », « S'inscrire », « Créer mon compte »…) : c'est la personne qui appuie. Termine alors « bloquee », action « inscription » s'il ne reste que ce bouton, action « compte » s'il faut aussi choisir un mot de passe. Un dépôt de CV ordinaire, sans inscription annoncée, n'est pas une création de compte ;
 - recopier un code reçu par e-mail ou SMS (action « connexion ») ;
 - un « je ne suis pas un robot » (action « captcha ») ;
 - une question obligatoire sans réponse dans ses informations (action « question »).
@@ -85,10 +85,28 @@ export const SYSTEME_CHROME = remplacer(remplacer(SYSTEME, "sur un serveur, sans
   "La personne le fait alors elle-même, depuis son téléphone, sur cette même page. Ensuite tu reprends : le journal te le dit (« La personne a pris la main… »). Relis alors la page telle qu'elle est et continue la candidature jusqu'à l'envoi, sans refaire ce qu'elle a fait.",
   "La personne finira alors la candidature elle-même. Son navigateur peut déjà être connecté à des sites : ne va que là où cette candidature l'exige, et ne lis ni ne modifie rien d'autre.");
 
-// 30/12/2026 (MBDA, logiciel Gestmax) : « inscrivez-vous en téléchargeant votre CV ». L'accord se donne sur la fiche (envoi.inscriptionOk)
-export const RAISON_INSCRIPTION = "Pour postuler, ce site t'inscrit comme candidat en déposant ton CV, sans mot de passe. Ton agent attend ton accord.";
+/* 30/12/2026 (Tullio, MBDA) : le site crée le compte avec le CV et la lettre. L'agent joint les PDF et préremplit, la personne appuie
+   elle-même sur le bouton qui crée le compte, puis l'agent reprend. */
+export const RAISON_INSCRIPTION = "Le formulaire d'inscription est prérempli. Appuie toi-même sur le bouton du site pour créer ton compte, ou connecte-toi si tu en as déjà un.";
+const plat = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, " ").trim();
+/** Ce bouton crée-t-il un compte ? L'agent ne le touche jamais, même si Claude le demande. */
+export function boutonInscription(lecture, ref, rempli = false) {
+  const E = lecture.cadres.flatMap((c) => c.elements), e = E.find((x) => x.ref === ref); if (!e) return false;
+  const t = plat(`${e.texte || ""} ${e.label || ""} ${e.valeur || ""}`), formulaire = rempli || E.some((x) => x.type === "file" || x.type === "password");
+  if (formulaire && /\b(s'inscrire|m'inscrire|je m'inscris|(creer|creation de) (mon|un|votre|le) (compte|espace|profil)|create (an |my |your )?(account|profile)|sign up|register)\b/.test(t)) return true;
+  const page = plat(lecture.cadres.map((c) => [...(c.titres || []), c.texte].join(" ")).join(" "));
+  return /^(suivant|continuer|continue|next|valider|envoyer|enregistrer|submit)\b/.test(t) && /inscrivez[- ]vous en (telechargeant|deposant|joignant|envoyant)|nouvelle inscription/.test(page);
+}
+/** Les PDF prêts qui ont leur champ sur la page et que l'agent n'a pas encore joints : la personne ne les a pas chez elle. */
+export function pdfManquants(lecture, fait, fichiers = {}) {
+  const F = lecture.cadres.flatMap((c) => c.elements).filter((e) => e.type === "file" && !e.desactive && !(e.fichiers || []).length);
+  const joint = (k) => fait.some((l) => l.startsWith("- joindre ") && l.includes(`"fichier":"${k}"`) && !/→ (ÉCHEC|REFUS|pas faite)/.test(l));
+  const lettre = F.some((e) => /lettre|motivation|cover/.test(plat(`${e.label || ""} ${e.texte || ""}`)));
+  return [fichiers.cv && F.length && !joint("cv") && "cv", fichiers.lettre && lettre && !joint("lettre") && "lettre"].filter(Boolean);
+}
+export const rappelPdf = (m) => `(avant de laisser la personne créer son compte, joins d'abord : ${m.join(" et ")}. Elle n'a pas ces fichiers.)`;
 /** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
-export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""\n\nInscription sans mot de passe sur le site de l'employeur : ${t.inscriptionOk ? "ACCEPTÉE par la personne pour cette candidature" : "pas encore acceptée"}.`, cache_control: { type: "ephemeral" } }];
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
 
 /** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
 export function appelAgent(client, { modele, systeme, tache, texte }) {
@@ -190,7 +208,8 @@ async function mener(t, nav, direct, client, suivi) {
   const noter = async () => (note ||= !t.noterClic || await t.noterClic().catch(() => false));
   const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
-  const MAINS = { compte: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
+  let rappels = 0;
+  const MAINS = { compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {
     if (!t.main || mains >= 3 || !MAINS[action] || siteSansRobot(page.url())) return false;
     mains++;
@@ -265,11 +284,19 @@ async function mener(t, nav, direct, client, suivi) {
         }
         // le petit agent qui abandonne (site compliqué, question) : le fort vérifie avant de déranger la personne
         if (x.resultat === "bloquee" && ["site", "question", "case"].includes(x.action) && monter("Le petit agent s'est arrêté (" + x.raison + ")")) break;
-        if (x.resultat === "bloquee" && await prendreLaMain(x.action, x.raison)) break;
+        const creation = x.resultat === "bloquee" && ["inscription", "compte"].includes(x.action), manque = creation ? pdfManquants(lecture, fait, t.fichiers) : [];
+        if (manque.length && ++rappels <= 2) { fait.push(rappelPdf(manque)); break; }
+        if (x.resultat === "bloquee" && await prendreLaMain(...(x.action === "inscription" ? ["valider", RAISON_INSCRIPTION] : [x.action, x.raison]))) break;
         if (x.resultat === "envoyee") await direct("Candidature envoyée ✓");
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.resultat === "bloquee" && x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
       }
       if (a.input.journal) await direct(a.input.journal, a.input.etape);
+      if (a.name === "cliquer" && !t.systeme && boutonInscription(lecture, a.input.ref, rempli)) {
+        const manque = pdfManquants(lecture, fait, t.fichiers);
+        if (manque.length && ++rappels <= 2) { fait.push(rappelPdf(manque)); break; }
+        if (await prendreLaMain("valider", RAISON_INSCRIPTION)) break;
+        return fin("bloquee", "inscription", RAISON_INSCRIPTION);
+      }
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
       if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;

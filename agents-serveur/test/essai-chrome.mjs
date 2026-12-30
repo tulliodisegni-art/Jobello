@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
-import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS, tacheDe } from "../src/agent.mjs";
+import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS, boutonInscription } from "../src/agent.mjs";
 import { routesChrome, attenteNavigateur, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
 import { faireCandidature } from "../../extension-chrome/agent.js";
@@ -244,7 +244,7 @@ console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respe
 { // Gestmax (essai MBDA du 30/12) : « déjà inscrit ? » à côté d'un dépôt de CV : l'agent passe par le CV ; création de compte : arrêt
   const mdp = { ref: "e7", tag: "input", type: "password", label: "Mot de passe" }, cv = { ref: "e8", tag: "input", type: "file", label: "CV" };
   const form = (els) => ({ url: "https://mbda.gestmax.fr/apply/1", cadres: [{ url: "https://mbda.gestmax.fr/apply/1", titres: [], texte: "Inscrivez-vous en téléchargeant votre CV", elements: els }] });
-  for (const [nom, els, passe] of [["dépôt de CV", [mdp, cv], true], ["connexion seule", [mdp], false], ["création de compte", [mdp, { ...mdp, ref: "e9" }, cv], false], ["dépôt désactivé", [mdp, { ...cv, desactive: true }], false]]) {
+  for (const [nom, els, passe] of [["dépôt de CV", [mdp, cv], true], ["connexion seule", [mdp], false], ["dépôt désactivé", [mdp, { ...cv, desactive: true }], false]]) {
     const S = await serveur("https://employeur.fr/offre", passe ? fauxClaude(() => rep(tu("joindre", { ref: "e8", fichier: "cv" }))) : jamais);
     const { envoiId } = await S.appel("prendre", {});
     const r = await S.appel("pas", { envoiId, page: form(els), signaux: { champsSensibles: { motDePasse: true } } });
@@ -265,18 +265,36 @@ console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respe
   assert.equal(r2.fin?.resultat, "bloquee");
   S.fermer();
 }
-{ // « inscrivez-vous en téléchargeant votre CV » : la personne donne son accord sur la fiche, une fois ; l'agent le sait ensuite
-  let tache = "";
-  const S = await serveur("https://employeur.fr/offre", fauxClaude((_, p) => { tache = JSON.stringify(p?.messages || ""); return rep(tu("terminer", { resultat: "bloquee", action: "inscription", raison: "Merci de créer le compte vous-même" })); }));
-  const { envoiId } = await S.appel("prendre", {});
-  const r = await S.appel("pas", { envoiId, page: page("https://employeur.fr/offre", "Inscrivez-vous en téléchargeant votre CV", bouton), signaux: rien });
-  assert.equal(r.fin?.action, "inscription"); assert.equal(S.fiche().envoi.action, "inscription");
-  assert.match(S.fiche().envoi.raison, /sans mot de passe/); assert.ok(!/vous-même/.test(S.fiche().envoi.raison));
+{ // Compte créé avec le CV et la lettre : l'agent joint les deux PDF, n'appuie jamais sur « Suivant », et le serveur reprend la page
+  const url = "https://mbda.gestmax.fr/cv/upload/1", els = [{ ref: "e7", tag: "input", type: "password", label: "Mot de passe" }, { ref: "e8", tag: "input", type: "file", label: "CV" }, { ref: "e9", tag: "input", type: "file", label: "Lettre de motivation" }, { ref: "e10", tag: "button", texte: "Suivant" }];
+  const p = { url, cadres: [{ url, titres: ["Sinon, inscrivez-vous en téléchargeant votre CV"], texte: "", elements: els }] }, signaux = { champsSensibles: { motDePasse: true } };
+  const suite = [["joindre", { ref: "e8", fichier: "cv" }], ["cliquer", { ref: "e10" }], ["joindre", { ref: "e9", fichier: "lettre" }], ["cliquer", { ref: "e10" }]]; let n = 0, vu = "";
+  const S = await serveur("https://employeur.fr/offre", fauxClaude((x) => { vu = x; return rep(tu(...suite[n++])); }));
+  S.fiche().envoi.fichiers.push({ type: "lettre", nom: "Lettre Marie.pdf", url: S.fiche().envoi.fichiers[0].url });
+  const { envoiId } = await S.appel("prendre", {}), pas = (resultats) => S.appel("pas", { envoiId, page: p, signaux, resultats });
+  assert.deepEqual((await pas()).actions.map((x) => x.nom), ["joindre"]);
+  assert.deepEqual((await pas(["joint"])).actions, [], "clic refusé tant que la lettre manque");
+  assert.deepEqual((await pas([])).actions.map((x) => x.entree.fichier), ["lettre"]); assert.match(vu, /joins d'abord : lettre/);
+  const r = await pas(["joint"]), e = S.fiche().envoi;
+  assert.equal(r.fin?.resultat, "annulee"); assert.deepEqual([e.statut, e.page, !!e.relaisLe], ["valide", url, true]); assert.equal(S.fiche().lienPostuler, url);
   S.fermer();
 }
-assert.match(tacheDe({ fichiers: {}, consigne: "x" }, "l")[0].text, /pas encore acceptée/);
-assert.match(tacheDe({ fichiers: {}, consigne: "x", inscriptionOk: true }, "l")[0].text, /ACCEPTÉE/);
-console.log("✓ 3 quater. connexion facultative, et inscription par le CV avec accord");
+{ // déjà passé par le serveur, ou site hors logiciel de recrutement : la personne finit elle-même, sans boucle
+  for (const [url, relaisLe] of [["https://mbda.gestmax.fr/1", "2026-12-30T10:00:00Z"], ["https://employeur.fr/offre", ""]]) {
+    const S = await serveur("https://employeur.fr/offre", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "inscription", raison: "Merci de créer le compte vous-même" }))));
+    S.fiche().envoi.relaisLe = relaisLe;
+    const { envoiId } = await S.appel("prendre", {});
+    const r = await S.appel("pas", { envoiId, page: page(url, "Inscrivez-vous en téléchargeant votre CV", bouton), signaux: rien });
+    assert.equal(r.fin?.action, "inscription"); assert.deepEqual([S.fiche().envoi.statut, S.fiche().envoi.action], ["bloquee", "inscription"]);
+    assert.ok(!/vous-même/.test(S.fiche().envoi.raison)); S.fermer();
+  }
+}
+{
+  const L = (texte, titre = "", type = "file") => ({ cadres: [{ titres: [titre], texte: "", elements: [{ ref: "a", type, label: "CV" }, { ref: "b", tag: "button", texte }] }] });
+  for (const [b, titre, type, oui] of [["Suivant", "Inscrivez-vous en téléchargeant votre CV", "file", true], ["Créer mon compte", "", "password", true], ["S'inscrire", "", "file", true], ["Suivant", "Postuler", "file", false], ["Envoyer ma candidature", "Postuler", "file", false], ["Créer un compte", "Accueil", "text", false]])
+    assert.equal(boutonInscription(L(b, titre, type), "b"), oui, b + " / " + titre);
+}
+console.log("✓ 3 quater. connexion facultative ; compte à créer : PDF joints, la personne appuie");
 
 // ---------- 3 ter. le domaine ----------
 assert.equal(domaine("https://jobs.employeur.co.uk/x"), "employeur.co.uk");
