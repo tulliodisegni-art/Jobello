@@ -285,6 +285,11 @@ const AUTRES_ANNONCES = /(^|\.)(jooble\.org|adzuna\.(fr|com)|optioncarriere\.com
 const hoteDe = (url) => { try { return new URL(url).hostname.toLowerCase().replace(/\.+$/, ""); } catch { return ""; } };
 const plateformeDe = (h) => ANNONCES.find((p) => h === p.hote || h.endsWith("." + p.hote));
 export const siteDAnnonces = (url) => { const h = hoteDe(url); return !!h && (siteSansRobot(url) || siteACompte(url) || AUTRES_ANNONCES.test(h) || !!plateformeDe(h)); };
+/* 30/12/2026 (passe) : offre reçue par mail d'un site que personne ne connaît (alertes.mjs) : n'importe qui peut écrire un tel mail.
+   Il sert à repérer l'offre, comme un site d'annonces : jamais d'identité ni de CV donnés à ce site. */
+const MARQUE_INCONNU = " (alerte par mail)";
+export const sourceInconnue = (domaine) => domaine + MARQUE_INCONNU;
+export const siteInconnu = (source, url) => { const s = String(source || ""), h = hoteDe(url); if (!h || !s.endsWith(MARQUE_INCONNU)) return false; const d = s.slice(0, -MARQUE_INCONNU.length).trim().toLowerCase(); return h === d || h.endsWith("." + d); };
 /** Le nom à dire à la personne. */
 export const nomSiteDAnnonces = (url) => { const h = hoteDe(url); return siteACompte(url) ? "France Travail" : plateformeDe(h)?.nom || (/(^|\.)jooble\.org$/.test(h) ? "Jooble" : "ce site d'annonces"); };
 

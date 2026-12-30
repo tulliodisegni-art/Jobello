@@ -3,7 +3,7 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces, renvoiSansRobot } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, siteInconnu, nomSiteDAnnonces, renvoiSansRobot } from "./navigateur.mjs";
 import { pageVide } from "./capture.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
@@ -161,10 +161,14 @@ export function clicSansDossier(lecture, ref, rempli, etape, connu) {
   const E = lecture.cadres.flatMap((c) => c.elements), e = E.find((x) => x.ref === ref), t = plat(`${e?.texte || ""} ${e?.label || ""} ${e?.valeur || ""}`);
   if (!e || clicPeutEnvoyer(lecture, ref, rempli, etape) || boutonInscription(lecture, ref, rempli)) return false;
   if (/valid|confirm|terminer|finaliser|finish|complete|1[- ]?cli|un clic|easy|simplifiee|rapide|quick/.test(t)) return false;
+  const formulaire = rempli || E.some((x) => x.type === "file" || x.type === "tel" || (x.tag === "input" && /\b(pre)?nom\b|name\b/.test(plat(x.label))));
+  // une page d'information (« Politique de confidentialité des candidats ») : un lien ne fait que l'ouvrir
+  if (e.lien && MENTIONS.test(t)) return true;
+  /* 30/12/2026 (passe) : « Accepter et postuler », « Continuer », « Ajouter ma candidature » envoyaient sans CV ni lettre. Le mot
+     « postuler » passe avant tout le reste ; formulaire à l'écran ou personne peut-être connectée : seul un vrai changement de page. */
+  if (/postul|candidat|apply|application/.test(t)) return !formulaire && !connu;
+  if (formulaire || connu) return AVANCER.test(t) || (/cookie/.test(t) && !/continu/.test(t)) || (!formulaire && (!!e.lien || /^\W*(tout accepter|accepter|j'accepte|refuser)\W*$/.test(t)));
   if (NAVIGATION.test(t)) return true;
-  // un formulaire de candidature est déjà à l'écran (peut-être prérempli) : seul « Suivant » passe
-  if (rempli || E.some((x) => x.type === "file" || x.type === "tel" || (x.tag === "input" && /\b(pre)?nom\b|name\b/.test(plat(x.label))))) return false;
-  if (/postul|candidat|apply|application/.test(t)) return !connu;
   // bouton au nom inconnu (« C'est parti ») : jamais s'il y a de quoi écrire sur la page ; un lien ne fait qu'ouvrir une page
   return !!e.lien || !E.some((x) => (x.tag === "input" && !/checkbox|radio|submit|button|search/.test(x.type || "")) || x.tag === "textarea" || x.tag === "select");
 }
@@ -228,14 +232,15 @@ async function mener(t, nav, direct, client, suivi) {
   // Site d'annonces (Jooble, France Travail, Indeed…) : il sert à repérer l'offre, jamais à postuler, et n'est jamais ouvert.
   // La même offre chez l'employeur, sinon la personne envoie (action « toi »).
   // Seul le dossier de compétences (t.systeme) peut encore passer par le compte de la personne (jamais sur un site sans robots).
-  const interditIci = (u) => siteSansRobot(u) || (!t.systeme && siteDAnnonces(u));
-  if (siteDAnnonces(lien)) {
+  const annonce = (u) => siteDAnnonces(u) || siteInconnu(t.source, u);
+  const interditIci = (u) => siteSansRobot(u) || (!t.systeme && annonce(u));
+  if (annonce(lien)) {
     let r = null;
     if (t.chercherEmployeur) { await direct("Je cherche l'offre sur le site de l'employeur"); r = await t.chercherEmployeur(lien); }
     if (r?.usage) { const j = (parModele[MODELE_SITE] ||= { e: 0, s: 0, cl: 0, ce: 0 }); for (const k of ["e", "s", "cl", "ce"]) j[k] += r.usage[k]; recherches += r.recherches; }
-    const trouve = !!r?.trouve && !siteDAnnonces(r.url);
+    const trouve = !!r?.trouve && !annonce(r.url);
     if (!trouve && interditIci(lien)) {
-      const chez = r?.carriere && !siteDAnnonces(r.carriere) ? r.carriere : "";
+      const chez = r?.carriere && !annonce(r.carriere) ? r.carriere : "";
       return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(lien), (MESSAGES[r?.raison] || MESSAGES.introuvable).replace("de l'employeur", deQui(t)) + ".", chez), chez || lien);
     }
     // 26/12/2026 : l'employeur retrouvé est une entreprise exclue par la personne : on ne l'ouvre pas
@@ -455,10 +460,11 @@ async function texteDe(page) {
 
 /** Ce clic a-t-il pu envoyer la candidature ? Un bouton d'envoi, l'étape 7, ou tout clic après saisie qui n'est pas de la navigation. */
 const NAVIGATION = /^\W*(suivant|continuer|continue|next|precedent|retour|back|previous|ajouter|add|importer|parcourir|browse|upload|telecharger|choisir|modifier|fermer|close|accepter|tout accepter|refuser|j'accepte)\b|confidentialit|conditions|\bcgu\b|privacy|terms|cookie/;
+const MENTIONS = /confidentialit|conditions|\bcgu\b|privacy|terms|cookie/, AVANCER = /^\W*(suivant|next|precedent|retour|back|previous|fermer|close)\b/;
 export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
   const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && !NAVIGATION.test(nom));
+  return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && (!NAVIGATION.test(nom) || (/postul|candidat|apply/.test(nom) && !(e?.lien && MENTIONS.test(nom)))));
 }
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
 export function noterFait(suivi, nom, entree, element) {

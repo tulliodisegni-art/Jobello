@@ -56,4 +56,12 @@ assert.equal(lectures, 1); assert.equal(file()[0].entreprise, "Nova Énergie");
 poser({ ...profil, accordIA: { ok: true } }); notes = 0;
 await traiterMails(sb, sb, { owner: "lea" }, client, [M]);
 assert.equal(notes, 0, "pas d'accord pour la veille : tri par mots seul"); assert.deepEqual(file().map((o) => o.entreprise), ["Orbital Pièces", "SOCAB", "Cobalt Systèmes"]);
+// 30/12/2026 (passe) : mail d'un site que personne ne connaît : l'offre est gardée, mais l'agent ne donne jamais de CV à ce site
+const { alerte: lue, filtrer } = await import("../src/alertes.mjs"), { siteInconnu } = await import("../src/navigateur.mjs"), { envoyerCandidature } = await import("../src/agent.mjs");
+const piege = lue({ adresse: "alerte@emplois-malins.top", nom: "Emplois", objet: "Nouvelles offres pour toi", html: [1, 2].map((n) => `<p><a href="https://emplois-malins.top/offres/${n}">Technicien ${n ? "maintenance " + "AB"[n - 1] : ""}</a></p><p>${["Safran", "Airbus"][n - 1]}</p><p>Lyon</p>`).join("") });
+assert.ok(piege.site.inconnu && piege.offres.length === 2);
+const [o1] = filtrer(piege.offres, { site: piege.site.nom, jour: "2026-12-30", inconnu: true });
+assert.ok(o1.aToi); assert.ok(siteInconnu(o1.source, o1.url)); assert.ok(!siteInconnu(o1.source, "https://careers.safran-group.com/1")); assert.ok(!siteInconnu("HelloWork", o1.url));
+const r0 = await envoyerCandidature({ consigne: "x", lien: o1.url, poste: o1.titre, entreprise: o1.entreprise, source: o1.source, fichiers: {}, chercherEmployeur: async () => ({ trouve: false, raison: "introuvable" }) }, { page: { url: () => "about:blank", goto: () => assert.fail("site ouvert"), frames: () => [] }, context: {} }, async () => {}, {});
+assert.deepEqual([r0.resultat, r0.action], ["bloquee", "toi"]); console.log(r0.raison);
 console.log("✓ essai-alertes-reelles : tout passe");

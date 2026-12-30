@@ -668,11 +668,11 @@
       <h3>${E(x.c.entreprise || "Offre")}</h3><p class="ts-poste">${E([x.c.poste, x.e.via].filter(Boolean).join(" · "))}</p>
       <div class="ts-quoi">${quoi}</div>${boutons}<button type="button" class="ts-non" data-dv="feuille-x">${prise ? "Plus tard (l'agent reste en pause)" : "Plus tard"}</button>`;
   }
-  let feuilleId = null, priseEtat = "";
+  let feuilleId = null, priseEtat = "", feuilleLe = 0;
   function ouvrirFeuille(id, prise) {
     const x = items().find((i) => i.id === id); if (!x) return;
     fermerFeuille(); revenu = false; feuilleId = id; priseEtat = prise || ""; collee = ""; tape = false;
-    const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
+    const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond"; feuilleLe = Date.now();
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
     f.addEventListener("input", (e) => { if (e.target.id === "ts-adr") { collee = e.target.value; tape = true; } });
@@ -957,6 +957,8 @@
     const s = e.target.closest && e.target.closest("[data-dv]"); if (!s) return;
     e.preventDefault(); e.stopPropagation();
     const a = s.dataset.dv;
+    // 30/12/2026 (passe) : le 2e appui d'un double appui tombait sur « J'ai envoyé moi-même » de la feuille qui s'ouvrait
+    if (Date.now() - feuilleLe < 600 && s.closest("#ts-fond")) return;
     if (a === "open") return openDirect(s.dataset.id);
     if (a === "close") return closeDirect();
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }

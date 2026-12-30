@@ -367,10 +367,12 @@ export async function routeMain(sb, req, res) {
     if (!Object.hasOwn(GESTES, a.type)) { json(res, 400, { ok: false }); return true; }
     m.prolonger();
     const r = await enFile(m, async () => {
+      if (!mains.has(m.id)) return null; // rendue à l'agent pendant que ce geste attendait son tour : il n'est pas joué
       let message = "";
       try { message = (await GESTES[a.type](pageActive(m), a, m)) || ""; } catch { message = "Ça n'a pas marché : réessaie."; }
       return { message, vue: await regarder(m, a.rapide ? 1.5 : 0).catch(() => null) };
     });
+    if (!r) { json(res, 410, { ok: false, fini: true }); return true; }
     json(res, 200, { ok: !r.message, message: r.message, ...(r.vue || {}), jusqua: new Date(m.jusqua).toISOString() });
     return true;
   }

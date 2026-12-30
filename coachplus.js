@@ -79,7 +79,7 @@
     const e = e0 && e0.agent === "claude" ? { ...e0, agent: "coachplus" } : e0; // laissée en route par ton Claude : la marque de l'agent revient
     return claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e;
   };
-  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() || window.JB_NATIVE ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && (e.action === "claude" || (e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone)));
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
@@ -900,7 +900,7 @@
       ouvrir: (o, { langue } = {}) => aLaSuite(o.url, async () => {
         const cv = await borne(window.jobelloAvancePermise(o)); if (!cv) return false;
         const contrat = o.type === "Permanent" ? "CDI" : o.type || "", salaire = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
-        const offre = { poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", contrat, salaire, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", description: o.description || "", lienPostuler: o.lienPostuler || "", lienOrigine: o.lienOrigine || "" };
+        const offre = { source: o.source || "", poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", contrat, salaire, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", description: o.description || "", lienPostuler: o.lienPostuler || "", lienOrigine: o.lienOrigine || "" };
         const langueDocs = langue || (annonceEn({ description: offre.description }) ? "en" : "");
         const consigne = chromePrompt({ ...offre, lien: o.url, jobId: o.jobId || "", cv: cv.id, ...(langue ? { langue } : {}), ...(langueDocs ? { langueDocs } : {}) }, true, { avance: true });
         ouvertes.add(o.url);
