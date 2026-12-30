@@ -222,7 +222,7 @@
       // Arrêtée et qui attend Tullio (questions, connexion…) : reste à l'écran tant qu'il n'a pas agi (avant : disparaissait au bout de 30 min sans rien dire)
       const aToi = e.auto !== false && c.statut === "a_envoyer" && (e.statut === "bloquee" || (e.statut === "en_cours" && fige({ c, e, d: d || {} }))) && ago(e.fin || e.debut || (d && d.majLe)) < 3 * 864e5;
       // 26/12/2026 : les pauses restent visibles ; 27/12 : une envoyée reste 2 h (avant : jusqu'au lendemain soir), puis sort de la liste
-      const garde = e.auto !== false && ((e.statut === "envoyee" && ago(e.fin) < 2 * 3600e3) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && e.action === "navigateur" && c.statut === "a_envoyer"));
+      const garde = e.auto !== false && ((e.statut === "envoyee" && ago(e.fin) < 2 * 3600e3) || (e.statut === "pause" && c.statut === "a_envoyer") || (e.statut === "bloquee" && ["navigateur", "claude"].includes(e.action) && c.statut === "a_envoyer"));
       const vivant = garde || enAttente || aToi || ago(e.fin) < FINI_MS || (d && ago(d.majLe || d.fin) < FINI_MS && !finie(c, e));
       if (!d && !((e.auto || garde) && vivant)) return;
       if (!vivant) return;
@@ -716,7 +716,7 @@
   function statutLigne(x) {
     const et = etatOf(x), b = brState(x), A = window.jobelloAgents || {};
     if (besoin(x)) { const m = mainOf(x); if (m) return "À toi : " + (QUOI[m.action] || "une étape à faire") + " (page ouverte)"; if (x.e.attente) return "À toi : connecte-toi sur ton ordinateur"; if (auNavigateur(x)) return "À toi : ce site refuse notre serveur"; const r = String(x.e.raison || ""), q = r.match(/(\d+|une|deux|trois) questions?/i); return q ? `Arrêté : ${q[0].replace(/^une /i, "1 ").replace(/^deux /i, "2 ").replace(/^trois /i, "3 ")} pour toi` : "Arrêté : " + arretLigne(x); }
-    if (attendChrome(x)) return window.jobelloTexteNavigateur();
+    if (attendChrome(x)) return window.jobelloTexteNavigateur(x.e);
     if (et === "run") return court((dernier(x) || {}).t || b.last.t || x.e.etape || "Démarre");
     if (et === "ok") return (x.dc ? "Dossier enregistré" : "Envoyée") + quandParti(x.e.fin) + (x.e.via ? " via " + x.e.via : "");
     if (enPause(x)) return exclueX(x) ? "Exclue par toi" : attendCompte(x) && enFenetre(x) ? "En pause : connecte-toi pour continuer" : "En pause : rien ne part";
@@ -817,7 +817,7 @@
     const J = jr(x, "chef"), last = J[J.length - 1];
     if (last) return `<b>Chef d'orchestre</b> · ${E(last.t)} <span class="muted">(${hm(last.le)})</span>`;
     if (x.attente) return "En attente de ton accord pour Claude.";
-    if (attendChrome(x)) return E(window.jobelloTexteNavigateur()) + ".";
+    if (attendChrome(x)) return E(window.jobelloTexteNavigateur(x.e)) + ".";
     if (x.prep) return "En préparation : ta lettre et ton CV s'écrivent, puis ton agent l'envoie.";
     if (x.file) return "En file : les agents la prendront à leur prochain départ.";
     return E([x.c.poste, x.c.ville].filter(Boolean).join(" · "));
