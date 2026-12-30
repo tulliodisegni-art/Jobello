@@ -556,7 +556,7 @@
   function boiteMailHtml() {
     if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche${ditRelances()}</span>${plafondAtteint()}${transfert()}${caseAuto()}${caseRelances()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
     // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
-    if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${plafondAtteint()}${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="guide-mails">Envoyer aussi pour moi (avec un Gmail)</button></div></div>`;
+    if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${plafondAtteint()}${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="primary" data-cpp="guide-mails">Connecter mon Gmail</button></div></div>`;
     return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : `<div class="row" style="margin-top:6px"><button type="button" data-cpp="guide-mails">Brancher mes mails</button></div>`}</div>`;
   }
   // Transfert (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
@@ -636,7 +636,7 @@
           <li>Lis les accès que Google affiche. Si un avertissement apparaît, c'est à toi de décider de continuer : sans Gmail connecté, tes réponses restent prêtes sur chaque fiche et tu les envoies toi-même.</li>
           <li>Coche bien la case « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
         </ol>
-        <div class="row" style="margin-top:8px"><button type="button" ${facultatif ? 'class="ghost"' : ""} data-cpp="gmail-on">Connecter mon Gmail</button></div>`;
+        <div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="gmail-on">Connecter mon Gmail</button></div>`;
     const suivre = (n, terne) => carte(g2, n, `<b>Me faire suivre tes mails</b>
         ${g2 ? `<p class="muted" style="margin:4px 0 0">C'est fait : je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.</p>`
         : terne ? `<p class="muted" style="margin:4px 0 0">Après l'étape 1 : Gmail me transférera une copie de tes mails pour que je lise les réponses des recruteurs.</p>`
@@ -790,7 +790,7 @@
     return `<div class="cp-adr"><b>Ton adresse de réception</b><p class="mono">${E(g.adresse)}</p><button type="button" class="ghost" data-auto-adr="copier">Copier</button><p>Rien n'est lu pour l'instant.</p><details><summary>Comment me faire suivre tes mails</summary>${etapes(source(), g)}</details></div>`;
   }
   // 30/12/2026 (Tullio le cherchait ici) : sans Gmail connecté, ni relance ni réponse ne part
-  const relierGmail = () => (delegue() || !mailsVisibles() || !etat || !gmailLu || gmailOk() ? "" : `<div class="cp-adr"><b>${gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : "Ton Gmail n'est pas connecté"}</b><p>Sans lui, aucune relance ni réponse ne part toute seule.</p><button type="button" data-auto-gmail="1">${gmail && gmail.erreur ? "Reconnecter mon Gmail" : "Connecter mon Gmail"}</button></div>`);
+  const relierGmail = () => (delegue() || !mailsVisibles() || !etat || !gmailLu || gmailOk() ? "" : `<div class="cp-adr"><b>${gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : "Ton Gmail n'est pas connecté"}</b><p>Sans lui, aucune relance ni réponse ne part toute seule.</p><button type="button" class="primary" data-auto-gmail="1">${gmail && gmail.erreur ? "Reconnecter mon Gmail" : "Connecter mon Gmail"}</button></div>`);
   function dessinerAuto() {
     const z = auto && auto.feuille.$("#cp-autos"); if (!z) return;
     const actif = document.activeElement?.dataset?.auto;

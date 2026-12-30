@@ -151,7 +151,14 @@ nav.tabs .dot { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 
 button, .btn { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); padding: 8px 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; line-height: 1.2; }
 button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.ghost, .btn.ghost { background: transparent; border-color: transparent; }
-button.danger { color: var(--t-refused); }
+/* 30/12/2026 (Tullio : « on voit pas » où toucher) : dans une carte ou une ligne d'actions, un bouton a un contour de couleur.
+   :where = priorité faible : l'en-tête, les puces (aria-pressed) et les boutons-icônes gardent leur propre dessin. */
+:where(.row, .cp-card, .cp-adr, .cp-ov, .fiche-acts) :is(button, .btn):where(:not(.primary, .cp-sw, [aria-pressed], [aria-label], :disabled)) { border: 1.5px solid var(--accent); color: var(--accent); }
+:where(.row, .cp-card, .cp-adr, .cp-ov, .fiche-acts) :is(button, .btn).ghost:where(:not([aria-pressed], [aria-label], :disabled)) { border: 1.5px solid color-mix(in srgb, var(--accent) 65%, transparent); color: var(--accent); }
+button.danger, button.ghost.danger { color: var(--t-refused); }
+:where(.row) button.ghost.danger { border-color: currentColor; }
+.cp-ov .chips button.ghost { border-color: var(--line); }
+.fiche-acts button:not(.primary):not(:disabled) { border: 1.5px solid var(--accent); }
 button.small, .btn.small { padding: 5px 10px; font-size: .875rem; }
 /* Au doigt, zone tactile de 44 px de haut sans changer le dessin (Apple conseille 44 px) */
 @media (pointer: coarse) { :where(button.small, .btn.small) { position: relative; } button.small::after, .btn.small::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); } }
