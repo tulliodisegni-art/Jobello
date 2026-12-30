@@ -129,7 +129,7 @@ const depart = [
   { path: "alertes/jour", col: "alertes", data: { offres: [
     { ...indeed, score: 90 },
     { url: "https://www.apec.fr/offre/2", titre: "Ingénieur essais", entreprise: "Entreprise confidentielle", ville: "Toulouse", score: 80 },
-  ] } },
+  ].map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })) } },
 ];
 const claude = () => {
   const c = fauxWeb(), web = c.messages.create;
@@ -158,7 +158,7 @@ console.log("✓ chercheur : lien employeur, sinon à envoyer par toi");
 // offre France Travail : lien de l'employeur si trouvé ; sinon la fiche reste comme avant (jamais « à envoyer par toi »)
 const FT = "https://candidat.francetravail.fr/offres/recherche/detail/0055534";
 for (const [ville, trouvee] of [["Toulouse (31)", true], ["Nantes", false]]) {
-  const base = fausseBase([...depart.slice(0, 2), { path: "alertes/jour", col: "alertes", data: { offres: [{ ...indeed, url: FT, ville, score: 90 }] } }]);
+  const base = fausseBase([...depart.slice(0, 2), { path: "alertes/jour", col: "alertes", data: { offres: [{ ...indeed, url: FT, ville, score: 90 }].map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })) } }]);
   const b = await chercherPour(base, "u1", { reste: 40, joursRestants: 2 }, claude(), null, { lire: lire(), catalogue: [], departement, journal: () => {} });
   assert.equal(b.preparees, 1);
   const c = [...base.docs.values()].find((d) => d.col === "candidatures").data;

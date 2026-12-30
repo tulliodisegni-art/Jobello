@@ -152,7 +152,7 @@ const offres = [
 const lignes = [
   { path: "profil/main", col: "profil", data: { nom: "Marie Durand", postes: ["Ingénieur mécanique"], prestataires: "non", fiche: { cvDocId: "cvbase" } } },
   { path: "documents/cvbase", col: "documents", data: { type: "cv", nom: "Mon CV", contenu: "Marie Durand. Ingénieure études mécaniques. ".repeat(10) } },
-  { path: "alertes/jour", col: "alertes", data: { offres } },
+  { path: "alertes/jour", col: "alertes", data: { offres: offres.map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })) } },
   { path: "candidatures/old", col: "candidatures", data: { lien: "https://x", entreprise: "Safran SA", createdAt: new Date().toISOString() } },
 ];
 const req = (table, rows) => { const q = { eq: () => q, or: () => q, select: () => q, maybeSingle: () => q, then: (ok) => ok({ data: rows, error: null }) }; return q; };

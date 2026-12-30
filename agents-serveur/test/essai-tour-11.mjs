@@ -95,9 +95,9 @@ const profil = (data = {}) => ({ owner: "u", path: "profil/main", col: "profil",
   assert.equal(A.filtrer([{ ...o2, titre: "Autre intitulé", lienPostuler: site + "?utm_source=x" }], { site: "HelloWork", jour: J(0), cands: [{ lienPostuler: site }] }).length, 0, "même lienPostuler");
 
   // chercheur : 2 alertes dans la liste, puis une fiche déjà envoyée
-  const depart = (cands) => base([profil({ postes: ["Ingénieur méthodes"], fiche: { faite: true } }),
+  const depart = (cands, offres) => base([profil({ postes: ["Ingénieur méthodes"], fiche: { faite: true } }),
     { owner: "u", path: "documents/cv1", col: "documents", data: { type: "cv", nom: "CV", contenu: "Ingénieure méthodes. ".repeat(20) } },
-    { owner: "u", path: "alertes/jour", col: "alertes", data: { offres: [{ ...o1, url: "https://e.fr/1", score: 2 }, { ...o2, url: "https://e.fr/2", score: 1 }] } }, ...cands]);
+    { owner: "u", path: "alertes/jour", col: "alertes", data: { offres: offres || [{ ...o1, url: "https://e.fr/1", score: 2 }, { ...o2, url: "https://e.fr/2", score: 1 }].map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })) } }, ...cands]);
   let notes = 0;
   const claude = { messages: { create: async () => { notes++; return { usage: {}, content: [{ type: "tool_use", name: "noter", input: { score: 80, metier_compatible: true, prestataire: false, raison: "ok" } }] }; } },
     beta: { messages: { create: async () => ({ usage: {}, content: [{ type: "tool_use", name: "dossier", input: { langue: "fr", lettre: "Madame,", cv: "Léa" } }] }) } } };
@@ -107,6 +107,16 @@ const profil = (data = {}) => ({ owner: "u", path: "profil/main", col: "profil",
   sb = depart([cand("c", { entreprise: "Airbus", poste: "Ingénieur méthodes", statut: "envoyee" })]);
   assert.equal((await chercherPour(sb, "u", { reste: 40, joursRestants: 1 }, claude)).preparees, 0);
   assert.equal(notes, 0, "pas de note payée pour une offre déjà en fiche");
+
+  // 30/12/2026 (Tullio, Arabelle Solutions) : sans le texte de l'annonce, rien n'est écrit ; lue sur sa page, le dossier se fait avec
+  for (const [page, attendu] of [[null, 0], ["<main>Missions : " + "concevoir des pièces mécaniques ".repeat(30) + "</main>", 1]]) {
+    let recu = "";
+    const c2 = { ...claude, beta: { messages: { create: async (r) => { recu = r.messages[0].content[1].text; return { usage: {}, content: [{ type: "tool_use", name: "dossier", input: { langue: "fr", lettre: "Madame,", cv: "Léa" } }] }; } } } };
+    const b2 = depart([], [{ ...o1, url: "https://e.fr/1", score: 2, description: "" }]);
+    const lire = async () => { if (!page) throw new Error("site qui refuse"); return { texte: page }; };
+    assert.equal((await chercherPour(b2, "u", { reste: 40, joursRestants: 1 }, c2, null, { lire })).preparees, attendu, page ? "annonce lue" : "annonce non lue");
+    assert.equal(/pièces mécaniques/.test(recu), !!page);
+  }
 
   // garde-fou avant l'envoi
   sb = base([cand("a", { statut: "envoyee", lienPostuler: site }), cand("b", { statut: "a_envoyer", lienPostuler: site })]);

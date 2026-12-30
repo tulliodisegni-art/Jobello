@@ -98,7 +98,7 @@ assert.ok(!tempsPleinSeul({ description: "Temps plein ou temps partiel" }) && !t
 {
   const offres = [1, 2].map((n) => ({ url: "https://a.fr/" + n, titre: "Vendeur " + n, entreprise: "Soc" + n, description: n === 1 ? "Poste à temps plein" : "Temps partiel 24 h", score: 60 }));
   for (const [partiel, attendu] of [[true, 1], [false, 2]]) {
-    const B = base([ligne("profil/main", { nom: "Marie", fiche: { cvDocId: "cv", tempsPartiel: partiel } }), ligne("documents/cv", { type: "cv", nom: "Mon CV", contenu: "Vendeuse. ".repeat(30) }), ligne("alertes/jour", { offres })]);
+    const B = base([ligne("profil/main", { nom: "Marie", fiche: { cvDocId: "cv", tempsPartiel: partiel } }), ligne("documents/cv", { type: "cv", nom: "Mon CV", contenu: "Vendeuse. ".repeat(30) }), ligne("alertes/jour", { offres: offres.map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })) })]);
     const cl = { messages: { create: async () => ({ usage: u, content: [{ type: "tool_use", name: "noter", input: { score: 10, metier_compatible: true, prestataire: false, raison: "" } }] }) } };
     assert.equal((await chercherPour(B.sb, O, { reste: 200, joursRestants: 30 }, cl)).notees, attendu);
   }

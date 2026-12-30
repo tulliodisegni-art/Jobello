@@ -7111,7 +7111,7 @@ function posteSocieteDuTexte(texte) {
   if (!entreprise) { const m = String(texte).match(/(?:^|\n)\s*(\p{Lu}[\p{L}\d&' .-]{1,30}?) (?:recrute|recherche)\b/u); if (m && !/^(nous|on|notre|l[ae]|elle|il)\b/i.test(m[1])) entreprise = soc(m[1]); }
   return { poste, entreprise };
 }
-const nonLueBox = (c) => !c.annonceNonLue || c.statut !== "a_envoyer" ? "" : `<div class="relance-box"><span class="lbl" style="font-weight:600">${NON_LUE}</span><textarea id="nl-texte" rows="6" placeholder="Colle ici le texte de l'annonce (missions, profil recherché)">${esc(brouillon("annonce." + c.id) || (String(c.description || "").split(/\s+/).length >= 20 ? c.description : ""))}</textarea><div class="row"><button type="button" class="small primary" data-act="nl-refaire">Réécrire ma lettre avec ce texte</button></div></div>`;
+const nonLueBox = (c) => !c.annonceNonLue || c.statut !== "a_envoyer" ? "" : `<div class="relance-box"><span class="lbl" style="font-weight:600">${NON_LUE}</span><textarea id="nl-texte" rows="6" placeholder="Colle ici le texte de l'annonce (missions, profil recherché)">${esc(brouillon("annonce." + c.id) || (String(c.description || "").split(/\s+/).length >= 20 ? c.description : ""))}</textarea><div class="row"><button type="button" class="small primary" data-act="nl-refaire">Réécrire mon CV et ma lettre avec ce texte</button></div></div>`;
 async function refaireLettre(btn) {
   const c = editing, texte = ($("#nl-texte")?.value || "").trim();
   if (texte.split(/\s+/).length < 20) return toast("Colle le texte de l'annonce en entier.");
@@ -7134,9 +7134,11 @@ async function refaireLettre(btn) {
     await ref.set(doc); state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
     c.lettre = ref.id; c.annonceNonLue = false;
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Texte de l'annonce collé : lettre réécrite" }];
-    if (!(await saveCand(c))) { c.annonceNonLue = true; Object.keys(neuf).forEach((k) => (c[k] = "")); btn.disabled = false; btn.textContent = "Réécrire ma lettre avec ce texte"; return; }
+    if (!(await saveCand(c))) { c.annonceNonLue = true; Object.keys(neuf).forEach((k) => (c[k] = "")); btn.disabled = false; btn.textContent = "Réécrire mon CV et ma lettre avec ce texte"; return; }
     brouillon("annonce." + c.id, ""); toast("Lettre réécrite d'après l'annonce"); drawCandSum();
-  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Réécrire ma lettre avec ce texte"; }
+    // 30/12/2026 : le CV aussi avait été adapté sans l'annonce : il est refait avec son texte
+    if (c.cvAdapte && !cvEnColonnes(state.docs.find((d) => d.id === c.cv))) await adaptCV(document.createElement("button"));
+  } catch (e) { toast(aiError(e)); btn.disabled = false; btn.textContent = "Réécrire mon CV et ma lettre avec ce texte"; }
 }
 /* Sans clé Anthropic, « Préparer mon dossier » envoie la demande à Claude du projet :
    elle est rangée dans demandes/dossiers et la tâche planifiée prépare le dossier puis le range dans l'appli. */
@@ -7332,16 +7334,18 @@ async function prepDossier(url, btn, opt = {}) {
     btn.textContent = "Je lis l'offre…";
     liveStep("read", { text: o.jobId ? "J'ouvre l'offre complète sur Indeed…" : "Je reprends la description de l'offre…" });
     const full = await jobText(o);
-    // 26/12/2026 (Sodern) : offre sans aucun texte : on va lire sa page avant d'écrire, et la carte la garde
-    if (!full && !o.description && !o.partage && window.jobelloLireOffre) {
+    // 26/12/2026 (Sodern) : offre sans texte (ou réduite à un extrait) : on va lire sa page avant d'écrire, et la carte la garde
+    const nbMots = (t) => String(t || "").split(/\s+/).filter(Boolean).length;
+    if (!full && nbMots(o.description) < 50 && !o.partage && window.jobelloLireOffre) {
       liveStep("read", { text: "J'ouvre la page de l'offre pour lire son texte…" });
       const lu = await window.jobelloLireOffre(o.url, ctl.signal);
-      if (lu) { o.description = lu.description; if (!o.ville && lu.ville) o.ville = lu.ville; }
+      if (lu && nbMots(lu.description) > nbMots(o.description)) { o.description = lu.description; if (!o.ville && lu.ville) o.ville = lu.ville; }
     }
     const desc = full || o.description || "";
-    const words = desc.split(/\s+/).filter(Boolean).length, nMots = words + (words > 1 ? " mots" : " mot");
-    // lien ou PDF partagé dont l'appli n'a que quelques mots : l'annonce n'a pas été lue, on le dit (26/12/2026)
-    const nonLue = !!o.partage && !full && words < 50;
+    const words = nbMots(desc), nMots = words + (words > 1 ? " mots" : " mot");
+    // l'appli n'a que quelques mots : l'annonce n'a pas été lue, on le dit (26/12/2026) et rien ne part.
+    // 30/12/2026 (Tullio, Arabelle Solutions) : vrai pour toutes les offres, plus seulement les liens partagés
+    const nonLue = !full && words < 50;
     liveStep("read", { text: nonLue ? "Je n'ai pas pu lire l'annonce." : full ? `Offre complète lue sur Indeed : ${nMots}.` : desc ? `Description de l'offre lue : ${nMots}.` : "Je n'ai pas pu lire le texte de l'offre (site illisible pour moi) : je me base sur le titre du poste. Ouvre « Voir l'annonce » pour vérifier." });
     btn.textContent = "Je prépare CV, lettre et message…";
     const cvs = state.docs.filter((d) => d.type === "cv" && !d.adapte && d.langue !== "en");

@@ -5,6 +5,9 @@
 import { completer, creerLecteur } from "./veille-sources.mjs";
 
 export const MAX_PAR_HEURE = 30;
+// en dessous, ce n'est pas l'annonce mais un extrait : rien n'est écrit ni envoyé dessus (30/12/2026, Tullio ; même seuil dans index.html)
+export const MOTS_ANNONCE = 50;
+export const motsDe = (t) => String(t || "").split(/\s+/).filter(Boolean).length;
 const essais = new Map(); // owner -> instants des dernières demandes
 let lecteurPartage = null;
 
@@ -19,7 +22,7 @@ export async function lireOffrePour(sb, owner, url, { lire, maintenant = Date.no
   if (error) throw new Error("alertes : " + error.message);
   const o = (data?.data?.offres || []).find((x) => x && x.url === url);
   if (!o) return { ok: false, raison: "inconnue" };
-  if (o.description) return { ok: true, description: String(o.description) };
-  const c = await completer(lire || (lecteurPartage ||= creerLecteur({ corpsMax: 3e6 })), { ...o, detail: undefined });
+  if (motsDe(o.description) >= MOTS_ANNONCE) return { ok: true, description: String(o.description) };
+  const c = await completer(lire || (lecteurPartage ||= creerLecteur({ corpsMax: 3e6 })), { ...o, description: "", detail: undefined });
   return c.description ? { ok: true, description: c.description, ville: c.ville || "" } : { ok: false, raison: "illisible" };
 }

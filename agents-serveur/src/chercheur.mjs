@@ -13,6 +13,8 @@ import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
 import { agentArrete } from "./arret.mjs";
 import { cleOffre, memeCle, memeOffre, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot, siteACompte } from "./navigateur.mjs";
+import { completer, creerLecteur } from "./veille-sources.mjs";
+import { MOTS_ANNONCE, motsDe } from "./lire-offre.mjs";
 import { trouverSiteEmployeur, cacheDocs, pourToi, PRIX_RECHERCHE_USD } from "./site-employeur.mjs";
 
 export const NOTEUR = process.env.CHERCHEUR_NOTEUR || "claude-haiku-5-5";
@@ -338,12 +340,19 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
 
   // 2. Préparer chaque dossier (modèle fort, qualité des lettres de Tullio)
   let preparees = 0, pretes = 0, aValider = 0, retenues = 0;
+  let lecteur = null;
   const laissees = []; // fiches écrites sans envoi : retenues si un arrêt est vu avant la fin du passage
   for (const { o, n } of gardees) {
     let d = null, ch = await relireChoix(sb, owner);
     if (!ch || ch.arrete) break;
     if (enFiche(o)) continue;   // créée plus tôt dans ce passage
     if (ch.refusee(o)) continue;
+    // Pas de CV ni de lettre d'après un titre : l'annonce est lue d'abord, sinon l'offre reste dans la liste de la personne
+    if (motsDe(o.description) < MOTS_ANNONCE) {
+      const lu = await completer(outilsSite.lire || (lecteur ||= creerLecteur({ corpsMax: 3e6 })), { ...o, description: "", detail: undefined });
+      if (motsDe(lu.description) < MOTS_ANNONCE) { console.log("annonce non lue, rien d'écrit :", o.url.slice(0, 90)); continue; }
+      o.description = lu.description; if (!o.ville && lu.ville) o.ville = lu.ville;
+    }
     try {
       const r = await client.beta.messages.create({
         model: REDACTEUR, max_tokens: 16000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",

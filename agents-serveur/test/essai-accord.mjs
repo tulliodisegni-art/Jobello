@@ -50,7 +50,7 @@ const claude = (avant = () => {}) => ({
 const monde = ({ mode, envois = {}, gardees = [], vus = [], offres = [offre(1)] } = {}) => base([
   ligne("profil/main", { nom: "Marie", fiche: { cvDocId: "cv" }, ...(mode ? { recherche: { mode } } : {}) }),
   ligne("documents/cv", { type: "cv", nom: "Mon CV", contenu: "Ingénieure mécanique. ".repeat(20) }),
-  ligne("alertes/jour", { offres, vus }),
+  ligne("alertes/jour", { offres: offres.map((o) => ({ ...o, description: (o.description || "") + " Mission du poste.".repeat(20) })), vus }), // annonces entières : un extrait n'est plus préparé
   ligne("demandes/envois", envois),
   ligne("demandes/gardees", { liste: gardees }),
 ]);

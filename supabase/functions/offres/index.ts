@@ -696,14 +696,29 @@ function ficheOffre(html: string): { description: string; ville: string } | null
       if (x["@graph"]) pile.push(x["@graph"]);
     }
   }
-  return null;
+  // sinon le texte principal (même règle que texteDePage, veille-sources.mjs) : jamais tout le <body>
+  const h = html.slice(0, 3e6).replace(/<(script|style|noscript|svg|template|nav|header|footer|form|aside|button|select|dialog)\b[\s\S]*?<\/\1>/gi, " ");
+  const zone = (h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) || [])[1] || "";
+  if (!/mission|profil|poste|responsabilit|comp[ée]tence|exp[ée]rience|description|requirements|responsibilit|qualification/i.test(zone)) return null;
+  const t = sansBalises(zone);
+  return nbMots(t) >= 60 ? { description: t.slice(0, 4000), ville: "" } : null;
+}
+const nbMots = (s: unknown) => String(s || "").split(/\s+/).filter(Boolean).length;
+// Workday : la fiche publique que sa page charge, par la même adresse que la liste des offres (chercherSiteCarriere)
+async function ficheWorkday(url: string): Promise<{ description: string; ville: string } | null> {
+  const u = new URL(url); if (!u.hostname.toLowerCase().endsWith(".myworkdayjobs.com")) return null;
+  const seg = u.pathname.split("/").filter(Boolean).filter((x) => !/^[a-z]{2}-[A-Z]{2}$/.test(x)); if (seg[1] !== "job" || seg.length < 3) return null;
+  const adresse = `https://${u.hostname}/wday/cxs/${u.hostname.split(".")[0]}/${seg.join("/")}`;
+  if (!(await robotsPermet(adresse))) return null;
+  const i = (await lireJson(adresse))?.jobPostingInfo, description = sansBalises(decoder(String(i?.jobDescription || ""))).slice(0, 4000);
+  return description ? { description, ville: String(i.location || "") } : null;
 }
 async function lireOffre(owner: string, url: string) {
   if (url.length > 2000 || !/^https?:\/\//i.test(url)) return { ok: false, raison: "adresse" };
   const o = (((await getDoc(owner, "alertes/jour"))?.offres || []) as Offre[]).find((x) => x && x.url === url);
   if (!o) return { ok: false, raison: "inconnue" };
-  if (o.description) return { ok: true, description: String(o.description) };
-  const pg = await lirePage(url, 1, true), f = pg && ficheOffre(pg.html);
+  if (nbMots(o.description) >= 50) return { ok: true, description: String(o.description) };
+  const pg = await lirePage(url, 1, true), f = (pg && ficheOffre(pg.html)) || await ficheWorkday(url);
   return f ? { ok: true, ...f } : { ok: false, raison: "illisible" };
 }
 
