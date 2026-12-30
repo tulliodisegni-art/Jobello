@@ -4,7 +4,7 @@
 // au plus par jour, et rangement dans alertes/jour. Appelée par la base 3 fois par jour (POST /veille).
 // Claude n'est utilisé que si la personne a donné son accord (profil.accordIA.ok) ET l'accord distinct pour les notes
 // automatiques (profil.accordIA.veille) ; sinon, note par mots-clés. Budget global par jour : VEILLE_BUDGET_USD (3).
-import { societeExclue, stageEnTrop } from "./exclusions.mjs";
+import { societeExclue, stageEnTrop, horsInformatique } from "./exclusions.mjs";
 import { memeOffre } from "./doublon.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import fs from "node:fs";
@@ -222,7 +222,7 @@ export function trier(brutes, { profil, postes, alertes, cands, choix, maintenan
     if (societeExclue(profil, o)) continue;
     const type = typeContrat(o);
     if (type && contrats.length && !contrats.includes(type)) continue;
-    if (stageEnTrop(profil, { ...o, type })) continue;
+    if (stageEnTrop(profil, { ...o, type }) || horsInformatique(profil, o)) continue;
     if (fiche.tempsPartiel === true && tempsPleinSeul(o)) continue;
     const mode = !o.siteCarriere && !o.public && PRESTA.test(o.entreprise) ? "prestataire" : "direct";
     if (mode === "prestataire" && sansPresta) continue;
@@ -270,7 +270,7 @@ export function fusionner(alertes, nouvelles, cands, { lues, maintenant = new Da
   const vus = alertes.vus || [], non = new Set(vus);
   const limite = new Date(maintenant.getTime() - FRAICHEUR_JOURS * 864e5).toISOString().slice(0, 10);
   const urls = new Set(nouvelles.map((o) => o.url));
-  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !stageEnTrop(profil, o) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
+  const anciennes = (alertes.offres || []).filter((o) => !societeExclue(profil, o) && !stageEnTrop(profil, o) && !(o.auto && horsInformatique(profil, o)) && !non.has(o.url) && !non.has(cleAppli(o)) && !urls.has(o.url) && !(o.auto && o.date && o.date < limite));
   const offres = limiterGroupes([...nouvelles, ...anciennes], occupes(cands, maintenant)).slice(0, MAX_OFFRES);
   const trouvees = offres.filter((o) => urls.has(o.url)).length;
   return { ...alertes, date: maintenant.toISOString().slice(0, 10), offres, vus: vus.slice(-400),
@@ -342,8 +342,10 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const nouvelles = []; let notees = 0, essais = 0;
   // 27/12/2026 : les offres déjà dans la file, notées seulement sur les mots du titre, sont revues d'abord (Claude si accord, sinon le nouveau tri par mots)
   const revues = new Map(); // url -> ce qui change dans l'offre, ou null pour la retirer
-  for (const o of (alertes.offres || []).filter(parMots).slice(0, REVOIR_PAR_PASSAGE)) {
-    if (!ia) { if (!correspond(o.titre, postes)) revues.set(o.url, null); continue; }
+  // 30/12/2026 : le tri par mots, gratuit, passe d'abord sur TOUTE la file ; avant, une offre hors métier attendait son tour chez Claude
+  const parMotsSeuls = (alertes.offres || []).filter(parMots);
+  for (const o of parMotsSeuls) if (!correspond(o.titre, postes) || horsInformatique(profil, o)) revues.set(o.url, null);
+  for (const o of ia ? parMotsSeuls.filter((x) => !revues.has(x.url)).slice(0, REVOIR_PAR_PASSAGE) : []) {
     if (!(budget.depense < budget.max && notees < notesRestantes)) break;
     const c = o.description ? o : await completer(lire, o);
     let r;

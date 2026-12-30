@@ -80,6 +80,21 @@ function stageEnTrop(profil, o) {
   return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
 }
 // stages : fin
+// metier-info : début — bloc identique dans agents-serveur/src/exclusions.mjs et supabase/functions/offres/index.ts (essai-offres-adaptees.mjs le vérifie)
+// 30/12/2026 (« Ingénieur qualité logiciel » proposé à Tullio, ingénieur mécanique) : un poste d'informatique ou de logiciel n'est
+// proposé que si un des postes visés touche à ce domaine. Un développeur, un testeur ou un chef de projet digital garde tout.
+const INFO_OFFRE = / (logiciels?|softwares?|informatiques?|devops|cloud|cyber\w*|full ?stack|front ?end|back ?end|data(?! ?cent)|saas) /;
+const INFO_DEV = / (developpeu(?:r|se)s?|developers?)(?! (?:commercia\w*|foncier\w*|immobilier\w*|d affaires|affaires|economique|de marche)) /;
+const INFO_TECHNIQUE = / (ingenieure?s?|engineers?|technicien(?:ne)?s?|architectes?|testeu(?:r|se)s?|administrat(?:eur|rice)s?) /;
+const INFO_VENTE = / (commercia\w*|ventes?|avant vente|sales|presales|business) /;
+const INFO_VISE = / (logiciels?|softwares?|informati\w*|developpeu\w*|developers?|dev|devops|cloud|cyber\w*|full ?stack|front ?end|back ?end|data|donnees|web|digital\w*|numerique|saas|it|si|ia|ai|qa|tests?|testeu\w*|systemes?|reseaux?|embarque\w*|electronique|automati\w*|robotique|scrum|agile|product|erp|sap) /;
+/* o : { titre } */
+function horsInformatique(profil, o) {
+  const postes = ((profil || {}).postes || []).filter((q) => String(q || "").trim()), t = platStage((o || {}).titre || (o || {}).poste);
+  if (!postes.length || postes.some((q) => INFO_VISE.test(platStage(q)))) return false;
+  return INFO_DEV.test(t) || (INFO_TECHNIQUE.test(t) && INFO_OFFRE.test(t) && !INFO_VENTE.test(t));
+}
+// metier-info : fin
 
 export const RAISON_EXCLUE = (nom) => `Exclue par toi (${nom}) : rien n'est envoyé à cette entreprise.`;
-export { exNet, exclusTermes, societeExclue, pasEtudiant, stageEnTrop, contratsDe };
+export { exNet, exclusTermes, societeExclue, pasEtudiant, stageEnTrop, contratsDe, horsInformatique };

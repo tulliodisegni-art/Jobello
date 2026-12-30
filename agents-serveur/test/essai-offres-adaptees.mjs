@@ -1,6 +1,7 @@
 // 27/12/2026 : offres hors métier proposées à Tullio (« Ingénieur qualité logiciel » pour « Ingénieur conception qualification »). Sans réseau ni clé.
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import { horsInformatique } from "../src/exclusions.mjs";
 import { correspond, noterMots, parMots } from "../src/veille.mjs";
 
 const POSTES = ["Ingénieur R&D dispositifs médicaux", "Ingénieur validation essais", "Ingénieur conception qualification", "Ingénieur études mécaniques"];
@@ -25,6 +26,17 @@ assert.ok(parMots({ url: "https://x/1", titre: "a", auto: true, pourquoi: "Proch
 assert.ok(!parMots({ url: "https://x/2", titre: "a", pourquoi: "Proche de ta recherche « x »." }));
 assert.ok(!parMots({ url: "https://x/3", titre: "a", auto: true, noteIA: true, pourquoi: "Proche de ta recherche « x »." }));
 assert.ok(!parMots({ url: "https://x/4", titre: "a", auto: true, pourquoi: "Reçue par ton alerte Indeed" }));
+// ---------- 30/12/2026 : pas de poste d'informatique pour qui n'en cherche pas ----------
+{
+  const T = { postes: POSTES }, D = { postes: ["Développeur web"] };
+  const INFO = ["INGENIEUR QUALITE LOGICIEL F/H CDI", "Ingénieur Validation Logiciel (H/F)", "Développeur Full Stack", "Software Validation Engineer", "Data Engineer - Essais", "Développeuse web", "Technicien informatique"];
+  for (const titre of INFO) { assert.equal(horsInformatique(T, { titre }), true, titre); assert.equal(horsInformatique(D, { titre }), false, "développeur : " + titre); }
+  for (const titre of ["Ingénieur essais mécaniques", "Ingénieur développement produit", "Ingénieur commercial logiciel", "Développeur commercial", "Développeur foncier", "Assistante administrative", "Ingénieur conception - Data Center"]) assert.equal(horsInformatique(T, { titre }), false, titre);
+  for (const q of ["Ingénieur test et validation", "Chef de projet digital", "Administrateur systèmes et réseaux", "Data analyst", "Ingénieur systèmes embarqués"]) assert.equal(horsInformatique({ postes: [q] }, { titre: INFO[1] }), false, q);
+  assert.equal(horsInformatique({ postes: [] }, { titre: INFO[0] }), false, "aucun poste visé : rien n'est écarté");
+  const bloc = (f) => { const s = fs.readFileSync(new URL(f, import.meta.url), "utf8"), i = s.indexOf("// metier-info : début"), j = s.indexOf("// metier-info : fin"); assert.ok(i > 0 && j > i, f); return s.slice(i, j); };
+  assert.equal(bloc("../../supabase/functions/offres/index.ts"), bloc("../src/exclusions.mjs"), "offres/index.ts ≠ exclusions.mjs");
+}
 // ---------- lecture du CV (accueil.js, les vraies fonctions) ----------
 {
   const s = fs.readFileSync(new URL("../../accueil.js", import.meta.url), "utf8");
