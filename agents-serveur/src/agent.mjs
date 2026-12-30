@@ -140,6 +140,7 @@ export function pasSurAnnonces(t, site, constat, chez) {
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  *                  adresse (facultatif) : (url) → la page où est l'agent, pour l'écran « En direct »
+ *                  demandeMain (facultatif) : () → true si la personne vient de toucher « Prendre la main »
  *                  capture (facultatif) : (page) → image de la page après chaque étape (capture.mjs)
  * @param {object} nav  { page, context }
  *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un lien de site d'annonces
@@ -209,10 +210,12 @@ async function mener(t, nav, direct, client, suivi) {
   const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   let rappels = 0;
-  const MAINS = { compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
+  // 30/12/2026 : « demande » = la personne a touché « Prendre la main » ; parPersonne = elle a envoyé elle-même depuis la fenêtre
+  let parPersonne = null;
+  const MAINS = { demande: 1, compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {
-    if (!t.main || mains >= 3 || !MAINS[action] || siteSansRobot(page.url())) return false;
-    mains++;
+    if (!t.main || (mains >= 3 && action !== "demande") || !MAINS[action] || siteSansRobot(page.url())) return false;
+    if (action !== "demande") mains++;
     await noter();   // la personne peut appuyer elle-même sur « Envoyer »
     await direct("À toi : " + raison);
     const pause = Date.now();
@@ -220,6 +223,7 @@ async function mener(t, nav, direct, client, suivi) {
     debutTravail += Date.now() - pause; // le temps passé par la personne ne compte pas dans la limite de l'agent
     if (!r || !r.ok) return false;
     if (r.page) page = r.page;
+    if (r.envoyee) { await direct("Candidature envoyée par toi ✓"); parPersonne = { ...fin("envoyee", "aucune", "Envoyée par toi."), parPersonne: true }; return true; }
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await page.waitForTimeout(1500);
     await cliche();
@@ -241,7 +245,8 @@ async function mener(t, nav, direct, client, suivi) {
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
   const arret = () => fin("annulee", "aucune", "Envoi annulé par la personne.");
-  while (etapes < maxEtapes) {
+  while (etapes < maxEtapes || parPersonne) {
+    if (parPersonne) return parPersonne;
     if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
@@ -251,6 +256,10 @@ async function mener(t, nav, direct, client, suivi) {
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
     if (!t.systeme && !risque && await siteRefuse(page)) return fin("bloquee", "site", "Ce site refuse notre serveur.", undefined, true);
+    if (t.demandeMain?.()) {
+      if (await prendreLaMain("demande", "Tu as pris la main.")) continue;
+      return fin("bloquee", "site", "Tu avais pris la main, et la page s'est refermée.");
+    }
     if (await captchaVisible(page)) { if (await prendreLaMain("captcha", "Le site demande de prouver que tu n'es pas un robot.")) continue; return fin("bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir."); }
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");

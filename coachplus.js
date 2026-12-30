@@ -267,15 +267,7 @@
   .cp-sw[aria-checked=true] i{background:var(--accent,#0e7a5a);border-color:var(--accent,#0e7a5a)}.cp-sw[aria-checked=true] i::after{transform:translateX(22px)}
   .cp-sw:disabled{opacity:.45;cursor:default}
   .cp-adr{border:1px dashed var(--line,#d5dbe0);border-radius:16px;padding:12px 14px;font-size:.875rem}.cp-adr p{margin:6px 0}.cp-adr .mono{font-size:1rem;font-weight:700;word-break:break-all}.cp-adr button{min-height:44px}
-  .cp-ov h2{margin:0;font-size:1rem}.cp-ov .cp-raison{font-size:.875rem;color:var(--muted,#5a6172);margin:2px 0 8px}
-  .cp-ecran{flex:1 0 45vh;height:45vh;display:flex;justify-content:center;align-items:flex-start;overflow:auto;background:#0f2a33;border-radius:12px;position:relative}
-  .cp-ecran img{width:100%;max-width:520px;height:auto;touch-action:manipulation;cursor:pointer;display:block}
-  .cp-ecran .cp-charge{position:absolute;top:8px;right:8px;font-size:.75rem;color:#fff;background:rgba(0,0,0,.45);padding:2px 8px;border-radius:999px}
-  .cp-touche{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:3px solid #2bb38a;pointer-events:none;animation:cpt .5s ease-out forwards}
-  .cp-ligne{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-  .cp-ligne input{flex:1;min-width:0;font:inherit;font-size:1rem;padding:10px 12px;min-height:44px;border-radius:12px;border:1px solid var(--line,#d5dbe0);background:var(--surface,#fff);color:inherit}
-  .cp-ligne button{min-height:44px;padding:8px 12px;border-radius:12px;font-weight:600}
-  .cp-ok{width:100%;margin-top:8px;min-height:52px;font-size:1rem;font-weight:800;border-radius:12px;background:#0e7a5a;color:#fff;border:0}
+  .cp-ov h2{margin:0;font-size:1rem}
   .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:18px;padding:14px;background:var(--surface,#fff)}
   .cp-card h3{margin:0 0 6px;font-size:1rem}
   .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:12px;font-size:.875rem;line-height:1.45}
@@ -291,7 +283,6 @@
 
   /* ---------- Prends la main ---------- */
   let mains = {}; // id candidature -> { main, entreprise, poste }
-  let ouverte = null; // id de la main affichée
   const enAttente = () => Object.entries(mains).filter(([, d]) => d.main && d.main.id && new Date(d.main.jusqua) > new Date() && !d.fin);
 
   const fermes = () => { try { return JSON.parse(localStorage.getItem("jb.bandeau.ferme") || "[]"); } catch { return []; } };
@@ -302,7 +293,7 @@
     const acc = document.getElementById("v-accueil"), surAccueil = !!acc && acc.offsetParent !== null;
     const L = window.jobelloAgentArrete && window.jobelloAgentArrete() ? [] : enAttente().filter(([cid, d]) => !fermes().includes(d.main.id) && !(surAccueil && [...document.querySelectorAll("#ag-panel [data-open]")].some((x) => x.dataset.open === cid)));
     let b = document.getElementById("cp-bandeau");
-    if (!L.length || ouverte) { if (b) b.remove(); return; }
+    if (!L.length || window.jobelloMainAffichee?.()) { if (b) b.remove(); return; }
     const [cid, d] = L[0];
     if (!b) { b = document.createElement("div"); b.id = "cp-bandeau"; b.className = "cp-bandeau"; b.setAttribute("role", "alert"); }
     // dans la page, en haut : il ne recouvre ni la barre d'onglets ni un bouton ; le tri et « Mes agents » passent devant
@@ -310,77 +301,16 @@
     b.innerHTML = `<div style="flex:1;min-width:0"><b>Ton agent a besoin de toi${d.entreprise ? " · " + E(d.entreprise) : ""}</b><small>${E(String(d.main.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Tu le fais, il continue tout seul.</small></div><button type="button" data-cpm="${E(cid)}">J'y vais</button><button type="button" class="cp-bx" data-cpbx aria-label="Fermer ce message">×</button>`;
   }
 
-  async function ouvrirMain(cid) {
-    const d = mains[cid]; if (!d || !d.main) return;
+  // la fenêtre elle-même : la-main.js (la même partout : bandeau, fiche, « Mes agents », notification)
+  function ouvrirMain(cid) {
     // site : la connexion d'ici n'est pas celle de la base de l'appli, le serveur de l'agent la refuserait
     if (window.jobelloCoachPlusMiroir && window.jobelloCoachPlusMiroir()) return toast("Ouvre l'appli Jobolino sur ton téléphone : c'est là que tu fais cette étape, puis ton agent continue.");
-    const m = d.main, base = String(m.serveur || "").replace(/\/$/, "") + "/main/" + m.id;
-    if (!/^https:\/\//.test(base) && !/^http:\/\/(127\.0\.0\.1|localhost)/.test(base)) return;
-    ouverte = m.id; bandeau();
-    const ov = document.createElement("div"); ov.className = "cp-ov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
-    ov.innerHTML = `<h2>À toi de jouer${d.entreprise ? " · " + E(d.entreprise) : ""}</h2>
-      <p class="cp-raison">${E(String(m.raison || "").replace(/\s*$/, "").replace(/([^.!?])$/, "$1."))} Touche la page pour choisir un champ ou un bouton, écris en dessous. Quand c'est fait, appuie sur « C'est bon, continue » : ton agent reprend et envoie la candidature.</p>
-      <div class="cp-ecran" id="cp-ecran"><img id="cp-img" alt="La page de candidature, sur le serveur de ton agent" hidden><p id="cp-ko" role="alert" hidden style="color:#fff;padding:24px 16px;margin:0;text-align:center">La page ne s'affiche pas : le serveur de ton agent ne répond pas. Vérifie ta connexion, ou touche « Plus tard » et réessaie dans un moment.</p><span class="cp-charge" id="cp-etat">…</span></div>
-      <div class="cp-ligne"><input id="cp-txt" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Écris ici" aria-label="Texte à écrire dans le champ touché" enterkeyhint="send"><button type="button" class="ghost" data-cpa="cache">Masquer</button><button type="button" data-cpa="ecrire">Écrire</button></div>
-      <div class="cp-ligne"><button type="button" class="ghost" data-cpa="Enter">Entrée</button><button type="button" class="ghost" data-cpa="Tab">Champ suivant</button><button type="button" class="ghost" data-cpa="effacer">Effacer le champ</button><button type="button" class="ghost" data-cpa="haut">▲</button><button type="button" class="ghost" data-cpa="bas">▼</button><button type="button" class="ghost" data-cpa="retour">Page précédente</button></div>
-      <button type="button" class="cp-ok" data-cpa="fini">C'est bon, continue ✓</button>
-      <div class="cp-ligne" style="justify-content:center"><button type="button" class="ghost" style="border:0;font-size:.875rem" data-cpa="plustard">Plus tard</button><button type="button" class="ghost" style="border:0;font-size:.875rem;color:var(--t-refused)" data-cpa="abandon">Je laisse tomber cette candidature</button></div>`;
-    document.body.appendChild(ov); try { lockScroll(); } catch {}
-    const img = ov.querySelector("#cp-img"), etat = ov.querySelector("#cp-etat"), txt = ov.querySelector("#cp-txt");
-    let fini = false, url = null, timer = null, enVol = false, rates = 0;
-    const ko = ov.querySelector("#cp-ko");
-    const fermer = (msg) => { if (fini) return; fini = true; clearTimeout(timer); if (url) URL.revokeObjectURL(url); ov.remove(); try { unlockScroll(); } catch {} ouverte = null; if (msg) toast(msg); bandeau(); };
-    const appel = async (chemin, opt = {}) => {
-      const r = await fetch(base + chemin, { ...opt, headers: { ...(opt.headers || {}), authorization: "Bearer " + (await jeton()) }, cache: "no-store" });
-      if (r.status === 410) { fermer("Cette page n'est plus ouverte : ton agent a repris ou le temps est écoulé."); throw new Error("fin"); }
-      return r;
-    };
-    const rafraichir = async () => {
-      if (fini || enVol) return; enVol = true;
-      try {
-        const r = await appel("/image");
-        if (r.ok) { const b = await r.blob(); const u = URL.createObjectURL(b); img.src = u; if (url) URL.revokeObjectURL(url); url = u; etat.textContent = "en direct"; img.hidden = false; ko.hidden = true; rates = 0; }
-        else { etat.textContent = r.status === 403 ? "accès refusé" : "chargement…"; rates++; }
-      } catch { if (!fini) etat.textContent = "connexion…"; rates++; }
-      // au bout de deux essais sans réponse : on le dit clairement (pas d'image cassée ni d'attente sans fin)
-      if (rates >= 2) { ko.hidden = false; etat.textContent = "pas de réponse"; if (!url) img.hidden = true; }
-      enVol = false;
-      if (!fini) { clearTimeout(timer); timer = setTimeout(rafraichir, document.hidden ? 4000 : 1200); }
-    };
-    // les actions partent une par une, dans l'ordre (taper puis « Champ suivant » ne doivent jamais se croiser)
-    let file = Promise.resolve();
-    const action = (a) => (file = file.then(() => faire(a)));
-    const faire = async (a) => {
-      if (fini) return;
-      try { const r = await appel("/action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(a) }); const j = await r.json().catch(() => ({})); if (j && j.ok === false && j.message) toast(j.message); return j; }
-      catch { if (!fini) toast("Pas de connexion : rien n'est parti"); return null; } finally { setTimeout(rafraichir, 350); }
-    };
-    img.addEventListener("click", (e) => {
-      const r = img.getBoundingClientRect(); if (!r.width) return;
-      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      const t = document.createElement("span"); t.className = "cp-touche"; const pr = img.parentElement.getBoundingClientRect();
-      t.style.left = e.clientX - pr.left + img.parentElement.scrollLeft + "px"; t.style.top = e.clientY - pr.top + img.parentElement.scrollTop + "px"; img.parentElement.appendChild(t); setTimeout(() => t.remove(), 600);
-      action({ type: "toucher", x, y });
-      setTimeout(() => txt.focus({ preventScroll: true }), 50);
-    });
-    // sans réseau, le texte tapé (un code…) revient dans le champ ; false : rien n'est parti
-    const ecrire = async () => { const v = txt.value; if (!v) return true; txt.value = ""; const j = await action({ type: "taper", texte: v }); if (j !== null) return true; if (!txt.value) txt.value = v; return false; };
-    txt.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ecrire(); } });
-    ov.addEventListener("click", async (e) => {
-      const b = e.target.closest("[data-cpa]"); if (!b) return;
-      const a = b.dataset.cpa;
-      if (a === "ecrire") return ecrire();
-      if (a === "cache") { const c = txt.type === "text"; txt.type = c ? "password" : "text"; b.textContent = c ? "Afficher" : "Masquer"; return; }
-      if (a === "Enter" || a === "Tab") { if (!(await ecrire())) return; return action({ type: "touche", touche: a }); }
-      if (a === "effacer") return action({ type: "effacer" });
-      if (a === "haut" || a === "bas") return action({ type: "defiler", dy: a === "haut" ? -500 : 500 });
-      if (a === "retour") return action({ type: "retour" });
-      if (a === "plustard") return fermer(`Ton agent t'attend jusqu'à ${new Date(m.jusqua).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`);
-      if (a === "fini") { if (!(await ecrire())) return; const j = await action({ type: "fini" }); if (j && j.fini) fermer("Merci ! Ton agent reprend et finit la candidature : regarde-le dans « Mes agents »."); return; }
-      if (a === "abandon") { if (!confirm("Laisser tomber cette candidature ? Elle restera dans « À toi de jouer », tu pourras la finir toi-même.")) return; if (!(await action({ type: "abandon" }))) return; fermer("D'accord, ton agent passe à la suivante."); }
-    });
-    rafraichir();
+    if (!window.jobelloFenetreMain) return;
+    const d = mains[cid] || {}, c = state.cands.find((x) => x.id === cid) || {}, ici = enAttente().some(([k]) => k === cid);
+    window.jobelloFenetreMain({ cid, entreprise: d.entreprise || c.entreprise, poste: d.poste || c.poste, main: ici ? d.main : null, ...(window.jobelloMainInfos?.(cid) || {}) });
+    bandeau();
   }
+  window.jobelloMainFermee = () => bandeau();
   // appelé aussi par la fenêtre « À toi » de « Mes agents » (direct.js), qui passe la main qu'elle a lue
   window.jobelloMainOuverte = (cid) => enAttente().some(([k]) => k === cid);
   window.jobelloPrendsLaMain = (cid, info) => { if (info && info.main && info.main.id && !(mains[cid] && mains[cid].main && mains[cid].main.id)) mains[cid] = info; return ouvrirMain(cid); };

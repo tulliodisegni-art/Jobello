@@ -86,8 +86,9 @@
   .bu-w[data-dv="prendre"]{cursor:pointer}
   .bu-w[data-dv="prendre"] .pg{padding-bottom:52px}
   .bu-prendre{position:absolute;right:6px;bottom:6px;z-index:4;min-height:44px;padding:8px 14px;border:0;border-radius:999px;background:#f2a65a;color:#2a1700;font:800 13px system-ui;box-shadow:0 2px 8px rgba(0,0,0,.28);cursor:pointer}
-  .bu-cap{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top center;background:#fff}
+  .bu-cap{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top center;background:#fff}
   .bu-w .pg:has(.bu-cap){padding:0}
+  .bu-w.bu-br:has(.bu-cap){height:auto;aspect-ratio:1/.76}.bu-w[data-dv="prendre"] .pg:has(.bu-cap){padding-bottom:0}
   .bu-f{font:9px system-ui;display:flex;flex-direction:column;gap:5px;padding:8px 10px}
   .bu-gm .pg{padding:0;font:8px/1.4 system-ui,sans-serif}
   .gm{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -412,7 +413,7 @@
     }
     // la barre dit ce qu'on regarde : la vraie page (avec son âge), ou un dessin en attendant, sans fausse adresse
     const titre = vrai ? `<span data-cap-le="${E(vrai.le)}">${legende(vrai.le)}</span>` : `<span>${etat === "run" && !vide ? "Aperçu en attente de la vraie page" : "Aperçu de l'agent"}</span>`;
-    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main sur le site</button>` : ""}</div>`;
+    return `<div class="bu-w bu-br" data-br="${E(x.id)}"${prendre ? ` data-dv="prendre" data-id="${E(x.id)}"` : ""}><div class="bar"><i></i><i></i><i></i>${titre}</div><div class="pg">${body}</div>${cur}${prendre ? `<button type="button" class="bu-prendre" data-dv="prendre" data-id="${E(x.id)}">Prendre la main</button>` : ""}</div>`;
   }
   function miniPaper(x, kind, ag, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), a = ag[kind];
@@ -489,12 +490,12 @@
   function raisonOf(x) {
     const m = mainOf(x); if (m) return court(m.raison || "Il faut une action de ta part sur le site") + ".";
     if (auNavigateur(x)) return (window.jobelloTexteNavigateur?.() || court(x.e.raison)) + ".";
-    if (x.e.attente && x.e.agent === "coachplus") return `${x.e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi"} sur ${x.e.attente.site || brState(x).site} : ouvre la fiche pour faire l'étape ou la finir toi-même.`;
+    if (x.e.attente && x.e.agent === "coachplus") return `Connecte-toi sur ${x.e.attente.site || brState(x).site}, ou crée ton compte si tu n'en as pas.`;
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
   }
-  const QUOI = { connexion: "te connecter", compte: "créer ton compte", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
+  const QUOI = { connexion: "te connecter ou créer ton compte", compte: "te connecter ou créer ton compte", valider: "créer ton compte ou te connecter", captcha: "prouver que tu n'es pas un robot", question: "répondre à une question", case: "cocher une case", site: "une étape sur le site" };
   /* 26/12/2026 (Tullio) : agent bloqué sans page gardée sur le serveur (ex. France Travail en erreur) : toucher la carte ouvre
      la page dans l'appli, la personne fait l'étape, puis « J'ai envoyé moi-même » ou « Relancer l'agent ». */
   const pageIci = (x) => [x.e.reprise, x.e.parToi && x.e.page, x.c.lienPostuler, x.c.lien].find((u) => /^https?:\/\//i.test(u || "") && !pageConfirmation(u)) || "";
@@ -546,13 +547,32 @@
     try { const x = new URL(u); if (PAS_ICI.test(x.hostname.replace(/\.+$/, "")) || /(connexion|login|signin|sign-in|auth|oauth|compte\/creer)/i.test(x.pathname) || /already[-_]?(applied|submitted)|deja[-_]?postule/i.test(u)) return; } catch { return; }
     collee = u; const i = document.getElementById("ts-adr"); if (i) i.value = u;
   };
-  const ouvrirPage = (url, id) => { if (window.jobelloOuvrirPage) window.jobelloOuvrirPage(url, (u) => notee(u, id, url)); else window.open(url, "_blank", "noopener"); };
+  /* 30/12/2026 (Tullio : « il y a trop d'options ») : la page de l'agent s'ouvre dans UNE fenêtre (la-main.js), avec les deux choix.
+     Le site ouvert sur le téléphone ne reste que pour les sites qui refusent notre serveur ou les robots. */
+  const enFenetre = (x) => prenable(x) && !!window.jobelloFenetreMain && !window.jobelloCoachPlusMiroir?.() && !auNavigateur(x) && !attendChrome(x)
+    && (!!mainOf(x) || (x.e.statut !== "bloquee" || !sansRobot(x) && !/refuse notre serveur/i.test(x.e.raison || "") && !(/question/i.test(x.e.raison || "") && x.e.action !== "site")) && !partie(x) && !doublon(x));
+  const surTelephone = (id) => { ouvrirFeuille(id, "demande"); const b = document.querySelector('#ts-fond [data-dv="prendre-ok"]'); if (b) prendreLaMain(id, b); };
+  // lus par la fenêtre, d'où qu'elle soit ouverte (bandeau, fiche même ancienne, « Mes agents »)
+  const xDe = (id) => { const c = state.cands.find((y) => y.id === id); return items().find((i) => i.id === id && !i.dc) || (c && c.envoi ? { id, c, e: c.envoi, d: directs[id] || {} } : null); };
+  window.jobelloMainInfos = (id) => { const x = xDe(id); if (!x) return null; return {
+    entreprise: x.c.entreprise, poste: x.c.poste, main: mainOf(x), action: x.e.statut === "bloquee" ? x.e.action : "", surTelephone: urlSite(x) && items().some((i) => i.id === id) ? () => surTelephone(id) : null,
+    prepare: !mainOf(x) && x.e.statut === "bloquee" && ["inscription", "compte", "valider"].includes(x.e.action),
+    etape: () => { const y = xDe(id), j = y && dernier(y); return j ? court(j.t || j.texte || "") : ""; } }; };
+  window.jobelloEnFenetre = (id) => { const x = xDe(id); return !!x && enFenetre(x); };
+  // page ouverte sur le téléphone : au retour dans l'appli, une seule question (« Fermer » ne faisait rien)
+  let revenu = false;
+  const auRetour = (id) => { const x = items().find((i) => i.id === id); if (!x || !(besoin(x) || x.e.statut === "pause")) return; const p = priseEtat; if (feuilleId !== id) ouvrirFeuille(id, x.e.statut === "pause" ? "faite" : ""); else priseEtat = p; revenu = true; draw(); };
+  const ouvrirPage = (url, id) => {
+    if (window.jobelloOuvrirPage) return window.jobelloOuvrirPage(url, (u) => notee(u, id, url), () => auRetour(id));
+    const voir = () => { if (document.hidden) return; document.removeEventListener("visibilitychange", voir); auRetour(id); };
+    document.addEventListener("visibilitychange", voir); window.open(url, "_blank", "noopener");
+  };
   let collee = ""; // adresse collée, gardée si la fenêtre se redessine
   function stopHTML(x, nom) {
     if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
     const m = mainOf(x);
     // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
-    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${m ? "Je le fais maintenant" : aFaireIci(x) && !doublon(x) && !partie(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
+    return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${enFenetre(x) ? "Prendre la main" : aFaireIci(x) && !doublon(x) && !partie(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
   }
   // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)
   const siteOf = (x) => { const u = x.e.page || x.c.lienPostuler || x.e.lienOffre || x.c.lien || ""; return /^https?:\/\//i.test(u) ? u : ""; };
@@ -575,9 +595,16 @@
         <div class="ts-quoi">L'agent se met en pause. Tu ouvres le vrai site, tu fais ce que tu veux, puis tu relances l'agent.</div>
         <button type="button" class="ts-go" data-dv="prendre-ok" data-id="${E(x.id)}">Mettre en pause et ouvrir le site</button><button type="button" class="ts-non" data-dv="feuille-x">Annuler</button>`;
     }
+    if (revenu && !partie(x)) {
+      const seul = sansRobot(x) || auNavigateur(x) || /refuse notre serveur/i.test(x.e.raison || "");
+      return `<div class="ts-poignee"></div><h3>Tu as envoyé ta candidature ?</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
+        <button type="button" class="ts-go" data-dv="envoye" data-id="${E(x.id)}">Oui, je l'ai envoyée</button><button type="button" class="ts-2" data-dv="page" data-id="${E(x.id)}">Non, j'y retourne</button>`
+        + (seul || doublon(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Non, l'agent termine</button>`)
+        + `<button type="button" class="ts-non" data-dv="feuille-x">Plus tard${x.e.statut === "pause" ? " (l'agent reste en pause)" : ""}</button>`;
+    }
     if (m && !prise) {
-      quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Tu la vois en grand : touche un champ, écris (ton mot de passe ne sera ni gardé ni lu par l'agent), appuie sur les boutons. Puis « C'est bon, continue » : il finit tout seul.</small>`;
-      boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Ouvrir la page et le faire moi-même</button>`
+      quoi = `${E(raisonOf(x))}<small>Ton agent a gardé la page ouverte jusqu'à ${hm(m.jusqua)}. Ton mot de passe n'est ni gardé, ni lu par l'agent.</small>`;
+      boutons = `<button type="button" class="ts-go" data-dv="main" data-id="${E(x.id)}">Prendre la main</button>`
         + (q ? `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Répondre aux questions dans la fiche</button>` : "");
     } else if (pasSur(x)) {
       quoi = `${E(raisonOf(x))}<small>Regarde tes mails (et les indésirables) pour voir si l'employeur a bien reçu ta candidature. Ne la refais pas avant.</small>${window.jobelloReponsesHTML(x.e)}`;
@@ -615,7 +642,7 @@
   let feuilleId = null, priseEtat = "";
   function ouvrirFeuille(id, prise) {
     const x = items().find((i) => i.id === id); if (!x) return;
-    fermerFeuille(); feuilleId = id; priseEtat = prise || ""; collee = ""; tape = false;
+    fermerFeuille(); revenu = false; feuilleId = id; priseEtat = prise || ""; collee = ""; tape = false;
     const f = document.createElement("div"); f.id = "ts-fond"; f.className = "ts-fond";
     const h0 = feuilleHTML(x); f.innerHTML = `<div class="ts-feuille" role="dialog" aria-modal="true" aria-label="Ton agent a besoin de toi"></div>`; f.firstElementChild.innerHTML = h0; f.firstElementChild.dataset.h = h0;
     f.addEventListener("click", (e) => { if (e.target === f) fermerFeuille(); });
@@ -650,7 +677,7 @@
     let ok = false; try { ok = await window.jobelloPauseSite(id); } catch {}
     if (!ok || feuilleId !== id) { onglet?.close(); bouton.disabled = false; if (!ok && feuilleId === id) fermerFeuille(); draw(); return; }
     priseEtat = "faite"; notee(url, id, url); draw();
-    if (onglet) onglet.location.href = url;
+    if (onglet) { onglet.location.href = url; const voir = () => { if (document.hidden) return; document.removeEventListener("visibilitychange", voir); auRetour(id); }; document.addEventListener("visibilitychange", voir); }
     else if (window.jobelloOuvrirPage) ouvrirPage(url, id);
     else { try { toast("Ton navigateur a bloqué la fenêtre : autorise les fenêtres, ou touche « Rouvrir le site »."); } catch {} }
   }
@@ -852,6 +879,7 @@
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }
     if (a === "bureau") { vue = "bureau"; return draw(); }
+    if (a === "atoi" || a === "prendre" || a === "main") { const x = items().find((i) => i.id === s.dataset.id); if (x && enFenetre(x)) { fermerFeuille(); return window.jobelloPrendsLaMain(x.id, { main: mainOf(x), entreprise: x.c.entreprise, poste: x.c.poste, agent: "coachplus" }); } }
     if (a === "atoi") { ouvrirFeuille(s.dataset.id); const x = items().find((i) => i.id === s.dataset.id); if (x && aFaireIci(x) && !doublon(x) && !partie(x) && pageIci(x)) ouvrirPage(pageIci(x), x.id); return; }
     // l'agent garde déjà la page ouverte sur le serveur : on passe par là (même page), sans le mettre en pause
     if (a === "prendre") { const x = items().find((i) => i.id === s.dataset.id); if (x && prenable(x)) ouvrirFeuille(x.id, mainOf(x) ? "" : "demande"); return; }
