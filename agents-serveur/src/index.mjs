@@ -27,7 +27,7 @@ import { routesChrome, attenteNavigateur } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { creerCapture, purger } from "./capture.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
-import { ouvrirMain, routeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
+import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
@@ -118,17 +118,18 @@ async function traiterUne() {
   const dir = directeur(sb, owner, candId, c);
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res, capture = null;
+  const finTravail = suivreTravail(owner, candId);
   const etatAgent = {}; // clic d'envoi, réponses données, fichiers joints (preuve.mjs)
   const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
-  if (!controle) { dernierTravail = Date.now(); return true; }
+  if (!controle) { finTravail(); dernierTravail = Date.now(); return true; }
   const { demo, reglages } = controle;
   // prise par le Chrome de la personne puis abandonnée (ordinateur éteint) : le site refuse le serveur, inutile d'essayer
   if (c.envoi.par === "chrome") {
     const { error: e11 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: new Date().toISOString(), par: "" } }, p_histo: [], p_suivi: { resultat: "annulee", action: "navigateur", raison: "attend Chrome", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e11) console.error(`[${envoi_id}] finir (navigateur) :`, e11.message);
-    await dir.fin(); dernierTravail = Date.now(); return true;
+    finTravail(); await dir.fin(); dernierTravail = Date.now(); return true;
   }
-  if (demo) { res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
+  if (demo) { finTravail(); res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
     for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
@@ -137,12 +138,12 @@ async function traiterUne() {
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
     const main = async ({ action, raison, page }) => {
       const dit = phraseArret(raison, etatAgent, etatAgent.clicEnvoi ? "pas_sur" : "pas_parti");
-      const r = await ouvrirMain({ owner, action, raison: dit, page, prevenir: async (m) => {
+      const r = await ouvrirMain({ owner, action, raison: action === "demande" ? raison : dit, candId, page, fichiers, suivi: etatAgent, prevenir: async (m) => {
         await dir.main({ ...m, serveur: ADRESSE });
-        await notifier(owner, candId, c, dit);
+        if (action !== "demande") await notifier(owner, candId, c, dit); // « Prendre la main » : la personne est déjà devant
       } });
       await dir.main(null);
-      if (r.ok) await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes
+      await garderSession(cp, owner, nav.context); // connexion gardée pour les fois suivantes, même si la personne a fermé avant la fin
       return r;
     };
     const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
@@ -154,13 +155,13 @@ async function traiterUne() {
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienSansPartenaire(c, await lireCibles()), adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
     res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi ? "pas_sur" : "pas_parti" };
-  } finally { try { await nav?.browser.close(); } catch {} }
+  } finally { finTravail(); try { await nav?.browser.close(); } catch {} }
   // « pas sûr » : la dernière image reste (22 h au plus, purge de la base) pour vérifier ; sinon elle part avec la candidature
   const image = res?.etat === "pas_sur" ? await capture?.garder() : "";
   if (!image) await capture?.effacer();
@@ -194,7 +195,7 @@ async function traiterUne() {
   const patch = !ok && res.action === "exclue"
     ? { envoi: { statut: "pause", pauseLe: maintenant, annuleLe: maintenant, avant: "valide", exclue: true, raison: res.raison } }
     : ok
-    ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: "Agent Coach+" } }
+    ? { statut: "envoyee", dateEnvoi: d, prochaineRelance: plusJours(d, 7), envoi: { statut: "envoyee", fin: maintenant, via: res.parPersonne ? "toi" : "Agent Coach+" } }
     : parToi
       ? { envoi: { statut: "bloquee", fin: maintenant, action: "main", parToi: true, raison: res.raison, page: res.page, reprise: "" } }
     : res.action === "offre_fermee"
@@ -206,12 +207,13 @@ async function traiterUne() {
   // 26/12/2026 : le site refuse notre serveur (et rien n'a pu partir) : c'est le Chrome de la personne qui la fera
   const auNavigateur = !ok && reglages.profil.coachplus?.chrome !== false && attenteNavigateur(res, res.employeur?.lienPostuler || c.lienPostuler || c.envoi.lienOffre || c.lien);
   if (auNavigateur) patch.envoi = { ...auNavigateur, raison: phraseArret(auNavigateur.raison, etatAgent, "pas_parti"), ...arretFiche, fin: maintenant, page: res.page, reprise: res.page };
-  const histo = [{ date: d, texte: ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
+  const histo = [{ date: d, texte: res.parPersonne ? "Candidature envoyée par toi, depuis la fenêtre de ton agent" : ok ? "Candidature envoyée par ton agent Coach+" : auNavigateur ? "Ce site refuse notre serveur : ta candidature attend ton ordinateur (Chrome avec Jobolino)" : parToi ? "À envoyer par toi : " + res.raison : "Ton agent Coach+ s'est arrêté : " + res.raison }];
   if (res.employeur) {
     Object.assign(patch, { lienOrigine: res.employeur.lienOrigine, lienPostuler: res.employeur.lienPostuler });
     histo.unshift({ date: d, texte: "Offre retrouvée sur le site de " + res.employeur.societe });
   }
-  const suivi = { resultat: res.erreur ? "erreur" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: res.modele || MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
+  // envoyée par la personne : pas comptée sur son pass (comme « J'ai envoyé moi-même »)
+  const suivi = { resultat: res.erreur ? "erreur" : res.parPersonne ? "annulee" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: res.modele || MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
   const { error: e2 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
   if (e2) console.error(`[${envoi_id}] finir :`, e2.message);
   if (parToi) {
@@ -247,7 +249,7 @@ function outilsDossier(owner) {
       try {
         nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
         const main = async ({ action, raison, page }) => {
-          const r = await ouvrirMain({ owner, action, raison, page, prevenir: async (m) => { await dir.main({ ...m, serveur: ADRESSE }); await notifier(owner, candId, c, raison); } });
+          const r = await ouvrirMain({ owner, action, raison, candId, page, fichiers, prevenir: async (m) => { await dir.main({ ...m, serveur: ADRESSE }); await notifier(owner, candId, c, raison); } });
           await dir.main(null);
           if (r.ok) await garderSession(cp, owner, nav.context);
           return r;

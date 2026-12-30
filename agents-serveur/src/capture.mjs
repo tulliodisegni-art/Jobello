@@ -5,8 +5,9 @@
 // Effacée à la fin de la candidature ; au plus tard après 24 h (route /captures/purge, appelée par la base).
 
 export const SEAU = "captures";
-export const LARGEUR = 480;
-export const TAILLE_MAX = 80 * 1024;
+export const LARGEUR = 960;
+export const FORMAT = 0.7; // hauteur / largeur, comme la fenêtre de « Mes agents » (direct.js, .bu-cap)
+export const TAILLE_MAX = 98 * 1024; // le stockage refuse au-delà de 100 Ko
 const CHEMIN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/\d+\.jpg$/i;
 
 // Dans CHAQUE cadre, y compris les composants à shadow DOM ouvert. Au doute, on ne photographie pas.
@@ -60,14 +61,24 @@ export async function pageVide(page) {
   try { return !(await page.evaluate(A_VOIR)); } catch { return null; }
 }
 
-// L'écran visible, réduit à 480 px de large SANS toucher à la fenêtre de l'agent (la page garderait sinon une autre mise en page).
+// 30/12/2026 (Tullio : « la qualité est très mauvaise ») : l'endroit où l'agent travaille, en grand et net (texte lisible dans la
+// petite fenêtre de « Mes agents »), au lieu de tout l'écran réduit. Sans toucher à la fenêtre de l'agent (« clip »).
+const OU = () => {
+  let e = document.activeElement; while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+  if (!e || e === document.body || e === document.documentElement) return null;
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? { x: r.left + Math.min(r.width, 600) / 2, y: r.top + Math.min(r.height, 300) / 2 } : null;
+};
 async function photographier(page) {
   const cdp = await page.context().newCDPSession(page);
   try {
     const { cssVisualViewport: v } = await cdp.send("Page.getLayoutMetrics");
-    const clip = { x: v.pageX, y: v.pageY, width: v.clientWidth, height: v.clientHeight, scale: Math.min(1, LARGEUR / v.clientWidth) };
-    for (const quality of [50, 35, 20]) {
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip });
+    const ou = await page.evaluate(OU).catch(() => null);
+    const width = Math.min(v.clientWidth, ou ? 640 : 960), height = Math.min(v.clientHeight, width * FORMAT);
+    const dans = (n, max) => Math.max(0, Math.min(max, n));
+    const x = dans((ou ? ou.x : v.clientWidth / 2) - width / 2, v.clientWidth - width), y = ou ? dans(ou.y - height / 2, v.clientHeight - height) : 0;
+    for (const quality of [72, 55, 38, 20]) {
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality, clip: { x: v.pageX + x, y: v.pageY + y, width, height, scale: LARGEUR / width } });
       const img = Buffer.from(data, "base64");
       if (img.length < TAILLE_MAX) return img;
     }

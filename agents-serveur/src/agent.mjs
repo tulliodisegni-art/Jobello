@@ -90,10 +90,11 @@ export const SYSTEME_CHROME = remplacer(remplacer(SYSTEME, "sur un serveur, sans
 export const RAISON_INSCRIPTION = "Le formulaire d'inscription est prérempli. Appuie toi-même sur le bouton du site pour créer ton compte, ou connecte-toi si tu en as déjà un.";
 const plat = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'").toLowerCase().replace(/\s+/g, " ").trim();
 /** Ce bouton crée-t-il un compte ? L'agent ne le touche jamais, même si Claude le demande. */
-export function boutonInscription(lecture, ref, rempli = false) {
+export function boutonInscription(lecture, ref, rempli = false, connecte = false) {
   const E = lecture.cadres.flatMap((c) => c.elements), e = E.find((x) => x.ref === ref); if (!e) return false;
   const t = plat(`${e.texte || ""} ${e.label || ""} ${e.valeur || ""}`), formulaire = rempli || E.some((x) => x.type === "file" || x.type === "password");
   if (formulaire && /\b(s'inscrire|m'inscrire|je m'inscris|(creer|creation de) (mon|un|votre|le) (compte|espace|profil)|create (an |my |your )?(account|profile)|sign up|register)\b/.test(t)) return true;
+  if (connecte) return false; // connectée : « Suivant » avance dans la candidature, même si la page parle encore d'inscription
   const page = plat(lecture.cadres.map((c) => [...(c.titres || []), c.texte].join(" ")).join(" "));
   return /^(suivant|continuer|continue|next|valider|envoyer|enregistrer|submit)\b/.test(t) && /inscrivez[- ]vous en (telechargeant|deposant|joignant|envoyant)|nouvelle inscription/.test(page);
 }
@@ -104,9 +105,13 @@ export function pdfManquants(lecture, fait, fichiers = {}) {
   const lettre = F.some((e) => /lettre|motivation|cover/.test(plat(`${e.label || ""} ${e.texte || ""}`)));
   return [fichiers.cv && F.length && !joint("cv") && "cv", fichiers.lettre && lettre && !joint("lettre") && "lettre"].filter(Boolean);
 }
+/* 30/12/2026 (Tullio, MBDA) : « j'ai déjà un compte » (envoi.dejaCompte) : jamais d'inscription, la personne se connecte */
+export const RAISON_COMPTE = "Connecte-toi à ton compte sur ce site : je continue ensuite.";
+const NOTE_COMPTE = "\n\nCompte : la personne a DÉJÀ un compte sur ce site. Ne remplis aucune inscription et n'y joins rien. S'il faut se connecter, va d'abord sur la page ou la partie « Se connecter » / « Déjà inscrit », puis termine « bloquee », action « connexion ».";
+const APRES_COMPTE = " Si elle est maintenant connectée, regarde d'abord, si le site le montre, la liste de ses candidatures (« Mes candidatures », « Mon espace »…) : si cette offre précise y est déjà envoyée, termine « bloquee », action « doublon ». Un brouillon n'est pas un envoi. Sinon, reviens à l'offre et continue.";
 export const rappelPdf = (m) => `(avant de laisser la personne créer son compte, joins d'abord : ${m.join(" et ")}. Elle n'a pas ces fichiers.)`;
 /** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
-export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""`, cache_control: { type: "ephemeral" } }];
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""${t.dejaCompte ? NOTE_COMPTE : ""}`, cache_control: { type: "ephemeral" } }];
 
 /** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
 export function appelAgent(client, { modele, systeme, tache, texte }) {
@@ -140,6 +145,7 @@ export function pasSurAnnonces(t, site, constat, chez) {
  * @param {object} t  tâche : { consigne, lien, entreprise, poste, fichiers: { cv?: {nom, buffer}, lettre?: {nom, buffer} } }
  *                  systeme (facultatif) : autre consigne de rôle, par exemple pour remplir un dossier de compétences (dossier.mjs)
  *                  adresse (facultatif) : (url) → la page où est l'agent, pour l'écran « En direct »
+ *                  demandeMain (facultatif) : () → true si la personne vient de toucher « Prendre la main »
  *                  capture (facultatif) : (page) → image de la page après chaque étape (capture.mjs)
  * @param {object} nav  { page, context }
  *                  chercherEmployeur (facultatif) : (lien) → résultat de trouverSiteEmployeur, pour un lien de site d'annonces
@@ -209,10 +215,12 @@ async function mener(t, nav, direct, client, suivi) {
   const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   let rappels = 0;
-  const MAINS = { compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
+  // 30/12/2026 : « demande » = la personne a touché « Prendre la main » ; parPersonne = elle a envoyé elle-même depuis la fenêtre
+  let parPersonne = null, connecte = false;
+  const MAINS = { demande: 1, compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
   const prendreLaMain = async (action, raison) => {
-    if (!t.main || mains >= 3 || !MAINS[action] || siteSansRobot(page.url())) return false;
-    mains++;
+    if (!t.main || (mains >= 3 && action !== "demande") || !MAINS[action] || siteSansRobot(page.url())) return false;
+    if (action !== "demande") mains++;
     await noter();   // la personne peut appuyer elle-même sur « Envoyer »
     await direct("À toi : " + raison);
     const pause = Date.now();
@@ -220,10 +228,12 @@ async function mener(t, nav, direct, client, suivi) {
     debutTravail += Date.now() - pause; // le temps passé par la personne ne compte pas dans la limite de l'agent
     if (!r || !r.ok) return false;
     if (r.page) page = r.page;
+    if (r.envoyee) { await direct("Candidature envoyée par toi ✓"); parPersonne = { ...fin("envoyee", "aucune", "Envoyée par toi."), parPersonne: true }; return true; }
+    if (["compte", "valider", "connexion"].includes(action)) connecte = true;
     await page.waitForLoadState("domcontentloaded").catch(() => {});
     await page.waitForTimeout(1500);
     await cliche();
-    fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.)`);
+    fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.${["compte", "valider", "connexion"].includes(action) ? APRES_COMPTE : ""})`);
     await direct("Merci, je reprends");
     maxEtapes = Math.min(etapes + 20, MAX_ETAPES + 40);
     return true;
@@ -241,7 +251,8 @@ async function mener(t, nav, direct, client, suivi) {
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
   const arret = () => fin("annulee", "aucune", "Envoi annulé par la personne.");
-  while (etapes < maxEtapes) {
+  while (etapes < maxEtapes || parPersonne) {
+    if (parPersonne) return parPersonne;
     if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
@@ -251,6 +262,10 @@ async function mener(t, nav, direct, client, suivi) {
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
     if (!t.systeme && !risque && await siteRefuse(page)) return fin("bloquee", "site", "Ce site refuse notre serveur.", undefined, true);
+    if (t.demandeMain?.()) {
+      if (await prendreLaMain("demande", "Tu as pris la main.")) continue;
+      return fin("bloquee", "site", "Tu avais pris la main, et la page s'est refermée.");
+    }
     if (await captchaVisible(page)) { if (await prendreLaMain("captcha", "Le site demande de prouver que tu n'es pas un robot.")) continue; return fin("bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir."); }
     const s = await champsSensibles(page);
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
@@ -284,6 +299,7 @@ async function mener(t, nav, direct, client, suivi) {
         }
         // le petit agent qui abandonne (site compliqué, question) : le fort vérifie avant de déranger la personne
         if (x.resultat === "bloquee" && ["site", "question", "case"].includes(x.action) && monter("Le petit agent s'est arrêté (" + x.raison + ")")) break;
+        if (t.dejaCompte && !connecte && x.resultat === "bloquee" && ["inscription", "compte"].includes(x.action)) Object.assign(x, { action: "connexion", raison: RAISON_COMPTE });
         const creation = x.resultat === "bloquee" && ["inscription", "compte"].includes(x.action), manque = creation ? pdfManquants(lecture, fait, t.fichiers) : [];
         if (manque.length && ++rappels <= 2) { fait.push(rappelPdf(manque)); break; }
         if (x.resultat === "bloquee" && await prendreLaMain(...(x.action === "inscription" ? ["valider", RAISON_INSCRIPTION] : [x.action, x.raison]))) break;
@@ -291,7 +307,8 @@ async function mener(t, nav, direct, client, suivi) {
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.resultat === "bloquee" && x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
       }
       if (a.input.journal) await direct(a.input.journal, a.input.etape);
-      if (a.name === "cliquer" && !t.systeme && boutonInscription(lecture, a.input.ref, rempli)) {
+      if (a.name === "cliquer" && !t.systeme && boutonInscription(lecture, a.input.ref, rempli, connecte)) {
+        if (t.dejaCompte && !connecte) { if (await prendreLaMain("connexion", RAISON_COMPTE)) break; return fin("bloquee", "connexion", RAISON_COMPTE); }
         const manque = pdfManquants(lecture, fait, t.fichiers);
         if (manque.length && ++rappels <= 2) { fait.push(rappelPdf(manque)); break; }
         if (await prendreLaMain("valider", RAISON_INSCRIPTION)) break;

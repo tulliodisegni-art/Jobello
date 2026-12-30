@@ -105,16 +105,17 @@
     closeButtonText: "Fermer", toolbarPosition: 0, showNavigationButtons: true, leftToRight: false, customWebViewUserAgent: null,
     android: { allowZoom: true, hardwareBack: true, pauseMedia: true, isIsolated: true, successUrlPatterns: [] },
     iOS: { allowOverScroll: true, enableViewportScale: true, allowInLineMediaPlayback: false, surpressIncrementalRendering: false, viewStyle: 2, animationEffect: 2, allowsBackForwardNavigationGestures: true } };
-  const viaSafari = (url) => { const B = plugin("Browser"); if (B && B.open) B.open({ url }).catch(() => realOpen(url, "_blank")); else realOpen(url, "_blank"); };
-  window.jobelloOuvrirPage = async (url, siPage) => {
+  const viaSafari = (url, siFerme) => { const B = plugin("Browser"); if (siFerme && B?.addListener) { try { const h = B.addListener("browserFinished", () => { Promise.resolve(h).then((x) => x?.remove?.()); siFerme(); }); } catch {} } if (B && B.open) B.open({ url }).catch(() => realOpen(url, "_blank")); else realOpen(url, "_blank"); };
+  // siFerme : la personne a touché « Fermer » (ou fini) : l'appli reprend la suite
+  window.jobelloOuvrirPage = async (url, siPage, siFerme) => {
     const I = (Cap.isPluginAvailable && Cap.isPluginAvailable("InAppBrowser")) ? plugin("InAppBrowser") : null;
-    if (!I || !I.openInWebView) return viaSafari(url);
+    if (!I || !I.openInWebView) return viaSafari(url, siFerme);
     try {
       try { await I.removeAllListeners(); } catch {}
       if (siPage) await I.addListener("browserPageNavigationCompleted", (d) => { try { if (d && /^https?:\/\//i.test(d.url || "")) siPage(d.url); } catch {} });
-      await I.addListener("browserClosed", () => { try { I.removeAllListeners(); } catch {} });
+      await I.addListener("browserClosed", () => { try { I.removeAllListeners(); } catch {} try { siFerme?.(); } catch {} });
       await I.openInWebView({ url, options: VUE });
-    } catch { viaSafari(url); }
+    } catch { viaSafari(url, siFerme); }
   };
 
   /* ---------- liens touchés ---------- */

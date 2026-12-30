@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { ouvrirNavigateur } from "../src/navigateur.mjs";
 import { envoyerCandidature } from "../src/agent.mjs";
 import { directeur } from "../src/controles.mjs";
-import { creerCapture, ecranSensible, purger, SEAU, TAILLE_MAX } from "../src/capture.mjs";
+import { creerCapture, ecranSensible, purger, SEAU, LARGEUR, TAILLE_MAX } from "../src/capture.mjs";
 
 const OWNER = "11111111-1111-1111-1111-111111111111", CHEMIN = OWNER + "/7.jpg";
 function faux() {
@@ -60,7 +60,7 @@ async function candidature(lien, client) {
   assert.ok(S.vues.length >= S.r.etapes + 3, "à chaque étape et après chaque action : " + S.vues.length);
   for (const v of S.vues) {
     assert.ok(v.image && v.image[0] === 0xff && v.image[1] === 0xd8, "image JPEG présente à " + v.url);
-    assert.ok(v.image.length < TAILLE_MAX); assert.equal(largeur(v.image), 480);
+    assert.ok(v.image.length < TAILLE_MAX); assert.equal(largeur(v.image), LARGEUR);
     assert.equal(v.capture.chemin, CHEMIN); assert.ok(Date.parse(v.capture.le));
     assert.equal(v.vue.width, 1280, "la fenêtre de l'agent ne change pas");
   }

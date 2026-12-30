@@ -37,6 +37,22 @@ jobs:
             ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" \
             SUPABASE_SECRET_KEY="$SUPABASE_SECRET_KEY" \
             SUPABASE_URL="https://plfxbkyxgjeovxlahasg.supabase.co"
+      - name: Construire (le serveur en ligne n'est pas touché)
+        run: flyctl deploy --app "$APP" --remote-only --build-only --push
+      # 30/12/2026 (Tullio) : une mise en ligne a coupé un envoi en cours. On attend au plus 10 minutes, sinon rien n'est déployé.
+      - name: Vérifier qu'aucun agent ne travaille
+        env:
+          CLE: ${{ secrets.COACHPLUS_SUPABASE_SECRET_KEY }}
+        run: |
+          for essai in $(seq 1 20); do
+            depuis=$(date -u -d '45 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+            n=$(curl -sS --fail-with-body --max-time 20 -H "apikey: $CLE" -H "Authorization: Bearer $CLE" -H "Accept-Profile: coachplus" \
+              "https://plfxbkyxgjeovxlahasg.supabase.co/rest/v1/envois?select=id&fin=is.null&debut=gt.$depuis" | jq -e 'if type == "array" then length else error("réponse inattendue") end') \
+              || { echo "Impossible de vérifier : rien n'est déployé."; exit 1; }
+            [ "$n" = 0 ] && { echo "Aucun agent au travail."; exit 0; }
+            echo "$n candidature(s) en cours, on attend 30 s"; sleep 30
+          done
+          echo "Un agent travaille toujours : relance la mise en ligne plus tard. Rien n'a été déployé."; exit 1
       - name: Déployer (une seule machine)
         run: |
           flyctl deploy --app "$APP" --remote-only --ha=false
