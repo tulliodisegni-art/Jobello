@@ -2,7 +2,7 @@
 // ou envoyée alors que la personne a dit stop. Données inventées.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SANS_ROBOT, arret, avantEnvoi, bloquee, doublon, envoyee, etat, exclue, pasSur, peutNoter, prise } from "../../mon-claude-regles.js";
+import { SANS_ROBOT, arret, avantEnvoi, bloquee, doublon, envoyee, etat, exclue, jugerPage, pasSur, peutNoter, prise } from "../../mon-claude-regles.js";
 import { SANS_ROBOT as EXT } from "../../extension-chrome/page.js";
 
 const J = "2026-12-30", T1 = "2026-12-30T10:00:00.000Z", T2 = "2026-12-30T10:05:00.000Z", T3 = "2026-12-30T11:00:00.000Z";
@@ -42,6 +42,18 @@ const b1 = { ...p, ...bloquee(p, "connexion", J, T3) };
 assert.equal(etat(b1, [b1]), "retour"); assert.equal(etat({ ...b1, envoi: { ...b1.envoi, relanceLe: "2026-12-30T12:00:00.000Z" } }, [b1]), "prete");
 assert.ok(exclue({ fiche: { jamaisContacter: "Acme, Autre" } }, c("a"))); assert.ok(exclue({ fiche: { eviter: "pas Acme A" } }, c("a"))); assert.equal(exclue({ fiche: { jamaisContacter: "aucune", eviter: "nuit" } }, c("a")), false);
 console.log("✓ Envoyée, bloquée, relancée par la personne, entreprise exclue");
+
+// la page ouverte est-elle l'offre choisie ? (Safran, 30/12/2026)
+const O = { poste: "Ingénieur Conception Mécanique H/F", entreprise: "Safran", ville: "Moissy-Cramayel (77)", contrat: "CDI" }, P = { fiche: { contrats: ["CDI"], experience: "3 à 5 ans" } };
+const lu = (plus) => ({ meme: "oui", titre: "Ingénieur conception mécanique F/H", lieu: "Réau (77)", contrat: "CDI", ans: "3", ...plus });
+const juge = (plus, o = {}, p = P) => jugerPage({ ...O, ...o }, lu(plus), p);
+for (const [plus, o] of [[{}], [{ lieu: "" }], [{ lieu: "France" }], [{ lieu: "77550 Moissy-Cramayel" }], [{ lieu: "Moissy Cramayel" }], [{ contrat: "" }], [{ contrat: "Permanent" }], [{ contrat: "Durée indéterminée" }], [{ ans: "5" }], [{ lieu: "Paris 13e" }, { ville: "Paris" }], [{ lieu: "Massy (91)" }, { ville: "Île-de-France" }], [{ lieu: "La Défense" }, { ville: "La Défense (92)" }], [{}, { contrat: "Non précisé" }]]) assert.deepEqual(juge(plus, o), {}, JSON.stringify([plus, o]));
+for (const [plus, o] of [[{ lieu: "Châteaufort (78)" }], [{ lieu: "Châteaufort" }], [{ lieu: "78117 Châteaufort" }], [{ ans: "6" }], [{ contrat: "CDD" }], [{ contrat: "Stage" }], [{ contrat: "CDD de 6 mois" }, { contrat: "Non précisé" }], [{ meme: "non" }], [{ meme: "incertain" }], [{ titre: "Acheteur projets industriels" }]]) assert.ok(juge(plus, o).stop, JSON.stringify([plus, o]));
+for (const plus of [{ meme: "" }, { titre: " " }, { ans: "" }, { ans: "cinq" }]) assert.ok(juge(plus).manque);
+assert.deepEqual(juge({ ans: "12", contrat: "CDD" }, { contrat: "" }, {}), {}, "sans fiche, rien à opposer");
+const b3 = bloquee(p, "offre", J, T3, juge({ lieu: "Châteaufort (78)" }).stop);
+assert.match(b3.envoi.raison, /Châteaufort/); assert.equal(b3.envoi.etat, "pas_parti"); assert.equal(etat({ ...p, ...b3 }, []), "", "une mauvaise offre n'est pas reproposée à Claude");
+console.log("✓ Mauvais lieu, contrat, poste ou expérience : arrêt avant de remplir");
 
 const www = fs.readFileSync(new URL("../../scripts/build_www.mjs", import.meta.url), "utf8");
 for (const f of ["mon-claude.html", "mon-claude.js", "mon-claude-regles.js"]) assert.ok(www.includes(`"${f}"`), f + " hors de l'appli des stores");

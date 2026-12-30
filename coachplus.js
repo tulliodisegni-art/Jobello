@@ -279,6 +279,14 @@
   .cp-ov h2{margin:0;font-size:1rem}
   .cp-card{border:1px solid var(--line,#d5dbe0);border-radius:18px;padding:14px;background:var(--surface,#fff)}
   .cp-card h3{margin:0 0 6px;font-size:1rem}
+  .cp-mails p{margin:0 0 4px;font-size:.875rem;line-height:1.45;color:var(--muted,#5a6172)}.cp-mails p b{color:var(--fg,#141824)}.cp-mails button{width:100%;min-height:44px;margin-top:8px}
+  .cp-mails .cp-mel{color:var(--fg,#141824);font-weight:600;overflow-wrap:anywhere}.cp-mails .cp-pied{margin:8px 0 0;font-size:.8125rem;text-align:center}
+  #cp-guide{display:flex;flex-direction:column;gap:12px}
+  .cp-tete{display:flex;gap:10px;align-items:center;min-height:32px;list-style:none}summary.cp-tete{cursor:pointer;min-height:44px;margin:-8px 0}.cp-tete::-webkit-details-marker{display:none}.cp-tete b{flex:1;min-width:0}
+  summary.cp-tete::after{content:"";flex:none;width:8px;height:8px;margin-right:4px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.6}.cp-pas[open]>summary.cp-tete::after{transform:rotate(-135deg)}
+  .cp-num{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--accent,#0e7a5a);font-style:normal;font-weight:700;font-size:.875rem}.cp-num.fait{background:var(--accent,#0e7a5a);color:#fff}
+  .cp-corps{margin-top:12px;line-height:1.5}.cp-pas p.muted{margin:4px 0 0;font-size:.875rem}
+  .cp-ok{display:inline-grid;place-items:center;width:20px;height:20px;margin-right:8px;border-radius:50%;background:var(--accent,#0e7a5a);color:#fff;font-size:.75rem;font-style:normal;vertical-align:1px}
   .cp-avert{border-left:4px solid #e0a43a;background:rgba(224,164,58,.1);padding:10px 12px;border-radius:12px;font-size:.875rem;line-height:1.45}
   .cp-ov input[type=checkbox]{flex:none;width:20px;height:20px;min-height:0;margin:0;padding:0}
   .cp-plus p{margin:6px 0;line-height:1.45}.cp-prix{font-size:1.75rem;font-weight:800}
@@ -451,7 +459,11 @@
     if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
   }
 
+  /* 30/12/2026 (Tullio : « obligé d'appuyer deux fois ») : le navigateur réécrit un peu le HTML posé, donc comparer avec
+     innerHTML refaisait les boutons à chaque relecture, parfois sous le doigt : l'appui était perdu. On compare la source. */
+  const poser = (el, h) => { if (el.jbSource === h) return; el.innerHTML = h; el.jbSource = h; };
   function panneau() {
+    majMesMails();
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
     let p = document.getElementById("cp-panel");
     const montrer = admin || owner() || (!owner() && etat && (etat.actif || etat.ouvert || betaLibre() || (passFini() && joursFin() >= -14))) || mailsVisibles() || retractable() || demandes().length;
@@ -462,7 +474,7 @@
     let h = "";
     if (etat && etat.actif && !owner()) {
       const reste = etat.reste ?? 0;
-      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}${etatAgent()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}${resteTransfert()}${boiteMail()}${aideAlertes()}</div>`;
+      h = `<div class="cp-card"><h3>Coach+ · ton agent postule pour toi</h3><p style="margin:0">${etat.jusqu_au ? `${etat.palier === "beta" ? "Essai offert" : "Pass"} jusqu'au ${E(dateFr(etat.jusqu_au))}. ` : ""}${etat.utilises || 0} candidature${(etat.utilises || 0) > 1 ? "s" : ""} envoyée${(etat.utilises || 0) > 1 ? "s" : ""}, encore ${reste} possible${reste > 1 ? "s" : ""}.</p>${bientotFini()}${etatAgent()}<div class="row" style="margin-top:8px"><button type="button" class="ghost" data-cpp="offre">${etat.palier === "beta" ? "Mon essai" : "Mon pass"}</button></div>${zone()}</div>`;
     } else if (betaLibre() && !owner()) {
       h = `<div class="cp-card"><h3>Coach+ offert pour essayer</h3><p style="margin:0">Ton agent cherche les offres faites pour toi et envoie jusqu'à ${E(etat.beta.envois)} candidatures en ${E(etat.beta.jours)} jours. C'est offert, pour un nombre de places limité.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Essayer gratuitement</button></div></div>`;
     } else if (passFini() && !owner() && (etat.ouvert || joursFin() >= -14)) {
@@ -472,12 +484,12 @@
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement des postes faits pour toi. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
     h += lienRenoncer();
-    // sans abonnement (et le propriétaire avec proprio_par_appli) : les mails ont leur propre carte
-    if (mailsVisibles() && (owner() || !(etat && etat.actif))) h += `<div class="cp-card"><h3>📩 Tes mails de recruteurs</h3>${resteTransfert()}${boiteMail()}${aideAlertes()}</div>`;
+    h += mailsAccueil(); // seulement tant que ce n'est pas branché ; ensuite tout est dans Réglages › Mes mails
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
     // (aperçu sans achat possible) et ouvrir le tableau des coûts.
     if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : window.jobelloCoachPlusMiroir() ? " Le tableau des coûts est dans l'appli Jobolino." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
-    if (p.innerHTML !== h) p.innerHTML = h;
+    poser(p, h);
+    p.hidden = !h; // mails branchés et rien d'autre à dire : pas de bloc vide
   }
 
   // « Connecter mon Gmail » (22/12/2026, choix de Tullio) : comme pour Tullio, le serveur lit toutes les heures les
@@ -486,27 +498,49 @@
   const SERVEUR = "https://jobolino-agents.fly.dev";
   // même condition que litSesMails côté serveur (gmail.mjs) : sans les réponses des recruteurs, aucune relance ne part
   const litMails = () => lectureOn() && !!(gmail && ((gmail.transfert && gmail.transfert.dernier) || gmail.lecture === true));
-  // ce que je fais des relances, en une phrase (même règle que aRelancer côté serveur)
-  function ditRelances() {
-    const m = ((state.profil && state.profil.recherche) || {}).mode;
-    if (arretAgent()) return ". Ton agent est arrêté : je ne relance personne.";
-    if (m === "douce" || m === "oeil") return ". En veille douce ou « œil », je ne relance personne.";
-    if (!relancesOn()) return ". Les relances automatiques sont coupées.";
-    if (!lectureOn()) return ". La lecture des mails est coupée : je ne relance personne.";
-    return ` et je relance tout seul les recruteurs qui ne répondent pas (après 7 jours, 2 fois au plus)${litMails() ? "" : ", dès que ton transfert marche"}.`;
-  }
   const plafondAtteint = () => (gmail && gmail.transfert && gmail.transfert.plafond === todayISO().slice(0, 7)
-    ? `<div class="cp-avert" style="margin-top:8px">La limite de lecture par Claude est atteinte ce mois-ci : je range les mails que je reconnais sans les analyser, à toi de les lire. Je reprends le 1er du mois prochain.</div>` : "");
-  // Gmail connecté mais rien ne me parvient encore : un bouton (sinon le bloc de la boîte a déjà le sien)
-  const lectureCoupee = () => (lectureOn() ? "" : `<div class="cp-avert" style="margin-top:8px">La lecture des mails est coupée. Tu peux la rallumer dans Réglages, « Mes automatismes ».</div>`);
-  const resteTransfert = () => (!mailsFaits() && gmail && gmail.email && !gmail.erreur ? `<div class="row" style="margin-top:8px"><button type="button" data-cpp="guide-mails">Finir le branchement de mes mails</button></div>` : "");
-  function boiteMail() { const h = boiteMailHtml(); return h && lectureCoupee() + h; }
-  function boiteMailHtml() {
-    if (gmail && gmail.email && !gmail.erreur) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Gmail connecté</b> · ${E(gmail.email)}<br><span class="muted">Je lis les réponses des recruteurs toutes les heures, de 8 h à 20 h, je range chaque mail dans la bonne fiche${ditRelances()}</span>${plafondAtteint()}${transfert()}${caseAuto()}${caseRelances()}<div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="gmail-off">Déconnecter mon Gmail</button></div></div>`;
-    // sans Gmail : sa boîte (iCloud, Outlook…) me fait suivre ses mails ; les réponses partent de son téléphone
-    if (gmail && gmail.adresse && !gmail.email) return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 Ta boîte ${E(NOMS[source()] || "mail")}</b><br><span class="muted">Je lis les réponses des recruteurs que ta boîte me fait suivre, je range chaque mail dans la bonne fiche et je prépare tes réponses. Tu les envoies d'un geste depuis la fiche.</span>${plafondAtteint()}${transfert()}<div class="row" style="margin-top:6px"><button type="button" class="primary" data-cpp="guide-mails">Connecter mon Gmail</button></div></div>`;
-    return `<div class="cp-gmail" style="margin-top:10px;font-size:.875rem;line-height:1.45"><b>📩 ${gmail && gmail.erreur ? "Reconnecte ton Gmail" : "Branche tes mails"}</b><br><span class="muted">${gmail && gmail.erreur ? "Google a retiré l'accès de Jobolino à ton Gmail : reconnecte-le pour que tes réponses validées et tes relances repartent." : "Je lis les réponses des recruteurs (entretiens, refus, demandes), je mets tes fiches à jour et je prépare tes réponses. Gmail, iCloud, Outlook, Orange… toutes les boîtes marchent."}</span>${gmail && gmail.erreur ? `<div class="row" style="margin-top:6px"><button type="button" data-cpp="gmail-on">Reconnecter mon Gmail</button></div>` : `<div class="row" style="margin-top:6px"><button type="button" data-cpp="guide-mails">Brancher mes mails</button></div>`}</div>`;
+    ? `<div class="cp-avert">La limite de lecture par Claude est atteinte ce mois-ci : je range les mails que je reconnais sans les analyser, à toi de les lire. Je reprends le 1er du mois prochain.</div>` : "");
+  const lectureCoupee = () => (lectureOn() ? "" : `<div class="cp-avert">La lecture des mails est coupée. Tu peux la rallumer dans « Mes automatismes ».</div>`);
+
+  /* ---------- « Mes mails » (30/12/2026, Tullio) ----------
+     Sur l'accueil, une petite carte tant qu'il reste quelque chose à brancher. Une fois fait, elle disparaît : tout se
+     règle dans Réglages › Mes mails (jobelloMesMails). Relances et réponses : un seul endroit, « Mes automatismes ». */
+  const DEBRANCHE = "cp-mails-debranche"; // débranché exprès dans les Réglages : l'accueil ne le redemande pas
+  // l'ancien accès en lecture directe (gmail.lecture) lit déjà la boîte : rien de plus à faire
+  const mailsBranches = () => !(gmail && gmail.erreur) && (mailsFaits() || (gmailOk() && gmail.lecture === true));
+  function resteMails() {
+    if (gmail && gmail.erreur) return { t: "Ton Gmail est à reconnecter", d: "Google a coupé l'accès : tes réponses validées et tes relances ne partent plus.", b: "Reconnecter mon Gmail", a: "gmail-on" };
+    if (gmailOk() || (gmail && gmail.adresse)) return { t: "Plus qu'une étape pour tes mails", d: `${gmailOk() ? "Ton Gmail est connecté. " : ""}Il reste à me faire suivre ${source() && source() !== "autre" ? `tes mails ${E(NOMS[source()])}` : "tes mails"} : je pourrai alors lire les réponses des recruteurs.`, b: "Finir le branchement", a: "guide-mails" };
+    return { t: "Branche tes mails", d: "Je lis les réponses des recruteurs, je mets tes fiches à jour et je prépare tes réponses. À faire une seule fois.", b: "Brancher mes mails", a: "guide-mails" };
   }
+  const carteReste = (pied) => { const x = resteMails(); return `<div class="cp-card cp-mails"><h3>📩 ${x.t}</h3><p>${x.d}</p><button type="button" class="primary" data-cpp="${x.a}">${x.b}</button>${pied ? `<p class="cp-pied">${pied}</p>` : ""}</div>`; };
+  function mailsAccueil() {
+    if (!mailsVisibles() || !gmailLu) return ""; // pas encore lu : on ne redemande pas à quelqu'un de déjà branché
+    if (mailsBranches()) { try { localStorage.removeItem(DEBRANCHE); } catch {} return plafondAtteint(); }
+    let expres = false; const rebranche = !!(gmail && (gmail.email || gmail.adresse || gmail.erreur));
+    try { if (rebranche) localStorage.removeItem(DEBRANCHE); expres = !!localStorage.getItem(DEBRANCHE); } catch {}
+    return expres ? "" : carteReste("Ensuite, tout se règle dans Réglages › Mes mails.");
+  }
+  // une ligne pour l'écran des Réglages
+  window.jobelloMailsResume = () => (!gmailLu ? "Brancher ou vérifier la lecture de tes mails" : gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : gmailOk() ? `Gmail connecté · ${gmail.email}` : gmail && gmail.adresse ? `Ta boîte ${NOMS[source()] || "mail"}${transfertOk() ? " est branchée" : " : une étape à finir"}` : "Pas encore branchés");
+  let mesMails = null;
+  function mesMailsHtml() {
+    const t = (gmail && gmail.transfert) || {}, auto = lignesAuto(), dit = (k, nom) => { const x = auto.find((y) => y.k === k); return `<p>${nom} : <b>${x.on ? "allumées" : "éteintes"}</b>${x.on && x.n ? `<br>${E(x.n)}` : ""}</p>`; };
+    const recu = t.dernier ? `Dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. ` : "";
+    return `${mailsBranches() ? "" : carteReste("")}${plafondAtteint()}${lectureCoupee()}
+      ${gmailOk() ? `<div class="cp-card cp-mails"><h3><i class="cp-ok" aria-hidden="true">✓</i>Gmail connecté</h3><p class="cp-mel">${E(gmail.email)}</p><p>Tes réponses validées et tes relances partent de cette adresse.</p><button type="button" class="ghost" data-cpp="gmail-off">Déconnecter mon Gmail</button></div>` : ""}
+      ${mailsBranches() ? `<div class="cp-card cp-mails"><h3><i class="cp-ok" aria-hidden="true">✓</i>Réponses des recruteurs</h3><p>${recu}Je lis tes mails toutes les heures, de 8 h à 20 h. Claude (Anthropic) repère ceux des recruteurs, je ne garde que ceux-là.</p><button type="button" class="ghost" data-cpp="guide-mails">${gmailOk() ? "Changer de boîte mail" : "Changer de boîte ou ajouter un Gmail"}</button></div>` : ""}
+      ${gmail && (gmail.email || gmail.adresse) ? `<div class="cp-card cp-mails"><h3>Relances et réponses</h3>${dit("relances", "Relances automatiques")}${dit("reponses", "Réponses automatiques")}<button type="button" class="ghost" data-cpp="automatismes">Modifier</button></div>` : ""}
+      ${aideAlertes()}`;
+  }
+  function majMesMails() { const z = mesMails && document.body.contains(mesMails.ov) && mesMails.$("#cp-mesmails"); if (z) poser(z, mesMailsHtml()); }
+  window.jobelloMesMails = async () => {
+    if (!gmailLu) await lire().catch(() => {});
+    if (!mailsVisibles()) return toast("Pas de réseau, réessaie");
+    if (!(gmail && (gmail.email || gmail.adresse || gmail.erreur))) return guide(false); // rien de branché : droit au guide
+    mesMails = feuille(`<h2 style="font-size:1.375rem">Mes mails</h2><div id="cp-mesmails" class="cp-autos"></div>`);
+    majMesMails();
+  };
   // Transfert (22/12/2026, choix de Tullio « sans audit Google ») : Jobolino n'a que le droit d'ENVOYER depuis Gmail ;
   // pour lire les réponses des recruteurs, la boîte de la personne (Gmail ou autre) transfère ses mails vers SON adresse
   // Jobolino (gmail.adresse), une fois. Sans Gmail : POST /gmail/adresse crée l'adresse (gmail.email reste vide).
@@ -516,18 +550,7 @@
   // la boîte d'où partent les mails : ce que la personne a choisi, sinon Gmail s'il est branché, sinon d'après l'e-mail du profil
   const source = () => (gmail && gmail.transfert && gmail.transfert.source) || (gmail && gmail.email ? "gmail" : "") || choixBoite || domaineSource();
   let choixBoite = (() => { try { return localStorage.getItem("cp-boite") || ""; } catch { return ""; } })();
-  function transfert() {
-    if (!gmail || !gmail.adresse) return "";
-    const t = gmail.transfert || {}, A = E(gmail.adresse), nom = NOMS[source()] || "Ta boîte mail";
-    if (t.dernier) return `<div class="cp-transfert" style="margin-top:8px">📬 <b>Transfert actif</b> · dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. <span class="muted">Claude (Anthropic) lit les mails transférés pour repérer ceux des recruteurs. Je ne garde que ceux-là.</span></div>`;
-    return `<details class="cp-transfert" style="margin-top:8px" ${gmail.lecture === false ? "open" : ""}><summary><b>📬 Fais-moi suivre tes mails ${gmail.lecture === false ? "(à faire une fois)" : "(bientôt nécessaire)"}</b></summary>
-      <p class="muted" style="margin:6px 0">Pour lire les réponses des recruteurs, ${E(nom === "mail" ? "ta boîte" : nom)} doit m'en transférer une copie. Ça se règle une seule fois. Claude (Anthropic) lit ces mails pour repérer ceux des recruteurs : je ne garde que ceux-là.</p>
-      <p style="margin:6px 0">Ton adresse Jobolino : <b class="mono">${A}</b> <button type="button" class="small ghost" data-cpp="copier-adresse">Copier</button></p>
-      ${/^https:\/\/(mail-settings|mail)\.google\.com\//.test(t.lien || "") ? `<p style="margin:6px 0"><b>Dernière étape :</b> Google attend ta confirmation. <a href="${E(t.lien)}" target="_blank" rel="noopener">Confirmer le transfert chez Google</a></p>` : ""}
-      <p style="margin:6px 0 2px">Ta messagerie :</p><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${["gmail", "icloud", "outlook", "yahoo", "orange", "sfr", "free", "laposte", "autre"].map((k) => `<button type="button" class="small${k === source() ? "" : " ghost"}" data-cpp="boite" data-boite="${k}" aria-pressed="${k === source()}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>
-      ${etapes()}</details>`;
-  }
-  // les gestes du transfert, boîte par boîte (servent dans le panneau et dans le guide « Branche tes mails »)
+  // les gestes du transfert, boîte par boîte (guide « Branche tes mails » et « Mes automatismes »)
   function etapes(src = source(), g = gmail) {
     const t = (g && g.transfert) || {}, li = (l) => `<ol style="margin:4px 0 0;padding-left:20px;line-height:1.5">${l.map((x) => `<li>${x}</li>`).join("")}</ol>`;
     const lien = (u, txt) => `<a href="${E(u)}" target="_blank" rel="noopener">${txt}</a>`;
@@ -550,7 +573,7 @@
   const gmailOk = () => !!(gmail && gmail.email && !gmail.erreur);
   const transfertOk = () => !!(gmail && gmail.transfert && gmail.transfert.dernier);
   const mailsFaits = () => transfertOk() && (gmailOk() || source() !== "gmail");
-  let guideOuvert = null;
+  let guideOuvert = null, pasChoisi = null; // étape dépliée au doigt ("" : tout replié), sinon la première à faire
   async function adresseSansGmail(src) {
     try {
       const r = await fetch(SERVEUR + "/gmail/adresse?source=" + encodeURIComponent(src), { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
@@ -568,44 +591,47 @@
   }
   // sans abonnement, aucun accord n'a encore été donné : on le demande avant de brancher quoi que ce soit
   const accordMails = () => !!(etat && etat.actif) || !!(state.profil && state.profil.accordIA && state.profil.accordIA.ok === true);
-  function guideHtml() {
+  const guideHtml = () => (typeof insecables === "function" ? insecables(guideTexte()) : guideTexte()); // « … » jamais coupé en bout de ligne
+  function guideTexte() {
     if (!accordMails()) return `<h2 style="font-size:1.375rem">📩 Branche tes mails</h2>
       <div class="cp-card" style="font-size:.875rem"><p style="margin:0">Jobolino reçoit les mails que tu lui fais suivre et les envoie à <b>Claude (Anthropic)</b> pour repérer ceux des recruteurs, mettre tes candidatures à jour et préparer tes réponses. Les autres ne sont pas gardés. Si tu connectes ton Gmail, tes relances partent toutes seules (tu peux les couper). <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-mails-ia" style="margin-top:3px"> J'accepte que Jobolino envoie ces mails à Claude (Anthropic).</label>
       <button type="button" class="primary" data-cpg="accord">Continuer</button>`;
+    /* 30/12/2026 (Tullio s'est perdu entre « faire suivre » et « envoyer pour moi ») : deux choses nommées par ce qu'elles
+       font, RECEVOIR et ENVOYER, et une seule dépliée à la fois (la première pas encore faite, ou celle qu'il touche). */
     const src = source(), g1 = gmailOk(), g2 = transfertOk(), t = (gmail && gmail.transfert) || {};
-    const coche = (ok, n) => `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;flex:none;font-weight:700;${ok ? "background:var(--ok,#1f8a5b);color:#fff" : "border:2px solid currentColor;opacity:.6"}">${ok ? "✓" : n}</span>`;
-    const carte = (ok, n, corps, terne) => `<div class="cp-card" style="display:flex;gap:10px;${terne ? "opacity:.55" : ""}"><div>${coche(ok, n)}</div><div style="flex:1;min-width:0">${corps}</div></div>`;
-    const choix = `<div class="cp-card"><b>Où arrivent tes mails ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "laposte", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div>${src && src !== "gmail" ? `<p class="muted" style="margin:6px 0 0;font-size:.875rem">Pas besoin de Gmail : ta boîte me fait suivre tes mails directement.</p>` : ""}</div>`;
-    const connecter = (facultatif) => `
+    const boite = NOMS[src] && src !== "autre" ? NOMS[src] : "";
+    const choix = `<div class="cp-card"><b>Où arrivent les réponses des recruteurs ?</b><div class="chips" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${["gmail", "icloud", "outlook", "orange", "sfr", "free", "yahoo", "laposte", "autre"].map((k) => `<button type="button" class="small${k === src ? "" : " ghost"}" data-cpg-boite="${k}" aria-pressed="${k === src}">${E(k === "autre" ? "Autre" : NOMS[k])}</button>`).join("")}</div></div>`;
+    const pas = {
+      envoyer: { ok: g1, t: src === "gmail" ? "Envoyer tes mails" : "Envoyer tes mails (facultatif)",
+        fait: `Tes réponses validées partent de ${E((gmail && gmail.email) || "")}${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que je reçois tes mails"}.${src === "gmail" ? "" : " Pense à me faire suivre aussi les mails de ce Gmail (mêmes gestes, dans Gmail)."}`,
+        h: `<p style="margin:0">${src === "gmail" ? "Tes réponses et tes relances partiront de ton adresse, comme si tu les écrivais toi-même." : `Avec un Gmail, tes réponses validées et tes relances partent toutes seules. Sans, elles t'attendent sur chaque fiche et tu les envoies d'un geste.${boite ? ` ${E(boite)} ne me laisse pas envoyer à ta place.` : ""}`}</p>
         <ol style="margin:6px 0 0;padding-left:20px;line-height:1.5">
-          ${facultatif ? `<li>Pas encore de Gmail ? ${`<a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a>`} (2 minutes, choisis « Pour mon usage personnel »).</li>` : ""}
+          ${src === "gmail" ? "" : `<li>Pas encore de Gmail ? <a href="https://accounts.google.com/signup" target="_blank" rel="noopener">Crée-le gratuitement</a> (2 minutes, choisis « Pour mon usage personnel »).</li>`}
           <li>Touche « Connecter mon Gmail » et choisis ton compte.</li>
-          <li>Lis les accès que Google affiche. Si un avertissement apparaît, c'est à toi de décider de continuer : sans Gmail connecté, tes réponses restent prêtes sur chaque fiche et tu les envoies toi-même.</li>
-          <li>Coche bien la case « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
+          <li>Lis les accès que Google affiche. Si un avertissement apparaît, c'est à toi de décider de continuer.</li>
+          <li>Coche « Envoyer des e-mails en votre nom », puis « Continuer ».</li>
         </ol>
-        <div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="gmail-on">Connecter mon Gmail</button></div>`;
-    const suivre = (n, terne) => carte(g2, n, `<b>Me faire suivre tes mails</b>
-        ${g2 ? `<p class="muted" style="margin:4px 0 0">C'est fait : je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.</p>`
-        : terne ? `<p class="muted" style="margin:4px 0 0">Après l'étape 1 : Gmail me transférera une copie de tes mails pour que je lise les réponses des recruteurs.</p>`
-        : `<p style="margin:4px 0 0">${E(NOMS[src] && src !== "autre" ? NOMS[src] : "Ta boîte")} me transfère une copie de tes mails : Claude (Anthropic) les lit pour repérer les réponses des recruteurs (entretiens, refus, demandes), et je range chacune dans la bonne fiche. Les autres mails ne sont pas gardés. À faire une seule fois.</p>
-        ${gmail && gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${etapes(src)}` : `<p class="muted">Ton adresse Jobolino arrive dans un instant…</p>`}
-        <p class="muted" style="margin:8px 0 0;font-size:.875rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule dès que je recevrai ton premier mail transféré."}</p>
-        <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>`}`, terne);
-    let etapesHtml = "";
-    if (!src) etapesHtml = "";
-    else if (src === "gmail") etapesHtml = carte(g1, 1, `<b>Connecter mon Gmail</b>${g1 ? ` · <span class="muted">${E(gmail.email)}</span>` : ""}
-        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées partiront de ton Gmail${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que ton transfert marche"}.</p>` : `<p style="margin:4px 0 0">Tes réponses aux recruteurs et tes relances partiront de ton adresse, comme si tu les écrivais toi-même.</p>${connecter(false)}`}`) + suivre(2, !g1);
-    else etapesHtml = suivre(1, false) + carte(g1, 2, `<b>Envoyer pour moi <span class="muted" style="font-weight:400">(facultatif)</span></b>
-        ${g1 ? `<p class="muted" style="margin:4px 0 0">C'est fait : tes réponses validées partent de ${E(gmail.email)}${litMails() ? ", tes relances aussi" : ", tes relances aussi dès que ton transfert marche"}. Pense à faire suivre aussi les mails de ce Gmail à ton adresse Jobolino (mêmes gestes, dans Gmail).</p>`
-        : `<p style="margin:4px 0 0">Sans rien de plus, tes réponses t'attendent sur chaque fiche et tu les envoies d'un geste depuis ton téléphone. Pour que je les envoie moi-même et que tes relances partent toutes seules, il faut un Gmail : ${E(NOMS[src] && src !== "autre" ? NOMS[src] : "ta boîte")} ne me laisse pas envoyer à ta place.</p>${connecter(true)}`}`);
+        <div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="gmail-on">Connecter mon Gmail</button></div>` },
+      recevoir: { ok: g2, t: "Recevoir les réponses des recruteurs",
+        fait: "Je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.",
+        h: `<p style="margin:0">${E(boite || "Ta boîte")} me fait suivre une copie de tes mails. Claude (Anthropic) repère ceux des recruteurs, les autres ne sont pas gardés.</p>
+        ${gmail && gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${/^https:\/\/(mail-settings|mail)\.google\.com\//.test(t.lien || "") ? `<p style="margin:8px 0"><b>Google attend ta confirmation :</b> <a href="${E(t.lien)}" target="_blank" rel="noopener">confirmer le transfert chez Google</a></p>` : ""}${etapes(src)}
+        <p class="muted" style="margin:8px 0 0;font-size:.875rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule au premier mail reçu."}</p>
+        <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>` : `<p class="muted" style="margin:8px 0 0">${src === "gmail" && !g1 ? "D'abord l'étape 1 : ton adresse Jobolino s'affichera ici." : "Ton adresse Jobolino arrive dans un instant…"}</p>`}` },
+    };
+    const ordre = !src ? [] : src === "gmail" ? ["envoyer", "recevoir"] : ["recevoir", "envoyer"];
+    const ouvert = pasChoisi !== null && !(pas[pasChoisi] && pas[pasChoisi].ok) ? pasChoisi : ordre.find((k) => !pas[k].ok);
+    const etapesHtml = ordre.map((k, i) => { const x = pas[k], tete = `<i class="cp-num${x.ok ? " fait" : ""}" aria-hidden="true">${x.ok ? "✓" : i + 1}</i><b>${x.t}</b>`;
+      return x.ok ? `<div class="cp-card cp-pas"><div class="cp-tete">${tete}</div><p class="muted">${x.fait}</p></div>`
+        : `<details class="cp-card cp-pas" data-pas="${k}"${k === ouvert ? " open" : ""}><summary class="cp-tete">${tete}</summary><div class="cp-corps">${x.h}</div></details>`; }).join("");
     const fini = mailsFaits();
     return `<h2 style="font-size:1.375rem">📩 Branche tes mails</h2>
-      <p style="margin:0">Pour que ton agent suive tout comme un vrai assistant : il lit les réponses des recruteurs, met tes candidatures à jour, te prévient d'un entretien et prépare tes réponses. Cinq minutes, une seule fois.</p>
+      <p style="margin:0">Deux réglages séparés : <b>recevoir</b> les réponses des recruteurs, et <b>envoyer</b> tes mails. Chacun se fait une seule fois.</p>
       ${choix}${etapesHtml}
-      ${fini ? `<div class="cp-card cp-plus"><b>Tout est branché ✓</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche ${g1 ? "et ne partent qu'après ton « Valider et envoyer » (sauf si tu coches « Répondre tout seul aux recruteurs »)" : "et tu les envoies d'un geste"}.</p></div>` : `<p class="muted" style="font-size:.875rem;margin:0">Tu peux le finir plus tard : le guide est aussi sur l'accueil.</p>`}
+      ${fini ? `<div class="cp-card cp-plus"><b>${g1 ? "Tout est branché ✓" : "Tes mails sont branchés ✓"}</b><p style="margin:4px 0 0">Je lis tes mails toutes les heures, de 8 h à 20 h. Tes réponses t'attendent sur chaque fiche ${g1 ? "et ne partent qu'après ton « Valider et envoyer » (sauf si tu allumes « Réponses automatiques »)" : "et tu les envoies d'un geste"}. Pour changer quelque chose : Réglages › Mes mails.</p></div>` : `<p class="muted" style="font-size:.875rem;margin:0">Tu peux le finir plus tard, depuis l'accueil.</p>`}
       ${etat && etat.actif ? window.jobelloCarteChrome() : ""}
-      <p class="muted" style="font-size:.8125rem;margin:0">Tu peux tout débrancher quand tu veux depuis l'accueil. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
+      <p class="muted" style="font-size:.8125rem;margin:0">Tu peux tout débrancher quand tu veux dans Réglages › Mes mails. Détails dans la <a href="confidentialite.html" target="_blank" rel="noopener">politique de confidentialité</a>.</p>`;
   }
   function guide(auto) {
     if (!etat || !mailsVisibles()) return;
@@ -613,9 +639,11 @@
     if (auto) { const k = "cp-guide-mails", j = todayISO(); try { if (mailsFaits() || localStorage.getItem(k)) return; localStorage.setItem(k, j); } catch {} }
     if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
     document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
-    guideOuvert = feuille(`<button type="button" class="ghost" data-cpx="fermer" style="align-self:flex-end">Plus tard</button><div id="cp-guide">${guideHtml()}</div>`);
+    pasChoisi = null;
+    guideOuvert = feuille(`<button type="button" class="ghost" data-cpx="fermer" style="align-self:flex-end">Plus tard</button><div id="cp-guide"></div>${aideAlertes()}`); majGuide();
     guideOuvert.ov.addEventListener("click", async (e) => {
-      const bx = e.target.closest("[data-cpg-boite]"); if (bx) { e.preventDefault(); return choisirBoite(bx.dataset.cpgBoite); }
+      const bx = e.target.closest("[data-cpg-boite]"); if (bx) { e.preventDefault(); pasChoisi = null; return choisirBoite(bx.dataset.cpgBoite); }
+      const so = e.target.closest("[data-pas] > summary"); if (so) { e.preventDefault(); const d = so.parentNode; pasChoisi = d.open ? "" : d.dataset.pas; return majGuide(); }
       if (e.target.closest("[data-cpg=accord]")) {
         e.preventDefault();
         if (!guideOuvert.ov.querySelector("#cp-mails-ia").checked) return toast("Coche la case pour continuer");
@@ -631,21 +659,15 @@
     // boîte déjà connue (profil) mais pas encore d'adresse : on la crée tout de suite
     const s = source(); if (accordMails() && s && s !== "gmail" && !(gmail && gmail.adresse)) adresseSansGmail(s);
   }
-  function majGuide() { const el = guideOuvert && document.body.contains(guideOuvert.ov) && guideOuvert.ov.querySelector("#cp-guide"); if (el) el.innerHTML = guideHtml(); }
+  function majGuide() { const el = guideOuvert && document.body.contains(guideOuvert.ov) && guideOuvert.ov.querySelector("#cp-guide"); if (el) poser(el, guideHtml()); }
   window.jobelloGuideMails = () => guide(false);
 
-  // Case « Répondre tout seul aux recruteurs » (22/12/2026, Tullio) : décochée par défaut. Cochée, la réponse préparée
+  // « Réponses automatiques » (22/12/2026, Tullio) : éteint par défaut, dans « Mes automatismes ». Allumé, la réponse préparée
   // (accepter l'entretien proposé, ou proposer d'autres moments si tu as déjà un entretien ce jour-là) part sans attendre
   // ton « Valider et envoyer ». Jamais pour une proposition d'embauche. Réglage : profil.coachplus.reponsesAuto.
   const repAutoOn = () => !!(state && state.profil && state.profil.coachplus && state.profil.coachplus.reponsesAuto);
-  function caseAuto() {
-    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-auto="1" ${repAutoOn() ? "checked" : ""} style="margin-top:3px"><span><b>Répondre tout seul aux recruteurs</b><br><span class="muted" style="font-size:.875rem">${repAutoOn() ? "Activé : quand le mail vient de la société de ta candidature, j'accepte l'entretien proposé (ou je propose d'autres moments si tu as déjà un entretien ce jour-là), avec une réponse type, sans attendre ta validation. Tous les autres mails attendent ta validation." : "Désactivé : chaque réponse t'attend sur la fiche, elle ne part qu'après ton « Valider et envoyer »."}</span></span></label>`;
-  }
-  // « Relancer tout seul » (25/12/2026) : allumé par défaut. Réglage : profil.coachplus.relancesAuto.
+  // « Relances automatiques » (25/12/2026) : allumé par défaut. Réglage : profil.coachplus.relancesAuto.
   const relancesOn = () => !(state && state.profil && state.profil.coachplus && state.profil.coachplus.relancesAuto === false);
-  function caseRelances() {
-    return `<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;cursor:pointer"><input type="checkbox" data-cpp-rel="1" ${relancesOn() ? "checked" : ""} style="margin-top:3px"><span><b>Relancer tout seul</b><br><span class="muted" style="font-size:.875rem">${relancesOn() ? (litMails() ? "Activé" : "Activé, mais rien ne part tant que ton transfert ne marche pas. Ensuite") + " : après 7 jours sans réponse, depuis ton Gmail, 2 relances au plus par candidature et 20 par jour." : "Désactivé : aucune relance ne part toute seule."}</span></span></label>`;
-  }
   async function basculerRelances(on) {
     const cp = { ...((state.profil && state.profil.coachplus) || {}), relancesAuto: !!on };
     if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cp }, on ? "Je relancerai tout seul" : "Plus de relance automatique"))) state.profil.coachplus = cp;
@@ -816,7 +838,6 @@
     if (typeof saveProfil === "function" && (await saveProfil({ coachplus: cp }, on ? "Je répondrai tout seul aux recruteurs" : "Je te laisse valider chaque réponse"))) state.profil.coachplus = cp;
     panneau();
   }
-  document.addEventListener("change", (e) => { const d = e.target && e.target.dataset; if (!d) return; if (d.cppAuto) basculerAuto(e.target.checked); if (d.cppRel) basculerRelances(e.target.checked); });
   // Prépa d'entretien, 5 questions, « Qui sont-ils ? » : le serveur traite demandes/ia (voir agents-serveur/src/ia.mjs)
   // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
   window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
@@ -836,6 +857,32 @@
     try { return window.jobelloTelephone && window.jobelloTelephone.lireAnnonce ? await window.jobelloTelephone.lireAnnonce(url, signal) : null; } catch { return null; }
   };
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
+  /* 30/12/2026 (Tullio s'est retrouvé sur une page de Safari, « Continuer ici ») : même fenêtre que « Continuer avec Google »
+     (sync.js). Google finit sur gmail-ok.html, qui renvoie vers jobolino://connexion?gmail=ok : la fenêtre se ferme et on est
+     de retour dans l'appli, à l'étape suivante. */
+  const RETOUR_GMAIL = "jobolino://connexion?gmail=";
+  const DIT_GMAIL = { annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher la case « Envoyer des e-mails » : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." };
+  const RATE_GMAIL = "La connexion à Gmail n'a pas marché, réessaie.";
+  async function gmailNatif(url) {
+    const P = window.Capacitor.Plugins || {}; let retour = "";
+    try {
+      if (window.Capacitor.getPlatform() === "ios") retour = (await P.ConnexionWeb.ouvrir({ url, schema: "jobolino" })).url;
+      else retour = await new Promise((ok, ko) => {
+        const fini = []; let rendu = false;
+        const stop = (f, v) => { if (rendu) return; rendu = true; fini.forEach((h) => { try { h.remove(); } catch {} }); f(v); };
+        const garder = (h) => (rendu ? h.remove() : fini.push(h));
+        Promise.resolve(P.App.addListener("appUrlOpen", (e) => { if (e && e.url && e.url.startsWith(RETOUR_GMAIL)) stop(ok, e.url); })).then(garder);
+        Promise.resolve(P.Browser.addListener("browserFinished", () => setTimeout(() => stop(ok, ""), 1500))).then(garder);
+        P.Browser.open({ url }).catch((e) => stop(ko, e));
+      });
+    } catch (e) {
+      if (!e || e.code !== "ANNULE") { window.open(url, "_blank"); return toast("Termine dans ton navigateur, puis reviens ici"); }
+    }
+    const r = (String(retour).match(/[?&]gmail=(\w+)/) || [])[1] || "";
+    gmailLu = false; await lire(); // fenêtre refermée à la main : la connexion a pu aboutir quand même
+    if (r === "ok" || (!r && gmailOk())) return toast("Gmail connecté ✓" + (mailsBranches() ? "" : " Reste à recevoir les réponses des recruteurs."));
+    toast(r ? DIT_GMAIL[r] || RATE_GMAIL : DIT_GMAIL.annule);
+  }
   let gmailEnCours = false; // double appui : un seul onglet Google
   async function gmailOn() {
     if (gmailEnCours || window.jbTropTot?.("gmail", 2000)) return;
@@ -844,8 +891,8 @@
       const r = await fetch(SERVEUR + "/gmail/lien", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.url) return toast("La connexion à Gmail n'est pas prête, réessaie dans un instant");
-      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { window.open(j.url, "_blank"); toast("Termine dans ton navigateur, puis reviens ici"); }
-      else location.href = j.url;
+      if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) await gmailNatif(j.url);
+      else { try { localStorage.setItem("gmail.site", String(Date.now())); } catch {} location.href = j.url; } // gmail-ok.html : revenir ici, pas dans l'appli
     } catch { toast("Pas de réseau, réessaie"); }
     finally { gmailEnCours = false; }
   }
@@ -859,15 +906,19 @@
       return j.revoque !== false;
     } catch { return false; }
   };
-  async function gmailOff() {
+  async function gmailOff(b) {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
-    if (!(await window.jbGmailOublier())) { toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
+    // on montre tout de suite que l'appui est pris, et un premier échec (serveur qui se réveille) est réessayé tout seul
+    const dit = b && b.textContent; if (b) { b.disabled = true; b.textContent = "Déconnexion…"; }
+    const fait = (await window.jbGmailOublier()) || (await new Promise((ok) => setTimeout(ok, 1500)), await window.jbGmailOublier());
+    if (!fait) { if (b) { b.disabled = false; b.textContent = dit; } toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
+    try { localStorage.setItem(DEBRANCHE, "1"); } catch {}
     gmail = {}; gmailLu = true; panneau(); annoncerGmail(); toast("Gmail déconnecté");
   }
   (function retourGmail() {
     const m = location.search.match(/[?&]gmail=(\w+)/); if (!m) return;
     lire.retour = "gmail=" + m[1]; // le guide « Branche tes mails » se rouvre au retour de Google
-    const t = { ok: "Gmail connecté ✓ Étape 2 : fais-moi suivre tes mails.", annule: "Connexion à Gmail annulée.", incomplet: "Il faut cocher la case « Envoyer des e-mails » : réessaie « Connecter mon Gmail ».", expire: "Le lien a expiré : réessaie « Connecter mon Gmail »." }[m[1]] || "La connexion à Gmail n'a pas marché, réessaie.";
+    const t = m[1] === "ok" ? "Gmail connecté ✓" : DIT_GMAIL[m[1]] || RATE_GMAIL;
     try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&]gmail=\w+/, "").replace(/^&/, "?") + location.hash); } catch {}
     setTimeout(() => toast(t), 1500);
   })();
@@ -1224,11 +1275,11 @@
     if (b.dataset.cpp === "apercu-pass" && owner()) apercu("pass");
     if (b.dataset.cpp === "renoncer") renoncer();
     if (b.dataset.cpp === "accuses") accuses();
-    if (b.dataset.cpp === "gmail-on") gmailOn();
-    if (b.dataset.cpp === "boite" && b.dataset.boite) { choisirBoite(b.dataset.boite); return; }
+    if (b.dataset.cpp === "gmail-on") { b.disabled = true; gmailOn().finally(() => { b.disabled = false; }); }
     if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
-    if (b.dataset.cpp === "gmail-off") gmailOff();
+    if (b.dataset.cpp === "gmail-off") gmailOff(b);
     if (b.dataset.cpp === "guide-mails") guide(false);
+    if (b.dataset.cpp === "automatismes") { if (mesMails) mesMails.fermer(); window.jobelloAutomatismes(); }
   }, true);
   window.jobelloCoachPlusOffre = offre;
   window.jobelloCoachPlusCouts = couts;
