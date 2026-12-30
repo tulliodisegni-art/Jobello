@@ -6261,12 +6261,15 @@ const repAuto = (R) => !!(R && !R.envoye && R.valide && R.a && !isRelay(R.a));
    Pour les autres, on ne propose pas « envoie pour moi » ni « depuis ton Gmail » : rien ne partirait. */
 const proprio = () => !!(window.jobelloIsOwner && window.jobelloIsOwner());
 const envoiAuto = () => proprio() || !!(window.jobelloCoachPlus && window.jobelloCoachPlus());
-const gmailOk = () => proprio() || !!(window.jobelloGmailOk && window.jobelloGmailOk()); // abonnés ou non (25/12/2026)
+/* 27/12/2026 : ses tâches Claude envoyaient depuis son Gmail ; depuis la bascule (proprio_par_appli), c'est le serveur, qui a besoin
+   d'un Gmail connecté dans l'appli comme pour tout le monde. Sinon il validerait un mail qui ne partirait jamais. */
+const proprioClaude = () => proprio() && !(window.jobelloProprioParAppli && window.jobelloProprioParAppli());
+const gmailOk = () => proprioClaude() || !!(window.jobelloGmailOk && window.jobelloGmailOk()); // abonnés ou non (25/12/2026)
 /* 17/12/2026, RÈGLE FERME de Tullio : seules les RELANCES partent toutes seules. Remerciements, candidatures par e-mail et réponses
    aux prestataires (dossier de compétences) attendent son « Valider et envoyer » sur la fiche ; la tâche « Envois auto » n'envoie que ce qu'il a validé. */
 /* 26/12/2026 : « oui », « non » (lu : aucun Gmail joignable) ou « inconnu » (pas encore lu / lecture en échec : on affiche
    le parcours Gmail, sans rien proposer de plus). Envoyer à la main un mail validé = risque qu'il parte deux fois. */
-const gmailEtat = () => proprio() ? "oui" : window.jobelloGmailEtat ? window.jobelloGmailEtat() : "inconnu";
+const gmailEtat = () => proprioClaude() ? "oui" : window.jobelloGmailEtat ? window.jobelloGmailEtat() : "inconnu";
 const gmailSans = () => gmailEtat() === "non";
 const merciAValider = (c) => !!(c && c.mailAuto && (c.mailAuto.statut === "a_valider" || (c.mailAuto.statut === "a_envoyer" && !c.mailAuto.valide)) && !(c.mailAuto.appelLe && c.dateEntretien && c.mailAuto.appelLe < c.dateEntretien));
 const mcAValider = (c) => !!(c && c.mailCandidature && c.mailCandidature.statut === "a_valider");
