@@ -38,8 +38,9 @@ a{color:#0e7a5a}
   if (!r) return;
   document.getElementById("lien").href = "index.html?gmail=" + r;
   if (!/iPhone|iPad|Android/.test(navigator.userAgent) && !(/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) return;
-  // au téléphone : « Continuer ici » ouvrirait le site, qui a un autre compte et ne peut pas relier Gmail
-  // (le serveur refuse son jeton) : on vient donc toujours de l'appli, on la rouvre.
+  // demande partie de ce navigateur (coachplus.js, gmailOn) : on y reste. Sinon elle vient de l'appli : on la rouvre,
+  // « Continuer ici » ouvrirait le site, qui a un autre compte.
+  try { var s = +localStorage.getItem("gmail.site") || 0; localStorage.removeItem("gmail.site"); if (Date.now() - s < 36e5) return; } catch (e) {}
   var a = document.getElementById("appli"); a.href = "jobolino://connexion?gmail=" + r; a.hidden = false;
   document.getElementById("ici").textContent = "Rien ne s'ouvre ? Ferme cette page et rouvre Jobolino.";
   if (r === "ok") document.getElementById("texte").textContent = "C'est fait, tu peux revenir dans Jobolino.";

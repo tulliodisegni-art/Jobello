@@ -461,6 +461,9 @@
     if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
   }
 
+  /* 30/12/2026 (Tullio : « obligé d'appuyer deux fois ») : le navigateur réécrit un peu le HTML posé, donc comparer avec
+     innerHTML refaisait les boutons à chaque relecture, parfois sous le doigt : l'appui était perdu. On compare la source. */
+  const poser = (el, h) => { if (el.jbSource === h) return; el.innerHTML = h; el.jbSource = h; };
   function panneau() {
     majMesMails();
     const ref = document.getElementById("ag-panel") || document.getElementById("prep-panel");
@@ -487,7 +490,7 @@
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
     // (aperçu sans achat possible) et ouvrir le tableau des coûts.
     if (owner()) h += `<div class="cp-card"><h3>Coach+ (vue propriétaire)</h3><p class="muted" style="margin:0">${etat && etat.ouvert ? "La vente est ouverte." : "La vente est fermée : les clients ne voient pas encore l'offre."}${admin ? "" : !(supa() && supa().user) ? " Connecte-toi avec ton compte pour ouvrir le tableau des coûts." : window.jobelloCoachPlusMiroir() ? " Le tableau des coûts est dans l'appli Jobolino." : adminErr ? ` Le tableau des coûts ne répond pas (${E(adminErr.slice(0, 90))}).` : " Le tableau des coûts se charge…"}</p>${moiHtml()}<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button type="button" data-cpp="apercu">Voir l'offre comme un client</button>${admin ? `<button type="button" class="ghost" data-cpp="couts">Tableau des coûts</button>` : ""}</div></div>`;
-    if (p.innerHTML !== h) p.innerHTML = h;
+    poser(p, h);
     p.hidden = !h; // mails branchés et rien d'autre à dire : pas de bloc vide
   }
 
@@ -532,7 +535,7 @@
       ${gmail && (gmail.email || gmail.adresse) ? `<div class="cp-card cp-mails"><h3>Relances et réponses</h3>${dit("relances", "Relances automatiques")}${dit("reponses", "Réponses automatiques")}<button type="button" class="ghost" data-cpp="automatismes">Modifier</button></div>` : ""}
       ${aideAlertes()}`;
   }
-  function majMesMails() { const z = mesMails && document.body.contains(mesMails.ov) && mesMails.$("#cp-mesmails"); if (z) { const h = mesMailsHtml(); if (z.dataset.h !== h) { z.innerHTML = h; z.dataset.h = h; } } }
+  function majMesMails() { const z = mesMails && document.body.contains(mesMails.ov) && mesMails.$("#cp-mesmails"); if (z) poser(z, mesMailsHtml()); }
   window.jobelloMesMails = async () => {
     if (!gmailLu) await lire().catch(() => {});
     if (!mailsVisibles()) return toast("Pas de réseau, réessaie");
@@ -639,7 +642,7 @@
     if (guideOuvert && document.body.contains(guideOuvert.ov)) return majGuide();
     document.querySelectorAll(".cp-ov").forEach((o) => o.remove());
     pasChoisi = null;
-    guideOuvert = feuille(`<button type="button" class="ghost" data-cpx="fermer" style="align-self:flex-end">Plus tard</button><div id="cp-guide">${guideHtml()}</div>${aideAlertes()}`);
+    guideOuvert = feuille(`<button type="button" class="ghost" data-cpx="fermer" style="align-self:flex-end">Plus tard</button><div id="cp-guide"></div>${aideAlertes()}`); majGuide();
     guideOuvert.ov.addEventListener("click", async (e) => {
       const bx = e.target.closest("[data-cpg-boite]"); if (bx) { e.preventDefault(); pasChoisi = null; return choisirBoite(bx.dataset.cpgBoite); }
       const so = e.target.closest("[data-pas] > summary"); if (so) { e.preventDefault(); const d = so.parentNode; pasChoisi = d.open ? "" : d.dataset.pas; return majGuide(); }
@@ -658,7 +661,7 @@
     // boîte déjà connue (profil) mais pas encore d'adresse : on la crée tout de suite
     const s = source(); if (accordMails() && s && s !== "gmail" && !(gmail && gmail.adresse)) adresseSansGmail(s);
   }
-  function majGuide() { const el = guideOuvert && document.body.contains(guideOuvert.ov) && guideOuvert.ov.querySelector("#cp-guide"); if (el) el.innerHTML = guideHtml(); }
+  function majGuide() { const el = guideOuvert && document.body.contains(guideOuvert.ov) && guideOuvert.ov.querySelector("#cp-guide"); if (el) poser(el, guideHtml()); }
   window.jobelloGuideMails = () => guide(false);
 
   // « Réponses automatiques » (22/12/2026, Tullio) : éteint par défaut, dans « Mes automatismes ». Allumé, la réponse préparée
@@ -891,7 +894,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.url) return toast("La connexion à Gmail n'est pas prête, réessaie dans un instant");
       if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) await gmailNatif(j.url);
-      else location.href = j.url;
+      else { try { localStorage.setItem("gmail.site", String(Date.now())); } catch {} location.href = j.url; } // gmail-ok.html : revenir ici, pas dans l'appli
     } catch { toast("Pas de réseau, réessaie"); }
     finally { gmailEnCours = false; }
   }
@@ -905,9 +908,12 @@
       return j.revoque !== false;
     } catch { return false; }
   };
-  async function gmailOff() {
+  async function gmailOff(b) {
     if (!confirm("Déconnecter ton Gmail ? Je ne lirai plus les réponses des recruteurs et je n'enverrai plus tes mails validés.")) return;
-    if (!(await window.jbGmailOublier())) { toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
+    // on montre tout de suite que l'appui est pris, et un premier échec (serveur qui se réveille) est réessayé tout seul
+    const dit = b && b.textContent; if (b) { b.disabled = true; b.textContent = "Déconnexion…"; }
+    const fait = (await window.jbGmailOublier()) || (await new Promise((ok) => setTimeout(ok, 1500)), await window.jbGmailOublier());
+    if (!fait) { if (b) { b.disabled = false; b.textContent = dit; } toast("La déconnexion n'a pas abouti : réessaie avec du réseau."); return; }
     try { localStorage.setItem(DEBRANCHE, "1"); } catch {}
     gmail = {}; gmailLu = true; panneau(); annoncerGmail(); toast("Gmail déconnecté");
   }
@@ -1271,9 +1277,9 @@
     if (b.dataset.cpp === "apercu-pass" && owner()) apercu("pass");
     if (b.dataset.cpp === "renoncer") renoncer();
     if (b.dataset.cpp === "accuses") accuses();
-    if (b.dataset.cpp === "gmail-on") gmailOn();
+    if (b.dataset.cpp === "gmail-on") { b.disabled = true; gmailOn().finally(() => { b.disabled = false; }); }
     if (b.dataset.cpp === "copier-adresse" && gmail && gmail.adresse) { try { navigator.clipboard.writeText(gmail.adresse).then(() => toast("Adresse copiée")); } catch { toast(gmail.adresse); } }
-    if (b.dataset.cpp === "gmail-off") gmailOff();
+    if (b.dataset.cpp === "gmail-off") gmailOff(b);
     if (b.dataset.cpp === "guide-mails") guide(false);
     if (b.dataset.cpp === "automatismes") { if (mesMails) mesMails.fermer(); window.jobelloAutomatismes(); }
   }, true);
