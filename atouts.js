@@ -450,7 +450,7 @@
     if (!c || !sh || sheetKind !== "candsum") return r;
     try {
       const brief = sh.querySelector(".brief"); if (!brief) return r;
-      // 17/12 : fiche rangée en tiroirs : « Mes chances » va dans « Préparer l'entretien », « Qui contacter » dans « Le poste et la société »
+      // 17/12 : fiche rangée en tiroirs : « Mes chances » va dans « Préparer l'entretien », « Qui contacter » a le sien
       const poser = (sel, html) => { const el = sh.querySelector(sel); if (el) el.insertAdjacentHTML("beforeend", html); else brief.insertAdjacentHTML("afterend", html); };
       if (avecChances(c) && !window.jobelloExclue?.(c)) {
         const ch = chances(c);
@@ -458,10 +458,25 @@
           : brief.insertAdjacentHTML("beforeend", `<div class="ch-brief"><div class="ch-row"><span class="ch-pill n${ch.n}" style="cursor:default"><i></i>${esc(ch.label)}</span><button type="button" class="ch-why" data-ch-why="1">Pourquoi ?</button></div><p>${esc(ch.conseil)}</p></div>`);
         poser("#tir-prepa-plus", `<details class="sec" id="sec-chances"><summary>Mes chances <small>${esc(ch.label)}</small></summary><div class="body">${chancesBody(c, ch)}</div></details>`);
       }
-      if (!archivedCand(c) && !viaContact(c) && c.entreprise && !["offre"].includes(c.statut)) poser("#tir-poste-plus", `<details class="sec" id="sec-reseau"><summary>Qui contacter chez ${esc(societe(c))} <small>messages prêts</small></summary><div class="body">${reseauHTML(c)}</div></details>`);
+      // 31/12 : son propre tiroir, visible dès l'ouverture (il était tout en bas de « Le poste et la société », personne ne le trouvait)
+      if (!archivedCand(c) && !viaContact(c) && c.entreprise && !["offre"].includes(c.statut)) {
+        const html = `<details class="sec tir" id="sec-reseau"><summary><span class="tir-t">👤 Qui contacter chez ${esc(societe(c))}<small>${iaTache() === "trig_coachplus" ? "trouver la bonne personne, messages prêts" : "messages prêts"}</small></span><span class="tir-c" aria-hidden="true">›</span></summary><div class="body">${reseauHTML(c)}</div></details>`;
+        const tiroirs = sh.querySelector(".tiroirs"), avant = c.statut === "entretien" && tiroirs?.querySelector("#sec-poste");
+        if (avant) avant.insertAdjacentHTML("beforebegin", html); else if (tiroirs) tiroirs.insertAdjacentHTML("afterbegin", html); else brief.insertAdjacentHTML("afterend", html);
+      }
     } catch (e) {}
     return r;
   };
+
+  // les droits Coach+ arrivent parfois après l'ouverture de la fiche : le bouton de recherche s'ajoute alors sans tout redessiner
+  document.addEventListener("jobello:mails", () => {
+    if (sheetKind !== "candsum" || !editing) return;
+    const d = document.querySelector("#overlay #sec-reseau"), body = d && d.querySelector(".body");
+    if (!body || body.querySelector(".ct-bloc")) return;
+    const h = contactHTML(editing); if (!h) return;
+    body.insertAdjacentHTML("afterbegin", h);
+    const s = d.querySelector("summary small"); if (s) s.textContent = "trouver la bonne personne, messages prêts";
+  });
 
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-chances],[data-rs-found],[data-ch-why],[data-ct]"); if (!b) return;
