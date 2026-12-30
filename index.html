@@ -7656,7 +7656,28 @@ async function jobText(o) {
     return String(t || "").replace(/^[\s\S]*?\*\*Compensation:\*\*[^\n]*\n/, "").trim();
   } catch { return ""; }
 }
-/* Renvoie "ok", "cache" (l'appli est passée en arrière-plan pendant la préparation : l'iPhone coupe alors les requêtes),
+/* 30/12/2026 (Tullio) : le site s'ouvre en même temps que l'écriture. État lu toutes les 3 s dans live.site, montré par
+   « Mes agents » (direct.js). Renvoie de quoi arrêter la lecture. */
+function suivreSite(o, langue, offreFermee) {
+  const moi = live; let t = 0, stop = false, lit = false, dit = false;
+  window.jobelloAvance.ouvrir(o, { langue }).then((ok) => {
+    if (!ok || stop) return;
+    const lire = async () => {
+      if (lit) return; lit = true;
+      const s = await window.jobelloAvance.etat(o.url); lit = false;
+      if (stop || !s) return;
+      const site = { etat: s.etat, lignes: (s.lignes || []).slice(-1), arret: s.arret || null };
+      if (moi && JSON.stringify(moi.site) !== JSON.stringify(site)) { moi.site = site; if (live === moi) drawLive(); }
+      if (site.etat === "fini") clearInterval(t);
+      if (site.arret?.action === "offre_fermee") offreFermee();
+      else if (site.arret?.raison && !dit) { dit = true; toast(site.arret.raison); } // on écrit quand même CV et lettre
+    };
+    t = setInterval(lire, 3000); lire();
+  });
+  return () => { stop = true; clearInterval(t); };
+}
+const OFFRE_FERMEE = "Cette offre n'est plus en ligne : je n'écris ni CV ni lettre, rien n'est envoyé.";
+/* Renvoie "ok", "fermee" (offre retirée, rien n'est écrit), "cache" (l'appli est passée en arrière-plan pendant la préparation : l'iPhone coupe alors les requêtes),
    "annule" ou "erreur". preparerGardees (postuler.js) s'en sert pour reprendre toute seule une préparation coupée. */
 async function prepDossier(url, btn, opt = {}) {
   const o = offerByUrl(url); if (!o) return toast("Offre introuvable, relance la recherche.");
@@ -7669,6 +7690,7 @@ async function prepDossier(url, btn, opt = {}) {
   const ctl = new AbortController(); liveStart(o, ctl, url, !!opt.direct);
   let cache = document.hidden; const onVis = () => { if (document.hidden) cache = true; };
   document.addEventListener("visibilitychange", onVis);
+  let avance = "", arretSuivi = null, fermee = false, engage = false, enregistre = false; // enregistre : un dossier existe, ou va reprendre : le serveur garde la page
   try {
     btn.textContent = "Je lis l'offre…";
     liveStep("read", { text: o.jobId ? "J'ouvre l'offre complète sur Indeed…" : "Je reprends la description de l'offre…" });
@@ -7706,6 +7728,10 @@ async function prepDossier(url, btn, opt = {}) {
     // langue choisie au swipe (ou notée avec la demande) : elle prime sur celle devinée d'après l'annonce
     const lg = opt.langue || (state.demandes?.liste || []).find((d) => d.url === url)?.langue || "";
     const enO = lg ? lg === "en" : annonceEn({ description: desc });
+    if (opt.direct && window.jobelloAvance) { // sans attendre ; une fois le dossier en cours d'enregistrement, plus rien ne s'annule
+      avance = o.url;
+      arretSuivi = suivreSite({ ...o, description: desc }, lg, () => { if (engage) return; fermee = true; ctl.abort(); });
+    }
     const r = await state.sample.json(`Prépare la candidature complète d'un candidat (${metierIA() || "voir son CV"}) à cette offre, en français${enO ? ` (sauf lettre, message, invitation, cvTitre, cvProfil et cvAdapte : en anglais, ${lg ? "le candidat postule en anglais" : "l'annonce est en anglais"})` : lg === "fr" ? " (tout en français, lettre et message compris, même si l'annonce est dans une autre langue)" : ""}. Réponds uniquement en JSON :
 {"resume":"ce que fait le poste en 2 phrases simples","motsCles":["5 à 8 mots-clés de l'offre"],"ville":"","contrat":"CDI…","salaire":"si indiqué","domaine":"${domaines().join("|")}","employeur":"direct|prestataire","score":75,"verdict":"fonce|tente|bof","adequation":"2 phrases en tutoiement : ce qui joue pour lui, ce qui manque, faut-il postuler","competences":[{"nom":"","niveau":"oui|partiel|non","preuve":"4 à 12 mots du CV"}],"cv":"id du CV de départ le plus adapté","pourquoiCV":"1 phrase","cvTitre":"titre du CV adapté à ce poste, une ligne","cvProfil":"paragraphe PROFIL du CV réécrit pour ce poste","cvAdapte":"le CV complet réécrit pour cette offre","lettre":"lettre complète","message":"message court au recruteur","invitation":"invitation LinkedIn"${!o.titre || !o.entreprise ? `,"poste":"intitulé du poste s'il est écrit dans l'offre, sinon vide","entreprise":"nom de la société s'il est écrit dans l'offre, sinon vide"` : ""}}
 Règles :
@@ -7732,7 +7758,9 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
       if (v?.lettre && v.lettre_done) return { ...v, competences: [], ...(v.cvAdapte_done ? {} : { cvAdapte: "" }) };
       throw e;
     });
+    if (fermee) throw { code: "cancelled" };
     if (!r?.lettre) throw { code: "invalid_json" };
+    engage = true;
     btn.textContent = "J'enregistre ton dossier…";
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
@@ -7768,6 +7796,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     // réponse perdue mais fiche bien écrite : on garde la lettre (la fiche pointe dessus) au lieu de l'effacer
     if (!id && c._idNeuf) { try { const s = await relire(state.db.collection("candidatures").doc(c._idNeuf)); if (s.exists) { id = c.id = c._idNeuf; delete c._idNeuf; } } catch {} }
     if (!id) { try { await lref.delete(); } catch {} state.docs = state.docs.filter((d) => d.id !== lref.id); throw { code: "save" }; }
+    enregistre = true; // le serveur reprendra la page ouverte : on ne la ferme pas
     live && (live.det.save = { text: "Lettre enregistrée dans CV & lettres.\nCandidature créée avec le statut « À envoyer »." });
     // la fiche est tout de suite dans la liste en mémoire : la suite (file des offres gardées, Coach+) la retrouve sans attendre la relecture
     if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat({ ...c, id });
@@ -7788,14 +7817,18 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
   } catch (e) {
     prepBusy = false; btn.disabled = false; btn.textContent = lbl;
     const annule = e?.code === "cancelled" || (e?.name === "AbortError" && ctl.signal.aborted);
-    if (e?.code === "doublon") { liveEnd("done", "Dossier déjà prêt"); if (live) { live.min = true; drawLive(); } return "ok"; }
-    if (cache && !annule) { liveEnd("pause", "Ton téléphone a mis l'appli en veille pendant la préparation. Elle reprend toute seule dès que tu reviens dans Jobolino."); return "cache"; }
+    if (fermee) { if (live) live.min = false; liveEnd("err", OFFRE_FERMEE); toast(OFFRE_FERMEE); return "fermee"; }
+    if (e?.code === "doublon") { enregistre = true; liveEnd("done", "Dossier déjà prêt"); if (live) { live.min = true; drawLive(); } return "ok"; }
+    if (cache && !annule) { enregistre = true; liveEnd("pause", "Ton téléphone a mis l'appli en veille pendant la préparation. Elle reprend toute seule dès que tu reviens dans Jobolino."); return "cache"; }
     const m = annule ? "Tu as arrêté la préparation. Rien n'a été enregistré." : e?.code === "save" ? "L'enregistrement a été refusé. Réessaie." : e?.code === "invalid_json" ? "Le dossier n'a pas abouti, réessaie." : aiError(e);
     // arrêtée depuis « Mes agents » : une phrase, pas de panneau
     if (annule && opt.direct) { live = null; drawLive(); toast("Préparation arrêtée : rien n'est parti."); return "annule"; }
     liveEnd("err", m); if (e?.code !== "save" && !annule) toast(m);
     return annule ? "annule" : "erreur";
-  } finally { document.removeEventListener("visibilitychange", onVis); }
+  } finally {
+    document.removeEventListener("visibilitychange", onVis);
+    arretSuivi?.(); if (avance && !enregistre) window.jobelloAvance.fin(avance);
+  }
 }
 async function relanceAI(btn) {
   const c = editing, ta = $("#rl-msg"); if (!ta) return;
@@ -7877,9 +7910,10 @@ function offerLinks(c, primary) {
   return `<a class="btn${primary ? " primary" : " small"}"${primary ? ' id="ap-go"' : ""} href="${esc(indeedFind(c))}" target="_blank" rel="noopener">${primary ? "Chercher l'offre sur Indeed" : "Voir l'offre sur Indeed"}</a><a class="btn small ghost" href="${esc(safeUrl(c.lien))}" target="_blank" rel="noopener">Lien direct</a>`;
 }
 /* Consigne à coller dans l'extension Claude de Chrome */
-function chromePrompt(c, stop = true) {
+// 30/12/2026 (Tullio) : avance = le site s'ouvre pendant que CV, lettre et message s'écrivent (coachplus.js, jobelloAvance)
+function chromePrompt(c, stop = true, { avance = false } = {}) {
   const p = state.profil || {}, cv = state.docs.find((d) => d.id === c.cvAdapte) || state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre);
-  const msg = (c.id && c.id === editing?.id && $("#ap-msg")?.value) || msgPf(c.messageCandidature) || candMessage(c);
+  const msg = avance ? "" : (c.id && c.id === editing?.id && $("#ap-msg")?.value) || msgPf(c.messageCandidature) || candMessage(c);
   const [prenomP, ...nomP] = String(p.nom || "").split(" ");
   // 25/12/2026 4e passe : le contrat de la fiche (jamais un CDI imposé à qui l'a décoché)
   const contrat = p.fiche ? (p.fiche.contrats || []).join(", ") : proprio() ? "CDI" : "";
@@ -7889,13 +7923,13 @@ function chromePrompt(c, stop = true) {
   L.push(url ? `Lien : ${url}${isIndeed(c.lien) ? `\n(C'est une recherche Indeed : ouvre l'annonce ${deSoc(c.groupe || c.entreprise || "cette société")} qui correspond à ce poste.${c.lien ? " Lien court d'origine : " + c.lien : ""})` : ""}` : `Lien : je n'ai pas le lien, cherche l'offre sur le site carrière ${deSoc(c.entreprise || "la société")}.`);
   // lien direct du bouton « Postuler » (site de l'employeur ou d'un partenaire), gardé dès la collecte de l'offre (24/12/2026)
   if (c.lienPostuler && c.lienPostuler !== url) L.push(`Lien direct pour postuler (site de l'employeur) : ${c.lienPostuler}\n(Si la page de l'offre ne s'ouvre pas ou refuse l'accès, va directement sur ce lien.)`);
-  L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
+  L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${avance ? "\n4. Lettre et champ « message » : pas encore écrits, laisse-les pour plus tard." : lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${avance ? "N'envoie rien : le message et la lettre ne sont pas encore prêts." : stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
   L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France${dispo() ? ` ; availability: ${dispo()}, traduit en anglais` : ""}${salaireMin() ? " ; salary expectations: annual gross" : ""}${contrat ? ` ; contract: ${contrat}` : ""}). ${c.langueDocs !== "en" && !proprio() ? "Mon CV et ma lettre sont en français : joins-les tels quels." : "Mon CV et ma lettre sont en anglais."}` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);
   L.push(`\nMes informations :\n- Prénom : ${prenomP || ""}\n- Nom : ${nomP.join(" ")}\n- E-mail : ${p.email || ""}\n- Téléphone : ${p.telephone || ""}${p.adresse ? "\n- Adresse : " + [p.adresse, [p.codePostal, p.ville].filter(Boolean).join(" ")].filter(Boolean).join(", ") : ""}${p.linkedin ? "\n- LinkedIn : " + p.linkedin : ""}${reconversion() ? `\n- Poste actuel : ${reconversion().actuel || "non précisé"}\n- Métier visé (reconversion, jamais exercé) : ${reconversion().vise}` : `\n- Poste actuel / titre : ${p.titre || ""}`}${dispo() ? "\n- Disponibilité : " + dispo() : ""}${salaireMin() ? "\n- Prétentions : " + (/brut|net|mois|heure|jour/i.test(salaireMin()) ? salaireMin() + " minimum" : salaireMin() + " brut annuel minimum") : ""}${contrat ? "\n- Type de contrat recherché : " + contrat : ""}${villesCherchees().length ? "\n- Mobilité : je cherche un poste à " + villesCherchees().join(" ou ") : p.mobilite ? "\n- Mobilité : " + p.mobilite : ""}`);
   const sit = situationIA(); if (sit) L.push(sit.slice(1));
-  L.push(`\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
-  if (lt?.contenu) L.push(`\nLettre de motivation complète (si le site demande une lettre en texte et non en fichier) :\n"""\n${lt.contenu}\n"""`);
+  L.push(avance ? "\nMessage de candidature et lettre : en cours d'écriture, ils arrivent." : `\nMessage de candidature (à coller tel quel dans le champ message ou lettre) :\n"""\n${msg}\n"""`);
+  if (!avance && lt?.contenu) L.push(`\nLettre de motivation complète (si le site demande une lettre en texte et non en fichier) :\n"""\n${lt.contenu}\n"""`);
   // entreprises exclues : la tâche Chrome les lit ici (nom sûr), et les mots de « Ce que tu ne veux pas »
   const exT = exclusTermes(p), exS = [...new Set(exT.filter((t) => t.sur).map((t) => t.nom))], exM = [...new Set(exT.filter((t) => !t.sur).map((t) => t.nom))];
   if (exS.length) L.push(`\nEntreprises exclues : ${exS.join(", ")}. Ne jamais postuler ni écrire à ces entreprises.`);

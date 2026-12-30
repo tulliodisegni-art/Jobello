@@ -138,6 +138,7 @@
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi annulé : " + motif }];
       await saveCand(c); n++;
     }
+    window.jobelloAvance?.finTout(); // 30/12/2026 (Tullio) : le site ouvert en avance se ferme aussi
     try { render(); } catch {}
     return n;
   }
@@ -168,6 +169,19 @@
   // 26/12/2026 : sans aucun CV, rien n'est confié à l'agent (confier, ci-dessous) : on le dit, avec de quoi l'ajouter
   const unCV = () => state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && (String(d.contenu || "").trim() || d.assetId));
   window.jobelloSansCv = () => !!(window.jobelloCoachPlus() && !arrete(state.profil) && !discrete(state.profil) && state.docsVu && !unCV());
+  /* 30/12/2026 (Tullio) : le serveur peut-il ouvrir le site pendant que CV et lettre s'écrivent ? Mêmes refus que confier(),
+     relus dans la base. Renvoie le CV de base, ou null. */
+  window.jobelloAvancePermise = async (o) => {
+    try {
+      if (!window.jobelloCoachPlus() || !(state && state.db)) return null;
+      const lu = async (ch) => { const s = await state.db.doc(ch).get(); return s.exists ? s.data() : {}; };
+      const [profil, reglages] = await Promise.all([lu("profil/main"), lu("demandes/envois")]);
+      if (arrete(profil) || discrete(profil) || profil.coachplus?.envoisAuto === false || profil.coachplus?.monClaude === true) return null;
+      if (reglages.valider || window.jobelloAgentsValider?.()) return null; // « dernier OK » demandé
+      if (window.jobelloExclue?.(o) || window.jobelloRefusee?.(o.url) || window.jobelloEnPause?.(o.url)) return null;
+      return unCV() || null;
+    } catch { return null; }
+  };
   async function confier(aLaMain) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
@@ -857,6 +871,42 @@
     // site qui refuse les serveurs : dans l'appli, la page s'ouvre quelques secondes dans le navigateur du téléphone (telephone.js)
     try { return window.jobelloTelephone && window.jobelloTelephone.lireAnnonce ? await window.jobelloTelephone.lireAnnonce(url, signal) : null; } catch { return null; }
   };
+  /* 30/12/2026 (Tullio) : le site de l'employeur s'ouvre dès que la préparation commence (agents-serveur, route /avance).
+     Jamais d'exception, 15 s au plus. Un serveur pas à jour répond 404 : rien ne change. Ouvrir puis fermer une même offre se
+     font dans l'ordre : « fin » attend que l'ouverture soit partie. */
+  window.jobelloAvance = (() => {
+    const ouvertes = new Set(), suites = new Map(); // ouvertes : la demande est partie et peut avoir ouvert une page
+    const borne = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 15e3, null))]).catch(() => null);
+    const aLaSuite = (url, f) => { const p = (suites.get(url) || Promise.resolve()).then(f).catch(() => false); suites.set(url, p); return p; };
+    const poster = (corps, plus) => {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15e3);
+      return borne((async () => {
+        const r = await fetch(SERVEUR + "/avance", { method: "POST", signal: ctl.signal, ...plus, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify(corps) });
+        return { status: r.status, j: r.ok ? await r.json() : null };
+      })()).finally(() => clearTimeout(t));
+    };
+    const fin = (url) => aLaSuite(url, async () => {
+      if (!ouvertes.delete(url)) return false;
+      const r = await poster({ action: "fin", url }, { keepalive: true }); // part même si l'appli passe en arrière-plan
+      return !!r?.j?.ok;
+    });
+    return {
+      ouvrir: (o, { langue } = {}) => aLaSuite(o.url, async () => {
+        const cv = await borne(window.jobelloAvancePermise(o)); if (!cv) return false;
+        const contrat = o.type === "Permanent" ? "CDI" : o.type || "", salaire = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
+        const offre = { poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", contrat, salaire, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", description: o.description || "", lienPostuler: o.lienPostuler || "", lienOrigine: o.lienOrigine || "" };
+        const langueDocs = langue || (annonceEn({ description: offre.description }) ? "en" : "");
+        const consigne = chromePrompt({ ...offre, lien: o.url, jobId: o.jobId || "", cv: cv.id, ...(langue ? { langue } : {}), ...(langueDocs ? { langueDocs } : {}) }, true, { avance: true });
+        ouvertes.add(o.url);
+        const r = await poster({ action: "ouvrir", url: o.url, offre, consigne });
+        if (r && r.status < 500 && !r.j?.ok) ouvertes.delete(o.url); // refusé ou serveur pas à jour
+        return !!r?.j?.ok;
+      }),
+      etat: async (url) => { const r = await poster({ action: "etat", url }); return r?.j?.ok ? r.j : null; },
+      fin,
+      finTout: () => [...suites.keys()].forEach(fin),
+    };
+  })();
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   /* 30/12/2026 (Tullio s'est retrouvé sur une page de Safari, « Continuer ici ») : même fenêtre que « Continuer avec Google »
      (sync.js). Google finit sur gmail-ok.html, qui renvoie vers jobolino://connexion?gmail=ok : la fenêtre se ferme et on est

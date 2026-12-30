@@ -29,6 +29,7 @@ import { creerCapture, purger } from "./capture.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
+import { creerAvances } from "./avance.mjs";
 import { estDemo, RES_DEMO } from "./demo.mjs";
 import { chercherTous, consignesPerso } from "./chercheur.mjs";
 import { veilleTous } from "./veille.mjs";
@@ -63,7 +64,7 @@ async function pagePublique(fichier) {
   cachePages.set(fichier, { t: Date.now(), h });
   return h;
 }
-let dernierTravail = Date.now(), boucle = null, recherche = null, courrier = null, veille = null;
+let dernierTravail = Date.now(), recherche = null, courrier = null, veille = null;
 const iaEnCours = new Set(), dossiersEnCours = new Set();
 let receptions = 0;   // mails transférés en cours de traitement
 
@@ -109,6 +110,15 @@ async function annuleeParLaPersonne(owner, path, frais = false, debut = "") {
   return oui;
 }
 
+// L'offre chez l'employeur quand le lien est un site d'annonces (alerte mail, swipe)
+const lireCiblesDe = async (owner) => ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
+const chercheurDe = (owner, c) => async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCiblesDe(owner), cache: cacheDocs(sb, owner) });
+
+// 30/12/2026 (Tullio) : le site de l'employeur ouvert dès le swipe, pendant que l'appli écrit le CV et la lettre (avance.mjs)
+let agentsAuTravail = 0;
+const avances = creerAvances({ sb, cp, places: () => PARALLELE - agentsAuTravail, lienDe: async (owner, c) => lienSansPartenaire(c, await lireCiblesDe(owner)), chercheurDe,
+  actif: () => { dernierTravail = Date.now(); } });
+
 async function traiterUne() {
   const { data: job, error } = await cp.rpc("prendre");
   if (error) { console.error("prendre :", error.message); return false; }
@@ -119,9 +129,9 @@ async function traiterUne() {
   console.log(`[${envoi_id}] ${c.entreprise} · ${c.poste}`);
   let nav = null, res, capture = null;
   const finTravail = suivreTravail(owner, candId);
-  const etatAgent = {}; // clic d'envoi, réponses données, fichiers joints (preuve.mjs)
+  let etatAgent = {}; // clic d'envoi, réponses données, fichiers joints (preuve.mjs)
   const controle = await controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, dir });
-  if (!controle) { finTravail(); dernierTravail = Date.now(); return true; }
+  if (!controle) { await avances.abandonner(owner, c.lien); finTravail(); dernierTravail = Date.now(); return true; }
   const { demo, reglages } = controle;
   // prise par le Chrome de la personne puis abandonnée (ordinateur éteint) : le site refuse le serveur, inutile d'essayer
   // ou site qui l'a déjà refusé cette semaine (Safran, 30/12 : relancé trois fois pour rien)
@@ -129,13 +139,16 @@ async function traiterUne() {
   if (!demo && (c.envoi.par === "chrome" || dejaRefuse(c.envoi, cible))) {
     const { error: e11 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", action: "navigateur", raison: "Ce site refuse notre serveur.", fin: new Date().toISOString(), par: "" } }, p_histo: [], p_suivi: { resultat: "annulee", action: "navigateur", raison: "attend Chrome", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e11) console.error(`[${envoi_id}] finir (navigateur) :`, e11.message);
-    finTravail(); await dir.fin(); dernierTravail = Date.now(); return true;
+    await avances.abandonner(owner, c.lien); finTravail(); await dir.fin(); dernierTravail = Date.now(); return true;
   }
   if (demo) { finTravail(); res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
     for (const f of await fichiersAJour({ sb, owner, candId, c, lancer: lancerChromium })) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
-    nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
+    // la page ouverte dès le swipe, si elle est toujours là ; sinon, un navigateur neuf comme avant
+    const avance = await avances.reprendre(owner, c);
+    if (avance) { nav = avance.nav; etatAgent = avance.suivi; await dir.reprendre(avance.journal, avance.adresse()); }
+    else nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
     capture = creerCapture({ sb, owner, envoiId: envoi_id, dir });
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue
     const main = async ({ action, raison, page }) => {
@@ -150,21 +163,21 @@ async function traiterUne() {
     };
     const consigne = [c.envoi.consigne, consignesPerso(reglages.profil)].filter(Boolean).join("\n\n");
     // offre sur un site qui interdit les robots (alerte mail, swipe) : d'abord le site de l'employeur
-    const lireCibles = async () => ((await sb.from("docs").select("data").eq("owner", owner).eq("col", "cibles")).data || []).map((x) => x.data || {});
-    const lienVu = lienSansPartenaire(c, await lireCibles());
-    const chercherEmployeur = async (url) => trouverSiteEmployeur({ url, titre: c.poste, entreprise: c.entreprise, ville: c.ville, contrat: c.contrat, description: c.description }, { client: new Anthropic(), cibles: await lireCibles(), cache: cacheDocs(sb, owner) });
+    const lienVu = lienSansPartenaire(c, await lireCiblesDe(owner));
+    const chercherEmployeur = chercheurDe(owner, c);
     const dejaEnvoyee = async (url) => {
       const d = await dejaPartie(sb, owner, candId, [url], { ...c, lienPostuler: url });
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    res = await envoyerCandidature({ dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
-      exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) }, nav, dir.ligne);
+    const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+      exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) };
+    res = avance ? await avance.continuer(tache, dir) : await envoyerCandidature(tache, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
     res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi ? "pas_sur" : "pas_parti" };
-  } finally { finTravail(); try { await nav?.browser.close(); } catch {} }
+  } finally { finTravail(); await avances.abandonner(owner, c.lien); try { await nav?.browser.close(); } catch {} } // avances : sans effet si la page a été reprise
   // « pas sûr » : la dernière image reste (22 h au plus, purge de la base) pour vérifier ; sinon elle part avec la candidature
   const image = res?.etat === "pas_sur" ? await capture?.garder() : "";
   if (!image) await capture?.effacer();
@@ -293,13 +306,16 @@ async function dossiersEnAttente() {
   return [...new Set((data || []).map((d) => d.owner))];
 }
 
-async function travailler() {
-  if (boucle) return boucle;
-  boucle = (async () => {
-    const lanes = Array.from({ length: PARALLELE }, async () => { while (await traiterUne()) { /* suivante */ } });
-    await Promise.all(lanes);
-  })().finally(() => { boucle = null; });
-  return boucle;
+function travailler() {
+  // 30/12/2026 (Tullio) : une place libre sert tout de suite. Avant, une 2e candidature attendait la fin de la 1re : le site ouvert
+  // dès le swipe aurait attendu pour rien.
+  for (let i = agentsAuTravail; i < PARALLELE; i++) voie();
+}
+async function voie() {
+  agentsAuTravail++;
+  try { while (await traiterUne()) { /* suivante */ } }
+  catch (e) { console.error("travail :", e.message || e); }
+  finally { agentsAuTravail--; dernierTravail = Date.now(); }
 }
 
 // Candidatures faites par le Chrome de la personne (site qui refuse le serveur)
@@ -410,6 +426,11 @@ http.createServer(async (req, res) => {
     } catch (e) { console.error("lire-offre :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;
   }
+  // Le site de l'employeur dès le swipe : ouvrir, suivre, fermer (avance.mjs)
+  if ((req.url || "").split("?")[0] === "/avance") {
+    try { await avances.route(req, res); } catch (e) { console.error("avance :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
   // « Créer le dossier de compétences » : l'appli prévient dès que la personne a touché le bouton (ou collé le lien)
   if ((req.url || "").split("?")[0] === "/dossier") {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
@@ -440,4 +461,4 @@ http.createServer(async (req, res) => {
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });
 
 // Extinction quand il n'y a plus de travail : l'hébergeur le rallume au prochain /reveil
-setInterval(() => { if (!boucle && !recherche && !courrier && !veille && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !chrome.enCours() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);
+setInterval(() => { if (!agentsAuTravail && !recherche && !courrier && !veille && !iaEnCours.size && !dossiersEnCours.size && !receptions && !mainsOuvertes() && !avances.ouvertes() && !chrome.enCours() && !demandesEnAttente() && Date.now() - dernierTravail > ARRET_INACTIF_MS) { console.log("Plus rien à faire : arrêt"); process.exit(0); } }, 30e3);

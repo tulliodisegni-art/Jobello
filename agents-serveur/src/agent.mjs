@@ -143,6 +143,32 @@ export function compter(parModele, modele, u = {}) {
   j.e += u.input_tokens || 0; j.s += u.output_tokens || 0; j.cl += u.cache_read_input_tokens || 0; j.ce += u.cache_creation_input_tokens || 0;
 }
 
+/* 30/12/2026 (Tullio : « pourquoi il attend d'ouvrir le site ? c'est inutile ») : le site s'ouvre dès le swipe, pendant que l'appli écrit
+   le CV et la lettre. t.avance = { recu, arrive, expire } (avance.mjs) tant que le dossier n'est pas là. Jusque-là, c'est le CODE qui
+   interdit tout clic pouvant envoyer (clicSansDossier), pas seulement la consigne ; et on attend sans appeler Claude. */
+export const NOTE_AVANCE = "\n\nIMPORTANT : le CV, la lettre et le message de candidature s'écrivent encore. Avance sans eux : ouvre l'annonce, vérifie l'offre, clique sur « Postuler », remplis les informations de la personne. Laisse vides les questions ouvertes et le champ message. Ne termine pas « bloquee » parce qu'ils manquent : dès que tu arrives au CV, à la lettre, au message, à une question ouverte ou à l'envoi, utilise « joindre » (ou clique sur le bouton) : tu seras mis en attente, puis tu continueras avec eux.";
+export const DOSSIER_ARRIVE = "(Le CV, la lettre et le message de candidature sont maintenant prêts, dans la consigne et avec « joindre ». Relis la page : complète ce que tu avais laissé vide, joins les fichiers, puis continue jusqu'à l'envoi.)";
+const DIT_ATTENTE = "J'attends ton CV et ta lettre pour continuer";
+/** La personne a-t-elle peut-être une session sur ce site ? (connexions gardées : cookies du site présents avant notre visite) */
+const dejaConnu = async (context, page) => {
+  const avant = context.sitesConnus; if (!avant) return true; // on ne sait pas : on attend
+  try { const h = new URL(page.url()).hostname; return [...avant].some((d) => h === d || h.endsWith("." + d) || d.endsWith("." + h)); } catch { return true; }
+};
+const ATTENTE_MS = () => +(process.env.AGENT_ATTENTE_DOSSIER_MS || 10 * 60e3); // au-delà, la page a sûrement expiré : on repart de zéro plus tard
+/** Sans CV ni lettre, ce clic est-il sûr ? Seulement ouvrir la candidature (« Postuler », jamais si la personne est peut-être connectée
+    à ce site : certains envoient alors d'un seul clic) ou avancer d'une page. Dans le doute, non. */
+export function clicSansDossier(lecture, ref, rempli, etape, connu) {
+  const E = lecture.cadres.flatMap((c) => c.elements), e = E.find((x) => x.ref === ref), t = plat(`${e?.texte || ""} ${e?.label || ""} ${e?.valeur || ""}`);
+  if (!e || clicPeutEnvoyer(lecture, ref, rempli, etape) || boutonInscription(lecture, ref, rempli)) return false;
+  if (/valid|confirm|terminer|finaliser|finish|complete|1[- ]?cli|un clic|easy|simplifiee|rapide|quick/.test(t)) return false;
+  if (NAVIGATION.test(t)) return true;
+  // un formulaire de candidature est déjà à l'écran (peut-être prérempli) : seul « Suivant » passe
+  if (rempli || E.some((x) => x.type === "file" || x.type === "tel" || (x.tag === "input" && /\b(pre)?nom\b|name\b/.test(plat(x.label))))) return false;
+  if (/postul|candidat|apply|application/.test(t)) return !connu;
+  // bouton au nom inconnu (« C'est parti ») : jamais s'il y a de quoi écrire sur la page ; un lien ne fait qu'ouvrir une page
+  return !!e.lien || !E.some((x) => (x.tag === "input" && !/checkbox|radio|submit|button|search/.test(x.type || "")) || x.tag === "textarea" || x.tag === "select");
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const deQui = (t) => (t.entreprise ? "de " + t.entreprise : "de l'employeur");
@@ -185,6 +211,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
 
 async function mener(t, nav, direct, client, suivi) {
   const debut = Date.now(), fait = [], parModele = {};
+  let avance = t.avance || null, coupe = false; // coupe : arrêtée pendant l'attente du dossier
   let page = nav.page, etapes = 0, modele = MODELE_RAPIDE === MODELE ? MODELE : MODELE_RAPIDE, echecs = 0, vides = 0, monte = false;
   const total = () => Object.values(parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
   let recherches = 0, employeur = null, lien = t.lien;
@@ -227,14 +254,53 @@ async function mener(t, nav, direct, client, suivi) {
   // « Prends la main » : la personne fait l'étape (connexion, compte, captcha, question) sur son téléphone, puis l'agent reprend
   // tour 11 : noté dans la fiche avant un clic qui peut envoyer, pour ne pas la remettre en file si le serveur s'arrête
   let note = false, rempli = false;
-  const noter = async () => (note ||= !t.noterClic || await t.noterClic().catch(() => false));
+  const noter = async () => !!avance || (note ||= !t.noterClic || await t.noterClic().catch(() => false));
   const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   let rappels = 0;
   // 30/12/2026 : « demande » = la personne a touché « Prendre la main » ; parPersonne = elle a envoyé elle-même depuis la fenêtre
   let parPersonne = null, connecte = false;
   const MAINS = { demande: 1, compte: 1, valider: 1, connexion: 1, captcha: 1, question: 1, case: 1 };
+  // attend le CV et la lettre, sans Claude ; false = annulée, ou trop longtemps
+  const recevoir = () => {
+    if (!avance?.recu) return;
+    Object.assign(t, avance.recu); avance = t.avance = null;
+    if (offre) Object.assign(offre, { ...t.offre, sure: offre.sure || t.offre?.sure });
+    garde.revoir(); // l'offre est revérifiée avant l'envoi, avec la fiche complète
+    tache = tacheDe(t, lien); fait.push(DOSSIER_ARRIVE);
+    maxEtapes = Math.min(Math.max(maxEtapes, etapes + 20), MAX_ETAPES + 40);
+  };
+  const attendreDossier = async (dit) => {
+    recevoir(); if (!avance) return true;
+    avance.attend = true;
+    await direct(dit);
+    const pause = Date.now();
+    while (!avance.recu) {
+      if (await annulee()) return false;
+      if (page.isClosed() || Date.now() - pause > ATTENTE_MS()) { avance.expire = true; return false; }
+      await Promise.race([avance.arrive, sleep(1500)]);
+    }
+    avance.attend = false; debutTravail += Date.now() - pause;
+    recevoir(); await direct("CV et lettre prêts, je continue");
+    return true;
+  };
+  let lecture = null;
+  // « choisir » et « cocher » peuvent finir par un clic (navigateur.mjs) : jamais sur un bouton tant que le dossier n'est pas là
+  const permisSansDossier = async (a) => {
+    if (a.name === "joindre") return false;
+    if (a.name === "cliquer") return clicSansDossier(lecture, a.input.ref, rempli, a.input.etape, await dejaConnu(nav.context, page));
+    const E = lecture.cadres.flatMap((c) => c.elements), e = E.find((x) => x.ref === a.input.ref);
+    if (a.name === "choisir") { // une vraie liste, et une valeur qu'on ne retrouve sur aucun bouton (elle est cherchée par son texte)
+      const v = plat(a.input.valeur), bouton = (x) => x.tag === "button" || x.tag === "a" || /submit|button|image/.test(x.type || "");
+      if (!e || e.tag === "select") return !!e;
+      return !!v && (!!e.liste || !bouton(e)) && !E.some((x) => bouton(x) && x.ref !== e.ref && plat(`${x.texte || ""} ${x.label || ""} ${x.valeur || ""}`).includes(v));
+    }
+    return a.name !== "cocher" || (!!e && "coche" in e);
+  };
   const prendreLaMain = async (action, raison) => {
+    if (avance && MAINS[action]) { // la fenêtre a besoin de la fiche et des PDF : elle s'ouvre dès qu'ils sont prêts
+      return (await attendreDossier("Le site aura besoin de toi. Je te passe la main dès que ton CV et ta lettre sont prêts")) ? true : (coupe = true);
+    }
     if (!t.main || (mains >= 3 && action !== "demande") || !MAINS[action] || siteSansRobot(page.url())) return false;
     if (action !== "demande") mains++;
     await noter();   // la personne peut appuyer elle-même sur « Envoyer »
@@ -263,7 +329,7 @@ async function mener(t, nav, direct, client, suivi) {
   await page.waitForTimeout(2500);
   voir();
 
-  const tache = tacheDe(t, lien);
+  let tache = tacheDe(t, lien);
 
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
@@ -271,7 +337,8 @@ async function mener(t, nav, direct, client, suivi) {
   const affiches = new Set(), BLANCHE_MS = blancheMs(); let blanche = 0, rechargee = false; // sites qui se sont affichés au moins une fois ; depuis quand la page est blanche
   while (etapes < maxEtapes || parPersonne) {
     if (parPersonne) return parPersonne;
-    if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
+    if (coupe || await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
+    recevoir();
     if (Date.now() - debutTravail > MAX_MINUTES * 60e3) return fin("bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
     etapes++;
     voir();
@@ -301,7 +368,7 @@ async function mener(t, nav, direct, client, suivi) {
 
     // la confirmation peut disparaître (message passager) : retenue dès qu'on la voit après le clic d'envoi
     if (suivi.clicEnvoi && confirmationApresClic(page.url(), await texteDe(page), suivi.avant)) suivi.confirme = true;
-    const lecture = await lirePage(page);
+    lecture = await lirePage(page);
     const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
     let r;
     try {
@@ -314,6 +381,8 @@ async function mener(t, nav, direct, client, suivi) {
     for (const a of actions) {
       if (a.name === "terminer") {
         const x = a.input;
+        // sans le dossier, une question ou une case sans réponse peut attendre : on relit la page avec lui
+        if (avance && (x.resultat === "envoyee" || ["question", "case", "aucune"].includes(x.action))) { if (!(await attendreDossier(DIT_ATTENTE))) coupe = true; break; }
         // 26/12/2026 : on relit la page en entier avant de croire « envoyée » (le dossier de compétences a ses propres messages)
         if (!t.systeme) {
           const vu = await texteDe(page);
@@ -335,7 +404,8 @@ async function mener(t, nav, direct, client, suivi) {
         if (x.resultat === "envoyee") await direct("Candidature envoyée ✓");
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.resultat === "bloquee" && x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
       }
-      if (a.input.journal) await direct(a.input.journal, a.input.etape);
+      // sans le dossier, « Je joins ton CV » ou « J'envoie » serait faux : l'étape affichée s'arrête à 3
+      if (a.input.journal && !(avance && (a.name === "joindre" || a.input.etape > 3))) await direct(a.input.journal, a.input.etape);
       if (a.name === "verifier_offre") {
         if (suivi.clicEnvoi) { fait.push("- verifier_offre → trop tard, l'envoi est déjà demandé : regarde si la page le confirme"); continue; }
         const j = await garde.noter(a.input, page.url());
@@ -346,6 +416,10 @@ async function mener(t, nav, direct, client, suivi) {
       const rappel = garde.avant(a.name, page.url(), a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape));
       if (rappel === null) return fin("bloquee", "offre", RAISON_NON_VERIFIEE);
       if (rappel) { fait.push(rappel); break; }
+      if (avance && !(await permisSansDossier(a))) {
+        if (!(await attendreDossier(DIT_ATTENTE))) coupe = true;
+        break; // la page est relue avant d'agir
+      }
       if (a.name === "cliquer" && !t.systeme && boutonInscription(lecture, a.input.ref, rempli, connecte)) {
         if (t.dejaCompte && !connecte) { if (await prendreLaMain("connexion", RAISON_COMPTE)) break; return fin("bloquee", "connexion", RAISON_COMPTE); }
         const manque = pdfManquants(lecture, fait, t.fichiers);
