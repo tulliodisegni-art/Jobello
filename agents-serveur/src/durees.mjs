@@ -100,8 +100,12 @@ const jobelloDurees = (() => {
     const P = alors === null ? { liste: [], illisible: true } : periodes(cvTexte);
     const S0 = P.illisible ? 0 : totalMois(P.liste, alors), S1 = P.illisible ? 0 : totalMois(P.liste, now);
     const enCours = alors === null ? [] : [...new Set(periodes(cvTexte).liste.filter(([d, f]) => f === null && d <= alors).map(([d]) => d))];
+    // la phrase cite l'annonce (« vous demandez 2 ans d'expérience ») ou une période finie (« 2019-2021 ») : ce total-là n'avance pas
+    const pasLeSien = /demand|exig|requi|requér|souhait|recherch(?:ez|ons|e un)|minimum|au moins|annonce|at least|look(?:ing)? for|seek|(?:19|20)\d{2}\s*(?:-|–|—|à|to)\s*(?:\d{1,2}\/)?(?:19|20)\d{2}/i;
+    const phraseDe = (l, i) => l.slice(Math.max(...[".", "!", "?", ";"].map((x) => l.lastIndexOf(x + " ", i))) + 1).split(/[.!?;](?:\s|$)/)[0];
     const total = (tout, n, e1, mot, e2, i, l) => {
       const N = Math.floor(S1 / 12);
+      if (pasLeSien.test(phraseDe(l, i))) return tout;
       if (P.illisible || Math.floor(S0 / 12) !== +n || N <= +n || /(plus de|moins de|près de|environ|presque|over|more than|nearly|about|dont|including|of which|\d\s*(?:à|ou|-|–|to|or)|entre \d+ et)[\s*]*$/i.test(l.slice(0, i))) return tout;
       return N + e1 + (N > 1 && /^(an|année|year)$/i.test(mot) ? mot + "s" : mot) + e2;
     };

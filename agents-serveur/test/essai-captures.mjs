@@ -133,8 +133,8 @@ async function candidature(lien, client) {
   assert.equal(await purger(F.sb, null), 0);
   // compte supprimé : seulement les images de cette personne
   const A = "00000000-0000-4000-8000-00000000000a", S = new Set([A + "/1.jpg", A + "/2.jpg", "autre/3.jpg"]);
-  const faux = { storage: { from: () => ({ list: async (p) => ({ data: [...S].filter((x) => x.startsWith(p + "/")).map((x) => ({ id: x, name: x.split("/")[1] })), error: null }), remove: async (L) => { L.forEach((x) => S.delete(x)); return { error: null }; } }) } };
-  assert.equal(await oublier(faux, A), 2); assert.deepEqual([...S], ["autre/3.jpg"]); assert.equal(await oublier(faux, "../autre"), 0);
+  const stock = { storage: { from: () => ({ list: async (p) => ({ data: [...S].filter((x) => x.startsWith(p + "/")).map((x) => ({ id: x, name: x.split("/")[1] })), error: null }), remove: async (L) => { L.forEach((x) => S.delete(x)); return { error: null }; } }) } };
+  assert.equal(await oublier(stock, A), 2); assert.deepEqual([...S], ["autre/3.jpg"]); assert.equal(await oublier(stock, "../autre"), 0);
   console.log("✓ 4. purge : chemins de captures seulement");
 }
 srv.close();

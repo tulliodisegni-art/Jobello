@@ -36,7 +36,7 @@ export function ouvrirMain({ owner, action, raison, candId = "", page, prevenir,
   const id = crypto.randomBytes(16).toString("hex");
   const jusqua = Date.now() + DUREE_MAIN_MS;
   return new Promise(async (resolve) => {
-    const m = { id, owner, action, raison, candId, urlDepart: page.url(), context: page.context(), page, jusqua, vueAvant: page.viewportSize(), fichiers, suivi, file: Promise.resolve(), dpr: 2, version: 0, attente: 0 };
+    const m = { id, owner, action, raison, candId, urlDepart: page.url(), context: page.context(), page, jusqua, vueAvant: page.viewportSize(), fichiers, suivi, file: Promise.resolve(), dpr: 2, version: 0, attente: 0, ouverteLe: Date.now() };
     const fermer = async (ok, envoyee = false) => {
       if (!mains.has(id)) return;
       clearTimeout(m.timer); mains.delete(id); m.attente++;
@@ -265,15 +265,22 @@ async function regarder(m, echelle = 0) {
   return m.vue;
 }
 
+const noterVue = (m, v) => { m.derniere = { le: Date.now(), url: v.url, passe: v.passe, champs: v.champs.length }; };
 // GET vue?depuis=N : répond dès que la page a changé depuis la version N (au plus 20 s d'attente)
 async function envoyerVue(m, req, res) {
-  const depuis = +new URL(req.url, "http://x").searchParams.get("depuis") || 0, tour = ++m.attente, fin = Date.now() + 20e3;
-  let parti = false; res.on("close", () => { parti = true; });
+  const depuis = +new URL(req.url, "http://x").searchParams.get("depuis") || 0, tour = ++m.attente, debut = Date.now(), fin = debut + 20e3;
+  let parti = false, connu = depuis; res.on("close", () => { parti = true; });
   for (;;) {
     const v = await enFile(m, () => regarder(m)).catch(() => null);
     if (parti) return;
     if (!mains.has(m.id)) return json(res, 410, { ok: false, fini: true });
-    if (v && v.version > depuis) return json(res, 200, { ok: true, ...v });
+    /* 30/12/2026 (passe) : données mobiles. La réponse d'un geste a déjà donné cette image : pas une 2e fois. Et quand la personne
+       ne touche rien, une page qui bouge toute seule (roue, publicité) n'envoie plus qu'une image toutes les 4 s (9 Mo par minute avant). */
+    if (m.rendueLe > debut && m.rendue > connu) connu = m.rendue;
+    if (v && v.version > connu) {
+      const calme = Date.now() - Math.max(m.gesteLe || 0, m.ouverteLe || 0) > 8e3, meme = m.derniere && m.derniere.url === v.url && m.derniere.passe === v.passe && m.derniere.champs === v.champs.length;
+      if (!calme || !meme || !depuis || Date.now() - m.derniere.le >= 4e3) { noterVue(m, v); return json(res, 200, { ok: true, ...v }); }
+    }
     if (tour !== m.attente || Date.now() > fin) return json(res, 200, { ok: true, version: depuis, pareil: true });
     await dort(v ? 450 : 800);
   }
@@ -365,7 +372,7 @@ export async function routeMain(sb, req, res) {
     let a; try { a = await lireCorps(req); } catch { json(res, 400, { ok: false }); return true; }
     if (["fini", "envoyee", "abandon"].includes(a.type)) { json(res, 200, { ok: true, fini: true }); m.fermer(a.type !== "abandon", a.type === "envoyee"); return true; }
     if (!Object.hasOwn(GESTES, a.type)) { json(res, 400, { ok: false }); return true; }
-    m.prolonger();
+    m.prolonger(); m.gesteLe = Date.now();
     const r = await enFile(m, async () => {
       if (!mains.has(m.id)) return null; // rendue à l'agent pendant que ce geste attendait son tour : il n'est pas joué
       let message = "";
@@ -373,6 +380,7 @@ export async function routeMain(sb, req, res) {
       return { message, vue: await regarder(m, a.rapide ? 1.5 : 0).catch(() => null) };
     });
     if (!r) { json(res, 410, { ok: false, fini: true }); return true; }
+    if (r.vue) { m.rendue = r.vue.version; m.rendueLe = Date.now(); noterVue(m, r.vue); }
     json(res, 200, { ok: !r.message, message: r.message, ...(r.vue || {}), jusqua: new Date(m.jusqua).toISOString() });
     return true;
   }

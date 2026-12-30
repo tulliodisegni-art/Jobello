@@ -70,6 +70,11 @@ const tard = { maintenant: new Date(2028, 6, 1) };
 for (const t of ["plus de 5 ans d'expérience", "3 à 5 ans d'expérience", "dont 5 ans d'expérience en validation", "4 ans d'expérience"]) assert.ok(maj(CV(t), tard).includes(t), t);
 assert.ok(maj(CV("5 années d'expérience"), tard).includes("7 années d'expérience"));
 assert.ok(maj(CV("5 years of R&D experience"), tard).includes("7 years of R&D experience"));
+{ // 30/12/2026 (passe) : l'exigence de l'annonce et une période finie n'avancent pas ; la phrase d'à côté, si
+  const cv = "EXPÉRIENCE\nVendeuse · Févr. 2024 – aujourd'hui", o = { cvTexte: cv, redigeLe: "2026-12-15", maintenant: new Date(2027, 1, 1) };
+  for (const t of ["Poste demandant 2 ans d'expérience minimum.", "Votre annonce demande 2 ans d'expérience.", "2 ans d'expérience en Allemagne (2019-2021).", "You require 2 years of experience."]) assert.equal(dureesAJour(t, o), t);
+  assert.equal(dureesAJour("Vous demandez 2 ans d'expérience. J'ai 2 ans d'expérience en vente.", o), "Vous demandez 2 ans d'expérience. J'ai 3 ans d'expérience en vente.");
+}
 assert.ok(dureesAJour(CV(phrase), tard).includes(phrase), "sans redigeLe : total inchangé");
 assert.ok(maj(CV(phrase) + "\n\nEXPÉRIENCES ANCIENNES\nVendeuse · 2015 - 2017\nMagasin", tard).includes(phrase), "période en années seules : on ne recompte pas");
 

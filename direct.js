@@ -505,6 +505,7 @@
     if (auNavigateur(x)) return (window.jobelloTexteNavigateur?.() || court(x.e.raison)) + ".";
     if (x.e.attente && x.e.agent === "coachplus") return `Connecte-toi sur ${x.e.attente.site || brState(x).site}, ou crée ton compte si tu n'en as pas.`;
     if (x.e.attente) return `Connecte-toi sur ${x.e.attente.site || brState(x).site} dans Chrome sur ton ordinateur : l'agent continue tout seul ensuite.`;
+    if (fige(x) && x.e.statut === "en_cours" && window.jobelloPasSur?.(x.e)) return "L'agent s'est arrêté au moment d'envoyer. Elle est peut-être déjà partie : regarde tes mails avant de la refaire.";
     if (fige(x) && x.e.statut === "en_cours") return "L'agent ne donne plus de nouvelles depuis un moment. Ouvre la fiche pour relancer ou finir toi-même.";
     return court(x.e.raison || "L'agent n'a pas pu terminer") + ".";
   }
