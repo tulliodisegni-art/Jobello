@@ -45,7 +45,8 @@ returns table (evenement text, produit text, store text, achete_le timestamptz, 
   select v.id, split_part(v.produit, ':', 1), v.store, v.recu, coachplus.fin_retractation(v.recu)
   from coachplus.evenements v
   where v.owner = p_owner and v.type in ('NON_RENEWING_PURCHASE', 'INITIAL_PURCHASE')
-    and (v.resultat ~ '^pass \d+ jours$' or v.resultat like 'recharge +%')
+    -- « coach jusqu'au … » : 1er mois de l'abonnement Coach (30/12/2026) ; les mois suivants (RENEWAL) n'ouvrent pas de nouveau délai
+    and (v.resultat ~ '^pass \d+ jours$' or v.resultat like 'recharge +%' or v.resultat like 'coach jusqu''au %')
     and (v.environnement = 'PRODUCTION' or p_essais)
     and (now() at time zone 'Europe/Paris')::date <= coachplus.fin_retractation(v.recu) + 3
     and not exists (select 1 from coachplus.retractations r where r.evenement = v.id)
@@ -116,22 +117,51 @@ begin
       'Demande : je renonce à ce contrat.', '',
       case when a.store = 'APP_STORE' then 'Ton paiement a été encaissé par Apple, qui fait aussi les remboursements. Fais ta demande à Apple ici : https://reportaproblem.apple.com'
            when a.store = 'PLAY_STORE' then 'Ton paiement a été encaissé par Google, et le remboursement passera par Google Play.'
-           else 'Le remboursement passera par le magasin où tu as payé.' end, '',
+           else 'Le remboursement passera par le magasin où tu as payé.' end,
+      -- un abonnement se renouvelle : seul le compte Apple ou Google de la personne peut couper le renouvellement
+      case when pal.type = 'coach' then 'Pour ne plus être débité, coupe aussi le renouvellement : '
+        || case when a.store = 'PLAY_STORE' then 'https://play.google.com/store/account/subscriptions' else 'https://apps.apple.com/account/subscriptions' end end, '',
       'Vendeur : Tullio Disegni, Officina Disegni, 29 avenue Paul-Déroulède, 94300 Vincennes.',
       'Une question : contact@officinadisegni.fr');
     m := coachplus.mail(p_email, 'Ta rétractation est bien reçue (' || r.reference || ')', r.accuse);
-    perform coachplus.mail('contact@officinadisegni.fr', 'Rétractation Coach+ à traiter (' || r.reference || ')', r.accuse);
+    perform coachplus.mail('contact@officinadisegni.fr', 'Rétractation ' || pal.nom || ' à traiter (' || r.reference || ')', r.accuse);
     insert into coachplus.retractations (reference, evenement, owner, produit, store, achete_le, nom, email, accuse, mail_le)
     values (r.reference, a.evenement, o, a.produit, a.store, a.achete_le, p_nom, p_email, r.accuse, case when m then now() end) returning * into r;
     -- le pass s'arrête tout de suite, sauf si un pass plus récent a pris la suite ; le compte de Tullio n'est jamais touché
     if pal.type = 'pass' and not exists (select 1 from coachplus.evenements v where v.owner = o and v.recu > a.achete_le and v.resultat ~ '^pass \d+ jours$') then
       update coachplus.abonnes set jusqu_au = least(jusqu_au, now()), updated_at = now() where owner = o and jusqu_au is not null and source not in ('manuel', 'beta', 'testeur');
     end if;
+    -- l'abonnement Coach s'arrête aussi tout de suite, sauf s'il a été repris depuis
+    if pal.type = 'coach' and not exists (select 1 from coachplus.evenements v where v.owner = o and v.recu > a.achete_le and v.type = 'INITIAL_PURCHASE' and v.resultat like 'coach jusqu''au %') then
+      update coachplus.coach_abos set jusqu_au = least(jusqu_au, now()), renouvelle = false, updated_at = now() where owner = o;
+    end if;
   end if;
   return jsonb_build_object('reference', r.reference, 'demande_le', r.demande_le, 'store', r.store, 'accuse', r.accuse, 'email', r.email, 'mail', r.mail_le is not null);
 end $$;
 revoke all on function public.coachplus_retracter(text, text, text) from public, anon;
 grant execute on function public.coachplus_retracter(text, text, text) to authenticated;
+
+-- ---------- « Je demande que ça commence tout de suite » (30/12/2026) ----------
+-- La case cochée juste avant de payer : on garde qui, quoi et quand (preuve de la demande de début avant les 14 jours).
+create table if not exists coachplus.debuts_immediats (
+  id bigint generated always as identity primary key,
+  owner uuid not null,                              -- sans lien avec auth.users, comme les rétractations
+  produit text not null,
+  demande_le timestamptz not null default now()
+);
+alter table coachplus.debuts_immediats enable row level security;
+revoke all on coachplus.debuts_immediats from public, anon, authenticated;
+grant all on coachplus.debuts_immediats to service_role;
+create or replace function public.coachplus_debut(p_produit text) returns void language plpgsql security definer set search_path = public, coachplus as $$
+begin
+  if auth.uid() is null then raise exception 'connexion nécessaire'; end if;
+  if not exists (select 1 from coachplus.paliers where id = p_produit) then raise exception 'produit inconnu'; end if;
+  -- 20 demandes par jour au plus et par compte : assez pour des essais, pas pour remplir la table
+  if (select count(*) from coachplus.debuts_immediats where owner = auth.uid() and demande_le > now() - interval '1 day') >= 20 then return; end if;
+  insert into coachplus.debuts_immediats (owner, produit) values (auth.uid(), p_produit);
+end $$;
+revoke all on function public.coachplus_debut(text) from public, anon;
+grant execute on function public.coachplus_debut(text) to authenticated;
 
 -- ---------- Tullio : les demandes à traiter, et « remboursé » ----------
 create or replace function public.coachplus_retractations(p_traitee text default null) returns jsonb language plpgsql security definer set search_path = public, coachplus as $$
