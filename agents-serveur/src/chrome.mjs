@@ -11,7 +11,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
-import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne } from "./navigateur.mjs";
+import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
+import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
 import { lireArret, lireProfil, lireEnvoi, travailCoupe } from "./arret.mjs";
@@ -161,7 +162,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (siteDAnnonces(lien)) return arreter("toi", pasSurAnnonces(c, nomSiteDAnnonces(lien), "L'offre est sur un site d'annonces."), lien);
     if (!urlSure(lien)) return arreter("main", "Le lien de l'offre n'est pas une adresse sûre.", lien);
     const fichiers = {};
-    try { for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner); }
+    try { for (const f of await fichiersAJour({ sb, owner, candId, c, lancer: lancerChromium })) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner); }
     catch (e) { console.error(`[${envoi_id}] chrome :`, e.message); return arreter("main", "Je n'arrive plus à lire ton CV ou ta lettre : relance l'envoi depuis la fiche.", lien); }
     s.fichiers = fichiers;
     const offre = offreDe(c, lien, controle.reglages.profil);

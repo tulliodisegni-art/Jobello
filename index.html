@@ -3665,6 +3665,9 @@ async function saveDoc(dup) {
     const data = { ...cur, type: val("type"), domaine: val("domaine").trim(), contenu: val("contenu"), updatedAt: new Date().toISOString() };
     data.nom = val("nom").trim() || (data.type === "cv" ? "CV" : "Lettre");
     delete data.id; delete data.pourCand;
+    // le texte écrit à la main date d'aujourd'hui ; sinon la date du dernier calcul reste
+    if (file || data.contenu !== (cur.contenu || "")) data.dureesLe = todayISO(); else if (!data.dureesLe && (cur.updatedAt || cur.createdAt)) data.dureesLe = jobelloDurees.redigeLe(cur);
+    if (file) delete data.dureesPerimees;
     if (file) { if (!state.assets) throw { code: "no_assets" }; etape("Envoi du fichier…"); const up = await state.assets.upload(file); data.assetId = up.id; data.fichier = file.name; data.pdfGenere = false; data.pdfAJour = true; delete data.original; }
     else if (data.contenu.trim() && (data.contenu !== (cur.contenu || "") || !isPdf(cur))) {
       etape("Mise en forme du PDF…");
@@ -3756,7 +3759,7 @@ function situationIA() {
 function profileText() {
   const p = state.profil || {};
   const cv = state.docs.find((d) => d.id === editing?.cv) || state.docs.find((d) => d.type === "cv" && !d.adapte && d.langue !== "en" && d.contenu);
-  return `CANDIDAT : ${p.nom || ""}, ${reconversion() ? metierIA() : p.titre || ""}. Postes visés : ${(p.postes || []).join(", ")}.${dispo() ? ` Disponibilité : ${dispo()}.` : ""}${situationIA()}\n\n${compText()}\n\nCV :\n${(cv?.contenu || "").slice(0, 6000)}`;
+  return `CANDIDAT : ${p.nom || ""}, ${reconversion() ? metierIA() : p.titre || ""}. Postes visés : ${(p.postes || []).join(", ")}.${dispo() ? ` Disponibilité : ${dispo()}.` : ""}${situationIA()}\n\n${compText()}\n\nCV :\n${(cv ? texteDurees(cv) : "").slice(0, 6000)}`;
 }
 /* Ce qui trahit un texte écrit par une IA : à éviter dans tout ce que l'utilisateur envoie (relu à chaque appel : dépend de son métier) */
 const humanStyle = () => `STYLE (le texte doit sembler écrit par le candidat lui-même, pas par une IA) :
@@ -4188,7 +4191,7 @@ const letterObjet = (c) => `${c.poste ? "Candidature au poste " + dePoste(c.post
 const letterObjetEn = (c) => `${c.poste ? "Application for the " + c.poste + " position" : "Unsolicited application"}${c.ref ? " (ref. " + c.ref + ")" : ""}`;
 const letterMetaFields = (c) => ({ societe: c.entreprise || "", poste: c.poste || "", ville: c.ville || "", objet: enCandidature(c) ? letterObjetEn(c) : letterObjet(c), ...(enCandidature(c) ? { langue: "en" } : {}) });
 function promptLettre(c, base) {
-  return `Rédige en ${enCandidature(c) ? "anglais" : "français"} une lettre de motivation complète et prête à envoyer pour l'offre ci-dessous. Réponds uniquement avec le texte de la lettre, sans titre ni commentaire.\n\n${letterRules(c)}\n\nOFFRE :\nPoste : ${c.poste}\nSociété : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}\nDomaine : ${c.domaine}\nVille : ${c.ville}\nRecruteur : ${c.contact}\nNotes sur l'offre : ${(c.notes || "").slice(0, 2000)}\nRésumé : ${c.resume || ""}\nTexte de l'offre : ${(c.description || "").slice(0, 4000)}\n\n${socText(c)}\n\n${profileText()}\n\n${base?.contenu ? "LETTRE DE BASE (reprends ses faits, pas sa structure) :\n" + base.contenu.slice(0, 5000) : ""}`;
+  return `Rédige en ${enCandidature(c) ? "anglais" : "français"} une lettre de motivation complète et prête à envoyer pour l'offre ci-dessous. Réponds uniquement avec le texte de la lettre, sans titre ni commentaire.\n\n${letterRules(c)}\n\nOFFRE :\nPoste : ${c.poste}\nSociété : ${c.entreprise}${c.groupe ? " (groupe " + c.groupe + ")" : ""}\nDomaine : ${c.domaine}\nVille : ${c.ville}\nRecruteur : ${c.contact}\nNotes sur l'offre : ${(c.notes || "").slice(0, 2000)}\nRésumé : ${c.resume || ""}\nTexte de l'offre : ${(c.description || "").slice(0, 4000)}\n\n${socText(c)}\n\n${profileText()}\n\n${base?.contenu ? "LETTRE DE BASE (reprends ses faits, pas sa structure) :\n" + texteDurees(base).slice(0, 5000) : ""}`;
 }
 async function aiLetter() {
   readDossier();
@@ -4244,6 +4247,160 @@ async function aiImproveDoc() {
   btn.disabled = false;
 }
 
+
+// durées : début — bloc identique dans index.html et agents-serveur/src/durees.mjs (essai-durees.mjs le vérifie)
+/* Les durées écrites dans les CV et les lettres avancent avec le temps, par calcul seulement (aucun appel à l'IA).
+   On ne change que ce qu'on sait recalculer : dans le doute, le texte reste tel quel. */
+const jobelloDurees = (() => {
+  const MOIS = {};
+  ["janvier janv jan january", "fevrier fevr fev february feb", "mars mar march", "avril avr april apr", "mai may", "juin june jun", "juillet juil juill july jul", "aout august aug",
+    "septembre sept sep september", "octobre oct october", "novembre nov november", "decembre dec december"].forEach((l, i) => l.split(" ").forEach((m) => (MOIS[m] = i + 1)));
+  const numMois = (m) => MOIS[String(m || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f.]/g, "")] || 0;
+  const DATE = "(?:(?<!\\p{L})(\\p{L}{3,9})\\.?[\\s*_]*|(?<![\\d/])(?:\\d{1,2}/)?(0?[1-9]|1[0-2])\\s*/\\s*)?(?<!\\d)((?:19|20)\\d{2})(?!\\d)";
+  const PRESENT = "(?<!\\p{L})(?:aujourd\\s*['’ʼ‘´`]?\\s*hui|à ce jour|présent|present|en cours|today|now)(?!\\p{L})";
+  const SEP = "[\\s*_]*(?:(?:[-–—→]|(?<!\\p{L})(?:à|au|to|until|jusqu['’ʼ]à)(?!\\p{L}))[\\s*_]*)?";
+  const DUREE = "(?:(\\d{1,2}|un|one)\\s+(ans?|années?|years?|yrs?)(?:\\s*(?:et|and|,)?\\s*(\\d{1,2})\\s+(?:mois|months?|mos?))?|(\\d{1,3})\\s+(mois|months?|mos?))(?!\\p{L})";
+  const APRES = new RegExp("^([\\s*_)]*(?:[·•|(,]|[-–—])[\\s*_]*)(" + DUREE + ")", "iu");
+  /* Avant iOS 16.4, Safari ne lit pas « (?<! » : écrit entre barres obliques, il empêcherait TOUTE l'appli de s'ouvrir.
+     Ces recherches passent donc par rx(), et sur ces téléphones le texte reste tel quel (le serveur recalcule avant l'envoi). */
+  const rx = (s, f = "iu") => new RegExp(s, f);
+  let lisible = true; try { rx("(?<!a)b"); } catch { lisible = false; }
+  const moisDe = (mot, chiffre) => (chiffre ? +chiffre : numMois(mot));
+  const ind = (a, m) => a * 12 + m - 1;                                  // mois compté depuis l'an 0
+  const indDate = (d) => ind(d.getFullYear(), d.getMonth() + 1);         // date locale
+  const indTexte = (s) => { const m = /^(\d{4})-(\d{2})/.exec(String(s || "")); return m ? ind(+m[1], +m[2]) : null; };
+  const ecrireDuree = (n, en) => {
+    const a = Math.floor(n / 12), m = n % 12, an = a ? (en ? `${a} year${a > 1 ? "s" : ""}` : `${a} an${a > 1 ? "s" : ""}`) : "", mo = m ? (en ? `${m} month${m > 1 ? "s" : ""}` : `${m} mois`) : "";
+    return [an, mo].filter(Boolean).join(en ? " " : " et ");
+  };
+
+  /* La rubrique de chaque ligne : "exp", "edu", "stage", "autre" ou "" (avant la première) */
+  const rubriques = (lignes) => {
+    let r = "";
+    return lignes.map((l) => {
+      const t = l.replace(/[*_#:]/g, "").trim();
+      const titre = t.length <= 48 && !/\d|[·•|]/.test(t) && (t === t.toUpperCase() || /^(exp[ée]riences?( professionnelles?)?|(professional |work )?experience|parcours( professionnel| scolaire| académique)?|formations?|education|études|dipl[ôo]mes?|certifications?|compétences|(key )?skills|langues|languages|projets?|projects?|profile?|loisirs|centres d['’]intérêt|interests|bénévolat|volunteering|stages?|internships?)$/i.test(t));
+      if (titre) {
+        if (/FORMATION|EDUCATION|[ÉE]TUDES|DIPL|CERTIF|SCOLAIRE|ACAD[ÉE]MIQUE/i.test(t)) r = "edu";
+        else if (/EXP[ÉE]RIENCE|PARCOURS|EMPLOI|EMPLOYMENT|CAREER/i.test(t)) r = "exp";
+        else if (/^(STAGES?|INTERNSHIPS?)$/i.test(t)) r = "stage";
+        else if (/COMP[ÉE]TENCE|SKILL|LANGUE|LANGUAGE|PROJE|PROFIL|LOISIR|INT[ÉE]R|B[ÉE]N[ÉE]VOL|VOLUNT|INFORMATIQUE/i.test(t)) r = "autre";
+      }
+      return r;
+    });
+  };
+
+  /* La ligne d'un poste en cours avec sa durée écrite : { avant, debut (mois compté ou null), sep, ancien, n, en, apres } */
+  const posteEnCours = (l) => {
+    if (!lisible) return null;
+    for (const p of l.matchAll(rx(PRESENT, "giu"))) {
+      const fin = p.index + p[0].length, d = APRES.exec(l.slice(fin)); if (!d) continue;
+      const avant = l.slice(0, p.index), x = rx(DATE + SEP + "$").exec(avant), m = x ? moisDe(x[1], x[2]) : 0;
+      const unite = d[4] || d[7], en = /^(year|yr|month|mos?$)/i.test(unite), a = d[3] ? (/^\d/.test(d[3]) ? +d[3] : 1) : 0;
+      return { marque: p.index, debut: m ? ind(+x[3], m) : null, ou: fin + d[1].length, ancien: d[2], n: d[3] ? a * 12 + +(d[5] || 0) : +d[6], en };
+    }
+    return null;
+  };
+  /* La même ligne sans la durée d'un poste en cours (pour la retrouver après un recalcul) */
+  const sansDuree = (ligne) => {
+    const l = String(ligne || "").trim(), p = posteEnCours(l); if (!p) return l;
+    return (l.slice(0, p.ou).replace(/[\s*_]*(?:[·•|(,]|[-–—])[\s*_]*$/, "") + l.slice(p.ou + p.ancien.length).replace(/^\)/, "")).trim();
+  };
+
+  /* Les périodes de travail lues dans un CV (stages et années sabbatiques exclus, alternances comprises).
+     illisible : une période sans mois précis, on ne peut alors rien recompter. */
+  const periodes = (texte) => {
+    const lignes = String(texte || "").split("\n"), rub = rubriques(lignes), aExp = rub.includes("exp"), liste = [];
+    let illisible = false;
+    lignes.forEach((l, i) => {
+      if (aExp ? rub[i] !== "exp" : ["edu", "stage", "autre"].includes(rub[i])) return;
+      if (!aExp && rx(String.raw`(?<!\p{L})(licence|master|bachelor|bts|dut|dipl[ôo]m|baccalaur|université|university|école|school|formation)`, "iu").test(l)) return;
+      const trouve = [];
+      // « Janv. – mars 2024 » : l'année vaut pour les deux mois
+      const reste = l.replace(rx(String.raw`(?<!\p{L})(\p{L}{3,9})\.?\s*[-–—]\s*(\p{L}{3,9})\.?\s+((?:19|20)\d{2})`, "gu"), (tout, a, b, an) => { if (!numMois(a) || !numMois(b)) return tout; trouve.push([ind(+an, numMois(a)), ind(+an, numMois(b))]); return " "; });
+      for (const x of reste.matchAll(rx(DATE + SEP + "(?:" + DATE + "|(" + PRESENT + "))", "giu"))) {
+        const m1 = moisDe(x[1], x[2]), m2 = x[7] ? 0 : moisDe(x[4], x[5]);
+        if (m1 && (x[7] || m2)) trouve.push([ind(+x[3], m1), x[7] ? null : ind(+x[6], m2)]);
+        else if (l.trim().length < 110 && !/^\s*[-•–*]\s/.test(l) && /(^|[·•|(,:—–])[\s*_]*$/.test(reste.slice(0, x.index))) illisible = true; // une ligne de poste, pas une mission « plan 2020-2025 »
+      }
+      const p = posteEnCours(l), seule = !trouve.length && rx(DATE).exec(l);
+      if (p && p.debut === null) illisible = true;
+      else if (seule && moisDe(seule[1], seule[2]) && rx("[·•|(][\\s*_]*" + DUREE).test(l)) illisible = true; // « Juin 2022 · 3 mois »
+      if (!trouve.length) return;
+      // le titre est parfois au-dessus des dates, l'entreprise et « — Stage » en dessous
+      const nue = !/\p{L}{3}/u.test(l.replace(rx(DATE + "|" + PRESENT + "|" + DUREE, "giu"), (t) => (/\d|hui|present|présent|cours|today|now|jour/i.test(t) ? " " : t)));
+      const dessus = nue && i ? lignes[i - 1] : "", dessous = lignes[i + 1] || "";
+      if (rx(String.raw`(?<!\p{L})(stage|stagiaire|internship|intern)(?!\p{L})`, "iu").test(l + "\n" + dessus) || /(^|[—–\-·|(,])\s*(stage|internship)(?!\p{L})/iu.test(dessous)) return;
+      if (/sabbati|c[ée]sure|gap year|career break/i.test(l + "\n" + dessus + "\n" + (dessous.length < 90 ? dessous : ""))) return;
+      liste.push(...trouve);
+    });
+    return { liste, illisible };
+  };
+  const totalMois = (liste, a) => { const s = new Set(); for (const [d, f] of liste) for (let k = d; k <= Math.min(f ?? a, a); k++) s.add(k); return s.size; };
+
+  const NB = { un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+  const MOTS_FR = "zéro un deux trois quatre cinq six sept huit neuf dix onze douze".split(" "), MOTS_EN = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
+  const arrondi = (n) => (n < 12 ? { v: n, an: false } : { v: Math.floor(n / 12), an: true });
+
+  /* cvTexte : le CV d'où viennent les périodes ; redigeLe : quand le texte a été écrit ou recalculé (AAAA-MM-JJ) */
+  function dureesAJour(texte, { maintenant = new Date(), cvTexte = texte, redigeLe } = {}) {
+    if (!texte || !lisible) return texte || "";
+    const now = indDate(maintenant), jour = [maintenant.getFullYear(), maintenant.getMonth() + 1, maintenant.getDate()], alors = indTexte(redigeLe);
+    const P = alors === null ? { liste: [], illisible: true } : periodes(cvTexte);
+    const S0 = P.illisible ? 0 : totalMois(P.liste, alors), S1 = P.illisible ? 0 : totalMois(P.liste, now);
+    const enCours = alors === null ? [] : [...new Set(periodes(cvTexte).liste.filter(([d, f]) => f === null && d <= alors).map(([d]) => d))];
+    const total = (tout, n, e1, mot, e2, i, l) => {
+      const N = Math.floor(S1 / 12);
+      if (P.illisible || Math.floor(S0 / 12) !== +n || N <= +n || /(plus de|moins de|près de|environ|presque|over|more than|nearly|about|dont|including|of which|\d\s*(?:à|ou|-|–|to|or)|entre \d+ et)[\s*]*$/i.test(l.slice(0, i))) return tout;
+      return N + e1 + (N > 1 && /^(an|année|year)$/i.test(mot) ? mot + "s" : mot) + e2;
+    };
+    const depuis = (en) => (tout, debut, n, esp, mot) => {
+      if (enCours.length !== 1) return tout;
+      const a = arrondi(alors - enCours[0] + 1), b = arrondi(now - enCours[0] + 1), N = /^\d/.test(n) ? +n : NB[n.toLowerCase()];
+      const enAns = /^(an|année|year)/i.test(mot);
+      if (N !== a.v || enAns !== a.an || (a.v === b.v && a.an === b.an) || b.v < 1) return tout;
+      const nombre = /^\d/.test(n) || b.v > 12 ? String(b.v) : (en ? MOTS_EN : MOTS_FR)[b.v];
+      const unite = !b.an ? (en ? (b.v > 1 ? "months" : "month") : "mois") : (/^ann/i.test(mot) ? "année" : en ? "year" : "an") + (b.v > 1 ? "s" : "");
+      return debut + nombre + esp + unite;
+    };
+    const passe = (a, m, j) => m > 0 && j > 0 && (a - jour[0] || m - jour[1] || j - jour[2]) < 0;
+    const lignes = String(texte).split("\n"), rub = rubriques(lignes);
+    return lignes.map((l, i) => {
+      // a) la durée d'un poste en cours (mois comptés inclus, comme LinkedIn)
+      const p = rub[i] === "edu" ? null : posteEnCours(l);
+      if (p && p.debut !== null) { const n = now - p.debut + 1; if (n >= 1 && n !== p.n) l = l.slice(0, p.ou) + ecrireDuree(n, p.en) + l.slice(p.ou + p.ancien.length); }
+      // b) le total d'expérience
+      l = l.replace(rx(String.raw`(?<![\d,.])(\d{1,2})((?:\*\*)?\s+(?:\*\*)?)(ans|an|années|année)((?:\*\*)?\s+(?:\*\*)?d['’ʼ]\s*exp[ée]rience)`, "giu"), total)
+        .replace(rx(String.raw`(?<![\d,.])(\d{1,2})((?:\*\*)?\s+(?:\*\*)?)(years|year)((?:\*\*)?\s+(?:\*\*)?of\s+(?:(?!experience)[\p{L}&/-]+\s+){0,3}(?:\*\*)?experience)`, "giu"), total);
+      // c) « depuis un an » (poste en cours du CV)
+      l = l.replace(rx(String.raw`(?<!\p{L})(depuis\s+(?:\*\*)?)(\d{1,2}|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze)(\s+)(ans|an|mois|années|année)(?!\p{L})(?!\s+et\s+(?:demi|quelques|\S+\s+mois))`, "giu"), depuis(false))
+        .replace(rx(String.raw`((?:have|has|['’]ve)\s+been\b[^.!?\n]{0,120}?(?<!\p{L})for\s+(?:\*\*)?)(\d{1,2}|a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(\s+)(years|year|months|month)(?!\p{L})(?!\s+and\s)`, "giu"), depuis(true));
+      // d) une date de disponibilité passée
+      l = l.replace(rx(String.raw`(?<!\p{L})(disponible(?:\s|\*\*)+)(?:à partir du|dès le|à compter du)\s+(\*\*)?(?:(1er|\d{1,2})\s+(\p{L}+)\s+((?:19|20)\d{2})|(\d{1,2})/(\d{1,2})/((?:19|20)\d{2}))`, "giu"),
+        (tout, debut, gras, j, m, a, j2, m2, a2) => (passe(+(a || a2), a ? numMois(m) : +m2, parseInt(j || j2, 10)) ? debut + (gras || "") + "immédiatement" : tout));
+      return l.replace(rx(String.raw`(?<!\p{L})(available\s+(?:\*\*)?)(?:from|as of|starting(?:\s+on)?)\s+(\*\*)?(?:(\p{L}+)\s+(\d{1,2})(?:st|nd|rd|th)?,?|(\d{1,2})(?:st|nd|rd|th)?\s+(\p{L}+))\s+((?:19|20)\d{2})`, "giu"),
+        (tout, debut, gras, m, j, j2, m2, a) => (passe(+a, numMois(m || m2), +(j || j2)) ? debut + (gras || "") + "immediately" : tout));
+    }).join("\n");
+  }
+  /* Les postes en cours qui ont une durée écrite mais pas de mois de début : on demande, on n'invente rien */
+  function postesSansDebut(texte) {
+    if (!lisible) return [];
+    const lignes = String(texte || "").split("\n"), rub = rubriques(lignes);
+    return lignes.filter((l, i) => { const p = rub[i] !== "edu" && l.length < 140 && !/^\s*[-•–]/.test(l) && !rx(String.raw`(?<!\p{L})(formation|licence|master|bts)(?!\p{L})`, "iu").test(l) && posteEnCours(l); return !!p && p.debut === null; });
+  }
+  /* La réponse à « Depuis quand ? » (AAAA-MM), écrite dans la ligne */
+  function ecrireDebut(texte, ligne, ym) {
+    const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(ym || ""), p = m && posteEnCours(ligne); if (!p || p.debut !== null) return texte;
+    const date = (p.en ? ["Jan.", "Feb.", "Mar.", "Apr.", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."] : ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."])[+m[2] - 1] + " " + m[1];
+    const avant = ligne.slice(0, p.marque), annee = rx("(?<![\\d/])(?:19|20)\\d{2}(?=" + SEP + "$)").exec(avant);
+    const neuve = (annee ? avant.slice(0, annee.index) + date + avant.slice(annee.index + 4) : avant + date + " – ") + ligne.slice(p.marque);
+    return String(texte).split("\n").map((l) => (l === ligne ? neuve : l)).join("\n");
+  }
+  const redigeLe = (d) => String((d && (d.dureesLe || d.updatedAt || d.createdAt)) || "").slice(0, 10) || undefined;
+  return { dureesAJour, postesSansDebut, ecrireDebut, sansDuree, ecrireDuree, redigeLe };
+})();
+const { dureesAJour, postesSansDebut } = jobelloDurees;
+// durées : fin
 
 /* ---------- Aperçu des CV et lettres (PDF) ---------- */
 const PDFJS = "vendor/pdfjs/", JSPDF = "vendor/jspdf.umd.min.js" /* servis par le site lui-même (plus de cdnjs) */;
@@ -4741,11 +4898,89 @@ async function makePdfFor(data) {
   const up = await state.assets.upload(new File([blob], name, { type: "application/pdf" }));
   return { assetId: up.id, fichier: name };
 }
+/* ---------- Les durées qui avancent (31/12/2026, calcul seulement) ----------
+   Une lettre ou un CV adapté déjà envoyé n'est jamais recalculé. Le CV de base, lui, sert aux candidatures suivantes : il avance toujours
+   (le PDF parti reste dans envoi.fichiers). */
+const dureesCands = (d) => state.cands.filter((c) => c.cv === d.id || c.cvAdapte === d.id || c.lettre === d.id);
+const dureesModele = (d) => d.type === "cv" && !d.adapte;
+const dureesFigees = (d) => !dureesModele(d) && dureesCands(d).some((c) => c.statut !== "a_envoyer");
+/* Le CV d'où viennent les périodes : lui-même, sinon celui de la candidature, sinon le CV de base */
+const cvDesDurees = (d) => {
+  if (d.type === "cv") return d;
+  const c = dureesCands(d)[0], cvs = state.docs.filter((x) => x.type === "cv" && x.contenu);
+  return cvs.find((x) => x.id === (c?.cvAdapte || c?.cv)) || cvs.find((x) => x.id === state.profil?.fiche?.cvDocId) || cvs.find((x) => !x.adapte);
+};
+const texteDurees = (d, contenu = d.contenu) => dureesAJour(contenu || "", { redigeLe: jobelloDurees.redigeLe(d), cvTexte: d.type === "cv" ? contenu || "" : cvDesDurees(d)?.contenu || "" });
+/* Enregistre un texte recalculé. Un PDF fabriqué par l'appli est refait ; un PDF importé n'est jamais remplacé, seulement marqué. */
+async function enregistrerDurees(id, cur, contenu) {
+  const ref = state.db.collection("documents").doc(id), maj = async (patch) => { await ref.update(patch); const d = state.docs.find((x) => x.id === id); if (d) Object.assign(d, patch); };
+  const fabrique = !!(cur.pdfGenere && cur.assetId);
+  const patch = { contenu, dureesLe: todayISO(), dureesMaj: new Date().toISOString(), ...(cur.versionPrecedente ? {} : { versionPrecedente: { contenu: cur.contenu || "", date: String(cur.updatedAt || cur.createdAt || "").slice(0, 10) } }),
+    ...(fabrique ? { pdfAJour: false } : cur.assetId ? { dureesPerimees: true } : {}) };
+  await maj(patch);
+  if (fabrique) try { await maj({ ...(await makePdfFor({ ...cur, ...patch })), pdfAJour: true, pdfDate: new Date().toISOString() }); } catch {}
+}
+/* À l'ouverture, une fois par jour au plus, et seulement sur le carnet relu dans la base (jamais sur la copie du téléphone) */
+let dureesEnCours = false, dureesMinuteur = 0;
+function planifierDurees() { clearTimeout(dureesMinuteur); dureesMinuteur = setTimeout(majDurees, 3000); }
+async function majDurees() {
+  if (dureesEnCours || !state.db || !state.assets || !state.loaded || !state.docsVu || !state.profilVu) return;
+  try { if (localStorage.getItem("jb-durees") === todayISO()) return; } catch {}
+  dureesEnCours = true;
+  try {
+    // lève une erreur si ce qui est à l'écran vient d'une copie pas encore relue (ou hors ligne)
+    await relire(state.db.collection("candidatures").doc("_durees")); await relire(state.db.collection("documents").doc("_durees"));
+    let tout = true;
+    const ouvert = (id) => editing?.id === id && (sheetKind === "doc" || sheetKind === "docview");
+    // les CV d'abord : les lettres lisent leurs périodes
+    for (const { id } of state.docs.filter((d) => (d.type === "cv" || d.type === "lettre") && String(d.contenu || "").trim()).sort((a, b) => (a.type === "cv" ? 0 : 1) - (b.type === "cv" ? 0 : 1))) {
+      try {
+        let d = state.docs.find((x) => x.id === id); if (!d || dureesFigees(d) || cvEnColonnes(d) || texteDurees(d) === d.contenu) continue;
+        if (ouvert(id)) { tout = false; continue; }
+        const s = await relire(state.db.collection("documents").doc(id)); if (!s.exists) continue;
+        d = { id, ...s.data() };
+        let envoyee = false;
+        for (const c of dureesModele(d) ? [] : dureesCands(d)) { const x = await relire(state.db.collection("candidatures").doc(c.id)); if (x.exists && x.data().statut !== "a_envoyer") envoyee = true; }
+        const neuf = texteDurees(d);
+        if (envoyee || cvEnColonnes(d) || neuf === d.contenu) continue;
+        if (ouvert(id)) { tout = false; continue; }
+        await enregistrerDurees(id, s.data(), neuf);
+      } catch { tout = false; }
+    }
+    // PDF de l'appli resté à refaire (fabrication ratée, ou texte recalculé par le serveur avant un envoi)
+    for (const d of state.docs.filter((x) => x.pdfGenere && x.assetId && x.pdfAJour === false && x.dureesMaj && !(x.pdfDate > x.dureesMaj))) {
+      if (dureesFigees(d) || editing?.id === d.id) continue;
+      try { const patch = { ...(await makePdfFor({ ...d })), pdfAJour: true, pdfDate: new Date().toISOString() }; await state.db.collection("documents").doc(d.id).update(patch); Object.assign(d, patch); } catch { tout = false; }
+    }
+    if (tout) try { localStorage.setItem("jb-durees", todayISO()); } catch {}
+    renderBientot();
+  } catch {} // carnet pas encore relu : la prochaine lecture relance
+  dureesEnCours = false;
+}
+/* « Depuis quand ? » : la réponse est écrite dans la ligne du poste, puis la durée recalculée */
+async function noterDebut(btn) {
+  const d = editing, i = +btn.dataset.i, ym = $("#dq-" + i)?.value || "";
+  if (!/^\d{4}-\d{2}$/.test(ym) || ym > todayISO().slice(0, 7)) return toast("Indique le mois où tu as commencé (ex. 2025-09)");
+  btn.disabled = true;
+  try {
+    const s = await relire(state.db.collection("documents").doc(d.id)); if (!s.exists) throw 0;
+    const cur = s.data(), ligne = postesSansDebut(cur.contenu)[i]; if (!ligne || dureesFigees(d)) throw 0;
+    const ecrit = jobelloDurees.ecrireDebut(cur.contenu, ligne, ym);
+    await enregistrerDurees(d.id, cur, texteDurees({ ...cur, id: d.id }, ecrit));
+    toast("C'est noté : la durée se mettra à jour toute seule"); viewDoc(state.docs.find((x) => x.id === d.id) || d);
+  } catch (e) { toast(refusEcriture(e)); btn.disabled = false; }
+}
+const depuisQuandHTML = (d) => d.type !== "cv" || !state.db || cvEnColonnes(d) || dureesFigees(d) ? "" : postesSansDebut(d.contenu).map((l, i) => {
+  const parts = l.replace(/\*\*|_/g, "").split(/[·•|]/).map((x) => x.trim()).filter((x) => x && !/\d|aujourd|present|présent|en cours|today|^now$/i.test(x));
+  const lignes = String(d.contenu).split("\n"), dessous = (lignes[lignes.indexOf(l) + 1] || "").split(/[,—–]/)[0].trim();
+  const chez = parts[1] || (dessous && dessous.length < 40 && !/^[-•*]/.test(dessous) ? dessous : "") || parts[0] || "ton poste actuel";
+  return `<div class="tip"><label for="dq-${i}">Depuis quand es-tu chez ${esc(chez)} ?</label><div class="row" style="margin-top:6px"><input type="month" id="dq-${i}" placeholder="AAAA-MM" max="${todayISO().slice(0, 7)}" style="flex:1 1 160px"><button type="button" class="small primary" data-act="depuis-quand" data-i="${i}">Noter</button></div></div>`;
+}).join("");
 async function downloadDoc(id, btn) {
   const d = state.docs.find((x) => x.id === id) || (editing?.id === id ? editing : null); if (!d) return;
   const lbl = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = "Préparation…"; }
   try {
-    const stored = d.assetId && d.pdfAJour !== false && !(d.type !== "cv" && d.pdfGenere) && /\.pdf$/i.test(d.fichier || ".pdf");
+    const stored = d.assetId && d.pdfAJour !== false && !(d.dureesPerimees && !d.pdfGenere) && !(d.type !== "cv" && d.pdfGenere) && /\.pdf$/i.test(d.fichier || ".pdf");
     let blob = stored ? await fetch("/_blob/" + d.assetId).then((r) => r.ok ? r.blob() : null).catch(() => null) : null;
     if (!blob) { if (!(d.contenu || "").trim()) throw { code: "empty" }; blob = await buildPdf(d); }
     const name = docFileName(d);
@@ -4768,6 +5003,9 @@ function viewDoc(d) {
       ${pdfOk ? `<a class="btn" href="/_blob/${esc(d.assetId)}" target="_blank" rel="noopener">Ouvrir le PDF</a>` : d.pdfAJour === false ? `<button type="button" data-act="make-pdf">Enregistrer en PDF</button>` : ""}
       <button type="button" class="ghost" data-act="copy-doc">Copier le texte</button>${d.type !== "cv" && !window.JB_NATIVE ? `<button type="button" data-imprimer>Imprimer</button>` : ""}</div>
     ${d.pdfAJour === false ? `<p class="muted" style="margin:0;font-size:.875rem">Le PDF n'a pas encore été refait : appuie sur « Enregistrer en PDF ».</p>` : ""}
+    ${cvEnColonnes(d) && !dureesFigees(d) && texteDurees(d) !== d.contenu ? `<p class="muted" style="margin:0;font-size:.875rem">Ton PDF indique une durée qui a changé : importe un CV à jour.</p>` : ""}
+    ${d.dureesPerimees && !d.pdfGenere && pdfOk ? `<p class="muted" style="margin:0;font-size:.875rem">Une durée a changé : « Télécharger le PDF » donne la version à jour, ton fichier d'origine reste tel quel.</p>` : ""}
+    ${depuisQuandHTML(d)}
     ${d.original?.assetId ? `<p class="muted" style="margin:0;font-size:.875rem">PDF refait d'après ton texte le ${fmt((d.pdfDate || d.updatedAt || "").slice(0, 10)).replace(/\.$/, "")}. <a href="/_blob/${esc(d.original.assetId)}" target="_blank" rel="noopener">Voir ton PDF d'origine</a></p>` : ""}
     ${d.type === "cv" && state.db ? `<div class="field" style="margin:0"><label for="doc-modele">Modèle de ce CV</label><select id="doc-modele"><option value="">Mon modèle (${esc(cvModeleDe(state.profil?.cvModele).nom)})</option>${CV_MODELES.map((m) => `<option value="${m.id}"${d.modele === m.id ? " selected" : ""}>${esc(m.nom)}</option>`).join("")}</select></div>` : ""}
     <div class="doc-view" id="doc-view">${pdfOk || (d.contenu || "").trim() ? `<p class="muted">Ouverture du PDF…</p>` : paperHTML(d)}</div>
@@ -4871,7 +5109,7 @@ ${txt || "(voir les captures jointes)"}
 SON TITRE ACTUEL : ${kit.titre || (reconversion() ? metierIA() : p.titre || "")}${genreIA()}
 SON RÉSUMÉ ACTUEL : ${(kit.resume || p.pitch || "").slice(0, 2000)}
 SON CV ACTUEL :
-${(cv?.contenu || "").slice(0, 7000)}`, opts);
+${(cv ? texteDurees(cv) : "").slice(0, 7000)}`, opts);
     liRes = { ...r, cvId }; drawLiRes(); btn.textContent = "Refaire les textes";
   } catch (e) { out.innerHTML = `<p class="muted">${esc(e?.code === "invalid_json" ? "La préparation n'a pas abouti, réessaie." : aiError(e))}</p>`; btn.textContent = "Préparer les textes"; }
   btn.disabled = false;
@@ -4905,7 +5143,7 @@ async function saveLiMaj(btn) {
     if (!(await saveProfil({ kit, linkedinMaj: [...(p.linkedinMaj || []), { date: todayISO(), quoi }].slice(-20) }, "Enregistré"))) { btn.disabled = false; return; }
     if (r.cvId && r.cv) {
       const d = state.docs.find((x) => x.id === r.cvId);
-      if (d) await state.db.collection("documents").doc(d.id).update({ contenu: String(r.cv), versionPrecedente: { contenu: d.contenu || "", date: (d.updatedAt || now).slice(0, 10) }, pdfAJour: !d.assetId ? true : false, updatedAt: now });
+      if (d) await state.db.collection("documents").doc(d.id).update({ contenu: String(r.cv), dureesLe: todayISO(), versionPrecedente: { contenu: d.contenu || "", date: (d.updatedAt || now).slice(0, 10) }, pdfAJour: !d.assetId ? true : false, updatedAt: now });
     }
     toast(r.cvId && r.cv ? "Profil et CV mis à jour" : "Enregistré"); btn.textContent = "Enregistré ✓";
   } catch { toast("Enregistrement refusé, réessaie."); btn.disabled = false; }
@@ -6648,7 +6886,7 @@ La lettre s'appuie sur des faits réels du CV choisi. Dans le JSON, sépare les 
 ${letterRules(c)}
 ${messageRules(c)}${situationIA()}
 CV DISPONIBLES :
-${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 2500)}`).join("\n\n") : fichePourIA()}
+${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${texteDurees(d).slice(0, 2500)}`).join("\n\n") : fichePourIA()}
 
 ${socText(c)}
 
@@ -6659,7 +6897,7 @@ ${(c.description || "").slice(0, 5000)}`, { cache: false, modelTier: "complex" }
     if (!r?.lettre) throw { code: "invalid_json" };
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0];
     const ref = state.db.collection("documents").doc(), now = new Date().toISOString();
-    const doc = { type: "lettre", nom: `Lettre ${c.entreprise || c.poste}`, domaine: c.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields(c), createdAt: now, updatedAt: now };
+    const doc = { type: "lettre", nom: `Lettre ${c.entreprise || c.poste}`, domaine: c.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields(c), dureesLe: todayISO(), createdAt: now, updatedAt: now };
     await ref.set(doc);
     c.cv = cv?.id || c.cv; c.lettre = ref.id; if (en) c.langueDocs = "en"; else if (c.langueDocs === "en") c.langueDocs = "fr"; c.historique.push({ date: todayISO(), texte: cv ? `CV choisi : ${cv.nom}. Lettre rédigée pour cette offre.` : "Lettre rédigée pour cette offre, d'après ta fiche." });
     c.choixCV = String(r.pourquoi || ""); if (r.message) c.messageCandidature = msgPf(String(r.message));
@@ -7153,7 +7391,7 @@ async function refaireLettre(btn) {
     const vieille = pourElle && !state.cands.some((x) => x.id !== c.id && x.lettre === base.id) ? base : null;
     const ref = vieille ? state.db.collection("documents").doc(vieille.id) : state.db.collection("documents").doc(), le = new Date().toISOString();
     const { id: _, assetId, fichier, pdfGenere, pdfAJour, pdfDate, original, ...garde } = vieille || {};
-    const doc = { ...garde, type: "lettre", nom: `Lettre ${c.entreprise || c.poste}`.trim(), domaine: c.domaine || "", contenu: String(text), ...letterMetaFields(c), createdAt: vieille?.createdAt || le, updatedAt: le };
+    const doc = { ...garde, type: "lettre", nom: `Lettre ${c.entreprise || c.poste}`.trim(), domaine: c.domaine || "", contenu: String(text), ...letterMetaFields(c), dureesLe: todayISO(), createdAt: vieille?.createdAt || le, updatedAt: le };
     await ref.set(doc); state.docs = state.docs.filter((d) => d.id !== ref.id).concat({ id: ref.id, ...doc });
     c.lettre = ref.id; c.annonceNonLue = false;
     c.historique = [...(c.historique || []), { date: todayISO(), texte: "Texte de l'annonce collé : lettre réécrite" }];
@@ -7423,7 +7661,7 @@ ${CV_COMPLET_REGLES}
 - "competences" : 6 à 10 exigences de l'offre ; juge "niveau" d'après les compétences déclarées ci-dessous quand elles existent.
 ${compText()}${situationIA()}
 CV DISPONIBLES :
-${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${(d.contenu || "").slice(0, 6000)}`).join("\n\n") : fichePourIA()}
+${cvs.length ? cvs.map((d) => `[${d.id}] ${d.nom} (${d.domaine || ""}) :\n${texteDurees(d).slice(0, 6000)}`).join("\n\n") : fichePourIA()}
 
 ${socText({ entreprise: o.entreprise })}
 
@@ -7439,14 +7677,14 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     liveStep("save", { text: "J'enregistre la lettre dans CV & lettres…" });
     const cv = cvs.find((d) => d.id === r.cv) || cvs[0], now = new Date().toISOString();
     const lref = state.db.collection("documents").doc();
-    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: o.ville || r.ville || "", description: desc, langue: lg, langueDocs: enO ? "en" : lg ? "fr" : "" }), createdAt: now, updatedAt: now };
+    const ldoc = { type: "lettre", nom: `Lettre ${o.entreprise || o.titre || o.source || ""}`, domaine: r.domaine || cv?.domaine || "", contenu: String(r.lettre), ...letterMetaFields({ entreprise: o.entreprise, poste: o.titre, ville: o.ville || r.ville || "", description: desc, langue: lg, langueDocs: enO ? "en" : lg ? "fr" : "" }), dureesLe: todayISO(), createdAt: now, updatedAt: now };
     await lref.set(ldoc); state.docs = state.docs.concat({ id: lref.id, ...ldoc });
     let cvAdapte = "";
     // CV en colonnes : le texte lu n'est pas sûr, c'est le PDF d'origine qui part
     if (cv?.contenu && !cvEnColonnes(cv) && (r.cvAdapte || r.cvProfil || r.cvTitre)) {
       const cref = state.db.collection("documents").doc();
-      const fait = cvComplet(cv.contenu, r.cvAdapte, o, String(r.cvTitre || ""), String(r.cvProfil || ""), enO);
-      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", createdAt: now, updatedAt: now };
+      const fait = cvComplet(texteDurees(cv), r.cvAdapte, o, String(r.cvTitre || ""), String(r.cvProfil || ""), enO);
+      const cdoc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${o.entreprise || o.titre || o.source || ""}`, domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", dureesLe: todayISO(), createdAt: now, updatedAt: now };
       try { await cref.set(cdoc); state.docs = state.docs.concat({ id: cref.id, ...cdoc }); cvAdapte = cref.id; } catch {}
       if (live) live.det.cv = { text: fait.complet ? `CV réécrit pour ce poste à partir de « ${cv.nom} » : ${fait.changees} ligne${fait.changees > 1 ? "s" : ""} reformulée${fait.changees > 1 ? "s" : ""} ou remise${fait.changees > 1 ? "s" : ""} en avant, rien d'ajouté.` : `Seuls le titre et le profil de « ${cv.nom} » sont adaptés : la version réécrite ${fait.court ? "était incomplète" : `contenait un élément absent de ton CV (${fait.refus.join(", ")})`}, je ne l'ai pas gardée.` };
       window.mesure && mesure(fait.complet ? "cv_complet" : "cv_complet_refuse");
@@ -7537,11 +7775,11 @@ ${c.resume || ""}
 ${(c.description || "").slice(0, 4000)}
 
 CV :
-${cv.contenu.slice(0, 6000)}`, { cache: false, modelTier: "complex" });
+${texteDurees(cv).slice(0, 6000)}`, { cache: false, modelTier: "complex" });
     if (!r?.cvProfil && !r?.cvTitre && !r?.cvAdapte) throw { code: "invalid_json" };
-    const fait = cvComplet(cv.contenu, r.cvAdapte, { entreprise: c.entreprise }, String(r.cvTitre || ""), String(r.cvProfil || ""), en);
+    const fait = cvComplet(texteDurees(cv), r.cvAdapte, { entreprise: c.entreprise }, String(r.cvTitre || ""), String(r.cvProfil || ""), en);
     const now = new Date().toISOString(), ref = state.db.collection("documents").doc();
-    const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", createdAt: now, updatedAt: now };
+    const doc = { type: "cv", adapte: true, base: cv.id, nom: `CV ${c.entreprise || c.poste || ""}`.trim(), domaine: cv.domaine || "", contenu: fait.contenu, adaptation: fait.complet ? "complete" : "haut", dureesLe: todayISO(), createdAt: now, updatedAt: now };
     await ref.set(doc); state.docs = state.docs.concat({ id: ref.id, ...doc });
     c.cvAdapte = ref.id; noterLangue(c, en); if (c.id && await saveCand(c)) toast(fait.complet ? "CV réécrit pour cette offre" : (fait.court ? "Titre et profil adaptés (la version complète était incomplète)" : "Titre et profil adaptés (la version complète ajoutait un élément absent de ton CV)")); drawCandSum();
   } catch (e) { toast(e?.code === "invalid_json" ? "Ça n'a pas abouti, réessaie." : aiError(e)); btn.disabled = false; btn.textContent = "L'adapter à cette offre"; }
@@ -7792,6 +8030,7 @@ $("#overlay").addEventListener("click", async (e) => {
   if (sheetKind === "docview") {
     if (act === "edit-doc") return editDoc(editing.id);
     if (act === "make-pdf") return makePdfNow(t);
+    if (act === "depuis-quand") return noterDebut(t);
     if (act === "copy-doc") return copyText(editing.type === "cv" ? noMk(editing.contenu) : editing.contenu || "", null);
   }
   if (sheetKind === "limaj") {
@@ -8303,13 +8542,13 @@ render();
   const db = await use("db");
   if (!db) { state.loaded = true; state.alertesVu = true; banner("Connecte-toi pour retrouver tes candidatures."); render(); return; }
   state.db = db;
-  use("assets").then((a) => { state.assets = a; });
+  use("assets").then((a) => { state.assets = a; planifierDurees(); });
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
-  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; window.__jbOk = true; document.getElementById("jb-wd")?.remove(); if (state.erreurCharge) { state.erreurCharge = false; banner(""); } renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || "");
+  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; planifierDurees(); window.__jbOk = true; document.getElementById("jb-wd")?.remove(); if (state.erreurCharge) { state.erreurCharge = false; banner(""); } renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || "");
     const quoi = jbSansReseau(e) ? MSG_HORS_LIGNE : /abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas. Vérifie ton Wi-Fi ou tes données, puis réessaie." : "Tes candidatures ne se chargent pas. Réessaie dans un instant.";
     state.erreurCharge = true; render(); banner(quoi + " "); $("#banner").insertAdjacentHTML("beforeend", `<button type="button" class="small" data-recharger>Réessayer</button>`); });
-  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; renderBientot(); }, () => {});
+  db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; planifierDurees(); renderBientot(); }, () => {});
   db.collection("cibles").onSnapshot((snap) => { state.cibles = snap.docs.map((d) => ({ id: d.id, ...d.data() })); renderBientot(); }, () => {});
   db.collection("contacts").onSnapshot((snap) => { retenir("contacts", snap.docs); state.contacts = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.contactsVu = true; renderBientot(() => window.jbContactsAuto?.()); }, () => {});
   db.collection("societes").onSnapshot((snap) => { const avant = editing ? JSON.stringify(societeOf(editing) || null) : ""; state.societes = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.societesVu = true; iaAuto(); if (editing && sheetKind === "candsum" && JSON.stringify(societeOf(editing) || null) !== avant) redessinerFiche(["sec-societe"]); }, () => {});
@@ -8318,7 +8557,7 @@ render();
   db.doc("demandes/ia").onSnapshot((snap) => { state.ia = snap.exists ? snap.data() : null; iaRafraichir(); iaAuto(); }, () => {});
   db.doc("alertes/sites").onSnapshot((snap) => { state.sites = snap.exists ? snap.data() : null; renderAlerts(); renderPicks(); window.jobelloDrawPanel?.(); }, () => {});
   setTimeout(autoAlerts, 2500);
-  db.doc("profil/main").onSnapshot((snap) => { state.profil = snap.exists ? snap.data() : null; state.profilVu = true; renderBientot(); }, () => {});
+  db.doc("profil/main").onSnapshot((snap) => { state.profil = snap.exists ? snap.data() : null; state.profilVu = true; planifierDurees(); renderBientot(); }, () => {});
   db.doc("accueil/vus").onSnapshot((snap) => { state.vus = snap.exists ? (snap.data().vus || {}) : {}; renderNews(); }, () => {});
   db.doc("entrainement/main").onSnapshot((snap) => { state.entr = snap.exists ? snap.data() : null; if (!entrEdit) renderEntr(); }, () => {});
 })();

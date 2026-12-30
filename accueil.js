@@ -809,7 +809,7 @@ Réponds uniquement par le texte du CV.
 FICHE : ${reconversion() ? recoFaits(reconversion()) : "métier " + titreSur(p.titre)} ; postes visés ${(p.postes || []).join(", ")} ; compétences ${(f.competences || []).join(", ")} ; logiciels ${(f.logiciels || []).join(", ")} ; langues ${(f.langues || []).join(", ")} ; permis et CACES ${f.permis || ""} ; expériences, jobs, bénévolat ${lignesJobs(f.jobs).join(" | ")} ; pause dans le parcours ${f.interruption || ""} (en parler honnêtement, sans s'excuser, ne rien inventer ; rien si vide)${f.tempsPartiel ? " ; je cherche un temps partiel" : ""} ; lieu ${f.ville || p.mobilite || ""} ; e-mail ${p.email || ""} ; téléphone ${p.telephone || ""} ; LinkedIn ${p.linkedin || ""}
 
 CV ACTUEL :
-${base.contenu.slice(0, 12000)}`, { cache: false, modelTier: "complex" });
+${texteDurees(base).slice(0, 12000)}`, { cache: false, modelTier: "complex" });
           if (String(text || "").trim().length > 200) texte = String(text).replace(/^```\w*\n?|```$/g, "").trim();
           else echec = "Claude n'a pas répondu";
         } catch (e) { echec = ["ai_refused", "rate_limited", "session_expired", "cancelled"].includes(e?.code) ? aiError(e).replace(/\.$/, "") : "Claude n'a pas répondu"; }

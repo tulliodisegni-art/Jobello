@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import crypto from "node:crypto";
 import { cout } from "./agent.mjs";
 import { pageAppli, pdfCandidature, consigneAppli } from "./pdf.mjs";
+import { jobelloDurees, dureesAJour } from "./durees.mjs";
 import { agentArrete } from "./arret.mjs";
 import { cleOffre, memeCle, memeOffre, liensDe, lienNet } from "./doublon.mjs";
 import { siteSansRobot, siteACompte } from "./navigateur.mjs";
@@ -205,7 +206,8 @@ export function cvDeBase(docs, profil) {
   const d = parId || actuel || recent;
   // CV en 2 colonnes (même règle que cvEnColonnes dans l'appli) : le PDF d'origine part, jamais une version réécrite
   const x = d && d.data, colonnes = !!(x && x.colonnes && x.assetId && !x.pdfGenere && x.pdfAJour !== false);
-  return d ? { id: d.path.split("/")[1], nom: x.nom || "CV", texte: String(x.contenu || x.texte || "").slice(0, 12000), colonnes, ...(colonnes ? { assetId: x.assetId, fichier: x.fichier || "" } : {}) } : null;
+  // durées du CV recalculées à aujourd'hui (les lettres et CV adaptés partent de ce texte)
+  return d ? { id: d.path.split("/")[1], nom: x.nom || "CV", texte: dureesAJour(String(x.contenu || x.texte || ""), { redigeLe: jobelloDurees.redigeLe(x) }).slice(0, 12000), colonnes, ...(colonnes ? { assetId: x.assetId, fichier: x.fichier || "" } : {}) } : null;
 }
 
 // Même clé « société|titre » que offerKey de l'appli (index.html) : les offres vues y sont notées par adresse ET par clé
@@ -383,8 +385,8 @@ export async function chercherPour(sb, owner, { reste, joursRestants }, client =
     const idL = id(), idC = cv.colonnes ? "" : id(), idCand = id();
     const plateforme = /indeed|hellowork|francetravail|pole-emploi/i.test(o.url) ? "plateforme" : "site";
     const ecrits = [
-      { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
-      { owner, path: "documents/" + idC, col: "documents", data: { type: "cv", adapte: true, base: cv.id, nom: "CV " + (o.entreprise || ""), domaine: d.domaine, contenu: d.cv, langue: d.langue, source: "coachplus", createdAt: maintenant, updatedAt: maintenant } },
+      { owner, path: "documents/" + idL, col: "documents", data: { type: "lettre", nom: "Lettre " + (o.entreprise || ""), domaine: d.domaine, contenu: d.lettre, societe: o.entreprise || "", poste: o.titre || "", ville: o.ville || "", objet: "Candidature au poste de " + (o.titre || ""), langue: d.langue, source: "coachplus", dureesLe: jour, createdAt: maintenant, updatedAt: maintenant } },
+      { owner, path: "documents/" + idC, col: "documents", data: { type: "cv", adapte: true, base: cv.id, nom: "CV " + (o.entreprise || ""), domaine: d.domaine, contenu: d.cv, langue: d.langue, source: "coachplus", dureesLe: jour, createdAt: maintenant, updatedAt: maintenant } },
       { owner, path: "candidatures/" + idCand, col: "candidatures", data: {
         poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", domaine: d.domaine, source: o.source || "", lien: o.url, lienPostuler: retrouvee ? site.url : o.lienPostuler || "", ...(retrouvee || o.lienOrigine ? { lienOrigine: o.url } : {}), canal: retrouvee ? "site" : plateforme,
         contact: "", statut: "a_envoyer", decision: "continuer", dateEnvoi: "", prochaineRelance: "", dateEntretien: "", heureEntretien: "", dateReponse: "", notes: "",
