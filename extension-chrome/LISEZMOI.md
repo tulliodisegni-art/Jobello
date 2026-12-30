@@ -1,4 +1,4 @@
-# Extension Chrome « Jobolino » (1.1.0)
+# Extension Chrome « Jobolino » (1.3.0)
 
 Deux choses, pour les gens qui ont un ordinateur :
 
@@ -7,7 +7,7 @@ Deux choses, pour les gens qui ont un ordinateur :
    (base de l'appli des stores) et son CV + sa lettre se préparent à la prochaine ouverture de l'appli.
 2. **Laisser Jobolino postuler depuis ce Chrome** (interrupteur, éteint au départ) : les grands sites refusent les
    serveurs (403, Cloudflare). Quand ça arrive, la candidature Coach+ attend « le navigateur » et l'extension la
-   fait, dans un onglet en arrière-plan, dès que Chrome est ouvert. Chrome fermé : elle attend.
+   fait, dans un onglet au premier plan (on voit chaque champ entouré et le texte s'écrire, bandeau « Jobolino remplit… » avec Arrêter ; bloquée, l'onglet reste ouvert pour finir), dès que Chrome est ouvert. Chrome fermé : elle attend.
 
 ## Règles
 - Éteint : l'extension ne lit que l'onglet ouvert, et seulement au clic de la personne (`activeTab`).

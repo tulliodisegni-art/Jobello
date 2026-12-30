@@ -263,9 +263,45 @@ export const ADAPTATEURS = {
   },
 };
 
-/** Texte complet d'une offre qui n'était qu'un titre dans la liste (Workday, Oracle). */
+/* 26/12/2026 (Tullio, offre Sodern vide) : une offre lue sur une page carrière (ou reçue par alerte mail) n'a que son titre,
+   et le CV et la lettre étaient alors écrits d'après le titre seul. On ouvre la page de l'offre (robots.txt respecté) :
+   d'abord la fiche « JobPosting » (JSON-LD, celle que lit Google pour l'emploi), sinon le texte principal de la page.
+   Un site qui n'affiche son texte qu'avec un navigateur reste vide : l'appli le dit. */
+const MOTS_MIN = 60;
+export function texteDePage(html) {
+  html = String(html || "");
+  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+    let j; try { j = JSON.parse(m[1].trim()); } catch { continue; }
+    const pile = [j];
+    for (let n = 0; pile.length && n < 200; n++) {
+      const x = pile.shift();
+      if (!x || typeof x !== "object") continue;
+      if (Array.isArray(x)) { pile.push(...x); continue; }
+      if ([].concat(x["@type"] || []).includes("JobPosting") && x.description) {
+        const lieu = [].concat(x.jobLocation || [])[0]?.address || {};
+        return { description: annonce(x.description), ville: typeof lieu === "object" ? String(lieu.addressLocality || "") : "", date: jour(x.datePosted) };
+      }
+      if (x["@graph"]) pile.push(x["@graph"]);
+    }
+  }
+  const h = html.replace(/<(script|style|noscript|svg|template|nav|header|footer|form|aside|button|select|dialog)\b[\s\S]*?<\/\1>/gi, " ");
+  const zone = (h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i) || h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i) || [])[1] || ""; // pas tout le <body> : bandeau cookies, liste d'offres
+  if (!/mission|profil|poste|responsabilit|comp[ée]tence|exp[ée]rience|description|requirements|responsibilit|qualification/i.test(zone)) return {};
+  const t = sansBalises(zone);
+  return t.split(/\s+/).length >= MOTS_MIN ? { description: t.slice(0, 4000) } : {};
+}
+async function completerPage(lire, o) {
+  try {
+    const { texte } = await lire(o.url);
+    const p = texteDePage(texte);
+    if (!p.description) return o;
+    return { ...o, description: p.description, ville: o.ville || p.ville || "", date: o.date || p.date || null };
+  } catch { return o; }
+}
+
+/** Texte complet d'une offre qui n'était qu'un titre dans la liste (Workday, Oracle, page carrière, alerte mail). */
 export async function completer(lire, o) {
-  if (!o.detail) return o;
+  if (!o.detail) return o.description || !/^https?:\/\//i.test(o.url || "") || hoteInterdit(o.url) ? o : completerPage(lire, o);
   try {
     const j = await lire.json(o.detail.url);
     if (o.detail.ats === "workday") {

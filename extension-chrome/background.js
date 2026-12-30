@@ -1,8 +1,8 @@
 /* L'agent dans ce Chrome (26/12/2026). Allumé par la personne dans la fenêtre de l'extension, éteint sinon.
    Une fois par minute : une candidature attend-elle « le navigateur » (le site a refusé notre serveur) ? Si oui, elle est
-   faite dans un onglet en arrière-plan, puis l'onglet est fermé. Chrome fermé : elle attend. */
+   faite dans un onglet au premier plan, fermé à la fin sauf si la personne doit finir. Chrome fermé : elle attend. */
 import { SERVEUR, SITES, sessionValide, rest, direPresence } from "./commun.js";
-import { jbLire, jbSignaux, jbAgir, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
+import { jbLire, jbSignaux, jbAgir, jbBandeau, SANS_ROBOT, CADRES_IGNORES } from "./page.js";
 import { faireCandidature } from "./agent.js";
 
 const ALARME = "jobolino-agent";
@@ -24,6 +24,9 @@ chrome.permissions.onAdded.addListener(async () => {
 });
 chrome.storage.onChanged.addListener((c) => { if (c.agent) regler().then(() => c.agent.newValue && tic()); });
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === ALARME) tic(); });
+// bouton « Arrêter » du bandeau : on ferme l'onglet de l'agent, la candidature s'arrête comme si la personne l'avait fermé
+let ongletAgent = null;
+chrome.runtime.onMessage.addListener((m, exp) => { if (m && m.jb === "arreter" && exp.tab && exp.tab.id === ongletAgent) chrome.tabs.remove(ongletAgent).catch(() => {}); });
 
 async function api(route, corps) {
   const s = await sessionValide();
@@ -43,7 +46,10 @@ function onglet() {
   return {
     async ouvrir(url) {
       if (!/^https:\/\//i.test(url)) throw new Error("adresse refusée");
-      id = (await chrome.tabs.create({ url, active: false })).id;
+      // au premier plan : la personne voit l'agent remplir les pages (27/12, demande de Tullio)
+      const t = await chrome.tabs.create({ url, active: true });
+      id = ongletAgent = t.id;
+      await chrome.windows.update(t.windowId, { focused: true }).catch(() => {});
       await charger(); await dormir(2500);
     },
     async lire() {
@@ -52,6 +58,7 @@ function onglet() {
       cadres = new Map();
       let interdit = false; try { interdit = SANS_ROBOT.test(new URL(url).hostname); } catch {}
       if (interdit || !/^https:/i.test(url)) return { page, signaux }; // le serveur arrête là
+      await dans([0], jbBandeau, ["marche"]).catch(() => {});
       const F = (await dans(null, () => location.href)).sort((a, b) => a.frameId - b.frameId);
       let i = 0;
       for (const f of F) {
@@ -78,7 +85,14 @@ function onglet() {
       return res;
     },
     attendre: dormir,
-    async fermer() { if (id !== null) await chrome.tabs.remove(id).catch(() => {}); id = null; },
+    // garder = bloquée : l'onglet reste ouvert sur la page où la personne doit finir (se connecter, répondre)
+    async fermer(garder = false, raison = "") {
+      if (id !== null) {
+        if (garder) await dans([0], jbBandeau, ["bloque", raison]).catch(() => {});
+        else await chrome.tabs.remove(id).catch(() => {});
+      }
+      id = ongletAgent = null;
+    },
   };
 }
 

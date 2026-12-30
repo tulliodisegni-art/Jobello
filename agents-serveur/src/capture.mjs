@@ -1,6 +1,7 @@
 // La VRAIE page que l'agent remplit, montrée dans « Mes agents » (direct.js) : une petite image JPEG par candidature,
 // écrasée à chaque étape, dans le stockage PRIVÉ « captures » (supabase/captures-agent.sql), sous <owner>/<envoiId>.jpg.
 // Jamais quand un champ mot de passe, code ou carte est affiché ou a le curseur : la précédente est alors effacée aussi.
+// Page d'erreur ou blanche : pas d'image, la précédente est effacée et l'appli le dit (capture.vide).
 // Effacée à la fin de la candidature ; au plus tard après 24 h (route /captures/purge, appelée par la base).
 
 export const SEAU = "captures";
@@ -37,6 +38,28 @@ export async function ecranSensible(page) {
   return inconnu ? null : false;
 }
 
+// Quelque chose à voir ? Un texte visible, ou une image, un cadre, un dessin, un champ de taille non nulle (shadow DOM ouvert compris).
+const A_VOIR = () => {
+  const vu = (r, e) => r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden";
+  const chercher = (racine) => [...racine.childNodes].some((n) => {
+    if (n.nodeType === 3) {
+      if (!n.textContent.trim() || !n.parentElement && !racine.host) return false;
+      const zone = document.createRange(); zone.selectNodeContents(n);
+      return vu(zone.getBoundingClientRect(), n.parentElement || racine.host);
+    }
+    if (n.nodeType !== 1 || /^(script|style|noscript|template)$/i.test(n.tagName)) return false;
+    if (n.matches("img, iframe, canvas, svg, video, object, embed, input:not([type=hidden]), select, textarea, button") && vu(n.getBoundingClientRect(), n)) return true;
+    return chercher(n) || (!!n.shadowRoot && chercher(n.shadowRoot));
+  });
+  return !!document.body && chercher(document.body);
+};
+
+/** true : page d'erreur du navigateur ou blanche ; false : quelque chose s'affiche ; null : on ne sait pas (la page change). */
+export async function pageVide(page) {
+  if (/^(chrome-error:|about:blank)/i.test(page.url())) return true;
+  try { return !(await page.evaluate(A_VOIR)); } catch { return null; }
+}
+
 // L'écran visible, réduit à 480 px de large SANS toucher à la fenêtre de l'agent (la page garderait sinon une autre mise en page).
 async function photographier(page) {
   const cdp = await page.context().newCDPSession(page);
@@ -58,9 +81,9 @@ export function creerCapture({ sb, owner, envoiId, dir }) {
   let derniere = null, chaine = Promise.resolve(), fini = false;
   // envois et effacements à la suite : un envoi en retard ne doit jamais réécrire une image effacée
   const suite = (f) => (chaine = chaine.then(f).catch((e) => console.error(`[${envoiId}] capture :`, e?.message || e)));
-  const retirer = async () => {
+  const retirer = async (etat = null) => {
     derniere = null;
-    await dir.capture(null);
+    await dir.capture(etat);
     let { error } = await sb.storage.from(SEAU).remove([chemin]);
     if (error) ({ error } = await sb.storage.from(SEAU).remove([chemin]));
     if (error) throw error;
@@ -69,10 +92,13 @@ export function creerCapture({ sb, owner, envoiId, dir }) {
     async prendre(page) {
       if (fini) return;
       try {
+        if (await pageVide(page) === true) return void suite(async () => {
+          await retirer({ vide: true, raison: "Le site ne s'affiche pas pour l'agent", le: new Date().toISOString() });
+        });
         const avant = await ecranSensible(page);
         const img = avant === false ? await photographier(page) : null;
         const apres = img ? await ecranSensible(page) : avant; // la page a pu changer pendant la photo
-        if (apres === true) return void suite(retirer);
+        if (apres === true) return void suite(() => retirer());
         if (!img || apres !== false) return;
         suite(async () => {
           if (!derniere || !img.equals(derniere)) {
@@ -84,7 +110,9 @@ export function creerCapture({ sb, owner, envoiId, dir }) {
         });
       } catch (e) { console.error(`[${envoiId}] capture :`, e?.message || e); } // une image ratée n'arrête jamais une candidature
     },
-    effacer() { fini = true; return suite(retirer); },
+    effacer() { fini = true; return suite(() => retirer()); },
+    /** Gardée pour vérifier un envoi « pas sûr » : son chemin, ou "" si aucune image. */
+    garder() { fini = true; return chaine.then(() => (derniere ? chemin : "")); },
   };
 }
 

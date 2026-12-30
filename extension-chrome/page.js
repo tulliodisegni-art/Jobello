@@ -82,13 +82,26 @@ export async function jbAgir(nom, entree, fichier, sansRobot) {
   const signaler = (e) => { e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); };
   // passer par l'accesseur d'origine : sans ça, les formulaires React ne voient pas le changement
   const ecrire = (e, cle, v) => { const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), cle); if (d && d.set) d.set.call(e, v); else e[cle] = v; };
+  // la personne voit ce que fait l'agent : l'élément est amené à l'écran et entouré un instant (comme Claude dans Chrome)
+  try {
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    const avant = [el.style.outline, el.style.outlineOffset];
+    el.style.outline = "3px solid #7c5cff"; el.style.outlineOffset = "2px";
+    setTimeout(() => { el.style.outline = avant[0]; el.style.outlineOffset = avant[1]; }, 1400);
+    await attendre(400);
+  } catch {}
 
   if (nom === "remplir") {
     if (type === "password") return "REFUSÉ : jamais de mot de passe. Termine avec bloquee / connexion.";
     if (/cc-|card|cvv|iban|one-time-code/i.test((el.getAttribute("autocomplete") || "") + (el.getAttribute("name") || ""))) return "REFUSÉ : jamais de moyen de paiement ni de code. Termine avec bloquee.";
     el.focus();
     if (el.getAttribute("contenteditable") === "true") el.textContent = String(entree.texte || "");
-    else ecrire(el, "value", String(entree.texte || ""));
+    else {
+      // le texte s'écrit sous les yeux de la personne (1 s au plus), puis la valeur entière est posée
+      const t = String(entree.texte || ""), pas = Math.max(1, Math.ceil(t.length / 25));
+      if (t.length <= 400) for (let i = pas; i < t.length; i += pas) { ecrire(el, "value", t.slice(0, i)); await attendre(40); }
+      ecrire(el, "value", t);
+    }
     signaler(el);
     if (el.getAttribute("role") === "combobox" || el.getAttribute("aria-autocomplete")) await attendre(800);
     else el.blur();
@@ -140,4 +153,29 @@ export async function jbAgir(nom, entree, fichier, sansRobot) {
     return "cliqué";
   }
   return "action inconnue";
+}
+
+/** Le petit bandeau « Jobolino remplit… » en bas de l'onglet de l'agent (cadre principal). Dans une ombre fermée :
+    jbLire ne le voit pas, la page ne peut pas le toucher. etat = "marche" (bouton Arrêter) ou "bloque" (texte = à toi de finir). */
+export function jbBandeau(etat, texte) {
+  let hote = document.getElementById("jb-bandeau-hote");
+  if (hote) hote.remove();
+  hote = document.createElement("div");
+  hote.id = "jb-bandeau-hote";
+  hote.style.cssText = "all:initial;position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:2147483647";
+  const ombre = hote.attachShadow({ mode: "closed" });
+  const boite = document.createElement("div");
+  boite.style.cssText = "font:600 14px/1.3 system-ui,sans-serif;color:#fff;background:#5b3fd6;padding:10px 14px;border-radius:999px;box-shadow:0 6px 24px rgba(40,20,120,.35);display:flex;gap:12px;align-items:center;max-width:min(560px,90vw)";
+  const mot = document.createElement("span");
+  mot.textContent = etat === "bloque" ? "Jobolino s'arrête ici : " + (texte || "à toi de finir.") : "Jobolino remplit ta candidature…";
+  boite.append(mot);
+  if (etat !== "bloque") {
+    const b = document.createElement("button");
+    b.textContent = "Arrêter";
+    b.style.cssText = "font:600 13px system-ui,sans-serif;border:0;border-radius:999px;padding:6px 12px;background:#fff;color:#5b3fd6;cursor:pointer";
+    b.addEventListener("click", () => { mot.textContent = "Arrêt…"; b.remove(); chrome.runtime.sendMessage({ jb: "arreter" }); });
+    boite.append(b);
+  }
+  ombre.append(boite);
+  (document.body || document.documentElement).append(hote);
 }
