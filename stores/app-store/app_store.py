@@ -180,6 +180,25 @@ def prix_achat(asc, iid):
                  if x["type"] == "inAppPurchasePricePoints"), None)
 
 
+def manque_abonnement(asc, g, x):
+    """Un abonnement incomplet : Apple ne dit pas ce qui manque, on affiche donc chaque morceau."""
+    def lire(chemin, **params):
+        r = asc.req("GET", chemin, params=params or None, ok=(200, 404), fatal=False) or {}
+        d = r.get("data")
+        return d if isinstance(d, list) else [d] if d else []
+    sid, gid = x["id"], g["id"]
+    att = {k: v for k, v in x["attributes"].items() if k != "productId"}
+    print(f"       fiche : {json.dumps(att, ensure_ascii=False)}")
+    print(f"       groupe : {[t['attributes'] for t in lire(f'/subscriptionGroups/{gid}/subscriptionGroupLocalizations')]}")
+    print(f"       textes : {[t['attributes'] for t in lire(f'/subscriptions/{sid}/subscriptionLocalizations')]}")
+    print(f"       capture : {[t['attributes'].get('assetDeliveryState') for t in lire(f'/subscriptions/{sid}/appStoreReviewScreenshot')]}")
+    dispo = lire(f"/subscriptions/{sid}/subscriptionAvailability")
+    pays = {t["id"] for t in asc.tout(f"/subscriptionAvailabilities/{dispo[0]['id']}/availableTerritories")} if dispo else set()
+    prix = {(((t.get("relationships") or {}).get("territory") or {}).get("data") or {}).get("id")
+            for t in asc.tout(f"/subscriptions/{sid}/prices", include="territory")}
+    print(f"       pays : {len(pays)}, prix : {len(prix)}, pays sans prix : {sorted(pays - prix) or 'aucun'}")
+
+
 def voir_achats(asc, aid):
     achats = asc.tout(f"/apps/{aid}/inAppPurchasesV2")
     print(f"   achats intégrés : {len(achats) or 'aucun'}")
@@ -190,6 +209,8 @@ def voir_achats(asc, aid):
         for x in asc.tout(f"/subscriptionGroups/{g['id']}/subscriptions"):
             a = x["attributes"]
             print(f"     {a.get('productId')} (abonnement {a.get('subscriptionPeriod')}) : {a.get('state')}")
+            if a.get("state") == "MISSING_METADATA":
+                manque_abonnement(asc, g, x)
 
 
 def capture_achat(asc, iid, fichier, abonnement=False):
@@ -306,6 +327,13 @@ def abonnements(asc, f):
             print(f"   abonnement créé : {p['id']} ({p['duree']})")
         else:
             print(f"   abonnement déjà là : {p['id']} ({s['attributes'].get('state')})")
+        # Achat pour plusieurs personnes (activé d'office par Apple depuis l'automne 2026) : coupé, notre base ne sait
+        # rattacher un achat qu'au compte de la personne qui paie
+        if s["attributes"].get("multiSeatStatus") != "DISABLED":
+            if asc.patch("subscriptions", s["id"], {"multiSeatStatus": "DISABLED"}, fatal=False) is None:
+                ratés.append(f"achat à plusieurs {p['id']}")
+            else:
+                print("   achat pour plusieurs personnes : coupé")
         sl = asc.tout(f"/subscriptions/{s['id']}/subscriptionLocalizations")
         l = next((x for x in sl if x["attributes"].get("locale") == loc), None)
         if l:
