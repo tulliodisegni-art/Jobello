@@ -773,7 +773,7 @@
   function lignesAuto() {
     const coach = !!window.jobelloCoachPlus(), stop = arretAgent(), mode = profilLu()?.recherche?.mode;
     const calme = stop || mode === "douce" || mode === "oeil";
-    const chezClaude = delegue() ? "Pour ton compte, tes tâches Claude s'en occupent encore : ce bouton agira quand l'appli prendra le relais." : "";
+    const chezClaude = window.jobelloCoachPlusMiroir() ? "Réglage suivi par l'appli Jobolino. Pour relier tes mails, ouvre l'appli sur ton téléphone." : delegue() ? "Pour ton compte, tes tâches Claude s'en occupent encore : ce bouton agira quand l'appli prendra le relais." : "";
     const mailsFermes = !delegue() && !mailsVisibles() ? "Sert quand tes mails sont ouverts dans Jobolino (Coach+)." : "";
     const enPause = window.jobelloReprenable ? (state.cands || []).filter(window.jobelloReprenable).length : 0;
     return [
@@ -793,7 +793,7 @@
   }
   // propriétaire avant la bascule : son adresse de réception se crée et s'affiche, rien n'est lu (proprio.mjs, reception.mjs)
   function monAdresse() {
-    if (!delegue()) return "";
+    if (!delegue() || window.jobelloCoachPlusMiroir()) return ""; // le serveur refuse le jeton du site
     const g = auto && auto.adresse;
     if (!g) return "";
     if (!g.adresse) return `<div class="cp-adr"><b>Ton adresse de réception</b><p>Crée-la maintenant : rien ne sera lu pour l'instant.</p><button type="button" data-auto-adr="creer">Créer mon adresse</button></div>`;
@@ -827,7 +827,7 @@
     try { render(); } catch {}
   }
   async function lireAdresse() {
-    const s = supa(); if (!delegue() || !s || !s.sb) return;
+    const s = supa(); if (!delegue() || window.jobelloCoachPlusMiroir() || !s || !s.sb) return;
     try { const { data, error } = await s.sb.rpc("coachplus_gmail"); if (!error && data && auto) auto.adresse = data; } catch {}
   }
   async function creerMonAdresse() {
