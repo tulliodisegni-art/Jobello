@@ -67,12 +67,20 @@
   const envoisOn = () => reglage("envoisAuto") !== false;
   const chromeOn = () => reglage("chrome") !== false;
   window.jobelloEnvoisOn = envoisOn;
-  window.jobelloReglagesAgent = { lectureOn, envoisOn, chromeOn, chromeRelie: () => chromeRelie() };
+  const claudeOn = () => reglage("monClaude") === true;
+  window.jobelloReglagesAgent = { lectureOn, envoisOn, chromeOn, claudeOn, chromeRelie: () => chromeRelie() };
   const chromeRelie = () => { const p = profilLu(); return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
   const chromeVu = () => chromeOn() && chromeRelie();
   // dans l'appli (telephone.js), le téléphone peut aussi la faire
-  window.jobelloTexteNavigateur = () => (window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
-  window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone);
+  /* « Mon Claude postule » (30/12/2026, Tullio) : le Claude payant de la personne fait ses candidatures dans SON Chrome, depuis la
+     page mon-claude.html (il ne se connecte pas à Jobolino, et Jobolino pas à lui : Anthropic l'interdit aux applis tierces).
+     action = "claude" : ni le serveur (« valide »), ni l'extension et le téléphone (« navigateur ») ne la prennent. */
+  window.jobelloVersClaude = (e0) => {
+    const e = e0 && e0.agent === "claude" ? { ...e0, agent: "coachplus" } : e0; // laissée en route par ton Claude : la marque de l'agent revient
+    return claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e;
+  };
+  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && (e.action === "claude" || (e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone)));
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
     if (chromeRelie() || !chromeOn()) return "";
@@ -196,7 +204,8 @@
         // agent: "coachplus" dès le départ : les tâches Claude du propriétaire n'y touchent jamais (pas de double envoi)
         // « Me demander un dernier OK avant chaque envoi » coché : la personne valide elle-même chaque envoi (bouton « Envoyer »)
         const ok = !!(reglages.valider || (window.jobelloAgentsValider && window.jobelloAgentsValider()));
-        const envoi = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
+        const base = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
+        const envoi = profil.coachplus?.monClaude === true ? window.jobelloVersClaude(base) : base;
         if (c.id === aLaMain) envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
         // 25/12/2026 4e passe : fiche relue juste avant d'écrire : pause, « J'arrête » ou statut changé entre-temps = pas confiée
         // « Ne rien envoyer » touché entre-temps : revérifié au moment même d'écrire
@@ -336,7 +345,8 @@
   /* ---------- Pass Coach+ ---------- */
   const profilLu = () => (typeof state !== "undefined" && state ? state.profil : null);
   const reglage = (k) => profilLu()?.coachplus?.[k];
-  const { lectureOn, envoisOn, chromeOn, chromeRelie } = window.jobelloReglagesAgent;
+  const { lectureOn, envoisOn, chromeOn, claudeOn, chromeRelie } = window.jobelloReglagesAgent;
+  const PAGE_CLAUDE = "https://tulliodisegni-art.github.io/Jobello/mon-claude.html";
   let etat = null, admin = null, adminEssaye = false, adminErr = "", gmail = null, retr = null;
   /* 25/12/2026 : les mails des recruteurs sont ouverts à tous (coachplus_mails), abonnés ou non. mails = { pour_tous,
      proprio_par_appli } ; null (base pas encore à jour) = abonnés seulement, comme avant. Le propriétaire ne voit le panneau
@@ -719,6 +729,8 @@
         n: !coach ? "Avec Coach+." : stop ? "Ton agent est arrêté : allume pour le relancer." : envoisOn() && enPause ? `${enPause} envoi${enPause > 1 ? "s" : ""} en pause : touche « Reprendre » dans « Mes agents ».` : "" },
       { k: "chrome", t: "Agent dans Chrome", d: "Si un site refuse mon serveur, ton ordinateur envoie la candidature.", on: coach && chromeOn(), off: !coach,
         n: !coach ? "Avec Coach+." : !chromeOn() ? "" : chromeRelie() ? "Ton ordinateur est relié." : "Il faut l'extension Jobolino dans Chrome, sur ton ordinateur." },
+      { k: "monclaude", t: "Postuler avec mon Claude", d: "Si tu as un abonnement Claude payant, ton propre Claude envoie tes candidatures dans Chrome, sur ton ordinateur.", on: coach && claudeOn(), off: !coach,
+        n: !coach ? "Avec Coach+." : claudeOn() ? "Il envoie quand il passe, ordinateur allumé et Chrome ouvert." : "" },
     ];
   }
   // propriétaire avant la bascule : son adresse de réception se crée et s'affiche, rien n'est lu (proprio.mjs, reception.mjs)
@@ -735,7 +747,7 @@
     const z = auto && auto.feuille.$("#cp-autos"); if (!z) return;
     const actif = document.activeElement?.dataset?.auto;
     z.innerHTML = lignesAuto().map((x) => `<div class="cp-auto"><div><b id="cpa-${x.k}">${x.t}</b><span id="cpd-${x.k}">${x.d}</span>${x.n ? `<em id="cpn-${x.k}">${E(x.n)}</em>` : ""}</div>
-      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : x.k === "reponses" ? relierGmail() : ""}`).join("");
+      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : x.k === "reponses" ? relierGmail() : x.k === "monclaude" && x.on ? `<div class="cp-adr"><b>Sur ton ordinateur</b><p>Ouvre cette page dans Chrome et suis « Installer » :</p><p class="mono">${E(PAGE_CLAUDE)}</p><button type="button" class="ghost" data-auto-adr="page-claude">Copier l'adresse</button></div>` : ""}`).join("");
     if (actif) z.querySelector(`[data-auto="${actif}"]`)?.focus();
   }
   const ecrireReglage = (patch, msg) => saveProfil({ coachplus: { ...(profilLu()?.coachplus || {}), ...patch } }, msg);
@@ -755,6 +767,13 @@
       if (on) { await window.jobelloRetenirGardees?.().catch(() => {}); await ecrireReglage({ envoisAuto: true }, "Ton agent peut de nouveau envoyer"); }
       else if (await ecrireReglage({ envoisAuto: false }, "Ton agent n'envoie plus rien")) { await window.jobelloAnnulerEnvois("tu as coupé les envois de ton agent"); await window.jobelloRetenirGardees?.().catch(() => {}); }
     } else if (k === "chrome") await ecrireReglage({ chrome: on }, on ? "L'agent dans Chrome est allumé" : "L'agent dans Chrome est éteint");
+    else if (k === "monclaude") {
+      if ((await ecrireReglage({ monClaude: on }, on ? "Ton Claude s'occupe de tes prochaines candidatures" : "Ton agent Jobolino reprend tes candidatures")) && !on && window.jobelloSurFiche) {
+        // éteint : celles qui attendaient ton Claude retournent à l'agent du serveur (une prise en cours n'est pas touchée)
+        for (const c of (state.cands || []).filter((x) => x.statut === "a_envoyer" && x.envoi?.statut === "bloquee" && x.envoi.action === "claude"))
+          await window.jobelloSurFiche(c, (cur) => (cur.statut === "a_envoyer" && cur.envoi?.statut === "bloquee" && cur.envoi.action === "claude" ? { envoi: { ...cur.envoi, statut: "valide", action: "", raison: "", relanceLe: new Date().toISOString() } } : null)).catch(() => {});
+      }
+    }
     dessinerAuto(); panneau();
     try { render(); } catch {}
   }
@@ -781,6 +800,7 @@
       if (e.target.closest("[data-auto-gmail]")) { f.fermer(); guide(false); return; }
       const adr = e.target.closest("[data-auto-adr]");
       if (adr && adr.dataset.autoAdr === "copier") { try { await navigator.clipboard.writeText(moi.adresse.adresse); toast("Adresse copiée"); } catch { toast("Copie-la à la main"); } return; }
+      if (adr && adr.dataset.autoAdr === "page-claude") { try { await navigator.clipboard.writeText(PAGE_CLAUDE); toast("Adresse copiée"); } catch { toast("Copie-la à la main"); } return; }
       const b = e.target.closest("[data-auto]"); if ((!b && !adr) || occupe) return;
       occupe = true;
       try { if (adr) await creerMonAdresse(); else await basculer(b.dataset.auto, b.getAttribute("aria-checked") !== "true"); } finally { occupe = false; }
