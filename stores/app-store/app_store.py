@@ -186,31 +186,41 @@ def voir_achats(asc, aid):
     for x in achats:
         a = x["attributes"]
         print(f"     {a.get('productId')} ({a.get('inAppPurchaseType')}) : {a.get('state')}, {prix_achat(asc, x['id']) or 'sans prix'} €")
+    for g in asc.tout(f"/apps/{aid}/subscriptionGroups"):
+        for x in asc.tout(f"/subscriptionGroups/{g['id']}/subscriptions"):
+            a = x["attributes"]
+            print(f"     {a.get('productId')} (abonnement {a.get('subscriptionPeriod')}) : {a.get('state')}")
 
 
-def capture_achat(asc, iid, fichier):
-    """La capture de l'écran d'achat, vue seulement par les relecteurs d'Apple. Remplacée si l'image a changé."""
+def capture_achat(asc, iid, fichier, abonnement=False):
+    """La capture de l'écran d'achat, vue seulement par les relecteurs d'Apple. Remplacée si l'image a changé.
+    Achat simple et abonnement ont chacun leur ressource chez Apple. Renvoie faux si l'image manque."""
     if not fichier.exists():
-        return
+        return False
+    typ, rel, typ_rel, chemin = (
+        ("subscriptionAppStoreReviewScreenshots", "subscription", "subscriptions", f"/subscriptions/{iid}") if abonnement else
+        ("inAppPurchaseAppStoreReviewScreenshots", "inAppPurchaseV2", "inAppPurchases", f"{V2}/inAppPurchases/{iid}"))
     octets = fichier.read_bytes()
     somme = hashlib.md5(octets).hexdigest()
-    a = (asc.req("GET", f"{V2}/inAppPurchases/{iid}/appStoreReviewScreenshot", ok=(200, 404), fatal=False) or {}).get("data")
-    if a and a["attributes"].get("sourceFileChecksum") == somme:
-        return
+    a = (asc.req("GET", f"{chemin}/appStoreReviewScreenshot", ok=(200, 404), fatal=False) or {}).get("data")
+    # même image déjà reçue par Apple ; un envoi resté en plan (AWAITING_UPLOAD, FAILED) est refait
+    if a and a["attributes"].get("sourceFileChecksum") == somme and \
+            (a["attributes"].get("assetDeliveryState") or {}).get("state") in ("COMPLETE", "UPLOAD_COMPLETE"):
+        return True
     if a:
-        asc.req("DELETE", f"/inAppPurchaseAppStoreReviewScreenshots/{a['id']}")
-    c = asc.post("inAppPurchaseAppStoreReviewScreenshots", {"fileName": fichier.name, "fileSize": len(octets)},
-                 {"inAppPurchaseV2": lien("inAppPurchases", iid)})
+        asc.req("DELETE", f"/{typ}/{a['id']}")
+    c = asc.post(typ, {"fileName": fichier.name, "fileSize": len(octets)}, {rel: lien(typ_rel, iid)})
     envoyer_octets(c, octets, fichier.name)
-    asc.patch("inAppPurchaseAppStoreReviewScreenshots", c["id"], {"uploaded": True, "sourceFileChecksum": somme})
+    asc.patch(typ, c["id"], {"uploaded": True, "sourceFileChecksum": somme})
     for _ in range(12):
         time.sleep(5)
-        e = asc.get(f"/inAppPurchaseAppStoreReviewScreenshots/{c['id']}")["data"]["attributes"].get("assetDeliveryState") or {}
+        e = asc.get(f"/{typ}/{c['id']}")["data"]["attributes"].get("assetDeliveryState") or {}
         if e.get("state") == "FAILED":
             raise SystemExit(f"Capture refusée par Apple : {json.dumps(e, ensure_ascii=False)}")
         if e.get("state") == "COMPLETE":
             break
     print(f"   capture d'achat {fichier.name} : {e.get('state')}")
+    return True
 
 
 def achats(asc, f):
@@ -345,6 +355,8 @@ def abonnements(asc, f):
                 if manque:
                     print(f"  ! pas de prix équivalent pour : {', '.join(manque)}")
                 print(f"   prix : {p['prixFrance']} € en France, {n} pays ajoutés")
+        if not capture_achat(asc, s["id"], DOSSIER / "achats" / f"{p['id']}.png", abonnement=True):
+            ratés.append(f"capture {p['id']}")
         etat = asc.get(f"/subscriptions/{s['id']}")["data"]["attributes"].get("state")
         print(f"   état chez Apple : {etat}")
     if ratés:
