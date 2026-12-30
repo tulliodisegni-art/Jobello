@@ -23,6 +23,9 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
 {
   const srv = http.createServer((q, r) => {
     if (q.url === "/coupe") return q.socket.destroy();
+    // coquille qui répond 200 mais dont les données sont refusées (Workday) : blanche, ou affichée quand même
+    if (/^\/(blanche|affichee)$/.test(q.url)) { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return r.end(`<div id="root"></div><script>fetch("/donnees")${q.url === "/affichee" ? ';document.getElementById("root").innerHTML = "<h1>Ingénieur mécanique, Nanterre</h1><button>Postuler</button>"' : ""}</script>`); }
+    if (q.url === "/donnees") { r.writeHead(429); return r.end(); }
     r.writeHead(+(q.url.match(/^\/(403|429|451)$/)?.[1] || (q.url === "/refus" ? 403 : 200)), { "content-type": "text/html; charset=utf-8" });
     r.end(q.url === "/defi" ? "<title>Just a moment...</title>" : q.url === "/bloque" ? "<h1>Sorry, you have been blocked</h1>" : "<h1>Page en panne</h1>");
   });
@@ -36,12 +39,14 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
     const x = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}${chemin}`, fichiers: {} }, n, async () => {}, claude);
     await n.browser.close(); return x;
   };
-  for (const chemin of ["/403", "/429", "/451", "/defi", "/bloque"]) assert.equal((await essai(chemin)).refuse, true, chemin);
+  for (const chemin of ["/403", "/429", "/451", "/defi", "/bloque", "/blanche"]) assert.equal((await essai(chemin)).refuse, true, chemin);
   // page qui ne s'ouvre pas, ou « site » décidé par Claude : « à toi », comme avant, jamais le navigateur
   for (const x of [await essai("/coupe"), await essai("/panne", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "site", raison: "en panne" }))))]) {
     assert.deepEqual([x.resultat, x.action, x.refuse], ["bloquee", "site", false]);
     assert.equal(attenteNavigateur(x, "https://employeur.fr/offre"), null);
   }
+  // données refusées mais page bien affichée : l'agent travaille normalement
+  assert.equal((await essai("/affichee", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "site", raison: "x" }))))).refuse, false, "/affichee");
   srv.close();
   assert.deepEqual([r.resultat, r.action, r.refuse, r.risque], ["bloquee", "site", true, false]);
   assert.equal(attenteNavigateur(r, "https://employeur.fr/offre").action, "navigateur");

@@ -374,16 +374,32 @@ export async function lirePage(page) {
 // Le site refuse le serveur (centre de données) : réponse 403 / 429 / 451 sur la page elle-même, ou page de défi / de blocage
 // anti-robot (Cloudflare, Imperva) servie avec un autre code.
 const statuts = new WeakMap(); // page → code HTTP de son dernier document principal
+// 30/12/2026 (Arabelle Solutions, Workday) : la page répond 200 mais ses données sont refusées (429), elle reste blanche.
+const donneesRefusees = new WeakSet(); // pages dont le site a refusé les données depuis leur dernière ouverture
 export function suivreStatuts(context) {
   context.on("response", (r) => {
-    try { const f = r.frame(); if (r.request().isNavigationRequest() && !f.parentFrame()) statuts.set(f.page(), r.status()); } catch {}
+    try {
+      const f = r.frame(), page = f.page();
+      if (r.request().isNavigationRequest() && !f.parentFrame()) { statuts.set(page, r.status()); donneesRefusees.delete(page); }
+      else if (!f.parentFrame() && ["fetch", "xhr"].includes(r.request().resourceType()) && [403, 429, 451].includes(r.status()) && new URL(r.url()).host === new URL(page.url()).host) donneesRefusees.add(page);
+    } catch {}
   });
+}
+// Rien à lire ni à toucher, dans la page comme dans ses cadres. Une lecture qui échoue ne compte pas comme blanche.
+async function pageBlanche(page) {
+  for (const f of page.frames()) {
+    const vide = await f.evaluate(() => !!document.body && document.body.innerText.trim().length < 20
+      && ![...document.querySelectorAll("a, button, input, select, textarea, [role=button]")].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })).catch(() => false);
+    if (!vide) return false;
+  }
+  return true;
 }
 export async function siteRefuse(page) {
   if ([403, 429, 451].includes(statuts.get(page))) return true;
   if (/^(just a moment|attention required! \| cloudflare|un instant(…|\.\.\.)$|access denied \|.*used cloudflare)/i.test(await page.title().catch(() => ""))) return true;
   // page courte seulement : une vraie offre qui cite ces mots n'est pas un blocage
   const t = await page.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
+  if (donneesRefusees.has(page) && await pageBlanche(page)) return true;
   return t.length < 1500 && /sorry, you have been blocked|pardon our interruption|incapsula incident id|verifying you are human/i.test(t);
 }
 
