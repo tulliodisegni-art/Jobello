@@ -61,6 +61,9 @@ const { alerte: lue, filtrer } = await import("../src/alertes.mjs"), { siteIncon
 const piege = lue({ adresse: "alerte@emplois-malins.top", nom: "Emplois", objet: "Nouvelles offres pour toi", html: [1, 2].map((n) => `<p><a href="https://emplois-malins.top/offres/${n}">Technicien ${n ? "maintenance " + "AB"[n - 1] : ""}</a></p><p>${["Safran", "Airbus"][n - 1]}</p><p>Lyon</p>`).join("") });
 assert.ok(piege.site.inconnu && piege.offres.length === 2);
 const [o1] = filtrer(piege.offres, { site: piege.site.nom, jour: "2026-12-30", inconnu: true });
+// l'appli garde la marque, même si le domaine imite un site connu
+const src = (await import("node:fs")).readFileSync(new URL("../../index.html", import.meta.url), "utf8").match(/function siteEmploi\(o\) \{[\s\S]*?\n\}/)[0], siteEmploi = new Function(src + "; return siteEmploi;")();
+assert.equal(siteEmploi({ source: "indeed-emplois.top (alerte par mail)", url: "https://indeed-emplois.top/offres/1" }), ""); assert.equal(siteEmploi({ source: "Indeed", url: "" }), "Indeed");
 assert.ok(o1.aToi); assert.ok(siteInconnu(o1.source, o1.url)); assert.ok(!siteInconnu(o1.source, "https://careers.safran-group.com/1")); assert.ok(!siteInconnu("HelloWork", o1.url));
 const r0 = await envoyerCandidature({ consigne: "x", lien: o1.url, poste: o1.titre, entreprise: o1.entreprise, source: o1.source, fichiers: {}, chercherEmployeur: async () => ({ trouve: false, raison: "introuvable" }) }, { page: { url: () => "about:blank", goto: () => assert.fail("site ouvert"), frames: () => [] }, context: {} }, async () => {}, {});
 assert.deepEqual([r0.resultat, r0.action], ["bloquee", "toi"]); console.log(r0.raison);

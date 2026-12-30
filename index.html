@@ -7894,6 +7894,8 @@ async function apMsgAI(btn) {
 const offerHref = (o) => /to\.indeed\.com/i.test(o?.url || "") ? indeedFind({ poste: o.titre, entreprise: o.entreprise, ville: o.ville }) : safeUrl(o?.url);
 // 25/12/2026 4e passe : le site d'emploi d'une offre (d'après sa source, puis son adresse) ; "" = site de l'entreprise
 function siteEmploi(o) {
+  // 30/12/2026 (passe) : offre d'un site inconnu (alertes.mjs, « indeed-emplois.top (alerte par mail) ») : la marque est gardée, l'agent n'y postule pas
+  if (/\(alerte par mail\)$/.test(String(o.source || ""))) return "";
   let h = ""; try { h = new URL(o.url).hostname; } catch {}
   const L = [["Indeed", /indeed/i], ["HelloWork", /hellowork/i], ["LinkedIn", /linkedin/i], ["France Travail", /france ?travail|p[oô]le[ -]?emploi/i], ["Apec", /(^|\.|\b)apec(\.fr\b|$)/i], ["Jobijoba", /jobijoba/i], ["Talent.com", /(^|\.)talent\.com$/i], ["Welcome to the Jungle", /welcome ?to ?the ?jungle|^wttj$/i]];
   const x = L.find(([, m]) => m.test(String(o.source || ""))) || L.find(([, m]) => m.test(h));

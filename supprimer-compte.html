@@ -122,6 +122,8 @@
       if (B.coach && jeton) { try { const { data: g, error: ge } = await sb.rpc("coachplus_gmail"); if (!ge) { su = true; relie = !!(g && g.email); } } catch (x) {} }
       if (B.coach && jeton && (relie || !su)) { try { const r = await fetch(B.coach + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + jeton } }); gmailCoupe = r.ok && (await r.json().catch(() => ({}))).revoque !== false; } catch (x) { gmailCoupe = false; } }
       if (su && !relie) gmailCoupe = true;
+      // images des candidatures en cours (agents Coach+) : jamais bloquant, le serveur les efface de toute façon en moins de 24 h
+      if (B.coach && jeton) { try { await fetch(B.coach + "/captures/oublier", { method: "POST", headers: { authorization: "Bearer " + jeton } }); } catch (x) {} }
       say("Suppression du compte…", true);
       const { error: de } = await sb.rpc("delete_my_account");
       // 25/12/2026 4e passe : réponse perdue ? on vérifie si le compte existe encore avant d'annoncer un échec

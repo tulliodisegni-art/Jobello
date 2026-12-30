@@ -25,7 +25,7 @@ import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
-import { creerCapture, purger } from "./capture.mjs";
+import { creerCapture, purger, oublier } from "./capture.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
@@ -414,6 +414,19 @@ http.createServer(async (req, res) => {
     return;
   }
   // Offre proposée sans texte : l'appli demande sa description avant de préparer le dossier (voir lire-offre.mjs)
+  // Compte supprimé : ses images de candidature partent tout de suite (capture.mjs), sans attendre le filet des 24 h
+  if ((req.url || "").split("?")[0] === "/captures/oublier") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const owner = await proprietaire(sb, req);
+      if (!owner) { res.writeHead(403, CORS).end(); return; }
+      dernierTravail = Date.now();
+      const n = await oublier(sb, owner);
+      res.writeHead(200, { ...CORS, "content-type": "application/json" }).end(JSON.stringify({ ok: true, effacees: n }));
+    } catch (e) { console.error("captures, oubli :", e.message || e); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
   if ((req.url || "").split("?")[0] === "/lire-offre") {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
     if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }

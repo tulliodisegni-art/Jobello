@@ -955,6 +955,10 @@
   }
   // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
   // renvoie true si l'accès Gmail est coupé (ou n'existait pas), false si le serveur ou Google n'a pas répondu
+  // compte supprimé : les images de ses candidatures partent tout de suite (sinon, le serveur les efface en moins de 24 h)
+  window.jbCapturesOublier = async () => {
+    try { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15e3); const r = await fetch(SERVEUR + "/captures/oublier", { method: "POST", signal: ctl.signal, headers: { authorization: "Bearer " + (await jeton()) } }); clearTimeout(t); return r.ok; } catch { return false; }
+  };
   window.jbGmailOublier = async () => {
     try {
       const r = await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
