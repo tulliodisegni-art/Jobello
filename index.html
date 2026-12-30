@@ -6291,11 +6291,14 @@ function liAutoBox(c, rt) {
 }
 /* Relance par e-mail envoyée toute seule depuis le Gmail de Tullio (c.relanceMail), par la tâche « Relances Jobello » */
 const RM_ON = (c) => c.relanceMail && ["a_envoyer", "envoi_en_cours"].includes(c.relanceMail.statut);
+/* « Envoie-le pour moi » : seulement quand le serveur peut vraiment l'envoyer (Gmail branché chez lui) */
+const rmServeur = () => !!(window.jobelloProprioParAppli && window.jobelloProprioParAppli() && window.jobelloGmailOk && window.jobelloGmailOk());
 function relanceMailBox(c, rt) {
   const m = c.relanceMail;
+  if (RM_ON(c) && !rmServeur()) return `<div class="tip warn-tip">✉️ <b>Ta relance n'est pas partie</b> : ton Gmail n'est pas branché à Jobolino.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rm-cancel">Ne pas l'envoyer</button></div></div>`;
   if (RM_ON(c)) return `<div class="tip">✉️ <b>C'est parti : ta relance part toute seule</b> à ${esc(m.a || rt.to)}, depuis ton Gmail, ${liNextRun()}. Rien à faire.<div class="row" style="margin-top:6px"><button type="button" class="small ghost" data-act="rm-cancel">Ne pas l'envoyer</button></div></div>`;
   const ko = m && m.statut === "erreur" ? `<p class="muted" style="margin:0;font-size:.875rem">⚠️ ${esc(m.raison || "Le mail n'est pas parti")}.</p>` : "";
-  return `${ko}<div class="row"><button type="button" class="primary" data-act="rm-auto">Envoie-le pour moi</button></div>`;
+  return rmServeur() ? `${ko}<div class="row"><button type="button" class="primary" data-act="rm-auto">Envoie-le pour moi</button></div>` : ko;
 }
 function relanceMailDoneHTML(c) {
   const m = c.relanceMail; if (!m || m.statut !== "envoye") return "";
@@ -7208,6 +7211,7 @@ async function demanderDossier(o) {
   } catch { toast("La demande n'a pas pu être envoyée. Réessaie."); return false; }
   if (deja) { toast("C'est déjà demandé : Claude s'en occupe."); return true; }
   renderPrep(); renderAlerts(); renderPicks(); if (typeof renderOffers === "function") try { renderOffers(); } catch {}
+  window.jobelloIaServeur?.();
   toast("C'est envoyé à Claude : ton dossier arrivera dans Suivi, avec CV, lettre et message.");
   return true;
 }

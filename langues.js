@@ -57,6 +57,7 @@
       const deja = d.langue === langue ? d.manquants || [] : [];
       const liste = [...new Set([...deja, ...lot])].filter((k) => !dict[k]).slice(-1500);
       await db.doc("demandes/langue").set({ langue, statut: "en_attente", demandeLe: d.langue === langue && d.statut === "en_attente" ? d.demandeLe : new Date().toISOString(), manquants: liste });
+      window.jobelloIaServeur?.();
     } catch { lot.forEach((k) => { envoyes.delete(k); manquants.add(k); }); }
     if (manquants.size) planifierEnvoi();
   }

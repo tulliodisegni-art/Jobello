@@ -788,7 +788,7 @@ ${text.slice(0, 12000)}`, { cache: false });
       if (et.jobs.length || et.interruption) et.regle += " Expériences, jobs, bénévolat et pause dans le parcours : en parler honnêtement, sans s'excuser, ne rien inventer.";
       try { await state.db.doc("demandes/cv").set({ statut: "en_attente", demandeLe: new Date().toISOString(), ...et }); }
       catch { return toast("La demande n'a pas pu partir. Réessaie."); }
-      cvDem = { statut: "en_attente" }; panneaux();
+      cvDem = { statut: "en_attente" }; panneaux(); window.jobelloIaServeur?.();
       return toast("C'est envoyé à Claude : ton CV refait arrive dans Mes CV d'ici une heure environ. Tu n'as rien d'autre à faire.");
     }
     let texte = cvPropre(), echec = "";
