@@ -479,6 +479,8 @@ details.tir[open] > summary { border-bottom: 1px solid var(--line); margin-botto
 .live-head .lt b { display: block; font-size: .875rem; overflow-wrap: anywhere; }
 .live-head .lt span { font-size: .8125rem; color: var(--muted); display: block; overflow-wrap: anywhere; }
 .live-head button { flex: none; }
+/* préparation suivie dans « Mes agents » : l'accueil la montre déjà dans sa liste */
+body:has(#v-accueil:not([hidden])) #live.direct { display: none; }
 .live-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); flex: none; animation: livepulse 1.2s ease-in-out infinite; }
 .live.done .live-dot { animation: none; background: var(--s-offer); } .live.err .live-dot { animation: none; background: var(--s-refused); }
 @keyframes livepulse { 50% { opacity: .3; transform: scale(.8); } }
@@ -7316,8 +7318,10 @@ const LIVE_STEPS = [["read", "Lire l'offre", "Je lis l'offre"], ["poste", "Analy
 const LIVE_DONE = { read: "Offre lue", poste: "Poste analysé", fit: "Adéquation évaluée", cv: "CV adapté à l'offre", lettre: "Lettre écrite", msg: "Message écrit", inv: "Invitation écrite", save: "Dossier enregistré" };
 let live = null;
 const liveMin = () => { try { return localStorage.getItem("liveMin") === "1"; } catch { return false; } };
-function liveStart(o, ctl) {
-  live = { titre: o.titre, ent: o.entreprise, cur: "read", det: {}, t0: Date.now(), ctl, state: "run", min: liveMin() };
+/* 30/12/2026 (Tullio, Airbus) : direct = l'agent enverra ce dossier. Sa préparation se suit dans « Mes agents » (direct.js), au même
+   endroit que l'envoi : plus de grand panneau posé sur l'accueil, ni de deuxième bouton pour arrêter. */
+function liveStart(o, ctl, url = "", direct = false) {
+  live = { url, direct, titre: o.titre, ent: o.entreprise, cur: "read", det: {}, t0: Date.now(), ctl, state: "run", min: liveMin() };
   clearInterval(liveStart.tick); liveStart.tick = setInterval(() => live?.state === "run" && liveHead(), 1000);
   clearTimeout(liveStart.auto); drawLive();
 }
@@ -7331,22 +7335,35 @@ function liveHead() {
   const sec = Math.round((Date.now() - live.t0) / 1000), step = LIVE_STEPS.find(([k]) => k === live.cur);
   h.textContent = live.state === "run" ? `${step ? step[2] : ""}… · ${sec} s` : live.msg || "";
 }
+// la liste des étapes : la même dans ce panneau et dans « Mes agents » (direct.js) ; l vide = pas encore commencé
+function liveListe(l) {
+  const curI = l ? LIVE_STEPS.findIndex(([k]) => k === l.cur) : -1, run = l?.state === "run";
+  return LIVE_STEPS.map(([k, todo, doing], i) => {
+    const st = !l ? "wait" : l.state === "done" || i < curI ? "ok" : i === curI && run ? "on" : i === curI ? "stop" : "wait";
+    const d = l?.det[k];
+    return `<li class="${st}"><span class="ic" aria-hidden="true">${st === "stop" ? "!" : ""}</span><div><b>${st === "ok" ? (k === "read" && /pas pu lire/.test(d?.text || "") ? "Lien reçu" : LIVE_DONE[k]) : st === "on" ? doing + "…" : todo}</b>${d ? `<div class="dt${d.stream ? " stream" : ""}">${d.html || esc(d.text || "")}</div>` : ""}</div></li>`;
+  }).join("");
+}
 function drawLive() {
+  try { window.jobelloPrepMaj?.(); } catch {}
   const el = $("#live"); if (!el) return;
   const dv = document.getElementById("dv-ov");
   if (!live || (dv && !dv.hidden)) { el.hidden = true; el.innerHTML = ""; return; }
-  const curI = LIVE_STEPS.findIndex(([k]) => k === live.cur), body = el.querySelector(".live-body"), keep = body ? body.scrollTop : 0;
+  // suivie dans « Mes agents » : rien sur l'accueil (style .direct), une seule ligne ailleurs, qui y mène
+  if (live.direct && live.state !== "err" && !live.nonLue) {
+    const run = live.state === "run", h = `<div class="live-head"><span class="live-dot" aria-hidden="true"></span><div class="lt"><b>${esc(live.ent || live.titre || "Offre")}</b><span></span></div><button type="button" class="small" data-live="voir">Regarder</button>${run ? "" : `<button type="button" class="small ghost" data-live="close" aria-label="Fermer">✕</button>`}</div>`;
+    el.className = "live min direct" + (live.state === "done" ? " done" : "");
+    if (el.dataset.h !== h || !el.firstChild) { el.innerHTML = h; el.dataset.h = h; }
+    el.hidden = false; liveHead(); return;
+  }
+  const body = el.querySelector(".live-body"), keep = body ? body.scrollTop : 0;
   const streamEl = el.querySelector(".dt.stream"), streamBottom = streamEl ? streamEl.scrollHeight - streamEl.scrollTop - streamEl.clientHeight < 24 : true;
   el.className = "live" + (live.min ? " min" : "") + (live.state === "done" ? " done" : live.state === "err" || live.state === "pause" ? " err" : "");
   const run = live.state === "run";
   el.innerHTML = `<div class="live-head"><span class="live-dot" aria-hidden="true"></span><div class="lt"><b>${run ? "Je prépare ton dossier" : live.state === "done" ? (live.nonLue ? "Annonce non lue" : "Dossier prêt") : live.state === "pause" ? "Préparation en pause" : "Préparation interrompue"} · ${esc(live.ent || live.titre || "")}</b><span></span></div>
     <button type="button" class="small ghost" data-live="toggle" aria-expanded="${!live.min}">${live.min ? "Afficher" : "Masquer"}</button>
     ${run ? `<button type="button" class="small ghost" data-live="stop">Arrêter</button>` : `${live.state === "err" && live.url ? `<button type="button" class="small primary" data-live="retry">Réessayer</button>` : ""}${live.candId ? `<button type="button" class="small primary" data-live="open">Ouvrir</button>` : ""}<button type="button" class="small ghost" data-live="close" aria-label="Fermer">✕</button>`}</div>
-    <div class="live-body"><ol class="live-steps">${LIVE_STEPS.map(([k, todo, doing], i) => {
-      const st = live.state === "done" || i < curI ? "ok" : i === curI && run ? "on" : i === curI ? "stop" : "wait";
-      const d = live.det[k];
-      return `<li class="${st}"><span class="ic" aria-hidden="true">${st === "stop" ? "!" : ""}</span><div><b>${st === "ok" ? (k === "read" && /pas pu lire/.test(d?.text || "") ? "Lien reçu" : LIVE_DONE[k]) : st === "on" ? doing + "…" : todo}</b>${d ? `<div class="dt${d.stream ? " stream" : ""}">${d.html || esc(d.text || "")}</div>` : ""}</div></li>`;
-    }).join("")}</ol>${(live.state === "err" || live.state === "pause") && live.msg ? `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${esc(live.msg)}</p>` : ""}</div>`;
+    <div class="live-body"><ol class="live-steps">${liveListe(live)}</ol>${(live.state === "err" || live.state === "pause") && live.msg ? `<p class="muted" style="margin:10px 0 0;font-size:.875rem">${esc(live.msg)}</p>` : ""}</div>`;
   el.hidden = false; liveHead();
   const b = el.querySelector(".live-body"); if (b) b.scrollTop = keep;
   const s2 = el.querySelector(".dt.stream"); if (s2 && streamBottom) s2.scrollTop = s2.scrollHeight;
@@ -7356,6 +7373,7 @@ document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-live]"); if (!t || !live) return;
   const a = t.dataset.live;
   if (a === "toggle") { live.min = !live.min; try { localStorage.setItem("liveMin", live.min ? "1" : "0"); } catch {} drawLive(); }
+  else if (a === "voir") window.jobelloDirect?.(live.state === "done" && live.candId ? live.candId : "g:" + live.url);
   else if (a === "stop") live.ctl?.abort();
   else if (a === "retry") { const u = live.url; live = null; drawLive(); (window.jobelloReessayer || ((x) => prepDossier(x, document.createElement("button"))))(u); }
   else if (a === "close") { live = null; drawLive(); }
@@ -7410,7 +7428,7 @@ async function prepDossier(url, btn, opt = {}) {
   if (!state.db) return toast("Claude n'est pas disponible pour le moment");
   if (prepBusy) return toast("Un dossier est déjà en préparation…");
   prepBusy = true; const lbl = btn.textContent; btn.disabled = true;
-  const ctl = new AbortController(); liveStart(o, ctl); live.url = url;
+  const ctl = new AbortController(); liveStart(o, ctl, url, !!opt.direct);
   let cache = document.hidden; const onVis = () => { if (document.hidden) cache = true; };
   document.addEventListener("visibilitychange", onVis);
   try {
@@ -7535,6 +7553,8 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
     if (e?.code === "doublon") { liveEnd("done", "Dossier déjà prêt"); if (live) { live.min = true; drawLive(); } return "ok"; }
     if (cache && !annule) { liveEnd("pause", "Ton téléphone a mis l'appli en veille pendant la préparation. Elle reprend toute seule dès que tu reviens dans Jobolino."); return "cache"; }
     const m = annule ? "Tu as arrêté la préparation. Rien n'a été enregistré." : e?.code === "save" ? "L'enregistrement a été refusé. Réessaie." : e?.code === "invalid_json" ? "Le dossier n'a pas abouti, réessaie." : aiError(e);
+    // arrêtée depuis « Mes agents » : une phrase, pas de panneau
+    if (annule && opt.direct) { live = null; drawLive(); toast("Préparation arrêtée : rien n'est parti."); return "annule"; }
     liveEnd("err", m); if (e?.code !== "save" && !annule) toast(m);
     return annule ? "annule" : "erreur";
   } finally { document.removeEventListener("visibilitychange", onVis); }

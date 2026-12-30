@@ -27,8 +27,8 @@ export async function telecharger(f, owner) {
 export function directeur(sb, owner, candId, c) {
   const path = "direct/" + candId, journal = [];
   const base = { entreprise: c.entreprise || "", poste: c.poste || "", agent: "coachplus" };
-  let n = 0, chaine = Promise.resolve(), main = null, url = "", capture = null;
-  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, url, ...(capture ? { capture } : {}), majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
+  let n = 0, chaine = Promise.resolve(), main = null, url = "", capture = null, diag = null;
+  const ecrire = (extra = {}) => (chaine = chaine.then(() => sb.from("docs").upsert({ owner, path, col: "direct", data: { ...base, journal, main, url, ...(capture ? { capture } : {}), ...(diag ? { diag } : {}), majLe: new Date().toISOString(), ...extra } }).then(() => {}, () => {})));
   return {
     // n = l'étape réelle (1 à 7, ETAPES de direct.js), donnée par l'agent : elle ne recule jamais ; sans elle, inchangée
     ligne: (t, etape) => { if (Number.isInteger(etape)) n = Math.max(n, Math.min(7, etape)); journal.push({ le: new Date().toISOString(), qui: "postuleur", n, t: String(t).slice(0, 120) }); return ecrire(); },
@@ -38,6 +38,8 @@ export function directeur(sb, owner, candId, c) {
     main: (m) => { main = m; return ecrire(); },
     // la dernière image de la page (capture.mjs) : { chemin, le }, { vide, raison, le } si le site ne s'affiche pas, sinon rien
     capture: (x) => { if (!x && !capture) return chaine; capture = x; return ecrire(); },
+    // page restée blanche : ce que le site n'a pas donné (navigateur.mjs, echecsDe), gardé après la fin pour trouver la cause
+    diag: (L) => { diag = L && L.length ? L : ["aucune erreur"]; return ecrire(); },
     fin: () => { main = null; capture = null; return ecrire({ fin: new Date().toISOString() }); },
   };
 }

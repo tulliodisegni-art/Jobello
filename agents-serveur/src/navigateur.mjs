@@ -378,12 +378,23 @@ export async function lirePage(page) {
 const statuts = new WeakMap(); // page → code HTTP de son dernier document principal
 // 30/12/2026 (Arabelle Solutions, Workday) : la page répond 200 mais ses données sont refusées (429), elle reste blanche.
 const donneesRefusees = new WeakSet(); // pages dont le site a refusé les données depuis leur dernière ouverture
+// ce que le site n'a pas donné depuis la dernière ouverture (code, type, adresse sans paramètres) : pour comprendre une page blanche
+const echecs = new WeakMap();
+export const echecsDe = (page) => echecs.get(page) || [];
+const noterEchec = (req, quoi) => {
+  try {
+    const u = new URL(req.url()), page = req.frame().page(), L = echecs.get(page) || [];
+    if (L.length < 12) echecs.set(page, L.concat(`${quoi} ${req.resourceType()} ${u.host}${u.pathname}`.slice(0, 160)));
+  } catch {}
+};
 export function suivreStatuts(context) {
+  context.on("requestfailed", (r) => noterEchec(r, r.failure()?.errorText || "échec"));
   context.on("response", (r) => {
     try {
       const f = r.frame(), page = f.page();
-      if (r.request().isNavigationRequest() && !f.parentFrame()) { statuts.set(page, r.status()); donneesRefusees.delete(page); }
+      if (r.request().isNavigationRequest() && !f.parentFrame()) { statuts.set(page, r.status()); donneesRefusees.delete(page); echecs.delete(page); }
       else if (!f.parentFrame() && ["fetch", "xhr"].includes(r.request().resourceType()) && [403, 429, 451].includes(r.status()) && new URL(r.url()).host === new URL(page.url()).host) donneesRefusees.add(page);
+      if (r.status() >= 400) noterEchec(r.request(), r.status());
     } catch {}
   });
 }
