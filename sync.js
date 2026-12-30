@@ -567,7 +567,7 @@
       <h2>Ma recherche</h2><div class="jb-resume">${resume}</div>
       ${F ? lien("jb-f4", "Contrats, lieu, salaire, à éviter", "Décoche « Stage » pour ne plus en voir · entreprises à ne jamais contacter") + lien("jb-f2", "Postes que je vise", "Les intitulés avec lesquels Jobolino cherche")
         : lien("jb-f0", "Remplir ma fiche", "Contrats voulus, postes, lieu, salaire")}
-      ${cp || mails ? `<h2>Mon agent</h2>${window.jobelloDirect ? lien("jb-ag", "Mes agents", "Ce que ton agent fait en ce moment") : ""}${mails ? lien("jb-ml", "Mes mails", "Brancher ou vérifier la lecture de tes mails") : ""}
+      ${cp || mails ? `<h2>Mon agent</h2>${window.jobelloDirect ? lien("jb-ag", "Mes agents", "Ce que ton agent fait en ce moment") : ""}${mails ? lien("jb-ml", "Mes mails", e(window.jobelloMailsResume ? window.jobelloMailsResume() : "Brancher ou vérifier la lecture de tes mails")) : ""}
         ${cp ? window.jobelloCarteChrome?.(true) || "" : ""}
 ` : ""}
       <h2>Calendrier</h2><p style="text-align:left">Où vont tes entretiens quand tu touches « Ajouter au calendrier » : Google Agenda, ou un autre agenda (iPhone, Outlook…).</p>
@@ -598,7 +598,7 @@
     if ($(d, "#jb-f2")) $(d, "#jb-f2").onclick = fiche(2);
     if ($(d, "#jb-f0")) $(d, "#jb-f0").onclick = fiche(0);
     if ($(d, "#jb-ag")) $(d, "#jb-ag").onclick = () => { d.remove(); window.jobelloDirect(); };
-    if ($(d, "#jb-ml")) $(d, "#jb-ml").onclick = () => { d.remove(); window.jobelloGuideMails && window.jobelloGuideMails(); };
+    if ($(d, "#jb-ml")) $(d, "#jb-ml").onclick = () => { d.remove(); window.jobelloMesMails && window.jobelloMesMails(); };
     if ($(d, "#jb-auto")) $(d, "#jb-auto").onclick = () => { d.remove(); window.jobelloAutomatismes(); };
     d.querySelectorAll("[data-cal-set]").forEach((b) => (b.onclick = () => { try { localStorage.setItem("calendrier.choix", b.dataset.calSet); } catch (x) {} d.querySelectorAll("[data-cal-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     if ($(d, "#jb-ia-ok")) $(d, "#jb-ia-ok").onchange = (e) => { if (window.jobelloIA) window.jobelloIA.set(e.target.checked); };
