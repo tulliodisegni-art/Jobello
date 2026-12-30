@@ -22,7 +22,7 @@ const REMPLIR_PAR_PASSAGE = 15;
 const SEUIL = 50, FRAICHEUR_JOURS = 14;
 const REVOIR_PAR_PASSAGE = 20;
 // offre ajoutée par la recherche automatique et notée seulement sur les mots du titre (jamais une offre ajoutée à la main)
-export const parMots = (o) => !!(o && o.auto && o.url && o.titre && !o.noteIA && /^Proche de ta recherche/.test(String(o.pourquoi || "")));
+export const parMots = (o) => !!(o && o.auto && o.url && o.titre && !o.noteIA && /^(Proche de ta recherche|Reçue par ton alerte)/.test(String(o.pourquoi || "")));
 const LOT = +process.env.VEILLE_LOT || 100;           // personnes au plus par passage
 const MINUTES = +process.env.VEILLE_MINUTES || 45;    // au-delà, la suite au passage suivant
 const ECART_H = 3;                                    // jamais deux passages rapprochés pour la même personne

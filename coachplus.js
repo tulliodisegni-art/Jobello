@@ -629,8 +629,8 @@
         </ol>
         <div class="row" style="margin-top:8px"><button type="button" class="primary" data-cpp="gmail-on">Connecter mon Gmail</button></div>` },
       recevoir: { ok: g2, t: "Recevoir les réponses des recruteurs",
-        fait: "Je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour.",
-        h: `<p style="margin:0">${E(boite || "Ta boîte")} me fait suivre une copie de tes mails. Claude (Anthropic) repère ceux des recruteurs, les autres ne sont pas gardés.</p>
+        fait: "Je reçois tes mails, je garde seulement ceux des recruteurs et je mets tes fiches à jour. Les offres de tes alertes emploi arrivent aussi par là : active-les plus bas.",
+        h: `<p style="margin:0">${E(boite || "Ta boîte")} me fait suivre une copie de tes mails. Claude (Anthropic) repère ceux des recruteurs et les offres de tes alertes, les autres ne sont pas gardés.</p>
         ${gmail && gmail.adresse ? `<p style="margin:8px 0 4px">Ton adresse Jobolino : <b class="mono" style="word-break:break-all">${E(gmail.adresse)}</b> <button type="button" class="small" data-cpp="copier-adresse">Copier</button></p>${/^https:\/\/(mail-settings|mail)\.google\.com\//.test(t.lien || "") ? `<p style="margin:8px 0"><b>Google attend ta confirmation :</b> <a href="${E(t.lien)}" target="_blank" rel="noopener">confirmer le transfert chez Google</a></p>` : ""}${etapes(src)}
         <p class="muted" style="margin:8px 0 0;font-size:.875rem">${src === "gmail" && (t.confirmeAuto || t.codeLe) ? "Gmail a bien reconnu ton adresse Jobolino. Il reste à cocher « Transférer une copie » et à enregistrer : la case se cochera au premier mail reçu." : "La case se cochera toute seule au premier mail reçu."}</p>
         <div class="row" style="margin-top:8px"><button type="button" class="ghost small" data-cpg="verifier">J'ai fini, vérifie</button></div>` : `<p class="muted" style="margin:8px 0 0">${src === "gmail" && !g1 ? "D'abord l'étape 1 : ton adresse Jobolino s'affichera ici." : "Ton adresse Jobolino arrive dans un instant…"}</p>`}` },
@@ -690,13 +690,18 @@
   }
   // Alertes emploi (25/12/2026) : ces sites refusent les robots ; leurs alertes par mail arrivent par le transfert.
   const nomCle = (x) => String(x || "").toLowerCase().replace(/\(.*?\)/g, "").trim();
+  // les sites d'emploi et les outils des sites carrières, prêts pour la règle Gmail « jamais en spam » (les réseaux sociaux : seulement leurs alertes)
+  const FILTRE_GMAIL = "https://mail.google.com/mail/#create-filter/from=" + ["notification@emails.hellowork.com", "emploi@emails.hellowork.com", "contact@emails.hellowork.com", "indeed.com", "indeedemail.com", "jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "jobs-listings@linkedin.com", "apec.fr", "cadremploi.fr", "welcometothejungle.com", "meteojob.com", "jobteaser.com", "glassdoor.com", "francetravail.fr", "jobijoba.com", "jooble.org", "talent.com", "monster.fr", "keljob.com", "myworkday.com", "smartrecruiters.com", "successfactors.com", "successfactors.eu", "talent-soft.com", "profils.org", "gestmax.fr", "taleez.com", "teamtailor-mail.com", "greenhouse-mail.io", "lever.co", "icims.com", "avature.net"].map(encodeURIComponent).join("+OR+");
   function aideAlertes() {
     if (!window.jbPlateformesPour) return "";
     // seulement ce qui vient d'un mail d'alerte : « recues » (posé par alertes.mjs) et les offres marquées « Reçue par ton alerte »
     const al = state.alertes || {}, recues = new Set(Object.keys(al.recues || {}).concat((al.offres || []).filter((o) => String(o.pourquoi || "").startsWith("Reçue par ton alerte")).map((o) => o.source)).map(nomCle));
     const C = window.jbPlateformesPour(state.profil);
     const ligne = (p) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><span>${E(p.nom)}${recues.has(nomCle(p.nom)) ? ` <b>reçue ✓</b>` : ""}</span><a class="btn small ghost" href="${E(p.alerte_url)}" target="_blank" rel="noopener">${p.alerte_mail === "oui" ? "Créer mon alerte" : "Ouvrir le site"}</a></div>`;
-    return `<details style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres d'autres sites</b></summary><p style="margin:6px 0">Là où tu vois « Créer mon alerte », crée une alerte par e-mail : ${transfertOk() ? "comme tes mails sont transférés à Jobolino, ces offres arrivent ici" : "quand tu auras branché tes mails, ces offres arriveront ici"}. Pour les sites marqués « Ouvrir le site », je ne sais pas s'ils envoient des alertes.</p>${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}</details>`;
+    // 30/12/2026 (Tullio : « faudra bien l'expliquer au moment de la connexion la première fois ») : ouvert tant qu'aucune alerte n'est arrivée
+    const boite = source(), gm = boite === "gmail" || gmailOk();
+    const spam = `<div style="margin-top:10px"><b>Aucune offre n'arrive ? Regarde tes spams.</b><p style="margin:4px 0">Un mail classé en spam ne m'est pas transféré. Ouvre-le dans ta boîte et touche « Signaler comme non-spam » (ou « Courrier légitime »).</p>${gm ? `<details><summary>Dans Gmail, pour tous les sites d'un coup (sur ordinateur)</summary><ol style="margin:6px 0 0;padding-left:20px;line-height:1.5"><li><a href="${E(FILTRE_GMAIL)}" target="_blank" rel="noopener">Ouvre cette recherche dans Gmail</a> : les sites y sont déjà écrits.</li><li>À droite de la barre de recherche, touche les réglages, puis « Créer un filtre ».</li><li>Coche « Ne jamais envoyer dans le dossier Spam », puis « Créer un filtre ».</li></ol></details>` : ""}</div>`;
+    return `<details${Object.keys(al.recues || {}).length || alerteRecue() ? "" : " open"} style="margin-top:8px;font-size:.875rem"><summary><b>🔔 Recevoir ici les offres de tes sites d'emploi</b></summary><p style="margin:6px 0">Active l'alerte par e-mail sur chaque site où tu es inscrit, y compris les sites carrières des entreprises : ${transfertOk() ? "les offres arrivent ici, triées selon ta fiche" : "quand tu auras branché tes mails, les offres arriveront ici, triées selon ta fiche"}. Tu n'as plus qu'à swiper.</p>${C.une.map(ligne).join("")}${C.plus.length ? `<details style="margin-top:8px"><summary class="btn small ghost">Voir plus</summary>${C.plus.map(ligne).join("")}</details>` : ""}${spam}</details>`;
   }
   /* Mise en avant de l'aide ci-dessus (25/12/2026) : une étape après la visite d'accueil (une seule fois), puis une petite
      carte sur l'accueil tant qu'aucune offre n'est arrivée par une alerte. */
@@ -704,6 +709,7 @@
   const noter = (k) => { try { localStorage.setItem(k, "1"); } catch {} };
   function alerteRecue() {
     if (lu("aideAlertes.recue")) return true;
+    if (Object.keys((state.alertes && state.alertes.recues) || {}).length) { noter("aideAlertes.recue"); return true; }
     // « pourquoi » est posé par le serveur sur les seules offres lues dans une alerte (alertes.mjs)
     const oui = ((state.alertes && state.alertes.offres) || []).some((o) => String(o.pourquoi || "").startsWith("Reçue par ton alerte"));
     if (oui) noter("aideAlertes.recue");
