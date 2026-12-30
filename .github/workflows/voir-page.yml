@@ -1,4 +1,5 @@
-# Une page publique s'affiche-t-elle dans le navigateur de l'agent ? Lancé à la main, lecture seule, sans secret.
+# Une page publique s'affiche-t-elle dans le navigateur de l'agent ? Lancé à la main, lecture seule.
+# Depuis GitHub (sans secret), ou depuis le serveur Fly (autre adresse IP), dans l'image déjà en ligne.
 name: Voir une page avec le navigateur de l'agent
 
 on:
@@ -7,12 +8,18 @@ on:
       page:
         description: "Adresse publique (https) de l'offre"
         required: true
+      ou:
+        description: "D'où ouvrir la page"
+        type: choice
+        options: [github, fly]
+        default: github
 
 permissions:
   contents: read
 
 jobs:
   voir:
+    if: inputs.ou != 'fly'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -30,3 +37,50 @@ jobs:
       - run: node outils/voir-page.mjs
         env:
           PAGE_A_VOIR: ${{ inputs.page }}
+
+  fly:
+    if: inputs.ou == 'fly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # jamais en même temps qu'une mise en ligne (agents-fly.yml)
+    concurrency: agents-fly
+    env:
+      APP: jobolino-agents
+    steps:
+      - name: Vérifier l'adresse
+        env:
+          PAGE_A_VOIR: ${{ inputs.page }}
+        run: |
+          motif='^https://[A-Za-z0-9./_%~=&?-]+$'
+          [[ "$PAGE_A_VOIR" =~ $motif ]] || { echo "Adresse refusée (https et caractères simples seulement)."; exit 1; }
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # même contrôle que agents-fly.yml, une seule fois
+      - name: Vérifier qu'aucun agent ne travaille
+        env:
+          CLE: ${{ secrets.COACHPLUS_SUPABASE_SECRET_KEY }}
+        run: |
+          depuis=$(date -u -d '45 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(curl -sS --fail-with-body --max-time 20 -H "apikey: $CLE" -H "Authorization: Bearer $CLE" -H "Accept-Profile: coachplus" \
+            "https://plfxbkyxgjeovxlahasg.supabase.co/rest/v1/envois?select=id&fin=is.null&debut=gt.$depuis" | jq -e 'if type == "array" then length else error("réponse inattendue") end') \
+            || { echo "Impossible de vérifier : rien n'est lancé."; exit 1; }
+          [ "$n" = 0 ] || { echo "$n candidature(s) en cours : relance plus tard."; exit 1; }
+          echo "Aucun agent au travail."
+      - name: Réveiller la machine si elle est arrêtée
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          machine=$(flyctl machine list --app "$APP" --json | jq -er '.[0].id')
+          etat() { flyctl machine list --app "$APP" --json | jq -r --arg id "$machine" '.[] | select(.id == $id) | .state'; }
+          [ "$(etat)" = started ] || flyctl machine start "$machine" --app "$APP"
+          for essai in $(seq 1 30); do
+            [ "$(etat)" = started ] && exit 0
+            sleep 2
+          done
+          echo "La machine ne démarre pas."; exit 1
+      # pwuser, comme le serveur (ssh ouvre en root par défaut) ; env -i : ni l'outil ni Chromium ne reçoivent les secrets du serveur
+      - name: Ouvrir la page depuis le serveur
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          PAGE_A_VOIR: ${{ inputs.page }}
+        run: |
+          flyctl ssh console --app "$APP" --user pwuser -C "env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp PLAYWRIGHT_BROWSERS_PATH=/ms-playwright SUR_FLY=1 PAGE_A_VOIR='$PAGE_A_VOIR' node /app/outils/voir-page.mjs"
