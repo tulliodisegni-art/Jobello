@@ -63,7 +63,8 @@ export function creerAvances({ sb, cp, places, lienDe, chercheurDe, actif = () =
     const o = corps.offre || {}, url = lien(corps.url), consigne = texte(corps.consigne, 60000);
     if (!url || !consigne) return { ok: false, raison: "demande" };
     const k = cle(owner, url), deja = A.get(k);
-    if (deja && !deja.res) return { ok: true };
+    // déjà ouverte ; ou le site vient de refuser notre serveur (429 de Workday…) : l'appli relit ce résultat, on n'y retourne pas
+    if (deja && (!deja.res || deja.res.refuse)) return { ok: true };
     if (enOuverture.has(k)) return { ok: true };
     const recentes = (quand.get(owner) || []).filter((t) => Date.now() - t < 3600e3);
     if (recentes.length >= PAR_HEURE) return { ok: false, raison: "trop" };

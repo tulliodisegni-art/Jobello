@@ -41,6 +41,7 @@ const srv = http.createServer((q, r) => {
   if (u.pathname === "/annonce") return html(ANNONCE + `<a href="/formulaire?c=${c}">Postuler</a>`);
   if (u.pathname === "/formulaire") return html(TETE + formulaire(c));
   if (u.pathname === "/fermee") return html(TETE + "<p>Cette offre n'est plus disponible.</p>");
+  if (u.pathname === "/refus") { r.writeHead(403, { "content-type": "text/html" }); return r.end(page("<h1>Access denied</h1>")); }
   if (u.pathname === "/un-clic") return html(ANNONCE + `<form method=post action="/envoi?c=${c}"><button>Postuler</button></form>`);
   if (u.pathname === "/annonce-compte") return html(ANNONCE + `<a href="/connexion?c=${c}">Postuler</a>`);
   if (u.pathname === "/connexion") return html(TETE + `<form action="/connecte"><input type=hidden name=c value="${c}"><label>E-mail <input type=email name=u></label><label>Mot de passe <input type=password name=p></label><button>Se connecter</button></form>`);
@@ -251,6 +252,16 @@ const fermee = cas("5. offre fermée : fini / offre_fermee, reprendre rend le r�
   assert.equal(M.B.envois.length, 0); assert.equal(M.av.ouvertes(), 0);
 });
 
+const refuse = cas("5b. le site refuse notre serveur : une seule visite, même si l'appli redemande", async () => {
+  const M = await monde(), o = nouveauProprio(), url = SITE + "/refus?c=5b";
+  await ouvrirSite(M, o, url);
+  assert.equal((await etatDe(M, o, url, ["fini"])).arret.action, "site");
+  assert.equal((await ouvrirSite(M, o, url)).ok, true); // retour de veille : l'appli redemande
+  assert.equal((await M.appli(o, "etat", url)).etat, "fini");
+  const x = await confier(M, o, url); assert.equal(x.res.refuse, true);
+  assert.deepEqual([visites.filter((v) => v.c === "5b").length, M.navs.length, M.claude.appels, recus("5b").length], [1, 1, 0, 0]);
+});
+
 // ---------- 6. abandons ----------
 async function ferme(M, o, url) {
   await jusqua(() => !M.navs[0].browser.isConnected(), "navigateur fermé", 15000);
@@ -333,7 +344,7 @@ const couts = cas("9. coût : tout prêt au départ contre site ouvert dès le s
   assert.ok(claude.appels <= ancien.appels + 2, "au plus deux appels de plus");
 });
 
-await Promise.all([normal, ...desobeissants, unClic, presse, fermee, ...abandons, refus, compte, couts]);
+await Promise.all([normal, ...desobeissants, unClic, presse, fermee, refuse, ...abandons, refus, compte, couts]);
 
 // seuls (ils changent un réglage ou la vitesse d'ouverture)
 process.env.AGENT_ATTENTE_DOSSIER_MS = "2000";
