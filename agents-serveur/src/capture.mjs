@@ -16,6 +16,9 @@ const CHEMIN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/\d+\.jpg$/i;
 const SENSIBLE = () => {
   const champs = [], parcourir = (racine) => { for (const e of racine.querySelectorAll("*")) { if (e.matches("input, textarea, [contenteditable='true']")) champs.push(e); if (e.shadowRoot) parcourir(e.shadowRoot); } };
   parcourir(document);
+  // 30/12/2026 : jamais d'image d'une page qui demande le casier judiciaire (la réponse de la personne s'y verrait)
+  const casier = /casier|condamn|criminal (?:record|conviction|offen)|\bconvicted\b/i;
+  if ([...document.querySelectorAll("label, legend, [role=group], [role=radiogroup]")].some((e) => casier.test((e.getAttribute("aria-label") || "") + " " + (e.innerText || "").slice(0, 600)) && e.getBoundingClientRect().height > 0) || champs.some((e) => casier.test(e.getAttribute("aria-label") || ""))) return true;
   let actif = document.activeElement; while (actif?.shadowRoot?.activeElement) actif = actif.shadowRoot.activeElement;
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
   return champs.some((e) => {

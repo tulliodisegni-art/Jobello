@@ -82,6 +82,16 @@ function slotLabel(x, en, profil) {
 const rpJoin = (a, en) => a.length > 1 ? a.slice(0, -1).join(", ") + (en ? " or " : " ou ") + a[a.length - 1] : a[0] || "";
 const signature = (profil, mail) => [profil.nom || "", profil.telephone, mail ? profil.email : ""].filter(Boolean).join("\n");
 
+/** 30/12/2026 (règlement IA, art. 50, oui de Tullio) : un mail parti sans que la personne l'ait validé dit, en haut, qu'il vient
+ *  d'un assistant IA et pour qui. Ajoutée au moment de l'envoi : une réponse redevenue « à valider » ne la porte pas. */
+export function avecMention(texte, profil) {
+  const nom = String(profil?.nom || "").replace(/\s+/g, " ").trim();
+  const m = /^(dear|hello|hi)\b/i.test(String(texte).trim())
+    ? `[This message was sent automatically by Jobolino, an AI assistant, on behalf of ${nom || "the person signing below"}.]`
+    : `[Message envoyé automatiquement par Jobolino, un assistant IA, au nom de ${nom || "la personne qui signe ci-dessous"}.]`;
+  return `${m}\n\n${texte}`;
+}
+
 /** Texte de la réponse, comme replyText dans l'appli. */
 export function texteReponse(c, profil, { sansIA = false } = {}) {
   const R = c.reponseMail, en = rpEn(R), besoin = R.mode === "autre" || R.type === "entretien";
@@ -224,7 +234,7 @@ export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire,
       if (ecrit && plusJours(ecrit, 7) > today()) { c.prochaineRelance = plusJours(ecrit, 7); await ecrire(c); continue; }
       const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
       if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }
-      texte = texteRelance(c, profil);
+      texte = avecMention(texteRelance(c, profil), profil);
       c.relanceAuto = { enCours: new Date().toISOString() }; await ecrire(c);
       const fil = [...(c.mails || [])].reverse().find((m) => m.gmailThread && (m.email || "").toLowerCase() === a.toLowerCase());
       const brut = mime({ a, objet: en ? `My application for the ${posteNet(c) || c.poste || ""} position`.replace(/\s+/g, " ") : `Ma candidature au poste ${dePoste(c.poste || "")}`.trim(), texte });

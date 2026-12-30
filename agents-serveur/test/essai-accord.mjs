@@ -128,6 +128,10 @@ for (const mode of ["douce", "oeil"]) {
     const arrete = !!Object.keys(profil).length;
     assert.equal(envoyes.length, arrete ? 1 : 3, JSON.stringify(profil) + " " + envoyes.length);
     assert.ok(envoyes.some((m) => /main@b\.fr/.test(m)), "validée à la main : part toujours");
+    // 30/12/2026 : partie toute seule = dite envoyée par un assistant IA ; validée par la personne = son texte, tel quel
+    assert.equal(lire(B, "candidatures/main").reponseMail.draft, "Bonjour");
+    if (!arrete) assert.match(lire(B, "candidatures/auto").reponseMail.draft, /^\[Message envoyé automatiquement par Jobolino, un assistant IA, au nom de .*\]\n\nBonjour$/);
+    else assert.equal(lire(B, "candidatures/auto").reponseMail.draft, "Bonjour", "redevenue à valider : sans mention");
     if (arrete) {
       assert.equal(lire(B, "candidatures/auto").reponseMail.valide, false); assert.ok(!lire(B, "candidatures/auto").reponseMail.envoye);
       assert.equal(lire(B, "candidatures/mail").mailCandidature.statut, "a_valider");

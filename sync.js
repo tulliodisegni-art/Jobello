@@ -337,7 +337,7 @@
       const d = ov("");
       const card = $(d, ".jb-card");
       const lien = () => (window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname);
-      const meta = () => ({ app: "jobello", cgu: "2026-12-13", consentLe: new Date().toISOString() });
+      const meta = () => ({ app: "jobello", cgu: "2026-12-30", consentLe: new Date().toISOString() });
       const sayer = () => { const err = $(d, "#jb-err"); return (t, ok) => { err.textContent = t; err.className = "err" + (ok ? " ok" : ""); }; };
       /* Un seul appel à la fois : bouton grisé « Un instant… » pendant l'attente, rendu à la fin */
       let pris = false;
@@ -585,7 +585,7 @@
       <input id="jb-file" type="file" accept="application/json,.json" hidden>
       <div class="err" id="jb-err"></div>
       <p style="text-align:left;font-size:.875rem"><a href="confidentialite.html" target="_blank" rel="noopener" style="color:inherit">Confidentialité et utilisation de l'IA</a> · <a href="cgu.html" target="_blank" rel="noopener" style="color:inherit">Conditions d'utilisation</a></p>${AIDE}
-      ${window.JB_NATIVE && user ? `<button class="ghost" id="jb-abo" style="display:none">Gérer ou arrêter mon abonnement</button>` : ""}
+      ${window.JB_NATIVE && user ? `<button class="ghost" id="jb-abo" style="display:none">Résilier ou gérer mon abonnement</button>` : ""}
       ${user ? `<button class="ghost" id="jb-me">Gérer mon compte (mot de passe, e-mail, changer de compte)</button><button class="ghost" id="jb-out">Se déconnecter</button><button class="ghost" id="jb-out-all">Se déconnecter de tous mes appareils</button><button class="ghost jb-danger" id="jb-del">Supprimer mon compte</button>` : ""}<button id="jb-close">Fermer</button>${window.jobelloIsOwner() || !/[?&#]proprio\b/.test(location.href) ? "" : `<button class="ghost" id="jb-own" style="font-size:.8125rem;opacity:.6;border:0">Propriétaire ?</button>`}`);
     d.querySelectorAll("[data-theme-set]").forEach((b) => (b.onclick = () => { window.jobelloTheme(b.dataset.themeSet); d.querySelectorAll("[data-theme-set]").forEach((x) => (x.className = x === b ? "" : "ghost")); }));
     // abonné Coach seulement (appli des stores) : la résiliation se fait chez Apple ou Google
