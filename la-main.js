@@ -135,7 +135,7 @@
         if (r && !r.enCours && !relance) { relance = Date.now(); if (!(await window.jobelloRouvrirPage?.(o.cid, !prepare))) return tour === cherche && !fini && echec("La page ne peut pas s'ouvrir", "Ton agent ne peut pas reprendre cette candidature pour l'instant. Regarde sa fiche."); }
         else if (relance && r && !r.enCours && env.statut === "bloquee" && Date.parse(env.fin) > debut && (env.action === "navigateur" || /refuse notre serveur/i.test(env.raison || ""))) return refuse();
         else if (relance && r && !r.enCours && Date.now() - relance > 8e3 && env.statut === "bloquee") return echec("Ton agent n'a pas pu ouvrir la page", (env.raison || "Le site ne répond pas").replace(/[.\s]+$/, "") + ".");
-        if (env.statut === "envoyee") return quitter("Ton agent a tout terminé : candidature envoyée ✓");
+        if (env.statut === "envoyee") return quitter(env.demo ? "Démonstration : rien n'a été envoyé." : "Ton agent a tout terminé : candidature envoyée ✓");
         const t = corps.querySelector("[data-t]"), et = corps.querySelector("[data-j]"), s = Date.now() - debut;
         if (et) et.textContent = (r?.enCours && o.etape?.()) || "";
         if (t && s > (prepare ? 150e3 : 60e3) + retard) t.textContent = "C'est plus long que prévu. Tu peux attendre ici, ou fermer : rien n'est perdu.";
@@ -188,7 +188,7 @@
 
     /* Les gestes partent un par un, dans l'ordre. */
     let file = Promise.resolve();
-    const geste = (a, siErreur) => { enVol++; fil?.classList.add("on"); return (file = file.then(async () => {
+    const geste = (a, siErreur) => { enVol++; if (a.type !== "taille") gestes++; fil?.classList.add("on"); return (file = file.then(async () => {
       if (fini || !main) return null;
       const id = main.id;
       try {
@@ -343,14 +343,17 @@
 
     /* ---------- consignes et boutons ---------- */
     const confirme = () => !!(v && window.jobelloPageConfirmation?.(v.url));
-    let quoiH = "", basH = "";
+    let quoiH = "", basH = "", puces = [], pucesPour = "", gestes = 0;
     function habiller() {
       if (!quoi) return;
       if (mode !== "tout" && arrete()) mode = "tout";
       const L = v?.joints || [], vides = [...champs.values()].filter((f) => f.c.t === "file" && !f.c.fichiers?.length).map((f) => f.c), prets = (v?.prets || []).filter((x) => !L.includes(x));
       const pour = (x) => vides.find((c) => (x === "cv" ? /\bcv\b|curriculum|r[ée]sum[ée]/i : /lettre|motivation|cover/i).test(c.nom)) || (vides.length === 1 && !/lettre|motivation|cover/i.test(vides[0].nom) === (x === "cv") ? vides[0] : null);
       const txt = confirme() ? "Le site confirme : ta candidature est partie." : mode === "tout" ? "Touche un champ pour écrire, puis envoie sur le site." : motif() || "Fais ce qui manque, puis rends la main à ton agent.";
-      const joints = confirme() || !L.length ? "" : L.length > 1 ? "CV et lettre joints ✓" : NOM[L[0]] + (L[0] === "cv" ? " joint ✓" : " jointe ✓"), puces = confirme() ? [] : prets.map((x) => [x, pour(x)]).filter(([, c]) => c);
+      const joints = confirme() || !L.length ? "" : L.length > 1 ? "CV et lettre joints ✓" : NOM[L[0]] + (L[0] === "cv" ? " joint ✓" : " jointe ✓"), vues = confirme() ? [] : prets.map((x) => [x, pour(x)]).filter(([, c]) => c);
+      // la puce agrandit le bandeau et peut pousser le champ hors de l'image : elle reste jusqu'au prochain geste, sinon la page saute sans fin
+      const clef = (v?.url || "") + "|" + gestes, garde = confirme() || pucesPour !== clef ? [] : puces.filter(([x]) => prets.includes(x) && !vues.some(([y]) => y === x));
+      puces = [...vues, ...garde]; pucesPour = clef;
       const q = `<span${puces.length ? ' style="flex-basis:100%"' : ""}>${E(txt)}</span>${joints ? `<b class="ok">${joints}</b>` : ""}${puces.map(([x, c]) => `<button type="button" class="lm-puce" data-lm="joindre" data-f="${x}" data-r="${E(c.r)}">Joindre ${MIEN[x]}</button>`).join("")}`;
       if (q !== quoiH || !quoi.innerHTML) quoi.innerHTML = quoiH = q;
       const parti = confirme() || mode === "tout";

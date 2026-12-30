@@ -57,7 +57,7 @@
         <div class="row"><button type="button" class="ghost" style="font-size:.875rem" data-cox="restaurer">Restaurer mes achats</button></div>`
         : !(su && su.user) ? `<p class="muted">Connecte-toi à ton compte Jobolino pour prendre Coach.</p>`
         : `<p class="muted">L'abonnement se prend dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
-      <p class="muted" style="font-size:.8125rem">Abonnement de 1 mois à ${E(prix)} €, renouvelé automatiquement chaque mois au même prix, sauf si tu l'arrêtes au moins 24 heures avant la fin du mois en cours. Paiement par ton compte Apple ou Google ; tu l'arrêtes quand tu veux dans les réglages de ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="muted" style="font-size:.8125rem">Abonnement de 1 mois à ${E(prix)} €, renouvelé automatiquement chaque mois au même prix, sauf si tu l'arrêtes au moins 24 heures avant la fin du mois en cours. Paiement par ton compte ${window.jobelloMagasin()} ; tu l'arrêtes quand tu veux dans les réglages de ton compte ${window.jobelloMagasin()}. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       ${Rn ? Rn.html() : ""}
       <p id="co-msg" class="muted" role="status"></p>`);
     // « Renoncer au contrat ici » (14 jours) : l'écran est celui de Coach+
