@@ -151,3 +151,16 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   assert.equal(R.adresseRecruteur(transfere, ["lea@exemple.fr"]), "", "mail transféré à la main : jamais sa propre adresse");
   console.log("✓ Relances : seulement vers l'expéditeur réel ou une adresse saisie, jamais une adresse lue dans le texte");
 }
+
+// ---------- « Plus tard » et « Ne pas relancer » (À faire, 30/12/2026) ----------
+{
+  const c = (x) => ({ id: "s", entreprise: "Acme", statut: "envoyee", dateEnvoi: J(-8), prochaineRelance: J(0), recruteur: { email: "rh@acme.fr" }, historique: [], ...x });
+  const n = (x) => R.aRelancer([c(x)], { ...profil, accordIA: { ok: true } }).length;
+  assert.equal(n({}), 1, "échéance du jour : relancée");
+  assert.equal(n({ prochaineRelance: J(3), relanceRepoussee: J(3) }), 0, "« Plus tard » : rien ne part avant la date");
+  assert.equal(n({ sansRelance: J(0) }), 0, "« Ne pas relancer » : rien ne part, même si une date revient");
+  assert.equal(n({ sansRelance: J(-9), statut: "entretien", dateEntretien: J(-1) }), 1, "entretien fixé depuis : nouvelle étape");
+  assert.equal(n({ historique: [{ texte: "Relance repoussée d'une semaine" }, { texte: "Relance repoussée d'une semaine" }] }), 1, "repousser n'est pas relancer");
+  assert.equal(n({ historique: [{ texte: "Relance envoyée" }, { texte: "Relance envoyée" }] }), 0, "2 relances au plus");
+  console.log("✓ « Plus tard » décale la relance automatique, « Ne pas relancer » l'arrête");
+}

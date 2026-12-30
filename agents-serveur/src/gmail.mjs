@@ -12,7 +12,7 @@ import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
 import { lienFichierAutorise, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
-import { validerSeul, relancer, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
+import { validerSeul, relancer, sansRelance, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
 import { estDemo } from "./demo.mjs";
 import { accesMails, reglagesMails, PLAFOND_MAILS_USD } from "./proprio.mjs";
@@ -281,7 +281,7 @@ export function appliquer(c, r, mail, moi = []) {
   const reel0 = String(mail.adresse || "").trim(), reel0Ok = okMail(reel0) && !relais(reel0) && !aMoi(reel0);
   if (!c.contact && r.expediteur) c.contact = r.expediteur + (reel0Ok ? " · " + reel0 : "");
   if (["refus", "entretien", "offre"].includes(r.type) && !c.dateReponse) c.dateReponse = r.dateMail || today();
-  if (["envoyee", "relancee"].includes(c.statut) && !c.prochaineRelance && !c.relancePar) c.prochaineRelance = plusJours(c.dateEnvoi || r.dateMail || today(), 7);
+  if (["envoyee", "relancee"].includes(c.statut) && !c.prochaineRelance && !c.relancePar && !sansRelance(c)) c.prochaineRelance = plusJours(c.dateEnvoi || r.dateMail || today(), 7);
   // tour 11 : ils ont écrit : pas de relance au même passage (7 jours après ce mail), plus du tout après une décision
   if (["refus", "entretien", "offre"].includes(r.type)) c.prochaineRelance = "";
   else if (c.prochaineRelance) c.prochaineRelance = [c.prochaineRelance, plusJours(today(), 7)].sort()[1];
