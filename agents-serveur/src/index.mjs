@@ -26,6 +26,7 @@ import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger, directeur, 
 import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
 import { creerCapture, purger } from "./capture.mjs";
+import { menage } from "./casier.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
 import { lireSession, garderSession } from "./sessions.mjs";
@@ -455,7 +456,7 @@ http.createServer(async (req, res) => {
   }
   if (req.url === "/sante") { res.writeHead(200).end("ok"); return; }
   res.writeHead(404).end();
-}).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); });
+}).listen(+(process.env.PORT || 8080), () => { console.log("Agents Coach+ prêts"); travailler(); menage(sb, cp).then((n) => n && console.log("ménage : réponses sur le casier effacées dans", n, "fiches")).catch((e) => console.error("ménage :", e.message)); });
 
 // Réception des mails transférés (port 25 côté internet, 2525 dans la machine)
 demarrerReception({ sb, cp, occupe: (oui) => { receptions = Math.max(0, receptions + (oui ? 1 : -1)); dernierTravail = Date.now(); } });

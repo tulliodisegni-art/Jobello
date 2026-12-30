@@ -1,12 +1,13 @@
 /* Réponses toutes prêtes aux questions des formulaires de candidature (24/12/2026, demande de Tullio).
-   Les sites posent souvent les mêmes questions (condamnations pénales, autorisation de travail, permis, attentes
+   Les sites posent souvent les mêmes questions (autorisation de travail, permis, attentes
    salariales, clause de non-concurrence…). Sans réponse, l'agent s'arrêtait et la personne devait finir elle-même.
    Ici, la personne répond UNE fois ; ses réponses partent dans la consigne de chaque candidature (chromePrompt),
    donc l'agent du serveur comme les tâches Claude remplissent ces questions à sa place.
    Règles :
    - l'agent ne devine jamais : il n'utilise que ces réponses ; « Me demander » = il s'arrête et pose la question ;
-   - données personnelles (casier judiciaire) : rangées seulement dans profil/main.reponses (base de la personne,
-     protégée par compte), effacées avec le compte, jamais envoyées ailleurs que dans les formulaires qu'elle a choisis ;
+   - casier judiciaire et condamnations : JAMAIS demandés ni enregistrés (30/12/2026, interdit par la loi même avec
+     l'accord de la personne) : elle y répond elle-même sur le site de l'employeur. Même règle : agents-serveur/src/casier.mjs ;
+   - les autres réponses : rangées seulement dans profil/main.reponses (base de la personne, protégée par compte), effacées avec le compte, jamais envoyées ailleurs que dans les formulaires qu'elle a choisis ;
    - quand l'agent bloque sur une question, la fiche propose d'y répondre sur place, puis l'agent repart.
    Rangement : profil/main.reponses = { <clé>: <réponse>, autres: [{ q, r }], le }.
    « Ouvrir la page à finir » : certaines pages ne s'ouvrent pas hors de l'onglet de l'agent (Indeed Smart Apply,
@@ -14,7 +15,6 @@
 (function () {
   const DEMANDER = "Me demander à chaque fois";
   const Q = [
-    { k: "condamnations", t: "Condamnations pénales inscrites à ton casier judiciaire ?", o: ["Non, aucune", "Oui", DEMANDER] },
     { k: "autorisation", t: "Autorisé(e) à travailler en France sans visa ?", o: ["Oui (nationalité de l'UE ou titre de séjour)", "Non"] },
     { k: "visa", t: "Besoin d'un parrainage de visa ?", o: ["Non", "Oui"] },
     { k: "permis", t: "Permis B ?", o: ["Oui, avec une voiture", "Oui, sans voiture", "Non"] },
@@ -29,6 +29,8 @@
     { k: "disponibilite", t: "À partir de quand es-tu disponible ?", o: ["Tout de suite", "Sous 1 mois", "Sous 3 mois", DEMANDER] },
     { k: "salaireOffre", t: "Attentes salariales, si l'offre affiche un salaire plus haut que le tien", o: ["Donner le salaire affiché par l'offre", "Garder mon chiffre", DEMANDER] }
   ];
+  const RX_CASIER = /condamn|casier|ant[ée]c[ée]dents? (?:judiciaire|p[ée]na)|(?:infraction|poursuite|sanction|peine|enqu[êe]te|proc[ée]dure)s? (?:p[ée]na|judiciaire)|mise? en examen|\bd[ée]lits?\b|criminal[ _-]?(?:record|histor|background|conviction|offen[cs]e|charge|proceeding|check)|\bconvicted\b|\b(?:any|prior|past|previous|unspent|spent) convictions?\b|felon|misdemeano/i;
+  const casier = (...x) => x.some((v) => RX_CASIER.test(String(v == null ? "" : v)));
   const css = `.rp-ov{position:fixed;inset:0;z-index:72;background:var(--bg);overflow:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
   .rp-ov h2{margin:4px 0 6px;font-size:1.125rem}.rp-q{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:var(--surface)}
   .rp-q b{display:block;margin-bottom:6px;font-size:1rem}.rp-q .row{gap:6px;flex-wrap:wrap}
@@ -43,6 +45,7 @@
     const oui = (v) => /^oui/i.test(String(v || "")), non = (v) => /^non/i.test(String(v || ""));
     if (!r.nonConcurrence && (oui(a.clauseNonConcurrence) || non(a.clauseNonConcurrence))) r.nonConcurrence = oui(a.clauseNonConcurrence) ? "Oui" : "Non";
     if (!r.public && (a.ancienEmployeEtat || a.procheEmployeEtat)) { if (oui(a.ancienEmployeEtat) || oui(a.procheEmployeEtat)) r.public = "Oui"; else if (non(a.ancienEmployeEtat) && non(a.procheEmployeEtat)) r.public = "Non, ni moi ni un proche"; }
+    delete r.condamnations; if (Array.isArray(r.autres)) r.autres = r.autres.filter((x) => x && !casier(x.q, x.r));
     return r;
   };
   const E = (s) => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s));
@@ -55,8 +58,9 @@
     Q.filter((q) => q.k !== "salaireOffre").forEach((q) => { const v = r[q.k]; if (v && v !== DEMANDER) L.push(`- ${q.t} → ${v}`); else if (v === DEMANDER) L.push(`- ${q.t} → ne réponds pas : arrête-toi et demande-moi.`); });
     if (salaire()) L.push(`- Attentes / prétentions salariales (champ chiffré) → ${salaire()}${r.salaireOffre === "Donner le salaire affiché par l'offre" ? " ; si l'offre affiche un salaire plus haut, donne celui de l'offre" : r.salaireOffre === DEMANDER ? " ; si l'offre affiche un salaire plus haut, arrête-toi et demande-moi" : ""}`);
     (r.autres || []).filter((x) => x && x.q && x.r).forEach((x) => L.push(`- ${x.q} → ${x.r}`));
-    if (!L.length) return "";
-    return `\nMes réponses aux questions des formulaires (je les ai données moi-même). Utilise chacune SEULEMENT si le formulaire pose cette question, telle quelle (adapte juste la forme : Oui/Non, liste ou texte ; pour une question de même sens, prends la réponse qui correspond). Ne les écris nulle part ailleurs. Les questions ouvertes (motivation, expérience, pourquoi ce poste, points forts…) : réponds toi-même avec mon CV, mon message de candidature et mes informations. Arrête-toi seulement pour un fait personnel ou une déclaration obligatoire que ni ces réponses, ni mes informations, ni mon CV ne donnent, ou quand j'ai mis « demande-moi » : cite alors la question exacte. N'invente jamais un fait.\n${L.join("\n")}`;
+    const jamais = "\nCasier judiciaire, condamnations, poursuites pénales : ne réponds JAMAIS à ma place, même si tu crois savoir. Question facultative : laisse vide. Question obligatoire : arrête-toi et cite-la, j'y réponds moi-même sur le site.";
+    if (!L.length) return jamais;
+    return `\nMes réponses aux questions des formulaires (je les ai données moi-même). Utilise chacune SEULEMENT si le formulaire pose cette question, telle quelle (adapte juste la forme : Oui/Non, liste ou texte ; pour une question de même sens, prends la réponse qui correspond). Ne les écris nulle part ailleurs. Les questions ouvertes (motivation, expérience, pourquoi ce poste, points forts…) : réponds toi-même avec mon CV, mon message de candidature et mes informations. Arrête-toi seulement pour un fait personnel ou une déclaration obligatoire que ni ces réponses, ni mes informations, ni mon CV ne donnent, ou quand j'ai mis « demande-moi » : cite alors la question exacte. N'invente jamais un fait.${jamais}\n${L.join("\n")}`;
   }
   window.jobelloReponsesConsigne = texteConsigne;
   if (typeof chromePrompt === "function") {
@@ -81,7 +85,7 @@
     const b = brouillon;
     ov.innerHTML = `<div style="max-width:620px;margin:0 auto">
       <div class="row" style="justify-content:space-between;align-items:center"><h2>Réponses aux formulaires</h2><button type="button" class="ghost small" data-rp="fermer" aria-label="Fermer">Fermer</button></div>
-      <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte. Ton agent (l'IA) les lit à chaque candidature que tu lui confies, et ne les écrit que dans les formulaires qui posent la question.</p>
+      <p class="fi-note" style="margin:0 0 6px">Réponds une seule fois : ton agent remplira ces questions à ta place sur chaque site. « Me demander » : il s'arrête et te pose la question. Ces réponses restent sur ton compte. Ton agent (l'IA) les lit à chaque candidature que tu lui confies, et ne les écrit que dans les formulaires qui posent la question. Le casier judiciaire n'est jamais demandé ni gardé ici : tu y réponds toi-même sur le site.</p>
       ${Q.map((q) => `<div class="rp-q"><b>${E(q.t)}</b><div class="row">${q.o.map((o) => `<button type="button" class="small" data-rp="choix" data-k="${q.k}" data-v="${E(o)}" aria-pressed="${b[q.k] === o}">${E(o)}</button>`).join("")}</div></div>`).join("")}
       <div class="rp-q"><b>Autres questions déjà répondues</b>${(b.autres || []).map((x, i) => `<div style="margin:6px 0"><input data-rp-q="${i}" value="${E(x.q)}" placeholder="Question"><textarea data-rp-r="${i}" rows="2" placeholder="Ta réponse">${E(x.r)}</textarea><button type="button" class="small ghost danger" data-rp="suppr" data-i="${i}">Retirer</button></div>`).join("") || `<p class="muted" style="margin:0;font-size:.875rem">Aucune pour l'instant. Quand ton agent bloque sur une question, ta réponse s'ajoute ici.</p>`}
         <div class="row" style="margin-top:6px"><button type="button" class="small" data-rp="ajout">Ajouter une question</button></div></div>
@@ -104,23 +108,29 @@
     if (state.profilVu && !(state.profil && state.profil.reponses)) return clearInterval(minuteur); // rien à recopier (les nouvelles réponses sont recopiées à l'enregistrement)
     if (enCopie || !state.db || !state.profil) return;
     if (++essais > 4) return clearInterval(minuteur);
-    const m = state.profil.reponsesFormulaires || {}, r = R();
+    const m = state.profil.reponsesFormulaires || {}, r = R(), P = state.profil.reponses || {};
+    // 30/12/2026 : ce qui avait été enregistré sur le casier est effacé, sans rien demander
+    const aEffacer = "condamnations" in P || (P.autres || []).some((x) => x && casier(x.q, x.r)) || Object.entries(m).some(([k, v]) => casier(k, v));
+    if (aEffacer) { enCopie = true; try { await enregistrer(r, false); } finally { enCopie = false; } return; }
     if (!(Q.some((q) => r[q.k] && r[q.k] !== DEMANDER && m[q.t] !== r[q.k]) || (r.autres || []).some((x) => x.q && x.r && m[x.q] !== x.r))) return clearInterval(minuteur);
     enCopie = true;
     try { if (await enregistrer(r, "Tes réponses aux formulaires sont prêtes pour ton agent")) clearInterval(minuteur); } finally { enCopie = false; } // en cas d'échec, on réessaie (4 fois au plus)
   }, 5000);
   // aussi recopié dans profil/main.reponsesFormulaires (question → réponse), que les tâches Claude lisent déjà
   const enregistrer = (rep, msg) => {
-    const propre = { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r), le: new Date().toISOString() };
+    const propre = { ...rep, autres: (rep.autres || []).filter((x) => x.q && x.r && !casier(x.q, x.r)), le: new Date().toISOString() };
+    delete propre.condamnations;
     const miroir = { ...((state.profil && state.profil.reponsesFormulaires) || {}) };
     Q.forEach((q) => { if (propre[q.k] && propre[q.k] !== DEMANDER) miroir[q.t] = propre[q.k]; else delete miroir[q.t]; });
+    Object.keys(miroir).forEach((k) => { if (casier(k, miroir[k])) delete miroir[k]; });
     propre.autres.forEach((x) => { miroir[x.q] = x.r; });
     miroir.date = new Date().toISOString().slice(0, 10);
     return saveProfil({ reponses: propre, reponsesFormulaires: miroir }, msg);
   };
 
-  const RX_Q = /question|disponib|préavis|preavis|répond(?! (?:pas|plus))|repond(?! (?:pas|plus))|condamn|casier|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
-  window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "");
+  const RX_Q = /question|disponib|préavis|preavis|répond(?! (?:pas|plus))|repond(?! (?:pas|plus))|attentes|salari|visa|permis|autoris|clause|déménag|demenag|relocat|antécédent|antecedent|background|aménagement|amenagement|accommodation/i;
+  window.jobelloBloqueQuestion = (e) => !!e && e.statut === "bloquee" && ["main", "question"].includes(e.action) && RX_Q.test(e.raison || "") && !casier(e.raison);
+  const SUR_LE_SITE = "Le casier judiciaire ne s'enregistre pas dans Jobolino, c'est la loi : réponds à cette question toi-même sur le site.";
 
   // chez Tullio, sans Coach+ : la relance passe par sa tâche Claude (« Exécuter maintenant »)
   const lanceTache = (c) => { const A = window.jobelloAgents; return !!(A && A.lancerMode && A.lancerMode() && !A.occupe() && !(A.coachplus && A.coachplus(c.envoi))); };
@@ -131,10 +141,14 @@
     const res = _ds.apply(this, arguments);
     try {
       const c = sheetKind === "candsum" && editing && cand(editing.id), e = c && c.envoi;
+      if (e && e.statut === "bloquee" && casier(e.raison) && !document.getElementById("rp-casier")) {
+        const b = document.querySelector("#overlay .sheet .relance-box"), p = b && b.querySelector("p");
+        if (p) p.insertAdjacentHTML("afterend", `<p id="rp-casier" class="muted" style="margin:6px 0 0;font-size:.875rem">${SUR_LE_SITE}</p>`);
+      }
       if (!window.jobelloBloqueQuestion(e)) return res;
       const box = document.querySelector("#overlay .sheet .relance-box") || document.querySelector("#overlay .sheet .sheet-head");
       if (!box || document.getElementById("rp-fiche")) return res;
-      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ condamnations: "condamn|casier|pénal|penal", autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", demenager: "déménag|demenag|relocat", antecedents: "antécédent|antecedent|background", amenagements: "aménagement|amenagement|accommodation", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention", disponibilite: "disponib|préavis|preavis|date de début|date de debut|start date|notice period" }[q.k], "i").test(e.raison || ""));
+      const manquent = Q.filter((q) => !R()[q.k] && new RegExp({ autorisation: "autoris|work permit|right to work", visa: "visa|sponsor", permis: "permis|driving", nonConcurrence: "concurrence|non-compete", public: "état|etat|public|government", procheSociete: "proche|parent|relative", deplacements: "déplacement|deplacement|travel", demenager: "déménag|demenag|relocat", antecedents: "antécédent|antecedent|background", amenagements: "aménagement|amenagement|accommodation", diversite: "handicap|diversit|genre|gender", salaireOffre: "attentes|salari|salary|prétention|pretention", disponibilite: "disponib|préavis|preavis|date de début|date de debut|start date|notice period" }[q.k], "i").test(e.raison || ""));
       // le message dit clairement : une seule fois, puis tout seul les fois suivantes (demande de Tullio, 24/12)
       const para = box.classList.contains("relance-box") && box.querySelector("p");
       if (para) para.textContent = `Ton agent a tout rempli, sauf ${manquent.length > 1 ? "des questions" : "une question"} sur toi qu'il ne peut pas deviner. Réponds-y juste en dessous, une seule fois : Jobolino garde ta réponse, il finit cette candidature tout seul, et la prochaine fois que la question revient, il la remplit sans te la redemander.`;
@@ -157,6 +171,7 @@
     const rep = JSON.parse(JSON.stringify(R())); rep.autres = rep.autres || [];
     boite.querySelectorAll('[data-rpf="choix"][aria-pressed="true"]').forEach((b) => { rep[b.dataset.k] = b.dataset.v; });
     const lq = (boite.querySelector("#rp-lq")?.value || "").trim(), lr = (boite.querySelector("#rp-lr")?.value || "").trim();
+    if (casier(lq, lr)) { toast(SUR_LE_SITE); return; }
     if (lq && lr) rep.autres.push({ q: lq, r: lr });
     else if (lq || lr) { toast("Écris la question et ta réponse"); return; }
     if (!boite.querySelector('[data-rpf="choix"][aria-pressed="true"]') && !lq) { toast("Choisis ou écris au moins une réponse"); return; }
@@ -200,6 +215,7 @@
     if (a === "choix") { brouillon[t.dataset.k] = brouillon[t.dataset.k] === t.dataset.v ? undefined : t.dataset.v; if (brouillon[t.dataset.k] === undefined) delete brouillon[t.dataset.k]; dessiner(); }
     if (a === "ajout") { brouillon.autres.push({ q: "", r: "" }); dessiner(); }
     if (a === "suppr") { brouillon.autres.splice(+t.dataset.i, 1); dessiner(); }
+    if (a === "ok" && brouillon.autres.some((x) => casier(x.q, x.r))) { toast(SUR_LE_SITE + " Retire-la pour enregistrer le reste."); return; }
     if (a === "ok") { if (await enregistrer(brouillon, "Réponses enregistrées : ton agent les utilisera")) fermer(); }
   });
 })();
