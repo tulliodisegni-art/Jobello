@@ -32,6 +32,8 @@ export function directeur(sb, owner, candId, c) {
   return {
     // n = l'étape réelle (1 à 7, ETAPES de direct.js), donnée par l'agent : elle ne recule jamais ; sans elle, inchangée
     ligne: (t, etape) => { if (Number.isInteger(etape)) n = Math.max(n, Math.min(7, etape)); journal.push({ le: new Date().toISOString(), qui: "postuleur", n, t: String(t).slice(0, 120) }); return ecrire(); },
+    // la page était déjà ouverte (avance.mjs) : son journal continue ici
+    reprendre: (L, u) => { journal.unshift(...L); n = L.reduce((m, x) => Math.max(m, x.n || 0), n); if (u) url = u; return ecrire(); },
     // la page où est l'agent : l'appli peut ouvrir la même. Écrite seulement quand elle change.
     adresse: (u) => (u === url ? chaine : ((url = u), ecrire())),
     // « Prends la main » : { id, serveur, action, raison, jusqua } tant que la personne doit agir, sinon null

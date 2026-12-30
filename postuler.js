@@ -421,6 +421,7 @@
     const urls = deck ? deck.garde.map((o) => o.url) : []; if (deck) deck.oui = 0; closeDeck();
     if (!urls.length) return;
     urls.forEach((u) => annulees.add(u)); dater(urls); garderRien([...rienEnAttente(), ...urls]); // avant tout réseau
+    urls.forEach((u) => window.jobelloAvance?.fin(u)); // 30/12/2026 (Tullio) : site ouvert en avance
     const parties = state.cands.filter((c) => urls.includes(c.lien) && (c.envoi?.statut === "envoyee" || c.statut !== "a_envoyer")).length;
     direLong(parties ? `${parties > 1 ? `${parties} candidatures étaient déjà parties` : "Une candidature était déjà partie"}. Pour les autres, rien ne sera envoyé.` : "D'accord : rien ne sera envoyé. Un dossier déjà commencé reste dans Candidatures.");
     const ok = await appliquerRien();
@@ -514,6 +515,8 @@
           majDirect(); continue;
         }
         if (r === "nonlue") { textesLus.delete(g.url); await majGardee(g.url, pasLue); continue; } // les autres offres d'abord
+        // 30/12/2026 (Tullio) : offre retirée pendant l'écriture : pas un essai raté, on passe à la suivante
+        if (r === "fermee") { await majGardee(g.url, (x) => { x.abandon = "fermee"; delete x.prend; }); enPrep.delete(g.url); continue; }
         if (r === "cache") { await majGardee(g.url, (x) => { delete x.prend; }); break; } // reprend au retour dans l'appli
         if (r === "annule" && (await arretee())) { await majGardee(g.url, (x) => { delete x.prend; }); break; } // « Arrêter mon agent » : l'offre reste gardée
         if (r === "annule") { // « Arrêter » : celle-ci et les suivantes reviennent dans le tri, comme avant
@@ -545,12 +548,12 @@
       try {
         await majGardee(url, (x) => {
           delete x.prend;
-          if (c) x.cand = c.id; else if (r === "nonlue") pasLue(x); else if (r === "annule") { if (!arret) x.abandon = "arret"; } else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
+          if (c) x.cand = c.id; else if (r === "nonlue") pasLue(x); else if (r === "fermee") x.abandon = "fermee"; else if (r === "annule") { if (!arret) x.abandon = "arret"; } else if (r === "erreur" && navigator.onLine !== false) x.essais = (x.essais || 0) + 1; // coupure : pas un essai raté
         });
       } catch {}
-      if (c || (r === "annule" && !arret)) enPrep.delete(url);
+      if (c || r === "fermee" || (r === "annule" && !arret)) enPrep.delete(url);
       return r;
-    } finally { reprend = false; if (r === "ok") setTimeout(reprendreGardees, 1500); voirAgents().catch(() => {}); }
+    } finally { reprend = false; if (r === "ok" || r === "fermee") setTimeout(reprendreGardees, 1500); voirAgents().catch(() => {}); }
   }
   const trouverOffre = (url) => { if (offerByUrl(url)) return offerByUrl(url); const d = (state.demandes?.liste || []).find((x) => x.url === url); if (d && d.offre) lastOffers.push({ ...d.offre, url }); return offerByUrl(url); };
   // Bouton « Préparer mon dossier » (Offres, accueil) : noté avant, pour reprendre si l'appli est fermée pendant que Claude écrit
@@ -1548,6 +1551,7 @@
     for (let k = 0; k < 60 && !(state.sample && state.sample.json && state.profilVu && state.docsVu); k++) await new Promise((ok) => setTimeout(ok, 500));
     const r = state.sample && state.sample.json ? await P.preparer(url, document.createElement("button")) : "erreur";
     if (r === "attente" || r === "annule") return;
+    if (r === "fermee") { if (window.jbFenetreFin) window.jbFenetreFin("Cette offre n'est plus en ligne : rien n'est envoyé."); return; }
     if (r !== "ok") return toast("L'offre est gardée : Jobolino reprendra le dossier à sa prochaine ouverture.");
     const c = state.cands.find((x) => x.lien === url) || dejaSuivie(o);
     if (c && c.annonceNonLue) { if (window.jbFenetreFin) window.jbFenetreFin(NON_LUE); return; }
