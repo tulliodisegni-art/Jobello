@@ -14,6 +14,7 @@ import { lienFichierAutorise, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { validerSeul, relancer, sansRelance, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
+import { noterOffre, NOTEUR, cvDeBase, texteProfil } from "./chercheur.mjs";
 import { estDemo } from "./demo.mjs";
 import { accesMails, reglagesMails, PLAFOND_MAILS_USD } from "./proprio.mjs";
 import { agentArrete, lireArret, lireProfil, veilleDiscrete, candidatureFermee } from "./arret.mjs";
@@ -416,6 +417,20 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
     const sousPlafond = () => { if (dejaDepense + depense() < plafond) return true; plein = true; return false; };
 
     // 1. Alertes emploi : leurs offres rejoignent alertes/jour, jamais de candidature
+    // 30/12/2026 : chaque offre reçue est notée sur le CV et la fiche avant d'être proposée (accord IA pour la veille, sous le plafond des mails)
+    let cvBloc; // lu une seule fois, à la première offre
+    const noterAlerte = !iaPermise || profil.accordIA?.veille !== true ? null : async (o) => {
+      if (!sousPlafond()) return null;
+      if (cvBloc === undefined) {
+        const { data } = await sb.from("docs").select("path, data").eq("owner", g.owner).eq("col", "documents");
+        const cv = cvDeBase(data || [], profil);
+        cvBloc = cv && cv.texte.length >= 200 ? { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } } : null;
+      }
+      if (!cvBloc) return null;
+      const x = await noterOffre(client, cvBloc, { ...o, description: "(Offre reçue par mail : seuls l'intitulé, la société et la ville sont connus. Juge le métier, le niveau et la société sur ces éléments.)" });
+      if (x.usage) compter(NOTEUR, x.usage);
+      return x.n;
+    };
     const recruteurs = [];
     for (const mail of mails) {
       const al = alerte(mail);
@@ -425,7 +440,7 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
         if (!L.length && iaPermise && sousPlafond()) { const r = await lireAlerteIA(client, TRIEUR, al.site, mail); if (r.usage) compter(TRIEUR, r.usage); L = r.offres; }
         // lecture générique sans aucune offre lue : le mail repart avec ceux des recruteurs, rien n'est perdu
         if (!L.length && al.site.generique) { recruteurs.push(mail); continue; }
-        offres += await ranger(sb, g.owner, profil, await lireCands(sb, g.owner), al.site.nom, L, today());
+        offres += await ranger(sb, g.owner, profil, await lireCands(sb, g.owner), al.site.nom, L, today(), noterAlerte);
       } catch (e) { console.error("alerte :", e.message); }
     }
 

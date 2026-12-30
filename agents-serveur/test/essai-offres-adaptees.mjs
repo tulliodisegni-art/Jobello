@@ -25,7 +25,7 @@ assert.ok(noterMots({ titre: "Ingénieur études mécaniques", description: "" }
 assert.ok(parMots({ url: "https://x/1", titre: "a", auto: true, pourquoi: "Proche de ta recherche « x »." }));
 assert.ok(!parMots({ url: "https://x/2", titre: "a", pourquoi: "Proche de ta recherche « x »." }));
 assert.ok(!parMots({ url: "https://x/3", titre: "a", auto: true, noteIA: true, pourquoi: "Proche de ta recherche « x »." }));
-assert.ok(!parMots({ url: "https://x/4", titre: "a", auto: true, pourquoi: "Reçue par ton alerte Indeed" }));
+assert.ok(parMots({ url: "https://x/4", titre: "a", auto: true, pourquoi: "Reçue par ton alerte Indeed" }), "30/12 : une offre d'alerte pas encore notée est revue aussi");
 // ---------- 30/12/2026 : pas de poste d'informatique pour qui n'en cherche pas ----------
 {
   const T = { postes: POSTES }, D = { postes: ["Développeur web"] };
