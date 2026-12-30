@@ -16,6 +16,10 @@
   const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
   const PHONE = /(?:\+33\s?\(?0?\)?\s?|\b0)[1-9](?:[\s.-]?\d{2}){4}\b/;
   const NOT_PERSON = /\b(equipe|équipe|service|services|recrutement|recruitment|talent|talents|team|rh|hr|indeed|apply|candidature|ressources|humaines|no-?reply|contact|info|groupe|group|société|societe|cabinet|agence|myhr|workday|plateforme|safran|thales|airbus)\b/i;
+  // mots qui suivent un nom de société (« Exemple France », « Exemple Carrières ») ; seuls, ils n'écartent personne (« France Martin »)
+  const SUITE_SOCIETE = /^(france|europe|paris|international|sas|sa|holding|carrieres?|careers?|jobs?|emplois?|candidatures?)$/;
+  // même personne = même fiche, même si le site et l'iPhone la créent chacun de leur côté avant de se synchroniser
+  const idDe = (cle) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const ch of cle) { const n = ch.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); } return "auto" + (a >>> 0).toString(36).padStart(7, "0") + (b >>> 0).toString(36).padStart(7, "0"); };
   const CIV = /^(madame|monsieur|mme|mlle|mr|m\.)\s+/i;
   const strip = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const keyOf = (nom) => strip(String(nom || "").replace(CIV, "")).replace(/[^a-z\s-]/g, " ").split(/[\s-]+/).filter((w) => w.length > 1).sort().join(" ");
@@ -35,7 +39,9 @@
     if (mots.length < (civ ? 1 : 2) || mots.length > 4) return null;
     if (!civ && mots.some((w) => /^(le|la|les|de|du|des|et|avec|pour|sur|un|une|appel|entretien|visio|telephone|téléphone|mail)$/i.test(w))) return null;
     const ent = strip(opts && opts.entreprise || ""), ws = keyOf(nom).split(" ").filter(Boolean);
-    if (ent && ws.length && ws.every((w) => ent.includes(w))) return null; // « Air Liquide (myHR) » : la société, pas une personne
+    // « Air Liquide (myHR) », « Exemple France » : la société, pas une personne
+    const deLaSoc = (w) => ent.includes(w);
+    if (ent && ws.length && (ws.every(deLaSoc) || (deLaSoc(strip(mots[0])) && ws.every((w) => deLaSoc(w) || SUITE_SOCIETE.test(w))))) return null;
     return { nom: joli(nom), role: reste.replace(/\(([^)]*)\)/g, "$1").replace(/\s+/g, " ").replace(/[\s,;:|·-]+$/, "").slice(0, 120) };
   }
   // « Cédric MIALLIER et Mme Martin (RH) » → plusieurs personnes
@@ -127,7 +133,7 @@
     }
     return { creer, completer, cles };
   }
-  root.JBContactsAuto = { plan, personne, keyOf };
+  root.JBContactsAuto = { plan, personne, keyOf, idDe };
 
   /* ---------- Dans l'appli ---------- */
   if (typeof window === "undefined" || !window.document) return;
@@ -144,7 +150,7 @@
       if (!creer.length && !completer.length) return;
       const now = new Date().toISOString();
       for (const x of completer) await st.db.collection("contacts").doc(x.id).set({ ...x.patch, updatedAt: now }, { merge: true });
-      for (const x of creer) await st.db.collection("contacts").doc().set({ ...x.data, createdAt: now, updatedAt: now });
+      for (const x of creer) await st.db.collection("contacts").doc(idDe(x.cle)).set({ ...x.data, createdAt: now, updatedAt: now });
       if (cles.length) await st.db.doc("reseau/auto").set({ cles: [...new Set([...vus, ...cles])], updatedAt: now });
       if (creer.length && typeof window.toast === "function") window.toast(creer.length === 1 ? `Contact ajouté : ${creer[0].data.nom}` : `${creer.length} nouveaux contacts ajoutés à ton réseau`);
     } catch {} finally { tourne = false; }
