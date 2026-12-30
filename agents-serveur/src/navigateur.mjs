@@ -309,7 +309,7 @@ export async function ouvrirNavigateur(etatSession) {
 
 // Script injecté dans chaque cadre : numérote les éléments utiles et renvoie une description compacte.
 const LIRE = (prefixe) => {
-  const vis = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0"; };
+  const vis = (el) => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && (s.opacity !== "0" || el.matches('input[type="checkbox"], input[type="radio"]')); }; // Workday : la vraie case est transparente, posée sous un dessin
   const txt = (s, n = 140) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
   const labelDe = (el) => {
     let l = el.getAttribute("aria-label") || "";
@@ -343,6 +343,8 @@ const LIRE = (prefixe) => {
       if (el.disabled) o.desactive = true;
     } else {
       o.texte = txt(el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("title"), 80);
+      // liste déroulante faite d'un bouton (« Sélectionnez-en une ») : sa question est dans l'étiquette
+      if (el.getAttribute("aria-haspopup") === "listbox") { o.liste = true; const q = labelDe(el); if (q && q !== o.texte) o.label = q; if (el.getAttribute("aria-required") === "true") o.obligatoire = true; }
       if (el.tagName === "A") { try { o.lien = new URL(el.href).hostname + new URL(el.href).pathname.slice(0, 50); } catch {} }
       if (!o.texte && !o.lien) { el.removeAttribute("data-jb-ref"); n--; continue; }
     }

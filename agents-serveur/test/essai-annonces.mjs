@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { aLire, lireAnnonces } from "../../extension-chrome/annonces.js";
-import { jbAnnonce, SANS_ROBOT } from "../../extension-chrome/page.js";
+import { jbAnnonce, jbLire, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
+import { lirePage as lireServeur, agir as agirServeur } from "../src/navigateur.mjs";
 import { lireOffrePour } from "../src/lire-offre.mjs";
 
 const long = "Vous concevez des pièces mécaniques sous CATIA V5. ".repeat(12), U = "https://soc.wd3.myworkdayjobs.com/S/job/Paris/", J = Date.now();
@@ -46,6 +47,19 @@ let r = await voir(`<script type="application/ld+json">${JSON.stringify({ "@type
 assert.match(r.description, /^Vous concevez/); assert.doesNotMatch(r.description, /<|&lt;/); assert.equal(r.ville, "Nanterre");
 r = await voir(`<nav>Menu</nav><main><h1>Ingénieur</h1><p>Missions : ${long}</p></main>`); assert.match(r.description, /^Ingénieur Missions/); assert.doesNotMatch(r.description, /Menu/);
 assert.equal(await voir("<div id=root></div>"), null, "page blanche"); assert.equal(await voir(`<div>${long} missions</div>`), null, "jamais tout le body");
+
+// formulaire Workday : case transparente sous un dessin, liste déroulante faite d'un bouton (vus chez Arabelle Solutions)
+{
+  const p = await nav.newPage(); await p.route("https://form.test/", (r) => r.fulfill({ contentType: "text/html", body: "<body></body>" })); await p.goto("https://form.test/"); await p.setContent(`<label for="t">J'accepte les conditions</label><input id="t" type="checkbox" required style="opacity:0;width:24px;height:24px"><input name="piege" style="opacity:0">
+    <button id="b" aria-haspopup="listbox" aria-required="true" aria-label="Êtes-vous lié par une clause de non-concurrence ? Sélectionnez-en une" onclick="this.nextElementSibling.hidden=false">Sélectionnez-en une</button><ul hidden><li role="option" onclick="b.textContent='Non'">Non</li></ul>`);
+  for (const [lire, agir] of [[() => p.evaluate(jbLire, "e"), (n, e) => p.evaluate(([src, n, e, r]) => (0, eval)("(" + src + ")")(n, e, null, r), [String(jbAgir), n, e, SANS_ROBOT.source])], [async () => (await lireServeur(p)).cadres[0], (n, e) => agirServeur(p, { nom: n, entree: e }, {})]]) {
+    await p.evaluate(() => { t.checked = false; b.textContent = "Sélectionnez-en une"; b.nextElementSibling.hidden = true; });
+    const E = (await lire()).elements, c = E.find((x) => x.type === "checkbox"), l = E.find((x) => x.liste);
+    assert.match(c.label, /conditions/); assert.equal(c.obligatoire, true); assert.match(l.label, /non-concurrence/); assert.ok(!E.some((x) => x.label === "piege"), "champ piège toujours ignoré");
+    await agir("cocher", { ref: c.ref, coche: true }); await agir("choisir", { ref: l.ref, valeur: "Non" });
+    assert.deepEqual(await p.evaluate(() => [t.checked, b.textContent]), [true, "Non"]);
+  }
+}
 
 // le téléphone (telephone.js) : la page s'ouvre dans son navigateur, le texte est lu, la page se referme ; fermée par la personne : pas rouverte
 const racine = new URL("../../", import.meta.url), tel = await nav.newPage();
