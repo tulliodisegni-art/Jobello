@@ -15,6 +15,9 @@ for (const u of ["https://fr.indeed.com/viewjob?jk=1", "https://www.indeed.fr/x"
 for (const u of ["https://ag.wd3.myworkdayjobs.com/Airbus", "https://monindeed.com/", "https://indeed.exemple.fr/"]) assert.ok(!siteSansRobot(u), u);
 assert.equal(similarite("Ingénieur conception mécanique H/F", "Ingénieur(e) Conception Mécanique (f/h) - Toulouse", "Toulouse"), 1);
 assert.ok(similarite("Ingénieur conception mécanique", "Stage ingénieur conception mécanique") < 0.8);
+// 30/12/2026 (Dematic) : le même poste en anglais chez l'employeur n'est plus pris pour une autre offre, sans confondre deux postes
+assert.ok(similarite("Ingénieur d'Études Mécaniques H/F", "Mechanical Design Engineer", "Bussy-Saint-Georges (77)") >= 0.2);
+assert.ok(similarite("Ingénieur d'études mécaniques", "Ingénieur conception mécanique") < 0.8); assert.ok(similarite("Ingénieur d'études mécaniques", "Software Quality Manager") < 0.2);
 assert.ok(!memeSociete("Airbus", "Airbus Defence and Space")); assert.ok(memeSociete("Airbus", "AIRBUS SAS")); assert.ok(!memeSociete("Air France", "Air Liquide"));
 assert.ok(memeSociete("Safran (moteurs, Moissy-Cramayel)", "Safran"));
 assert.ok(!memeSociete("Airbus (Toulouse)", "Airbus Defence and Space")); assert.ok(!memeSociete("Orange (Paris)", "orangebleue")); assert.ok(!memeSociete("Sage (éditeur)", "Sagemcom"));

@@ -1,0 +1,32 @@
+# Une page publique s'affiche-t-elle dans le navigateur de l'agent ? Lancé à la main, lecture seule, sans secret.
+name: Voir une page avec le navigateur de l'agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      page:
+        description: "Adresse publique (https) de l'offre"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  voir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: agents-serveur
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agents-serveur/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node outils/voir-page.mjs
+        env:
+          PAGE_A_VOIR: ${{ inputs.page }}

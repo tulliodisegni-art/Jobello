@@ -2,7 +2,7 @@
 // 1) le serveur dit qu'il est refusé (403) ; 2) /chrome/prendre et /chrome/pas (verrou, mauvais propriétaire, garde-fous) ;
 // 3) le code de l'extension (page.js, agent.js) sur le faux site, jusqu'à la page de confirmation ;
 // 4) le même avec le code du téléphone (telephone.js et le script qu'il injecte). Aucun envoi réel.
-process.env.AGENTS_ESSAI_LOCAL = "1";
+process.env.AGENTS_ESSAI_LOCAL = "1"; process.env.AGENT_BLANCHE_MS = "5000";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -25,6 +25,10 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
     if (q.url === "/coupe") return q.socket.destroy();
     // coquille qui répond 200 mais dont les données sont refusées (Workday) : blanche, ou affichée quand même
     if (/^\/(blanche|affichee)$/.test(q.url)) { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return r.end(`<div id="root"></div><script>fetch("/donnees")${q.url === "/affichee" ? ';document.getElementById("root").innerHTML = "<h1>Ingénieur mécanique, Nanterre</h1><button>Postuler</button>"' : ""}</script>`); }
+    // coquille vide, sans aucun refus (Airbus, 30/12) ; ou affichée après deux secondes
+    if (q.url === "/vide") { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return r.end(`<div id="root"></div><script src="/absent.js"></script>`); }
+    if (q.url === "/lente") { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); return r.end(`<div id="root"></div><script>setTimeout(() => { document.getElementById("root").innerHTML = "<h1>Ingénieur mécanique, Nanterre</h1><button>Postuler</button>"; }, 3500)</script>`); }
+    if (q.url === "/absent.js") { r.writeHead(404); return r.end(); }
     if (q.url === "/donnees") { r.writeHead(429); return r.end(); }
     r.writeHead(+(q.url.match(/^\/(403|429|451)$/)?.[1] || (q.url === "/refus" ? 403 : 200)), { "content-type": "text/html; charset=utf-8" });
     r.end(q.url === "/defi" ? "<title>Just a moment...</title>" : q.url === "/bloque" ? "<h1>Sorry, you have been blocked</h1>" : "<h1>Page en panne</h1>");
@@ -39,7 +43,13 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
     const x = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}${chemin}`, fichiers: {} }, n, async () => {}, claude);
     await n.browser.close(); return x;
   };
-  for (const chemin of ["/403", "/429", "/451", "/defi", "/bloque", "/blanche"]) assert.equal((await essai(chemin)).refuse, true, chemin);
+  for (const chemin of ["/403", "/429", "/451", "/defi", "/bloque", "/blanche", "/vide"]) assert.equal((await essai(chemin)).refuse, true, chemin);
+  { // page blanche : la raison technique est gardée, sans paramètres d'adresse ; une page lente, elle, est attendue
+    let diag = null; const n = await ouvrirNavigateur();
+    const x = await envoyerCandidature({ consigne: "x", lien: `http://127.0.0.1:${srv.address().port}/vide`, fichiers: {}, diag: async (L) => { diag = L; } }, n, async () => {}, sans);
+    await n.browser.close(); assert.equal(x.refuse, true); assert.match(diag.join(), /^404 script 127\.0\.0\.1:\d+\/absent\.js(,|$)/);
+  }
+  assert.equal((await essai("/lente", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "site", raison: "x" }))))).refuse, false, "/lente");
   // page qui ne s'ouvre pas, ou « site » décidé par Claude : « à toi », comme avant, jamais le navigateur
   for (const x of [await essai("/coupe"), await essai("/panne", fauxClaude(() => rep(tu("terminer", { resultat: "bloquee", action: "site", raison: "en panne" }))))]) {
     assert.deepEqual([x.resultat, x.action, x.refuse], ["bloquee", "site", false]);
