@@ -327,6 +327,13 @@ def abonnements(asc, f):
             print(f"   abonnement créé : {p['id']} ({p['duree']})")
         else:
             print(f"   abonnement déjà là : {p['id']} ({s['attributes'].get('state')})")
+        # Achat pour plusieurs personnes (activé d'office par Apple depuis l'automne 2026) : coupé, notre base ne sait
+        # rattacher un achat qu'au compte de la personne qui paie
+        if s["attributes"].get("multiSeatStatus") != "DISABLED":
+            if asc.patch("subscriptions", s["id"], {"multiSeatStatus": "DISABLED"}, fatal=False) is None:
+                ratés.append(f"achat à plusieurs {p['id']}")
+            else:
+                print("   achat pour plusieurs personnes : coupé")
         sl = asc.tout(f"/subscriptions/{s['id']}/subscriptionLocalizations")
         l = next((x for x in sl if x["attributes"].get("locale") == loc), None)
         if l:
