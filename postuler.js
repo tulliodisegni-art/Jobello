@@ -910,11 +910,25 @@
   // encore à envoyer, avec un envoi (ou un mail de candidature) ouvert et sans PDF
   const attendPdf = (x) => x.statut === "a_envoyer" && !!x.envoi && (["valide", "a_valider", "en_cours"].includes(x.envoi.statut) || !!(x.mailCandidature && ["a_valider", "valide"].includes(x.mailCandidature.statut))) && !(x.envoi.fichiers || []).length;
   async function pdfDe(d) {
-    const stored = d.assetId && d.pdfAJour !== false && !(d.type !== "cv" && d.pdfGenere) && /\.pdf$/i.test(d.fichier || ".pdf");
+    const stored = d.assetId && d.pdfAJour !== false && !(d.dureesPerimees && !d.pdfGenere) && !(d.type !== "cv" && d.pdfGenere) && /\.pdf$/i.test(d.fichier || ".pdf");
     let blob = stored ? await fetch("/_blob/" + d.assetId).then((r) => r.ok ? r.blob() : null).catch(() => null) : null;
     if (!blob && (d.contenu || "").trim()) blob = await buildPdf(d);
     return blob;
   }
+  const docsDe = (c) => {
+    const dCv = c.cvAdapte ? state.docs.find((d) => d.id === c.cvAdapte) : state.docs.find((d) => d.id === c.cv), dL = c.lettre ? state.docs.find((d) => d.id === c.lettre) : null;
+    return !dCv || (c.lettre && !dL) ? null : [["cv", dCv], ["lettre", dL]].filter(([, d]) => d); // les agents rédacteurs n'ont pas encore fini : jamais l'ancien CV à la place du CV adapté
+  };
+  async function fichiersDe(c, docs) {
+    const fichiers = [];
+    for (const [type, d] of docs) {
+      try { const blob = await pdfDe(d); if (!blob) continue; const nom = docFileName(d); const url = await window.jobelloFileLink(`envois/${c.id}-${type}.pdf`, blob); fichiers.push({ type, nom, url }); } catch (e) {}
+    }
+    return fichiers;
+  }
+  // dossier prêt qui attend, dont le CV ou la lettre a été recalculé après ses PDF (jamais pendant qu'un agent le remplit)
+  const aRefaire = (x) => x.statut === "a_envoyer" && ["valide", "a_valider"].includes(x.envoi?.statut) && !!(x.envoi.fichiers || []).length && !!x.envoi.fichiersLe
+    && !!docsDe(x)?.some(([, d]) => d.dureesMaj && d.dureesMaj > x.envoi.fichiersLe);
   async function preparer() {
     if (busy || !ready() || !window.jobelloFileLink) return; busy = true;
     try {
@@ -930,14 +944,15 @@
       // 2. Les PDF à joindre (CV adapté + lettre) : rangés dans tes fichiers, avec un lien temporaire pour l'agent
       // (aussi pendant qu'un agent remplit déjà le formulaire : les PDF partent dès que la lettre ET le CV adapté sont écrits)
       for (const c of state.cands.filter(attendPdf)) {
-        const dCv = c.cvAdapte ? state.docs.find((d) => d.id === c.cvAdapte) : state.docs.find((d) => d.id === c.cv), dL = c.lettre ? state.docs.find((d) => d.id === c.lettre) : null;
-        if (!dCv || (c.lettre && !dL)) continue; // les agents rédacteurs n'ont pas encore fini : jamais l'ancien CV à la place du CV adapté
-        const docs = [["cv", dCv], ["lettre", dL]].filter(([, d]) => d);
-        const fichiers = [];
-        for (const [type, d] of docs) {
-          try { const blob = await pdfDe(d); if (!blob) continue; const nom = docFileName(d); const url = await window.jobelloFileLink(`envois/${c.id}-${type}.pdf`, blob); fichiers.push({ type, nom, url }); } catch (e) {}
-        }
+        const docs = docsDe(c); if (!docs) continue;
+        const fichiers = await fichiersDe(c, docs);
         if (fichiers.length) await surFiche(c, (cur) => (attendPdf(cur) ? { envoi: { ...cur.envoi, fichiers, fichiersLe: new Date().toISOString() } } : null));
+      }
+      // 3. Les dossiers prêts dont une durée a changé : PDF refaits, puis remplacés d'un coup (l'état est revérifié)
+      for (const c of state.cands.filter(aRefaire)) {
+        const s = await relire(state.db.collection("candidatures").doc(c.id)); if (!s.exists || !aRefaire({ ...s.data(), id: c.id })) continue;
+        const docs = docsDe(c), fichiers = await fichiersDe(c, docs);
+        if (fichiers.length === docs.length) await surFiche(c, (cur) => (aRefaire({ ...cur, id: c.id }) ? { envoi: { ...cur.envoi, fichiers, fichiersLe: new Date().toISOString() } } : null));
       }
     } catch (e) {}
     busy = false;

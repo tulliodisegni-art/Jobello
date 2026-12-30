@@ -30,8 +30,9 @@
   const mois = (ym, en) => { const m = /^(\d{4})-(\d{2})/.exec(ym || ""); return m ? `${(en ? MONTHS : MOIS)[+m[2] - 1]} ${m[1]}` : ""; };
   const duree = (a, b, en) => {
     const A = /^(\d{4})-(\d{2})/.exec(a || ""); if (!A) return "";
-    const B = /^(\d{4})-(\d{2})/.exec(b || "") || /^(\d{4})-(\d{2})/.exec(new Date().toISOString());
+    const B = /^(\d{4})-(\d{2})/.exec(b || "") || /^(\d{4})-(\d{2})/.exec(todayISO());
     const n = (+B[1] - +A[1]) * 12 + (+B[2] - +A[2]) + 1; if (n < 1) return "";
+    if (!b) return jobelloDurees.ecrireDuree(n, en); // poste en cours : même écriture que le recalcul automatique (index.html)
     if (n < 24) return en ? `${n} month${n > 1 ? "s" : ""}` : `${n} mois`;
     const y = Math.round(n / 12); return en ? `${y} years` : `${y} ans`;
   };
@@ -52,7 +53,8 @@
   /* Retire l'ancien bloc (repéré par sa ligne d'intitulé), puis range le nouveau à sa place dans l'ordre des dates */
   function retirer(lines, role) {
     if (!role) return lines;
-    const i = lines.findIndex((l) => l.trim() === role.trim()); if (i < 0) return lines;
+    // la durée d'un poste en cours a pu être recalculée depuis : on compare sans elle
+    const i = lines.findIndex((l) => jobelloDurees.sansDuree(l) === jobelloDurees.sansDuree(role)); if (i < 0) return lines;
     let j = i + 1; while (j < lines.length && lines[j].trim() && !estTitre(lines[j].trim())) j++;
     if (j < lines.length && !lines[j].trim()) j++; else if (i > 0 && !lines[i - 1].trim()) return [...lines.slice(0, i - 1), ...lines.slice(j)];
     return [...lines.slice(0, i), ...lines.slice(j)];
@@ -87,7 +89,7 @@
 
   async function enregistrerDoc(d, contenu) {
     const { id, ...prev } = d;
-    const data = { ...prev, contenu, updatedAt: new Date().toISOString() };
+    const data = { ...prev, contenu, dureesLe: todayISO(), updatedAt: new Date().toISOString() };
     try { const f = await makePdfFor(data); if (data.assetId && !data.pdfGenere && !data.original) data.original = { assetId: data.assetId, fichier: data.fichier || "" }; Object.assign(data, f, { pdfGenere: true, pdfAJour: true, pdfDate: data.updatedAt }); }
     catch { if (data.assetId) data.pdfAJour = false; }
     await state.db.collection("documents").doc(id).set(data);
@@ -131,7 +133,7 @@ Ne change rien d'autre : même formule d'appel, mêmes paragraphes, même ton, m
 Réponds uniquement avec le texte complet de la lettre.
 
 LETTRE :
-${d.contenu}`);
+${texteDurees(d)}`);
         const t = String(text || "").trim();
         if (t && t.length > d.contenu.length * 0.7 && t !== d.contenu.trim()) { await enregistrerDoc(d, t); n++; }
       } catch {}
