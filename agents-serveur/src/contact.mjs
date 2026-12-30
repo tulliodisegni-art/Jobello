@@ -187,18 +187,28 @@ async function traiter(sb, cp, owner, client, outils) {
 
 /** Efface les propositions jamais gardées : après 30 jours, ou tout de suite si la personne s'y oppose (cle). */
 export async function purgerContacts(sb, cle = "") {
-  let q = sb.from("docs").select("owner, path, data").eq("col", "candidatures").not("data->contactTrouve", "is", null);
-  if (!cle) q = q.lt("data->contactTrouve->>le", new Date(Date.now() - GARDE_JOURS * 864e5).toISOString());
-  const { data, error } = await q; if (error) throw new Error("purge des contacts : " + error.message);
-  let n = 0;
-  for (const d of data || []) {
-    const { contactTrouve, ...reste } = d.data || {};
-    if (!contactTrouve || (cle && empreinte(contactTrouve.nom) !== cle)) continue;
-    const le = maintenant();
-    const { error: e } = await sb.from("docs").update({ data: { ...reste, updatedAt: le }, updated_at: le }).eq("owner", d.owner).eq("path", d.path);
-    if (e) throw new Error("purge des contacts : " + e.message);
-    n++;
+  const avant = new Date(Date.now() - GARDE_JOURS * 864e5).toISOString();
+  let n = 0, ratees = 0;
+  for (let essai = 0; essai < 4; essai++) {
+    const lignes = []; ratees = 0;
+    for (let i = 0; ; i += 200) {                                                  // la base ne rend pas plus de 1 000 lignes d'un coup
+      let q = sb.from("docs").select("owner, path, data, updated_at").eq("col", "candidatures").not("data->contactTrouve", "is", null);
+      if (!cle) q = q.lt("data->contactTrouve->>le", avant);
+      const { data, error } = await q.order("owner").order("path").range(i, i + 199); if (error) throw new Error("purge des contacts : " + error.message);
+      lignes.push(...(data || [])); if ((data || []).length < 200) break;
+    }
+    for (const d of lignes) {
+      const { contactTrouve, ...reste } = d.data || {};
+      if (!contactTrouve || (cle && empreinte(contactTrouve.nom) !== cle)) continue;
+      const le = maintenant();
+      // seulement si la fiche n'a pas bougé depuis la lecture : jamais une saisie écrasée ; sinon on la relit
+      const { data: l, error: e } = await sb.from("docs").update({ data: { ...reste, updatedAt: le }, updated_at: le }).eq("owner", d.owner).eq("path", d.path).eq("updated_at", d.updated_at).select("path");
+      if (e) throw new Error("purge des contacts : " + e.message);
+      if (l?.length) n++; else ratees++;
+    }
+    if (!ratees) break;
   }
+  if (ratees && cle) throw new Error("purge des contacts : fiche occupée");         // opposition : la page dit de réessayer, jamais « c'est fait » à tort
   return n;
 }
 
