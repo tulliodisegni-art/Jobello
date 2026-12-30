@@ -66,11 +66,51 @@ export function envoyee(c, jour, le) {
   return { statut: "envoyee", dateEnvoi: jour, prochaineRelance: plus7(jour), envoi: { ...c.envoi, statut: "envoyee", agent: "coachplus", etat: "parti", action: "", raison: "", fin: le, via: "Ton Claude (dans Chrome)", par: "" },
     historique: [...(c.historique || []), { date: jour, texte: "Candidature envoyée par ton Claude dans Chrome" }] };
 }
-export const RAISONS = { compte: ["compte", "Compte à créer", "Le site demande de créer un compte."], connexion: ["connexion", "Connexion ou code", "Le site demande de te connecter."], question: ["main", "Question sans réponse", "Une question attend ta réponse."], fichier: ["main", "CV impossible à joindre", "Le site n'a pas accepté les PDF."], fermee: ["main", "Offre fermée ou introuvable", "L'offre n'est plus en ligne."], autre: ["main", "Autre", "Ton Claude n'a pas pu finir."] };
-export function bloquee(c, cle, jour, le) {
-  const [action, , raison] = RAISONS[cle] || RAISONS.autre, e = c.envoi;
+export const RAISONS = { compte: ["compte", "Compte à créer", "Le site demande de créer un compte."], connexion: ["connexion", "Connexion ou code", "Le site demande de te connecter."], question: ["main", "Question sans réponse", "Une question attend ta réponse."], fichier: ["main", "CV impossible à joindre", "Le site n'a pas accepté les PDF."], offre: ["main", "Ce n'est pas la bonne offre", "La page ouverte n'est pas l'offre que tu as choisie."], fermee: ["main", "Offre fermée ou introuvable", "L'offre n'est plus en ligne."], autre: ["main", "Autre", "Ton Claude n'a pas pu finir."] };
+export function bloquee(c, cle, jour, le, detail = "") {
+  const [action, , texte] = RAISONS[cle] || RAISONS.autre, raison = detail || texte, e = c.envoi;
   const risque = e.etat === "pas_sur";
   return { envoi: { ...e, statut: "bloquee", agent: "coachplus", par: "", fin: le, claudeLe: le, action: risque ? "main" : action, etat: risque ? "pas_sur" : "pas_parti",
       raison: risque ? "À vérifier par toi : ton Claude a pu cliquer sur « Envoyer », ta candidature est peut-être déjà partie." : raison },
     historique: [...(c.historique || []), { date: jour, texte: "Ton Claude s'est arrêté : " + (risque ? "à vérifier dans tes mails" : raison) }] };
+}
+
+/* ---------- La page ouverte est-elle bien l'offre choisie ? (30/12/2026, Safran : un lien menait à une autre ville et à une autre expérience)
+   Claude recopie ce qu'il LIT sur le site, le code compare. Mêmes contrôles que l'agent du serveur (agents-serveur/src/bonne-offre.mjs),
+   sans réseau : sans numéro de département des deux côtés, deux villes différentes suffisent à s'arrêter. */
+const CONTRATS = [["CDI", /\bcdi\b|indetermine|\bpermanent\b/], ["CDD", /\bcdd\b|\bdeterminee?\b|fixed term/], ["Stage", /\bstage\b|\bstagiaire\b|internship/], ["Alternance", /alternan|apprenti|professionnalisation/], ["Intérim", /interim|\btemporary\b/], ["Freelance", /freelance|independant/]];
+export const contratsLus = (t) => CONTRATS.filter(([, r]) => r.test(net(t))).map(([k]) => k);
+const depts = (v) => new Set([...String(v || "").matchAll(/\(\s*(\d{2,3}|2[AB])\s*\)|(?:^|\D)(\d{5})(?!\d)/gi)].map((m) => (m[1] || (/^9[78]/.test(m[2]) ? m[2].slice(0, 3) : m[2].slice(0, 2))).toUpperCase()));
+const VAGUE = /^(\d+ (locations?|lieux|sites?)|france( entiere)?|ile de france|idf|region parisienne|teletravail|remote|hybride|europe|plusieurs.*|divers.*)$/;
+const villes = (v) => String(v || "").replace(/\(.*?\)/g, " ").split(/[,;/|]|\s[-–]\s/).map((x) => net(x).replace(/\b\d+(e|er|eme)?\b|\bcedex\b|\barrondissement\b/g, " ").replace(/\s+/g, " ").trim()).filter((x) => x && !VAGUE.test(x));
+export function memeLieu(a, b) {
+  const x = villes(a), y = villes(b), p = depts(a), q = depts(b), dans = (u, v) => (" " + u + " ").includes(" " + v + " ");
+  if (p.size && q.size) return [...p].some((d) => q.has(d));
+  if (!x.length || !y.length) return true; // « Île-de-France », « Télétravail » : rien à comparer
+  return x.some((u) => y.some((v) => dans(u, v) || dans(v, u)));
+}
+// mots qui distinguent un poste, au début près (« mécanique », « mécanicien ») ; « ingénieur », « H/F », « CDI » ne distinguent rien
+const mots = (t) => new Set(net(t).split(" ").filter((m) => m.length > 3 && !/^(ingenieur|engineer|responsable|manager|charge|technicien|dans|pour|avec|stage|alternance|poste)/.test(m)).map((m) => m.slice(0, 5)));
+/** « 3 à 5 ans » donne 5 ; null sans plafond ou inconnu. */
+export function anneesMax(t) {
+  const x = String(t || "").toLowerCase(); if (!x || /plus de|\bet plus\b|\+/.test(x)) return null;
+  const n = (x.match(/\d+/g) || []).map(Number);
+  return n.length ? Math.max(...n) : /d[ée]butant|moins d['’]un an/.test(x) ? 1 : null;
+}
+/** lu = { meme: "oui" | "non" | "incertain", titre, lieu, contrat, ans }. Renvoie { manque } (à compléter), { stop } (mauvaise offre) ou {} (bonne offre). */
+export function jugerPage(c, lu, profil) {
+  const f = (profil && profil.fiche) || {}, titre = String(lu.titre || "").trim(), lieu = String(lu.lieu || "").trim();
+  if (!["oui", "non", "incertain"].includes(lu.meme) || !titre || !/^\d{1,2}$/.test(String(lu.ans ?? "").trim())) return { manque: "Remplis au moins l'intitulé, les années d'expérience (0 si rien n'est exigé) et « Même offre »." };
+  if (lu.meme === "non") return { stop: `Cette page n'est pas l'offre que tu as choisie : elle parle de « ${titre.slice(0, 100)} ».` };
+  if (lu.meme !== "oui") return { stop: "Ton Claude n'a pas pu vérifier que cette page est bien l'offre que tu as choisie." };
+  // « oui », mais les deux intitulés n'ont aucun mot en commun : on ne le croit pas sur parole
+  const x = mots(c.poste), y = mots(titre);
+  if (x.size && y.size && ![...x].some((m) => y.has(m))) return { stop: `Autre poste : « ${String(c.poste).slice(0, 90)} » sur ta fiche, « ${titre.slice(0, 90)} » sur la page.` };
+  if (!memeLieu(c.ville, lieu)) return { stop: `Autre lieu : ${c.ville} sur ta fiche, ${lieu.slice(0, 80)} sur la page.` };
+  const a = contratsLus(c.contrat + " " + c.poste), b = contratsLus(lu.contrat + " " + titre), voulus = [].concat(f.contrats || []);
+  if (a.length && b.length && !a.some((x) => b.includes(x))) return { stop: `Autre contrat : ${a.join(" ou ")} sur ta fiche, ${b.join(" ou ")} sur la page.` };
+  if (voulus.length && b.length && !b.some((x) => voulus.includes(x))) return { stop: `Contrat : ${b.join(" ou ")} sur la page, alors que tu cherches ${voulus.join(" ou ")}.` };
+  const max = anneesMax(f.experience), min = Number(lu.ans);
+  if (max != null && min > max + (max < 5 ? 1 : 0)) return { stop: `Expérience : la page demande au moins ${min} ans, ta fiche dit « ${f.experience} ».` };
+  return {};
 }

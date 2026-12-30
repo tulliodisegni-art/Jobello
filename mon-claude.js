@@ -2,7 +2,7 @@
    Jobolino ne se connecte pas au compte Claude (Anthropic l'interdit aux applis tierces) : c'est Claude qui ouvre cette page,
    prend une candidature prête, remplit le site de l'employeur, puis note le résultat ici.
    Base de l'appli des stores (Jobolino), connexion par code reçu par e-mail, comme l'extension. Règles : mon-claude-regles.js. */
-import { MAX_PAR_PASSAGE, RAISONS, arret, avantEnvoi, bloquee, envoyee, etat, lienDe, peutNoter, prise } from "./mon-claude-regles.js";
+import { MAX_PAR_PASSAGE, RAISONS, arret, avantEnvoi, bloquee, envoyee, etat, jugerPage, lienDe, peutNoter, prise } from "./mon-claude-regles.js";
 
 const BASE = "https://plfxbkyxgjeovxlahasg.supabase.co", CLE = "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv"; // clé publique
 const SK = "jb-mon-claude", $ = (id) => document.getElementById(id);
@@ -65,8 +65,8 @@ const CONSIGNE = () => `Tu es mon agent de candidatures Jobolino. Tu postules à
 1. Ouvre ${location.origin + location.pathname} dans un nouvel onglet. Si la page demande de se connecter, arrête-toi et dis-le-moi. Si elle dit qu'il n'y a rien à envoyer, arrête-toi là.
 2. Prends les candidatures « Prête » une par une, ${MAX_PAR_PASSAGE} au plus. Pour chacune :
    a. Touche « Prendre cette candidature ». La page affiche l'offre, mes informations et de quoi joindre mes PDF.
-   b. Ouvre l'offre dans un autre onglet, vérifie que c'est bien ce poste chez cet employeur, puis remplis le formulaire.
-   c. Juste avant le bouton final du site, reviens sur Jobolino et touche « Vérifier avant d'envoyer ». Seulement si la page répond « OK », clique sur le bouton final du site, une seule fois.
+   b. Ouvre l'offre dans un autre onglet et lis l'annonce, sans rien remplir. Reviens sur Jobolino, recopie ce que le SITE affiche (intitulé, ville, contrat, expérience exigée), jamais ce que dit la fiche, puis touche « Comparer avec mon offre ». Ne remplis le formulaire que si la page répond « BONNE OFFRE ». Si elle répond « STOP », passe à la suivante.
+   c. Juste avant le bouton final du site, regarde si la page rappelle le poste et la ville : s'ils ont changé, touche « Ce n'est pas la bonne offre ». Sinon, reviens sur Jobolino et touche « Vérifier avant d'envoyer ». Seulement si la page répond « OK », clique sur le bouton final du site, une seule fois.
    d. Quand le site confirme, touche « Envoyée ». Si tu ne peux pas finir, laisse l'onglet du site ouvert et touche la raison sous « Je bloque ».
 3. Ne fais jamais ceci : créer un compte, taper un mot de passe ou un code, résoudre un CAPTCHA, payer, t'inscrire à une newsletter, inventer une réponse. Dans ces cas, touche « Je bloque » et passe à la suivante.
 4. Ne touche pas aux boutons marqués « Pour toi, pas pour Claude ».
@@ -82,6 +82,8 @@ await (async () => {
   return champ.files[0].name + " " + champ.files[0].size;
 })();`).join("\n")}`;
 const pourClaude = (c, F) => `Offre : ${c.poste || ""} chez ${c.entreprise || ""}
+Ville : ${c.ville || "non précisée"}
+Contrat : ${c.contrat || "non précisé"}
 Lien : ${lienDe(c)}
 
 Personne n'est devant l'écran. Là où le texte ci-dessous dit de me demander un fichier, utilise les PDF de la fin. Là où il dit de noter la candidature dans Jobolino, utilise les boutons de cette page.
@@ -97,6 +99,11 @@ try { ({ faites = 0, enMain = null } = JSON.parse(sessionStorage.getItem(SK)) ||
 const retenir = () => { try { sessionStorage.setItem(SK, JSON.stringify({ faites, enMain })); } catch {} };
 const nom = (c) => `<h2>${E(c.entreprise)} · ${E(c.poste)}</h2>`;
 const raisons = (id) => `<p class="muted" style="margin:14px 0 0">Je bloque :</p><div class="row" style="margin-top:6px">${Object.entries(RAISONS).map(([k, r]) => `<button type="button" class="second" data-a="bloque" data-r="${k}" data-id="${E(id)}">${E(r[1])}</button>`).join("")}</div>`;
+const champ = (id, t, plus = "") => `<label>${t}<input id="${id}" type="text" autocomplete="off" ${plus}></label>`;
+const COMPARER = (id) => `<p style="margin:14px 0 0"><b>Avant de remplir le formulaire</b> : recopie ce que le site affiche.</p>
+  ${champ("lu-titre", "Intitulé du poste sur le site")}${champ("lu-lieu", "Ville et numéro de département, par exemple Massy (91). Vide si le site ne le dit pas")}${champ("lu-contrat", "Contrat. Vide si le site ne le dit pas")}${champ("lu-ans", "Années d'expérience exigées au minimum : 0 si rien n'est exigé, 6 pour « plus de 5 ans »", 'inputmode="numeric" maxlength="2"')}
+  <label>Même offre (poste, employeur et lieu) ?<select id="lu-meme"><option value="">Choisis</option><option value="oui">oui</option><option value="non">non</option><option value="incertain">incertain</option></select></label>
+  <div class="row"><button type="button" data-a="comparer" data-id="${E(id)}">Comparer avec mon offre</button></div>`;
 async function dessiner() {
   const p = await profil(), a = arret(p), s = await session();
   montrer("v-liste"); $("qui").textContent = s.email || "";
@@ -109,7 +116,7 @@ async function dessiner() {
   retenir();
   const cours = par.encours.map((c) => { const m = enMain && enMain.id === c.id ? enMain : null; return `<div class="card">${nom(c)}<p class="muted">Prise par Claude à ${new Date(c.envoi.debut).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
     ${m ? `<textarea rows="16" readonly aria-label="Consigne de cette candidature">${E(m.texte)}</textarea>${m.feu ? `<p class="feu ${m.feu.ok ? "ok" : "stop"}" role="alert">${E(m.feu.t)}</p>` : ""}
-      <div class="row">${m.feu && m.feu.ok ? "" : `<button type="button" data-a="verifier" data-id="${E(c.id)}">Vérifier avant d'envoyer</button>`}<button type="button" data-a="envoyee" data-id="${E(c.id)}">Envoyée</button></div>${raisons(c.id)}`
+      ${m.vue ? `<div class="row">${m.pret ? "" : `<button type="button" data-a="verifier" data-id="${E(c.id)}">Vérifier avant d'envoyer</button>`}<button type="button" data-a="envoyee" data-id="${E(c.id)}">Envoyée</button></div>` : COMPARER(c.id)}${raisons(c.id)}`
     : `<p>Pour toi, pas pour Claude : ce passage s'est arrêté en route. Regarde tes mails, puis dis où elle en est.</p><div class="row"><button type="button" data-a="envoyee" data-id="${E(c.id)}">Elle est partie</button><button type="button" class="second" data-a="bloque" data-r="autre" data-id="${E(c.id)}">Elle n'est pas partie</button></div>`}</div>`; });
   const plein = faites >= MAX_PAR_PASSAGE;
   const pretes = a || par.encours.length || plein ? [] : par.prete.map((c) => `<div class="card">${nom(c)}<p class="muted">Prête</p><button type="button" data-a="prendre" data-id="${E(c.id)}">Prendre cette candidature</button></div>`);
@@ -128,12 +135,22 @@ async function agir(b) {
     const f = await fiche(id); if (!f || etat(f.c, toutes, p) !== "prete") return;
     const F = await liens(f.c); // les PDF d'abord : sans eux, rien n'est pris
     if (!(await ecrire(f, prise(f.c, le)))) return; // un autre agent est passé avant
-    faites++; enMain = { id, debut: le, texte: pourClaude(f.c, F), feu: null };
+    faites++; enMain = { id, debut: le, texte: pourClaude(f.c, F), feu: null, vue: false, pret: false };
   }
-  if (a === "verifier" && enMain && enMain.id === id) {
+  if (a === "comparer" && enMain && enMain.id === id) {
+    const lu = Object.fromEntries(["titre", "lieu", "contrat", "ans", "meme"].map((k) => [k, $("lu-" + k).value]));
+    const f = await fiche(id), r = f ? jugerPage(f.c, lu, await profil()) : { stop: "Cette candidature n'existe plus." };
+    if (r.manque) return dire(r.manque, true); // rien n'est effacé
+    if (r.stop) {
+      await changer(id, (x) => (x.envoi && x.envoi.statut === "en_cours" && x.envoi.par === "claude" && x.envoi.debut === enMain.debut ? bloquee(x, "offre", jour(), le, r.stop) : null));
+      enMain = null; await dessiner(); return dire("STOP : ne remplis rien. " + r.stop, true);
+    }
+    enMain.vue = true; enMain.feu = { ok: true, t: "BONNE OFFRE : tu peux remplir le formulaire. N'envoie pas avant « Vérifier avant d'envoyer »." };
+  }
+  if (a === "verifier" && enMain && enMain.id === id && enMain.vue) {
     const p = await profil(); let stop = "";
     const c = await changer(id, (x) => { const r = avantEnvoi(x, enMain.debut, p, le); stop = r.stop || ""; return r.patch || null; });
-    enMain.feu = c ? { ok: true, t: "OK : tu peux cliquer sur le bouton final du site, une seule fois." } : { ok: false, t: "STOP : n'envoie rien. " + (stop || "Cette candidature n'existe plus.") };
+    enMain.pret = !!c; enMain.feu = c ? { ok: true, t: "OK : tu peux cliquer sur le bouton final du site, une seule fois." } : { ok: false, t: "STOP : n'envoie rien. " + (stop || "Cette candidature n'existe plus.") };
     if (!c) { dire(enMain.feu.t, true); enMain = null; await dessiner(); return dire("STOP : n'envoie rien. " + stop, true); }
   }
   if (a === "envoyee") { await changer(id, (x) => (peutNoter(x, !!enMain && enMain.id === id) ? envoyee(x, jour(), le) : null)); enMain = null; }
