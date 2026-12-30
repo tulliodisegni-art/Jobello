@@ -1,7 +1,7 @@
 // « Trouver la bonne personne » (contact.mjs), sans réseau ni clé Claude : pas de preuve sur la page = personne ; jamais de mail
 // deviné ; LinkedIn et revendeurs de données jamais lus ; opposition respectée ; rien d'écrit là où les relances regardent.
 import assert from "node:assert/strict";
-import { chercherContact, contactsPour, purgerContacts, opposer, prouve, mailPublie, empreinte } from "../src/contact.mjs";
+import { chercherContact, contactsPour, purgerContacts, opposer, prouve, mailPublie, empreinte, compteurOpposition } from "../src/contact.mjs";
 import { adresseRecruteur } from "../src/reponses.mjs";
 import { creerLecteur } from "../src/veille-sources.mjs";
 
@@ -95,4 +95,9 @@ poser("candidatures/c1", { ...cand }); demander(); panne = true; await contactsP
 assert.equal(statut().statut, "erreur", "liste d'opposition illisible : personne n'est proposé"); assert.equal(doc("candidatures/c1").contactTrouve, undefined);
 depense = 29.99; client = faux(ZOE); demander(); await contactsPour(sb, cp, O, client, { lire: lire() }); assert.equal(client.n, 0); assert.match(statut().raison, /limite/); depense = 0;
 poser("candidatures/c1", { ...cand, contactTrouve: { nom: "Paul Petit", le: new Date(Date.now() - 31 * 864e5).toISOString() } }); assert.equal(await purgerContacts(sb), 1); assert.equal(doc("candidatures/c1").contactTrouve, undefined);
+/* ---------- Limite de la page d'opposition ---------- */
+{ const ok = compteurOpposition({ parIp: 3, total: 5 }), t = 36e5 * 1000, n = (ip, fois, q = t) => Array.from({ length: fois }, () => ok(ip, q)).filter(Boolean).length;
+  assert.equal(n("1.2.3.4", 50), 3, "une seule connexion est arrêtée"); assert.ok(ok("5.6.7.8", t), "les autres passent toujours");
+  assert.equal(n("9.9.9.9", 9), 1, "le total tient aussi"); assert.equal(n("1.2.3.4", 9, t + 36e5), 3, "l'heure suivante, le compte repart");
+  const v6 = compteurOpposition({ parIp: 1 }); assert.ok(v6("2001:db8:1:2::1", t)); assert.ok(!v6("2001:db8:1:2:aaaa:bbbb:cccc:dddd", t), "même box IPv6"); assert.ok(v6("2001:db8:1:3::1", t)); assert.ok(v6("::ffff:1.2.3.4", t)); assert.ok(!v6("1.2.3.4", t)); assert.ok(v6(undefined, t)); }
 console.log("✓ contact : preuve relue, aucun mail deviné, opposition, purge, plafond");

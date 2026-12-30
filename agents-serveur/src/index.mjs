@@ -14,7 +14,7 @@ import { societeExclue } from "./exclusions.mjs";
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
 import { demandesPour, demandesTous } from "./demandes.mjs";
-import { contactsPour, purgerContacts, opposer } from "./contact.mjs";
+import { contactsPour, purgerContacts, opposer, compteurOpposition } from "./contact.mjs";
 import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -67,7 +67,7 @@ async function pagePublique(fichier) {
   return h;
 }
 let dernierTravail = Date.now(), recherche = null, courrier = null, veille = null;
-const oppositions = { heure: 0, n: 0 }; // garde-fou : 200 demandes par heure
+const oppositionPermise = compteurOpposition(); // garde-fou : 10 demandes par heure et par connexion, 200 en tout
 const iaEnCours = new Set(), dossiersEnCours = new Set();
 let receptions = 0;   // mails transférés en cours de traitement
 
@@ -423,8 +423,7 @@ http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
     if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
     try {
-      const heure = Math.floor(Date.now() / 36e5); if (oppositions.heure !== heure) { oppositions.heure = heure; oppositions.n = 0; }
-      if (++oppositions.n > 200) { res.writeHead(429, CORS).end(); return; }
+      if (!oppositionPermise(req.headers["fly-client-ip"] || req.socket.remoteAddress)) { res.writeHead(429, CORS).end(); return; }
       dernierTravail = Date.now();
       const r = await opposer(sb, cp, await lireCorps(req, 1000));
       res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(r));
