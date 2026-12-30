@@ -35,7 +35,7 @@ import { veilleTous } from "./veille.mjs";
 import { lireOffrePour } from "./lire-offre.mjs";
 import { lireArret, lireProfil, lireEnvoi, plusAEnvoyer, travailCoupe } from "./arret.mjs";
 import { dossiersTous, dossierCoupe, SYSTEME_DOSSIER, A_TRAITER } from "./dossier.mjs";
-import { pageAppli, pdfCandidature } from "./pdf.mjs";
+import { pageAppli, pdfCandidature, fichiersAJour } from "./pdf.mjs";
 import { courrierTous, lienConnexion, retourConnexion, confirmerConnexion, deconnecter, adresseSansGmail, demandesEnAttente, cles as clesGoogle } from "./gmail.mjs";
 
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false }, db: { schema: "public" } });
@@ -134,7 +134,7 @@ async function traiterUne() {
   if (demo) { finTravail(); res = RES_DEMO; await dir.ligne("Compte de démonstration : l'agent montre ce qu'il ferait, rien n'est envoyé."); }
   else try {
     const fichiers = {};
-    for (const f of c.envoi.fichiers || []) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
+    for (const f of await fichiersAJour({ sb, owner, candId, c, lancer: lancerChromium })) if (f.url && (f.type === "cv" || f.type === "lettre")) fichiers[f.type] = await telecharger(f, owner);
     nav = await ouvrirNavigateur(await lireSession(cp, owner).catch(() => null));
     capture = creerCapture({ sb, owner, envoiId: envoi_id, dir });
     // La personne fait elle-même l'étape (connexion, compte, robot, question), puis l'agent continue

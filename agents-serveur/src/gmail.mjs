@@ -10,7 +10,8 @@ import crypto from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { chiffrer, dechiffrer } from "./sessions.mjs";
 import { cout } from "./agent.mjs";
-import { lienFichierAutorise } from "./navigateur.mjs";
+import { lienFichierAutorise, lancerChromium } from "./navigateur.mjs";
+import { fichiersAJour } from "./pdf.mjs";
 import { validerSeul, relancer, sansRelance, expediteurConnu, relais, pasParti, dernierEnvoi } from "./reponses.mjs";
 import { alerte, lireAlerteIA, ranger } from "./alertes.mjs";
 import { estDemo } from "./demo.mjs";
@@ -695,7 +696,7 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         if (!F || F.statut !== "valide" || F.valide !== true || F.envoyeLe || F.a !== C.a) continue;
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
         if (!(await reserver(sb, g.owner, c, "mailCandidature", "valide"))) continue;
-        const pj = []; for (const f of fichiers) pj.push(await telechargerPdf(f, g.owner));
+        const pj = []; for (const f of await fichiersAJour({ sb, owner: g.owner, candId: id, c: { ...c, envoi: { ...c.envoi, fichiers } }, lancer: lancerChromium })) pj.push(await telechargerPdf(f, g.owner));
         const brut = mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj });
         tente = true; await gm.envoyer(brut);
         parti = true;
