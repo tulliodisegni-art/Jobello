@@ -3,7 +3,8 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
+import { pageVide } from "./capture.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
@@ -17,6 +18,7 @@ export const MODELE = process.env.AGENT_MODELE || "claude-sonnet-5-5";
 // Prix en dollars par million de jetons (décembre 2026). Sert au suivi du coût réel.
 const PRIX = { "claude-sonnet-5-5": { e: 2, s: 10, cl: 0.1, ce: 2.5 }, "claude-opus-5-5": { e: 4, s: 20, cl: 0.2, ce: 5 }, "claude-haiku-5-5": { e: 0.1, s: 0.5, cl: 0.01, ce: 0.125 } };
 export const MAX_ETAPES = +(process.env.AGENT_MAX_ETAPES || 25);
+const blancheMs = () => +(process.env.AGENT_BLANCHE_MS || 25000); // page restée blanche : au-delà, le site ne s'affiche pas pour le serveur
 export const MAX_MINUTES = +(process.env.AGENT_MAX_MINUTES || 9);
 
 const ref = { type: "string", description: "Référence de l'élément, par exemple e12 ou c1-4" };
@@ -266,6 +268,7 @@ async function mener(t, nav, direct, client, suivi) {
   // « Annuler l'envoi » (24/12/2026) : la personne a mis la candidature en pause depuis l'appli, on arrête net
   const annulee = async (frais) => { try { return !!(t.annule && await t.annule(frais)); } catch { return false; } }; // frais : relu sans cache (avant un clic)
   const arret = () => fin("annulee", "aucune", "Envoi annulé par la personne.");
+  const affiches = new Set(), BLANCHE_MS = blancheMs(); let blanche = 0, rechargee = false; // sites qui se sont affichés au moins une fois ; depuis quand la page est blanche
   while (etapes < maxEtapes || parPersonne) {
     if (parPersonne) return parPersonne;
     if (await annulee()) { await direct("Envoi annulé : je m'arrête"); return arret(); }
@@ -277,6 +280,17 @@ async function mener(t, nav, direct, client, suivi) {
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
     if (!t.systeme && !risque && await siteRefuse(page)) return fin("bloquee", "site", "Ce site refuse notre serveur.", undefined, true);
+    /* 30/12/2026 (Tullio, Airbus) : page restée toute blanche, sans refus déclaré. L'agent attendait des minutes en appelant Claude
+       pour rien, et « Prendre la main » ouvrait la même page blanche. On recharge une fois, puis la personne prend le relais. */
+    const hote = (() => { try { return new URL(page.url()).host; } catch { return ""; } })();
+    if (!t.systeme && !risque && !affiches.has(hote) && await pageVide(page)) {
+      if (!blanche) { blanche = Date.now(); await direct("La page de l'offre reste blanche, j'attends un peu"); }
+      const depuis = Date.now() - blanche;
+      if (depuis > BLANCHE_MS) { await t.diag?.(echecsDe(page)); return fin("bloquee", "site", "Ce site refuse notre serveur.", undefined, true); }
+      if (!rechargee && depuis > BLANCHE_MS / 2) { rechargee = true; await direct("Je recharge la page"); await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {}); }
+      await page.waitForTimeout(Math.min(2000, BLANCHE_MS / 5)); etapes--; continue;
+    }
+    affiches.add(hote); blanche = 0; rechargee = false;
     if (t.demandeMain?.()) {
       if (await prendreLaMain("demande", "Tu as pris la main.")) continue;
       return fin("bloquee", "site", "Tu avais pris la main, et la page s'est refermée.");

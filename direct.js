@@ -180,6 +180,7 @@
   .tl-view .gm-h,.tl-view .gm-l,.tl-view .gm-send,.tl-view .gm-pj{font-size:12px}.tl-view .gm-b{font-size:13px}.tl-view .gm{position:relative;min-height:310px}
   .tl-empty{padding:40px 16px;text-align:center;color:var(--muted)}
   .dv-back{flex:none}
+  .dv-prep{padding:4px 2px}.dv-pq{margin:0 0 14px;font:700 1.0625rem/1.35 var(--display)}.dv-prep .live-steps{gap:12px}.dv-prep .live-steps li{font-size:.9375rem}.dv-prep .dt.stream{max-height:230px}
   @keyframes dvp{50%{opacity:.35}}@keyframes dvc{50%{opacity:0}}@keyframes dvr{from{transform:scale(.85);opacity:.7}to{transform:scale(1.25);opacity:0}}
   @keyframes dvd{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
   @keyframes dvin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -313,10 +314,10 @@
     const st = { ok: "Terminé ✓", run: "Rédige…", ko: "Arrêté", wait: "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
     if (t.texte) {
       const old = cible[k];
-      // Ouvert après coup sur un document fini depuis longtemps : on l'affiche d'un coup
-      if (!old && t.fini && ago(t.le) > 15 * 60e3) shown[k] = t.texte.length;
+      // 30/12/2026 (Tullio) : un texte fini s'affiche en entier tout de suite ; il ne s'écrit sous les yeux que pendant que l'agent l'écrit
+      if (t.fini) shown[k] = t.texte.length;
       // Texte réécrit (version finale différente du brouillon) : on repart de la partie commune
-      if (old && !t.texte.startsWith(old.texte.slice(0, shown[k] || 0))) { let i = 0; while (i < old.texte.length && old.texte[i] === t.texte[i]) i++; shown[k] = i; }
+      else if (old && !t.texte.startsWith(old.texte.slice(0, shown[k] || 0))) { let i = 0; while (i < old.texte.length && old.texte[i] === t.texte[i]) i++; shown[k] = i; }
       cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
     }
     const body = t.texte ? `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>` : `<div class="dv-empty"><span>${etat === "run" ? `<span class="dv-dots">${kind === "lettre" ? "La lettre va s'écrire ici" : "Le CV va se construire ici"}</span>` : x.prep ? (kind === "lettre" ? "Ta lettre s'affichera ici quand ton dossier sera prêt." : "Ton CV s'affichera ici quand ton dossier sera prêt.") : x.file ? "Elle s'écrira ici dès que les agents partent." : "Rien à écrire pour l'instant."}</span></div>`;
@@ -392,7 +393,7 @@
     const a = ag.postuleur, J = (x.d.journal || []).filter((j) => j.qui === "postuleur"), m = [...J].reverse().find((j) => j.mail)?.mail || {};
     const a_ = m.a || x.c.contact || "adresse de l'annonce", objet = m.objet || (x.dc ? "Re : dossier de compétences" : `Candidature au poste de ${x.c.poste || ""}`);
     const k = x.id + ":mail", texte = String(x.c.messageCandidature || ""), ok = etat === "ok", ecrit = ok || b.n >= 3;
-    if (ecrit && texte) { cible[k] = { texte, type: "lettre", fini: ok || b.n >= 5 }; if (ok && !(k in shown) && ago(x.e.fin) > 10 * 60e3) shown[k] = texte.length; }
+    if (ecrit && texte) { cible[k] = { texte, type: "lettre", fini: ok || b.n >= 5 }; if (ok) shown[k] = texte.length; }
     const pj = ok || b.n >= 4 ? (x.e.fichiers || []).map((f) => `<span class="gm-pj">📎 ${E(f.nom || f.type)}</span>`).join("") : "";
     let body;
     if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ouvre la fiche</em></div></div>`;
@@ -430,7 +431,7 @@
   function miniPaper(x, kind, ag, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind), J = jr(x, kind), a = ag[kind];
     if (t.texte) cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
-    if (t.texte && t.fini && (etat !== "run" || (!(k in shown) && ago(t.le) > 15 * 60e3))) shown[k] = t.texte.length; // fini : affiché d'un coup, sans « réécrire » sous tes yeux
+    if (t.texte && t.fini) shown[k] = t.texte.length; // fini : affiché d'un coup, sans « réécrire » sous tes yeux
     const writing = t.texte && !(t.fini && (shown[k] ?? 0) >= t.texte.length);
     const run = writing || (!t.texte && etat === "run" && !x.file);
     const titre = kind === "lettre" ? (x.dc ? "Mail au recruteur" : "Lettre de motivation") : x.dc ? "Mis en avant" : "CV adapté";
@@ -447,7 +448,7 @@
     const rows = L.map((x, i) => {
       const etat = etatOf(x), ag = agentsOf(x, i), t0 = x.e.debut, t1 = etat === "ok" || etat === "ko" ? x.e.fin : null;
       const tm = t0 ? `<span class="tm" data-t0="${E(t0)}" ${t1 ? `data-t1="${E(t1)}"` : ""}>${dureeTxt((t1 ? new Date(t1) : Date.now()) - new Date(t0))}</span>` : "";
-      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.prep ? "En préparation" : x.file ? "En file" : "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
+      const st = { ok: x.dc ? "Dossier enregistré ✓" : "Envoyée ✓", run: x.dc ? "Remplit le dossier" : "En cours", ko: "À toi", wait: x.prep ? prepTexte(x) : x.file ? "En file" : "En attente", stop: enPause(x) ? "En pause" : "Annulée" }[etat];
       const conf = etat === "ok" && ago(x.e.fin) < 10 * 60e3 && !fetes.has(x.id) ? (fetes.add(x.id), sessionStorage.setItem("bu-fetes", JSON.stringify([...fetes])), `<div class="bu-confetti">${Array.from({ length: 28 }, (_, k) => `<i style="left:${(k * 37) % 100}%;background:${COUL[k % COUL.length]};animation-delay:${(k % 7) * 0.08}s"></i>`).join("")}</div>`) : "";
       return `<div class="bu-row ${etat}" data-dv="sel" data-id="${E(x.id)}"><div class="bu-rh"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")} · ${st}</small>${tm}</div>
         <div class="bu-win">${miniPaper(x, "lettre", ag, etat)}${miniPaper(x, "cv", ag, etat)}${browserHTML(x, ag, etat)}</div>${conf}</div>`;
@@ -624,7 +625,7 @@
         <button type="button" class="ts-go" data-dv="prendre-ok" data-id="${E(x.id)}">Mettre en pause et ouvrir le site</button><button type="button" class="ts-non" data-dv="feuille-x">Annuler</button>`;
     }
     if (revenu && !partie(x)) {
-      const seul = sansRobot(x) || refus(x);
+      const seul = refus(x) || sansRobot(x) && !(x.e.parToi && collee);
       return `<div class="ts-poignee"></div><h3>Tu as envoyé ta candidature ?</h3><p class="ts-poste">${E([x.c.entreprise || "Offre", x.c.poste].filter(Boolean).join(" · "))}</p>
         <button type="button" class="ts-go" data-dv="envoye" data-id="${E(x.id)}">Oui, je l'ai envoyée</button><button type="button" class="ts-2" data-dv="page" data-id="${E(x.id)}">Non, j'y retourne</button>`
         + (seul || doublon(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Non, l'agent termine</button>`)
@@ -644,14 +645,14 @@
         + (sansRobot(x) ? "" : `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
         + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (prise || aFaireIci(x)) {
-      const seul = sansRobot(x) || refus(x);
+      const toi = !!x.e.parToi && !refus(x), seul = !toi && (sansRobot(x) || refus(x)); // « À envoyer par toi » : l'agent peut repartir de la page de l'employeur
       quoi = prise ? `Ton agent s'arrête à sa prochaine étape.<small>Ferme le site quand tu as fini, puis choisis ici. Si tu as déjà envoyé ta candidature, ne relance pas l'agent.</small>`
-        : `${E(raisonOf(x))}<small>${seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
+        : `${E(toi && window.jobelloRaisonToi?.(x.e.raison) || raisonOf(x))}<small>${toi ? "Si tu trouves la page de l'offre chez l'employeur, donne-la à ton agent : il fait le reste. Sinon, il cherche encore une fois." : seul ? "La page s'ouvre dans l'appli. Postule toi-même avec ton CV et ta lettre (boutons ci-dessous), ferme la page, puis touche « J'ai envoyé moi-même »." : "La page s'ouvre dans l'appli. Fais l'étape toi-même (par exemple « Postuler »), ferme la page, puis choisis ici."}</small>`;
       if (!prise) quoi += window.jobelloReponsesHTML?.(x.e) || "";
       boutons = `<button type="button" class="ts-go" data-dv="page" data-id="${E(x.id)}">${prise ? "Rouvrir le site" : refus(x) ? "Je finis tout moi-même" : "Ouvrir la page"}</button>` + pdfHTML(x)
         + `<button type="button" class="ts-2" data-dv="envoye" data-id="${E(x.id)}">J'ai envoyé moi-même</button>`
-        + (!prise && doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">Page où tu t'es arrêté (remplie toute seule, ou à coller)</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
-          + `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`
+        + (!prise && doublon(x) || seul ? "" : `<label class="ts-lbl" for="ts-adr">${toi ? "Page de l'offre chez l'employeur (facultatif)" : "Page où tu t'es arrêté (remplie toute seule, ou à coller)"}</label><input class="ts-adr" id="ts-adr" type="url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://…">`
+          + (toi ? "" : `<p class="ts-aide">L'agent ne voit pas la page ouverte sur ton téléphone. Il repart de l'adresse collée, dans son propre navigateur (vide : de la page où il s'était arrêté).</p>`)
           + `<button type="button" class="ts-2" data-dv="relancer" data-id="${E(x.id)}">Relancer l'agent</button>`)
         + `<button type="button" class="ts-2" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`;
     } else if (x.e.attente) {
@@ -727,24 +728,54 @@
     if (et === "stop") return "Annulée" + (x.e.raison ? " : " + court(x.e.raison) : "");
     if (x.attente) return "En attente de ton accord pour Claude";
     if (x.prep && x.relire && !x.encours) return `Annonce pas encore lisible : nouvel essai vers ${hm(x.relire)}, tout seul. Rien n'est écrit avant.`;
-    if (x.prep) return x.encours ? "En préparation : Claude écrit ta lettre et ton CV" : "En préparation : son dossier s'écrit ensuite";
+    if (x.prep) return prepTexte(x);
     const q = A.quand ? A.quand(x.e) : "";
     return (x.file ? "En file" : x.e.statut === "a_valider" ? "Attend ton OK" : "Prête") + (q && x.e.statut !== "a_valider" ? " · part " + q : ""); // « attend ton OK » ne part pas « tout de suite »
   }
+  /* 30/12/2026 (Tullio, Airbus) : la préparation (dans l'appli) se suit ici, étape par étape, comme l'envoi */
+  const prepLive = (x) => { const u = x.file ? x.file.url : x.url; try { return u && live && live.url === u ? live : null; } catch { return null; } };
+  function prepTexte(x) {
+    const l = prepLive(x);
+    if (x.attente) return "En attente de ton accord pour Claude";
+    if (l && l.state === "run") return ((LIVE_STEPS.find(([k]) => k === l.cur) || [])[2] || "Je prépare ton dossier") + "…";
+    if (l && l.state === "done") return "Dossier prêt : ton agent prend le relais";
+    if (x.encours) return x.ailleurs || (x.file && x.file.ailleurs) ? "Ton dossier s'écrit sur ton autre appareil" : "L'agent ouvre l'offre…";
+    if (l && l.state === "pause" && !x.relire) return "En pause : reprend dès que tu restes dans l'appli";
+    return "En attente de la lecture du poste par l'agent";
+  }
+  window.jobelloPrepTexte = (x) => x.relire && !x.encours ? `Annonce pas encore lisible : nouvel essai vers ${hm(x.relire)}, tout seul` : prepTexte(x);
+  const prepCorps = (x) => `<p class="dv-pq" role="status">${E(x.relire && !x.encours ? statutLigne(x) : prepTexte(x))}</p><ol class="live-steps">${liveListe(prepLive(x))}<li class="wait"><span class="ic" aria-hidden="true"></span><div><b>Postuler sur le site</b><div class="dt">Ton agent s'en occupe ensuite. Tu le suis ici, sans changer d'écran.</div></div></li></ol>`;
+  const prepVue = (x) => { const l = prepLive(x); return `<div class="dv-prep" data-prep="${E(x.file.url)}">${prepCorps(x)}</div>${l && l.state === "run" ? `<button type="button" class="ghost small danger" data-live="stop" style="align-self:flex-start;margin-top:14px">Arrêter la préparation</button>` : ""}`; };
+  const flotBas = () => document.querySelectorAll("#dv-ov .dv-prep .dt.stream").forEach((el) => (el.scrollTop = el.scrollHeight));
+  // appelé à chaque avancée de la préparation (index.html) : l'écran entier à chaque étape, seulement le texte entre deux
+  let prepCle = "", prepT = 0;
+  window.jobelloPrepMaj = () => {
+    const l = typeof live !== "undefined" && live && live.direct ? live : null, cle = l ? [l.url, l.cur, l.state].join("|") : "";
+    if (cle !== prepCle) {
+      prepCle = cle;
+      document.querySelectorAll("#ag-panel [data-dv=open][data-id]").forEach((r) => { const x = items().find((i) => i.id === r.dataset.id), s = r.querySelector(".ag-pr"), p = r.querySelector(".ag-ps"); if (!x || !s || !x.prep) return; s.textContent = window.jobelloPrepTexte({ ...x, url: x.file.url }); if (p) p.textContent = x.encours ? "Préparation" : "En file"; r.classList.toggle("run", !!x.encours); r.classList.toggle("wait", !x.encours); });
+      drawBouton(); return draw();
+    }
+    if (!open || !l || Date.now() - prepT < 150) return;
+    const el = document.querySelector("#dv-ov .dv-prep"); if (!el || el.dataset.prep !== l.url) return;
+    const x = items().find((i) => i.id === "g:" + l.url); if (!x) return;
+    prepT = Date.now(); el.innerHTML = prepCorps(x); flotBas();
+  };
   function ring(x) {
+    if (x.prep) { const l = prepLive(x), n = l ? (l.state === "done" ? LIVE_STEPS.length : Math.max(0, LIVE_STEPS.findIndex(([k]) => k === l.cur))) : 0; return `<span class="tl-ring" style="background:conic-gradient(var(--accent) ${Math.round((n / LIVE_STEPS.length) * 100)}%,var(--surface-2) 0)"><span aria-hidden="true" style="font-size:1rem">✍️</span></span>`; }
     const et = etatOf(x), N = nbEtapes(x), n = avance(x), c = besoin(x) ? "#f2a65a" : "var(--accent)";
     return `<span class="tl-ring" style="background:conic-gradient(${c} ${Math.round((n / N) * 100)}%,var(--surface-2) 0)"><span>${et === "ok" ? "✓" : n + "/" + N}</span></span>`;
   }
   function rowHTML(x) {
     const et = besoin(x) ? "ko" : etatOf(x);
-    return `<button type="button" class="tl-row ${et}"${x.prep ? "" : ` data-dv="sel"`} data-id="${E(x.id)}">${ring(x)}<span class="tx"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")}</small><span class="st ${et}">${E(statutLigne(x))}</span></span>${x.prep ? "" : `<span class="ch">›</span>`}</button>`;
+    return `<button type="button" class="tl-row ${et}" data-dv="sel" data-id="${E(x.id)}">${ring(x)}<span class="tx"><b>${E(x.c.entreprise || "Offre")}</b><small>${E(x.c.poste || "")}</small><span class="st ${et}">${E(statutLigne(x))}</span></span><span class="ch">›</span></button>`;
   }
   // un dossier s'écrit, ou un envoi va partir tout seul : ce n'est pas une « pause »
   const enRoute = (L) => { const A = window.jobelloAgents || {}; return L.some((i) => i.encours || (!i.file && i.e.statut === "valide" && etatOf(i) === "wait" && /^tout de suite/.test((A.quand && A.quand(i.e)) || ""))); };
   function pillHTML(L) {
     const run = L.some((i) => etatOf(i) === "run" && !besoin(i)), toi = L.some(besoin);
     const fini = !run && !toi && L.length && !L.some(enPause) && L.every((i) => !i.file && ["ok", "stop"].includes(etatOf(i)));
-    const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : enRoute(L) ? ["", "EN COURS"] : L.some(attendChrome) ? [" off", "EN ATTENTE"] : [" off", "PAUSE"];
+    const [cls, lab] = run ? ["", "EN DIRECT"] : toi ? [" toi", "À TOI"] : fini ? [" off", "TERMINÉ"] : enRoute(L) ? ["", "EN COURS"] : L.some((i) => attendChrome(i) || i.prep) ? [" off", "EN ATTENTE"] : [" off", "PAUSE"];
     return `<span class="dv-live${cls}"><i></i>${lab}</span>`;
   }
   // 26/12/2026 : Claude pas accepté : les offres gardées attendent, avec le bouton pour accepter
@@ -768,7 +799,7 @@
     return `<div class="tl-stop jb-ici"><div class="t">Attend ton ordinateur ou ton téléphone</div><p>Garde Jobolino ouvert pendant que ton agent remplit le formulaire.</p><button type="button" data-dv="sur-telephone">La faire maintenant sur ce téléphone</button></div>`;
   };
   function telListe(L, lancer) {
-    const ko = L.filter(besoin), run = L.filter((i) => etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait"), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(reprise), mc = L.filter(deCote), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
+    const ko = L.filter(besoin), run = L.filter((i) => i.encours || etatOf(i) === "run" && !besoin(i)), att = L.filter((i) => etatOf(i) === "wait" && !i.encours), ok = L.filter((i) => etatOf(i) === "ok"), pz = L.filter(reprise), mc = L.filter(deCote), st = L.filter((i) => etatOf(i) === "stop" && !enPause(i));
     const sub = [run.length && `<b>${run.length}</b> au travail`, ko.length && `<b>${ko.length}</b> attend${ko.length > 1 ? "ent" : ""} ta réponse`, att.some((i) => i.attente) && `${att.filter((i) => i.attente).length} en attente de ton accord`, att.some((i) => i.prep && !i.attente) && `${att.filter((i) => i.prep && !i.attente).length} en préparation`, att.some((i) => !i.prep) && `${att.filter((i) => !i.prep).length} en attente`, ok.length && `${ok.length} envoyée${ok.length > 1 ? "s" : ""}`, pz.length && `${pz.length} en pause`, mc.length && `${mc.length} mis de côté`].filter(Boolean).join(" · ");
     const sec = (t, A) => A.length ? `<div class="tl-sec">${t}</div>${A.map(rowHTML).join("")}` : "";
     return `<div class="dv-top">${pillHTML(L)}<h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="tl-sub">${sub}</div>
@@ -777,7 +808,7 @@
   function docVue(x, kind, etat) {
     const k = x.id + ":" + kind, t = laneTexte(x, kind);
     if (!t.texte) return `<div class="dv-empty" style="min-height:200px"><span>${etat === "run" ? `<span class="dv-dots">${kind === "lettre" ? "La lettre va s'écrire ici" : "Le CV va se construire ici"}</span>` : x.file ? "Elle s'écrira ici dès que les agents partent." : "Rien à écrire pour l'instant."}</span></div>`;
-    if (!cible[k] && t.fini && ago(t.le) > 15 * 60e3) shown[k] = t.texte.length;
+    if (t.fini) shown[k] = t.texte.length;
     cible[k] = { texte: t.texte, type: kind === "cv" ? "cv" : "lettre", fini: t.fini };
     return `<div class="dv-paper${kind === "cv" ? " cv" : ""}" data-k="${E(k)}"></div>`;
   }
@@ -787,6 +818,8 @@
     return J.length ? `<ul class="tl-suit">${J.map((j) => `<li><time>${hm(j.le)}</time><span>${E(j.t)}</span></li>`).join("")}</ul>` : "";
   }
   function telDetail(x, L, lancer) {
+    if (x.prep) return `<div class="dv-top">${L.length > 1 ? `<button type="button" class="ghost dv-back" data-dv="bureau">‹ Tous</button>` : ""}${pillHTML([x])}<span style="flex:1"></span><button type="button" class="ghost" data-dv="close">Fermer</button></div><h2 class="tl-h">${E(x.c.entreprise || "Offre")}</h2>
+      <div class="tl-sub">${E(x.c.poste || "")}</div><div class="tl-scroll">${accordHTML([x])}${cvHTML()}${prepVue(x)}</div>`;
     if (!ongletChoisi) onglet = ongletAuto(x);
     const et = etatOf(x), N = nbEtapes(x), n = avance(x), ko = besoin(x), idx = Math.max(0, L.indexOf(x));
     const c0 = et === "ok" ? N : Math.max(0, n - 1); // étapes finies avant l'étape en cours
@@ -809,11 +842,12 @@
     ov.classList.add("tl-ov");
     const yAvant = ov.querySelector(".tl-scroll")?.scrollTop || 0;
     if (!L.length) { ov.innerHTML = `<div class="dv-top"><span class="dv-live off"><i></i>PAUSE</span><h2>Mes agents</h2><button type="button" class="ghost" data-dv="close">Fermer</button></div><div class="dv-none">${arretHTML()}${cvHTML()}<b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
-    const seule = L.length === 1 && !L[0].prep, x = vue === "detail" || seule ? L.find((i) => i.id === sel && !i.prep) || (seule ? L[0] : null) : null;
+    const seule = L.length === 1, x = vue === "detail" || seule ? L.find((i) => i.id === sel) || (seule ? L[0] : null) : null;
     const cle = x ? "d:" + x.id + ":" + onglet : "liste", y = ov.dataset.tlCle === cle ? yAvant : 0; // nouvel écran : on repart du haut
     ov.dataset.tlCle = cle;
     ov.innerHTML = x ? telDetail(x, L, lancer) : telListe(L, lancer);
     const sc = ov.querySelector(".tl-scroll"); if (sc) sc.scrollTop = y;
+    flotBas();
     ov.querySelectorAll(".dv-paper[data-k],.dv-paper-mini[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; } });
     placeCursors();
   }
@@ -829,7 +863,10 @@
   function draw() {
     if (!open) return;
     const ov = document.getElementById("dv-ov"); if (!ov) return;
-    const L = items(), x = L.find((i) => i.id === sel) || L[0];
+    const L = items();
+    // le dossier est prêt : sa ligne « en préparation » devient la candidature, on reste dessus
+    if (sel && sel.startsWith("g:") && !L.some((i) => i.id === sel)) { const s = L.find((i) => !i.file && i.c.lien === sel.slice(2)); if (s) { sel = s.id; onglet = "form"; ongletChoisi = false; } }
+    const x = L.find((i) => i.id === sel) || L[0];
     if (x) sel = x.id;
     try { majFeuille(L); } catch {}
     const enCours = L.some((i) => etatOf(i) === "run");
@@ -858,16 +895,16 @@
     if (!x) { ov.innerHTML = head + `<div class="dv-none">${arretHTML()}${cvHTML()}<span class="big">📨</span><b>Aucun agent au travail</b><span>Fais glisser des offres à droite : tu verras ici les agents écrire ta lettre, adapter ton CV et postuler.</span><button type="button" class="primary" data-dv="swipe">Faire glisser des offres</button></div>`; return; }
     const tabs = `<div class="dv-tabs"><button type="button" class="dv-tab" data-dv="bureau">← Tous mes agents</button>` + (L.length > 1 ? `${L.map((i) => `<button type="button" class="dv-tab${i.id === sel ? " on" : ""}" data-dv="sel" data-id="${E(i.id)}"><span class="d ${etatOf(i)}"></span>${E(i.c.entreprise || "Offre")}</button>`).join("")}` : "") + `</div>`;
     const scroll = {}; ov.querySelectorAll(".dv-paper[data-k],.dv-steps").forEach((el, i) => (scroll[i] = el.scrollTop));
-    ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${chefLine(x)}</p>${besoin(x) && !x.file ? stopHTML(x, false) : pauseHTML(x)}
-      <div class="dv-grid">${laneDoc(x, "lettre")}${laneDoc(x, "cv")}${lanePost(x)}</div>
+    ov.innerHTML = head + tabs + `<p class="dv-chef"><b>${E(x.c.entreprise || "Offre")}</b> · ${E(x.c.poste || "")}<br>${x.prep ? "" : chefLine(x)}</p>${besoin(x) && !x.file ? stopHTML(x, false) : pauseHTML(x)}
+      ${x.prep ? prepVue(x) : `<div class="dv-grid">${laneDoc(x, "lettre")}${laneDoc(x, "cv")}${lanePost(x)}</div>`}
       <div class="dv-foot">${lancer}${x.file ? "" : `<button type="button" class="ghost small" data-dv="fiche" data-id="${E(x.id)}">Ouvrir la fiche</button>`}</div>`;
     ov.querySelectorAll(".dv-paper[data-k]").forEach((el) => { const k = el.dataset.k, c = cible[k]; if (c) { const n = Math.min(shown[k] ?? 0, c.texte.length); el.innerHTML = paperHTML(c.texte, c.type, n, c.fini); el.dataset.done = n >= c.texte.length ? String(c.texte.length) + c.fini : ""; } });
     ov.querySelectorAll(".dv-steps").forEach((el) => (el.scrollTop = el.scrollHeight));
   }
-  function openDirect() {
+  function openDirect(id) {
     let ov = document.getElementById("dv-ov");
     if (!ov) { ov = document.createElement("div"); ov.id = "dv-ov"; ov.className = "dv-ov"; document.body.appendChild(ov); }
-    ov.hidden = false; open = true; vue = "bureau"; try { lockScroll(); } catch {}
+    ov.hidden = false; open = true; vue = "bureau"; if (typeof id === "string" && id) { if (sel !== id) { onglet = "form"; ongletChoisi = false; } sel = id; vue = "detail"; } try { lockScroll(); } catch {}
     try { if (typeof live !== "undefined" && live) { if (live.state === "done") live = null; drawLive(); } } catch {}
     const b = document.getElementById("jb-dispo"); if (b && /^Dossier prêt/.test(b.dataset.titre || "")) b.remove();
     draw();
@@ -911,7 +948,7 @@
     const s = e.target.closest && e.target.closest("[data-dv]"); if (!s) return;
     e.preventDefault(); e.stopPropagation();
     const a = s.dataset.dv;
-    if (a === "open") return openDirect();
+    if (a === "open") return openDirect(s.dataset.id);
     if (a === "close") return closeDirect();
     if (a === "sel") { if (sel !== s.dataset.id) { onglet = "form"; ongletChoisi = false; } sel = s.dataset.id; vue = "detail"; return draw(); }
     if (a === "onglet") { onglet = s.dataset.o || "form"; ongletChoisi = true; return draw(); }

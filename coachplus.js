@@ -440,6 +440,7 @@
     if (!window.jobelloRecherche || !window.jobelloRecherche.arreter) return;
     if (!confirm("Arrêter ton agent ? Les candidatures pas encore parties passent en pause, plus aucune candidature ni relance ne part et la recherche d'offres s'arrête. Un formulaire déjà en cours s'arrête à sa prochaine étape. La durée de ton " + (etat && etat.palier === "beta" ? "essai" : "pass") + " continue de courir.")) return;
     if (!(await window.jobelloRecherche.arreter())) return;
+    try { if (live && live.direct && live.state === "run") live.ctl?.abort(); } catch {} // le dossier en train de s'écrire s'arrête aussi : un seul bouton
     await window.jobelloAnnulerEnvois("tu as arrêté ton agent");
     panneau();
   }

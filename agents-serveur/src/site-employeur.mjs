@@ -39,10 +39,17 @@ export function annonceAnonyme(o) {
 
 /* ---------- Intitulé, référence, lieu ---------- */
 const VIDES = new Set(["de", "des", "du", "la", "le", "les", "et", "en", "a", "au", "aux", "d", "l", "pour", "hf", "fh", "cdi"]);
+/* 30/12/2026 (Dematic) : la même offre en anglais chez l'employeur (« Mechanical Design Engineer »). Seulement des traductions sûres :
+   deux intitulés français différents ne deviennent jamais égaux. */
+const TRADUIT = Object.fromEntries(Object.entries({
+  ingenieur: "engineer ingenieure ingenieurs ingenieures", mecanique: "mechanical mecaniques", qualite: "quality",
+  logiciel: "software logiciels", systeme: "system systems systemes", projet: "project projets", electrique: "electrical electriques", electronique: "electronics electronic electroniques",
+  developpement: "development", industriel: "industrial industrielle", ferroviaire: "railway",
+}).flatMap(([fr, l]) => l.split(" ").map((w) => [w, fr])));
 function motsTitre(s, sans = []) {
   const t = String(s || "").replace(/\(\s*(e|ne|se|le|ice|trice|euse|ère)\s*\)|[·.](e|ne|trice|euse)(?![a-zà-ÿ])/gi, "")
     .replace(/(^|[^a-zà-ÿ])[hfm] ?\/ ?[hfm]( ?\/ ?[xdn])?(?![a-zà-ÿ])/gi, "$1");
-  return new Set(net(t).split(" ").filter((w) => w && !VIDES.has(w) && !sans.includes(w)));
+  return new Set(net(t).split(" ").filter((w) => w && !VIDES.has(w) && !sans.includes(w)).map((w) => TRADUIT[w] || w));
 }
 /* Stage, contrat court et niveau du poste : s'ils diffèrent, ce n'est pas la même offre */
 const NATURES = [/ (stage|stagiaire|internship|intern) /, / (alternance|alternant|alternante|apprentissage|apprenti|apprentie) /, / cdd /, / (interim|interimaire) /,

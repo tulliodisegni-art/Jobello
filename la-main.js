@@ -376,7 +376,7 @@
     function fermer() {
       if (ov.querySelector(".lm-voile")) { const x = ov.querySelector('[data-lm="rester"],[data-lm="sans-fichier"],[data-lm="attends"]'); return x ? x.click() : replier(); }
       if (main && v && corps.contains(scene)) return feuille(`<h2>Tu fermes la fenêtre ?</h2><p>Ce que tu as rempli est gardé sur la page.</p>
-        ${confirme() ? `<button type="button" class="lm-go" data-lm="envoyee-ok">J'ai envoyé ma candidature</button>` : `<button type="button" class="lm-go" data-lm="fini">L'agent termine</button>`}<button type="button" class="lm-2 b" data-lm="plus-tard">Je reviens avant ${heure(main.jusqua)}</button>
+        ${confirme() ? `<button type="button" class="lm-go" data-lm="envoyee-ok">J'ai envoyé ma candidature</button>` : `<button type="button" class="lm-go" data-lm="fini">L'agent termine</button>`}<button type="button" class="lm-2 b" data-lm="plus-tard">Je reviens dans quelques minutes</button>
         <button type="button" class="lm-2 r" data-lm="abandon">Arrêter l'agent sur cette candidature</button><button type="button" class="lm-2" data-lm="rester">Rester ici</button>`);
       if (corps.querySelector(".lm-rond")) return feuille(`<h2>Tu fermes la fenêtre ?</h2><p>La page n'est pas encore ouverte.</p>
         <button type="button" class="lm-go" data-lm="laisser">L'agent continue sans moi</button><button type="button" class="lm-2 b" data-lm="pause">Mettre cette candidature en pause</button><button type="button" class="lm-2" data-lm="rester">Attendre encore</button>`);
@@ -400,7 +400,7 @@
       if (a === "abandon") return rendre("abandon");
       if (a === "attends") { clearInterval(rebours); return replier(); }
       if (a === "rester") return replier();
-      if (a === "plus-tard") { const j = heure(main.jusqua); await toutEnvoyer(); return quitter(`La page t'attend jusqu'à ${j}, puis ton agent s'arrête.`); }
+      if (a === "plus-tard") { await toutEnvoyer(); return quitter("La page reste ouverte quelques minutes. Si tu ne reviens pas, ton agent s'arrête là et rien n'est perdu."); }
       if (a === "laisser") { annulerDemande(); return quitter("Ton agent continue tout seul."); }
       if (a === "pause") { b.disabled = true; annulerDemande(); cherche++; await window.jobelloPauseSite?.(o.cid); return quitter(); }
       if (a === "sans-fichier") { replier(); partage = false; if (v?.choix) geste({ type: "sansfichier" }); return; }
