@@ -168,6 +168,8 @@ input, select, textarea { font: inherit; color: var(--fg); background: var(--sur
 textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
 /* iPhone : sous 16px, Safari zoome sur le champ et la page reste décalée */
 @media (max-width: 899px) { input, select, textarea, textarea.doc-text { font-size: 1rem; } }
+/* Cases à cocher : jamais étirées sur toute la ligne (le texte partait loin à droite, Tullio 30/12) */
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; flex: none; padding: 0; accent-color: var(--accent); }
 /* Champs et cadres : jamais plus larges que leur cadre (iPhone, Safari) */
 input, select, textarea { max-width: 100%; }
 input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 42px; text-align: left; }
@@ -5164,7 +5166,7 @@ function erreurHTML(e) {
   const s = String(e || "");
   if (/^À vérifier/.test(s)) { const t = s.replace(/^À vérifier par toi : /, ""); return esc(t.charAt(0).toUpperCase() + t.slice(1)); }
   if (!/^(gmail|google|smtp|typeerror|error)\b|\b[45]\d\d\b|[{}]|fetch|failed|invalid|timeout|ECONN|ETIMEDOUT/i.test(s)) return esc(s);
-  const dit = /\b(401|403)\b|invalid_grant/i.test(s) ? "Gmail n'est plus relié à Jobolino : rebranche-le dans « Brancher mes mails »."
+  const dit = /\b(401|403)\b|invalid_grant/i.test(s) ? "Gmail n'est plus relié à Jobolino : rebranche-le dans Réglages › Mes mails."
     : /\b400\b/.test(s) ? "Gmail a refusé ce message : vérifie l'adresse de la personne, puis réessaie."
     : "L'envoi n'a pas marché cette fois. Réessaie un peu plus tard.";
   return `${dit} <small class="muted">(détail : ${esc(s)})</small>`;
