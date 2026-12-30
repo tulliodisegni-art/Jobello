@@ -7,6 +7,7 @@ import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, suivreStat
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { MODELE_SITE, PRIX_RECHERCHE_USD, MESSAGES } from "./site-employeur.mjs";
+import { gardeOffre, ficheOffre, RAISON_NON_VERIFIEE } from "./bonne-offre.mjs";
 
 // Deux modèles (21/12/2026, pour tenir 100 à 200 candidatures par pass de 49,99 €) :
 // le petit (Haiku 5.5) remplit les formulaires simples ; le fort (Sonnet 5.5) prend la suite dès que le petit bloque
@@ -30,6 +31,15 @@ export const OUTILS = [
   outil("joindre", "Joindre le CV ou la lettre (PDF déjà prêts) dans un champ fichier ou via un bouton « Importer ».", { ref, fichier: { type: "string", enum: ["cv", "lettre"] } }, ["ref", "fichier"]),
   outil("cliquer", "Cliquer sur un bouton ou un lien (Postuler, Suivant, Envoyer…).", { ref }, ["ref"]),
   outil("attendre", "Attendre que la page finisse de charger.", { secondes: { type: "integer" } }, ["secondes"]),
+  outil("verifier_offre", "Comparer l'offre affichée sur la page avec celle que la personne a choisie. Recopie ce que la PAGE affiche, jamais ce que dit la fiche. Pas pour un dossier de compétences.", {
+    meme_offre: { type: "string", enum: ["oui", "non", "incertain"], description: "« oui » seulement si la page décrit la même offre (même poste, même entreprise, même lieu). « incertain » si la page ne décrit pas l'offre." },
+    titre: { type: "string", description: "Intitulé du poste écrit sur la page, vide s'il n'y est pas" },
+    lieu: { type: "string", description: "Tous les lieux de travail du poste écrits sur la page (ville et code postal ou département), jamais l'adresse du siège ; vide si absent" },
+    contrat: { type: "string", description: "Type de contrat écrit sur la page (CDI, CDD, stage, alternance…), vide si absent" },
+    experience_min: { type: "integer", description: "Années d'expérience au minimum EXIGÉES par la page (« plus de 5 ans » = 6, « souhaitée » = 0), 0 si rien n'est exigé" },
+    ouverte: { type: "string", enum: ["oui", "non", "incertain"], description: "« non » si la page dit que l'offre est pourvue, expirée, fermée ou introuvable" },
+    difference: { type: "string", description: "Si meme_offre = non : la différence, en une phrase simple en français pour la personne ; sinon vide" },
+  }, ["meme_offre", "titre", "lieu", "contrat", "experience_min", "ouverte", "difference"]),
   outil("terminer", "Finir cette candidature. « envoyee » SEULEMENT si la page confirme l'envoi (message de remerciement, « candidature reçue »…).", {
     resultat: { type: "string", enum: ["envoyee", "bloquee"] },
     action: { type: "string", enum: ["aucune", "compte", "connexion", "captcha", "question", "case", "inscription", "offre_fermee", "site", "doublon"], description: "Pour « bloquee » : ce que la personne doit faire" },
@@ -42,6 +52,7 @@ export const SYSTEME = `Tu es un agent de candidature de Jobolino (formule Coach
 Comment tu vois la page : à chaque étape, tu reçois l'adresse, les titres, un extrait du texte et la liste des éléments utiles, chacun avec une référence (e12, c1-4…). Tu agis avec les outils, en donnant ces références. Tu peux faire plusieurs actions d'un coup sur la même page (par exemple remplir tous les champs, puis cliquer sur « Suivant » en DERNIER). Après un clic qui change la page, attends la page suivante avant d'agir encore.
 
 Ta méthode :
+0. D'abord, avant de remplir quoi que ce soit : compare la page avec l'offre que la personne a choisie et utilise « verifier_offre ». Si la page ne décrit pas l'offre (formulaire seul), ouvre l'annonce si un lien y mène ; ne devine jamais. Refais « verifier_offre » sur la page d'où part la candidature, juste avant d'envoyer. Si l'on te demande de te connecter avant de voir l'offre, laisse d'abord la personne se connecter.
 1. Sur l'annonce, trouve le bouton « Postuler » / « Apply » / « Je postule » et clique dessus.
 2. Remplis TOUS les champs obligatoires avec les informations de la personne. Ne garde pas un ancien contenu pré-rempli s'il diffère.
 3. CV et lettre : utilise l'outil « joindre » (fichier « cv » ou « lettre »). Ne demande jamais à la personne de sélectionner un fichier : c'est toi qui joins. S'il n'y a qu'un champ texte pour la lettre, colle le message de candidature.
@@ -111,7 +122,7 @@ const NOTE_COMPTE = "\n\nCompte : la personne a DÉJÀ un compte sur ce site. Ne
 const APRES_COMPTE = " Si elle est maintenant connectée, regarde d'abord, si le site le montre, la liste de ses candidatures (« Mes candidatures », « Mon espace »…) : si cette offre précise y est déjà envoyée, termine « bloquee », action « doublon ». Un brouillon n'est pas un envoi. Sinon, reviens à l'offre et continue.";
 export const rappelPdf = (m) => `(avant de laisser la personne créer son compte, joins d'abord : ${m.join(" et ")}. Elle n'a pas ces fichiers.)`;
 /** La première partie de la demande (la même à chaque étape, donc en cache) : l'offre, les fichiers, la consigne. */
-export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""${t.dejaCompte ? NOTE_COMPTE : ""}`, cache_control: { type: "ephemeral" } }];
+export const tacheDe = (t, lien) => [{ type: "text", text: `Offre : ${t.poste || ""} chez ${t.entreprise || ""}\nLien : ${lien}\nFichiers prêts : ${Object.entries(t.fichiers).filter(([, f]) => f).map(([k, f]) => `${k} = ${f.nom}`).join(", ") || "aucun"}\n\nConsigne et informations de la personne :\n"""\n${t.consigne}\n"""${t.offre ? ficheOffre(t.offre) : ""}${t.dejaCompte ? NOTE_COMPTE : ""}`, cache_control: { type: "ephemeral" } }];
 
 /** Une étape : la consigne de rôle, la tâche, puis la page telle qu'elle est. */
 export function appelAgent(client, { modele, systeme, tache, texte }) {
@@ -175,10 +186,12 @@ async function mener(t, nav, direct, client, suivi) {
   let page = nav.page, etapes = 0, modele = MODELE_RAPIDE === MODELE ? MODELE : MODELE_RAPIDE, echecs = 0, vides = 0, monte = false;
   const total = () => Object.values(parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
   let recherches = 0, employeur = null, lien = t.lien;
+  // 30/12/2026 (Safran) : la page est-elle bien l'offre choisie ? (bonne-offre.mjs)
+  const offre = t.offre && !t.systeme ? { ...t.offre } : null, garde = gardeOffre(offre, t.outilsOffre);
   const coutTotal = () => +(Object.entries(parModele).reduce((n, [m, j]) => n + cout(j, m), 0) + recherches * PRIX_RECHERCHE_USD).toFixed(4);
   // risque : un clic a pu envoyer la candidature (on ne la confie alors jamais à un 2e navigateur)
   let risque = false, sansPreuve = 0;
-  const fin = (resultat, action, raison, ou, refuse) => ({ resultat, action, raison, refuse: !!refuse, risque, page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
+  const fin = (resultat, action, raison, ou, refuse) => ({ resultat, action, raison, refuse: !!refuse, risque, ...(garde.vue ? { offreVue: lien } : {}), page: ou || page.url(), etapes, jetons: { ...total(), parModele, ...(recherches ? { recherchesWeb: recherches } : {}) }, coutUsd: coutTotal(), modele: monte ? MODELE_RAPIDE + "+" + MODELE : modele, ...(employeur ? { employeur } : {}) });
   // le petit modèle passe la main au fort (une seule fois) ; on lui laisse quelques étapes de plus
   const monter = (pourquoi) => { if (monte || modele === MODELE) return false; monte = true; modele = MODELE; fait.push(`(${pourquoi} : un agent plus fort reprend la suite.)`); maxEtapes = Math.min(maxEtapes + 10, MAX_ETAPES + 50); return true; };
 
@@ -204,6 +217,7 @@ async function mener(t, nav, direct, client, suivi) {
       lien = r.url;
       const deja = t.dejaEnvoyee && await t.dejaEnvoyee(r.url);
       if (deja) return fin("bloquee", "doublon", typeof deja === "string" ? deja : RAISON_DOUBLON, lien);
+      if (offre) offre.sure = true; // poste, lieu et société déjà comparés (site-employeur.mjs)
       await direct("Offre retrouvée sur le site de " + r.societe);
     }
   }
@@ -307,6 +321,16 @@ async function mener(t, nav, direct, client, suivi) {
         return fin(x.resultat, x.resultat === "envoyee" ? "aucune" : x.action, x.resultat === "bloquee" && x.action === "inscription" ? RAISON_INSCRIPTION : x.raison);
       }
       if (a.input.journal) await direct(a.input.journal, a.input.etape);
+      if (a.name === "verifier_offre") {
+        if (suivi.clicEnvoi) { fait.push("- verifier_offre → trop tard, l'envoi est déjà demandé : regarde si la page le confirme"); continue; }
+        const j = await garde.noter(a.input, page.url());
+        if (!j.action) { fait.push("- verifier_offre → c'est bien l'offre choisie, continue"); continue; }
+        if (j.doute && monter("Offre à vérifier")) break;
+        return { ...fin("bloquee", j.action, j.raison), hors: !!j.hors };
+      }
+      const rappel = garde.avant(a.name, page.url(), a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape));
+      if (rappel === null) return fin("bloquee", "offre", RAISON_NON_VERIFIEE);
+      if (rappel) { fait.push(rappel); break; }
       if (a.name === "cliquer" && !t.systeme && boutonInscription(lecture, a.input.ref, rempli, connecte)) {
         if (t.dejaCompte && !connecte) { if (await prendreLaMain("connexion", RAISON_COMPTE)) break; return fin("bloquee", "connexion", RAISON_COMPTE); }
         const manque = pdfManquants(lecture, fait, t.fichiers);
