@@ -82,6 +82,8 @@ export function gardeOffre(o, outils) {
       const r = !g.vue && (envoie || ["remplir", "choisir", "cocher", "joindre"].includes(nom)) ? RAPPEL_DEBUT : envoie && g.page !== pageDe(url) ? RAPPEL_ENVOI : "";
       return r && ++g.rappels > MAX_RAPPELS ? null : r;
     },
+    /** À revérifier avant l'envoi, même sur une page déjà comparée (le dossier vient d'arriver, avance.mjs). */
+    revoir() { g.page = ""; g.rappels = 0; },
     async noter(x, url) {
       if (!o) return {};
       const j = await jugerOffre({ ...o, premiere: !g.vue }, x, outils);

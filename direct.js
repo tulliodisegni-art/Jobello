@@ -415,9 +415,9 @@
     else if (etat === "ok") body = `<div class="bu-f"><div class="ok">✓ ${x.dc ? "Dossier enregistré" : "Candidature envoyée"}</div></div>`;
     else if (etat === "stop") body = `<div class="bu-f"><div class="lock">${enPause(x) ? "Envoi en pause" : "Candidature annulée"}<em style="animation:none;color:#5b6470">${E((x.e.raison || "").replace(/[.\s]+$/, ""))}</em></div></div>`;
     else if (etat === "ko") body = `<div class="bu-f"><div class="lock">L'agent s'est arrêté<em>Il a besoin de toi : ${prendre ? "prends la main" : "ouvre la fiche"}</em></div></div>`;
-    else if (etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : ton agent postulera quand le dossier sera prêt" : x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
+    else if (etat !== "run") body = `<div class="vide">${x.prep ? "En préparation : rien ne part avant que le dossier soit prêt" : x.file ? "En file : part au prochain « Exécuter »" : "En attente"}</div>`;
     else if (b.attente) body = `<div class="vide">Connecte-toi à ${E(b.attente.site || b.site)} sur ton ordinateur : ton agent continue ensuite.</div>`;
-    else if (!b.n && !b.last.qui) body = `<div class="vide">Le site s'ouvrira ici quand la lettre et le CV seront prêts</div>`;
+    else if (!b.n && !b.last.qui) body = `<div class="vide">Le site va s'afficher ici</div>`;
     /* 30/12/2026 (Tullio : « la fenêtre qu'il affiche, ce n'est pas ce qu'il met dans la réalité ») : plus jamais de faux formulaire
        dessiné. La vraie page, ou une phrase qui dit où l'agent travaille et ce qu'il fait. */
     else {
@@ -744,11 +744,20 @@
     return "En attente de la lecture du poste par l'agent";
   }
   window.jobelloPrepTexte = (x) => x.relire && !x.encours ? `Annonce pas encore lisible : nouvel essai vers ${hm(x.relire)}, tout seul` : prepTexte(x);
-  const prepCorps = (x) => `<p class="dv-pq" role="status">${E(x.relire && !x.encours ? statutLigne(x) : prepTexte(x))}</p><ol class="live-steps">${liveListe(prepLive(x))}<li class="wait"><span class="ic" aria-hidden="true"></span><div><b>Postuler sur le site</b><div class="dt">Ton agent s'en occupe ensuite. Tu le suis ici, sans changer d'écran.</div></div></li></ol>`;
+  /* 30/12/2026 (Tullio) : le site s'ouvre pendant que CV et lettre s'écrivent (live.site, index.html suivreSite) */
+  function siteLi(l) {
+    const s = l && l.site, ecrit = l && l.state === "run", fin = " Rien ne part avant que ton CV et ta lettre soient finis.";
+    let cls = "wait", dt = "Ton agent s'en occupe ensuite. Tu le suis ici, sans changer d'écran.";
+    if (s && s.etat === "fini" && s.arret?.raison && (ecrit || l.state === "done")) { cls = "stop"; dt = court(s.arret.raison) + "." + (ecrit ? " Ton CV et ta lettre s'écrivent quand même." : ""); }
+    else if (ecrit && s?.etat === "travaille") { const t = court(s.lignes?.[s.lignes.length - 1]?.t); cls = "on"; dt = (t || "Ton agent ouvre le site") + "." + fin; }
+    else if (ecrit && s?.etat === "attend") dt = "Le site est ouvert, ton agent a fait ce qu'il pouvait sans documents. Il attend ton CV et ta lettre : rien ne part avant qu'ils soient finis.";
+    return `<li class="${cls}"><span class="ic" aria-hidden="true"></span><div><b>Postuler sur le site</b><div class="dt">${E(dt)}</div></div></li>`;
+  }
+  const prepCorps = (x) => `<p class="dv-pq" role="status">${E(x.relire && !x.encours ? statutLigne(x) : prepTexte(x))}</p><ol class="live-steps">${liveListe(prepLive(x))}${siteLi(prepLive(x))}</ol>`;
   const prepVue = (x) => { const l = prepLive(x); return `<div class="dv-prep" data-prep="${E(x.file.url)}">${prepCorps(x)}</div>${l && l.state === "run" ? `<button type="button" class="ghost small danger" data-live="stop" style="align-self:flex-start;margin-top:14px">Arrêter la préparation</button>` : ""}`; };
   const flotBas = () => document.querySelectorAll("#dv-ov .dv-prep .dt.stream").forEach((el) => (el.scrollTop = el.scrollHeight));
   // appelé à chaque avancée de la préparation (index.html) : l'écran entier à chaque étape, seulement le texte entre deux
-  let prepCle = "", prepT = 0;
+  let prepCle = "", prepT = 0, prepSite;
   window.jobelloPrepMaj = () => {
     const l = typeof live !== "undefined" && live && live.direct ? live : null, cle = l ? [l.url, l.cur, l.state].join("|") : "";
     if (cle !== prepCle) {
@@ -756,10 +765,10 @@
       document.querySelectorAll("#ag-panel [data-dv=open][data-id]").forEach((r) => { const x = items().find((i) => i.id === r.dataset.id), s = r.querySelector(".ag-pr"), p = r.querySelector(".ag-ps"); if (!x || !s || !x.prep) return; s.textContent = window.jobelloPrepTexte({ ...x, url: x.file.url }); if (p) p.textContent = x.encours ? "Préparation" : "En file"; r.classList.toggle("run", !!x.encours); r.classList.toggle("wait", !x.encours); });
       drawBouton(); return draw();
     }
-    if (!open || !l || Date.now() - prepT < 150) return;
+    if (!open || !l || (l.site === prepSite && Date.now() - prepT < 150)) return; // l'état du site, lui, ne se perd jamais
     const el = document.querySelector("#dv-ov .dv-prep"); if (!el || el.dataset.prep !== l.url) return;
     const x = items().find((i) => i.id === "g:" + l.url); if (!x) return;
-    prepT = Date.now(); el.innerHTML = prepCorps(x); flotBas();
+    prepT = Date.now(); prepSite = l.site; el.innerHTML = prepCorps(x); flotBas();
   };
   function ring(x) {
     if (x.prep) { const l = prepLive(x), n = l ? (l.state === "done" ? LIVE_STEPS.length : Math.max(0, LIVE_STEPS.findIndex(([k]) => k === l.cur))) : 0; return `<span class="tl-ring" style="background:conic-gradient(var(--accent) ${Math.round((n / LIVE_STEPS.length) * 100)}%,var(--surface-2) 0)"><span aria-hidden="true" style="font-size:1rem">✍️</span></span>`; }
