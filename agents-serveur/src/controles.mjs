@@ -2,6 +2,7 @@
 // personne (chrome.mjs) qui l'envoie. Une seule écriture de ces règles : les deux chemins s'arrêtent aux mêmes endroits.
 
 import { societeExclue, RAISON_EXCLUE } from "./exclusions.mjs";
+import { horsFiche } from "./fiche.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
 import { MODELE } from "./agent.mjs";
 import { dejaPartie, liensDe, RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
@@ -115,6 +116,14 @@ export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, di
       : [{ envoi: { statut: "a_valider" } }, "Rien n'est parti : ton agent Coach+ attend ton OK pour l'envoyer", "dernier OK demandé"];
     const { error: e7 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: [{ date: today(), texte }], p_suivi: { resultat: "annulee", action: "", raison, etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e7) console.error(`[${envoi_id}] finir (retenue) :`, e7.message);
+    await dir.fin(); return null;
+  }
+  // 30/12/2026 : l'annonce lue ne va pas avec la fiche (stage, trop loin, sous le salaire…) : en pause avec la raison. « Reprendre » = oui de la personne
+  const hors = aLaMain ? "" : await horsFiche(reglages.profil, c).catch(() => "");
+  if (hors) {
+    const le = new Date().toISOString(), raison = "Rien n'est parti. " + hors;
+    const { error: e14 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { ...misEnPause(le, "valide").envoi, horsFiche: true, raison } }, p_histo: [{ date: today(), texte: raison }], p_suivi: { resultat: "annulee", action: "", raison: "hors fiche", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
+    if (e14) console.error(`[${envoi_id}] finir (hors fiche) :`, e14.message);
     await dir.fin(); return null;
   }
   // tour 11 : cette adresse (ou, 26/12, la même offre chez la même société) a déjà reçu une candidature : rien ne part

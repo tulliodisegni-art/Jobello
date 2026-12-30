@@ -519,8 +519,22 @@ function pasEtudiant(profil) {
   if (f.objectif) return f.objectif !== "stage" && f.objectif !== "alternance";
   return !(p.periodes || []).length && !(p.postes || []).some((q) => MOTS_STAGE.test(platStage(q)));
 }
+// 30/12/2026 (un stage proposé à Tullio, qui n'a coché que CDI) : le contrat écrit dans le type ou l'intitulé compte partout.
+// Les offres lues sur le site d'un employeur n'ont pas de type : seul l'intitulé le dit. Rien d'écrit : on garde.
+function contratsDe(o) {
+  const x = platStage([o.type, o.contrat, o.titre, o.poste].filter(Boolean).join(" ")), L = [];
+  if (/ (alternances?|alternante?s?|apprentie?s?|apprentissage(?! automatique| profond| par renforcement)|apprenticeship) /.test(x) || o.alternance) L.push("Alternance");
+  if (/ (stages?|stagiaires?|interns?|internships?) /.test(x)) L.push("Stage");
+  if (/ (cdd|fixed term) /.test(x)) L.push("CDD");
+  if (/ (interim|interimaire) /.test(x)) L.push("Intérim");
+  if (/ (cdi|permanent) /.test(x)) L.push("CDI");
+  if (/ freelance /.test(x)) L.push("Freelance");
+  return L;
+}
 /* o : { titre, type, alternance } */
 function stageEnTrop(profil, o) {
+  const voulus = ((profil || {}).fiche || {}).contrats || [], lus = contratsDe(o);
+  if (voulus.length) return !!lus.length && !lus.some((c) => voulus.includes(c));
   return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
 }
 // stages : fin

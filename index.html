@@ -6843,8 +6843,22 @@ function pasEtudiant(profil) {
   if (f.objectif) return f.objectif !== "stage" && f.objectif !== "alternance";
   return !(p.periodes || []).length && !(p.postes || []).some((q) => MOTS_STAGE.test(platStage(q)));
 }
+// 30/12/2026 (un stage proposé à Tullio, qui n'a coché que CDI) : le contrat écrit dans le type ou l'intitulé compte partout.
+// Les offres lues sur le site d'un employeur n'ont pas de type : seul l'intitulé le dit. Rien d'écrit : on garde.
+function contratsDe(o) {
+  const x = platStage([o.type, o.contrat, o.titre, o.poste].filter(Boolean).join(" ")), L = [];
+  if (/ (alternances?|alternante?s?|apprentie?s?|apprentissage(?! automatique| profond| par renforcement)|apprenticeship) /.test(x) || o.alternance) L.push("Alternance");
+  if (/ (stages?|stagiaires?|interns?|internships?) /.test(x)) L.push("Stage");
+  if (/ (cdd|fixed term) /.test(x)) L.push("CDD");
+  if (/ (interim|interimaire) /.test(x)) L.push("Intérim");
+  if (/ (cdi|permanent) /.test(x)) L.push("CDI");
+  if (/ freelance /.test(x)) L.push("Freelance");
+  return L;
+}
 /* o : { titre, type, alternance } */
 function stageEnTrop(profil, o) {
+  const voulus = ((profil || {}).fiche || {}).contrats || [], lus = contratsDe(o);
+  if (voulus.length) return !!lus.length && !lus.some((c) => voulus.includes(c));
   return pasEtudiant(profil) && (!!o.alternance || MOTS_STAGE.test(platStage(o.type)) || MOTS_STAGE.test(platStage(o.titre)));
 }
 // stages : fin
@@ -6883,19 +6897,24 @@ const ageTag = (o) => { const a = offerAge(o); return a === null ? `<span class=
    Le trajet maximum reste la règle pour juger une offre ; la distance écarte d'office ce qui est plus loin.
    Coordonnées des villes : geo.api.gouv.fr (gratuit, sans clé), gardées dans le téléphone. Ville inconnue = offre gardée. */
 const RAYONS = [10, 25, 50, 100, 200, 0]; // 0 = toute la France
-const rayonKm = () => Math.max(0, +(state.profil?.conditions?.rayonKm || 0) || 0);
+// 30/12/2026 : distance jamais choisie : celle du trajet maximum de la fiche (mêmes km que la recherche d'offres). 0 choisi = toute la France
+const RAYON_TRAJET = { "30 min": 15, "45 min": 25, "40 min à 1 h": 30, "1 h": 35, "1 h 15": 45, "1 h 30": 60 };
+const rayonChoisi = () => { const r = state.profil?.conditions?.rayonKm; return r != null && r !== ""; };
+const rayonKm = () => { const c = state.profil?.conditions || {}; return rayonChoisi() ? Math.max(0, +c.rayonKm || 0) : RAYON_TRAJET[c.trajetMax] || 0; };
 const GEO_KEY = "jobello-geo";
 let geoCache = (() => { try { return JSON.parse(localStorage.getItem(GEO_KEY) || "{}") || {}; } catch { return {}; } })();
 const geoQueue = new Set(); let geoBusy = false;
-const PAS_UNE_VILLE = /^(france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest)\b/;
+const PAS_UNE_VILLE = /^(\d+ (locations?|lieux|sites?|villes?)|france|ile[- ]de[- ]france|idf|teletravail|remote|a distance|hybride|plusieurs|divers|europe|region|nord|sud|est|ouest)\b/;
 // région ou département écrit seul : ce n'est pas une ville (« Gironde » serait sinon pris pour Gironde-sur-Dropt)
 const PAS_UNE_COMMUNE = /^(alentours|environs|partout|banlieue|gironde|isere|var|rhone|herault|savoie|haute[- ]savoie|vendee|dordogne|landes|gard|moselle|oise|somme|manche|drome|bretagne|normandie|occitanie|provence|paca|aquitaine|nouvelle[- ]aquitaine|auvergne|auvergne[- ]rhone[- ]alpes|rhone[- ]alpes|hauts[- ]de[- ]france|grand[- ]est|pays de la loire|centre[- ]val de loire|bourgogne|corse|alsace|lorraine|champagne|picardie|cote d'azur)$/;
+const platLieu = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function lieuDe(v) {
   const s = String(v || "").replace(/\s+/g, " ").trim(); if (!s) return null;
   const cp = (s.match(/\b(\d{5})\b/) || [])[1] || "";
   const dep = (s.match(/\((\d{2,3}|2[AB])\)/i) || s.match(/^(\d{2,3}|2[AB])\s*-\s/i) || s.match(/\s-\s*(\d{2,3}|2[AB])$/i) || [])[1] || "";
-  const nom = s.replace(/\(.*?\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/^(\d{2,3}|2[AB])\s*-\s*/i, "").replace(/\s*-\s*(\d{2,3}|2[AB])$/i, "").replace(/\b\d{1,2}\s*(e|er|ème|eme)\b/gi, " ").split(/[,;/|]/)[0].replace(/\s+/g, " ").trim();
-  const n = nom.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const nom = s.replace(/\(.*?\)/g, " ").replace(/\b\d{5}\b/g, " ").replace(/^(\d{2,3}|2[AB])\s*-\s*/i, "").replace(/\s*-\s*(\d{2,3}|2[AB])$/i, "").replace(/\b\d{1,2}\s*(e|er|ème|eme)\b/gi, " ").split(/[,;/|]|\s[-–]\s/).map((x) => x.replace(/\s+area$/i, "").replace(/\s+/g, " ").trim()).filter(Boolean)
+    .find((x, i, L) => !PAS_UNE_VILLE.test(platLieu(x)) || i === L.length - 1) || ""; // « France, ECHIROLLES » : la ville, pas le pays
+  const n = platLieu(nom);
   if (!cp && (!nom || PAS_UNE_VILLE.test(n) || PAS_UNE_COMMUNE.test(n))) return null;
   return { nom, dep, cp, cle: (cp || dep) + "|" + n };
 }
@@ -6936,7 +6955,7 @@ window.jobelloDistTag = distTag;
 function rayonField(pre) {
   const r = rayonKm(), t = state.profil?.conditions?.trajetMax;
   return `<div class="field rayon-field"><span class="lbl">Distance maximum des offres</span><div class="chips" role="group" aria-label="Distance maximum des offres">${RAYONS.map((k) => `<button type="button" data-rayon="${k}" aria-pressed="${r === k}">${k ? k + " km" : "Toute la France"}</button>`).join("")}</div>
-    <small class="muted">${r ? `${departs().length ? `À vol d'oiseau depuis ${esc(departs().map((l) => l?.nom).filter(Boolean).join(" ou ") || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "« Où tu cherches » ne contient aucune ville reconnue : la distance ne filtre pas les offres."}` : "Les offres de toute la France te sont proposées."}${t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
+    <small class="muted">${r ? `${departs().length ? `À vol d'oiseau depuis ${esc(departs().map((l) => l?.nom).filter(Boolean).join(" ou ") || "chez toi")}. Les offres plus loin ne te sont plus proposées.` : "« Où tu cherches » ne contient aucune ville reconnue : la distance ne filtre pas les offres."}` : "Les offres de toute la France te sont proposées."}${t && !rayonChoisi() && r ? ` D'après ton trajet maximum (${esc(t)}).` : t ? ` Les offres au-delà de ton trajet idéal (${esc(t)}) restent proposées, en second choix.` : ""}</small></div>`;
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-rayon]"); if (!b) return;

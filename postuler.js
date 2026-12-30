@@ -443,6 +443,8 @@
   }
   // offres dont le dossier s'écrit (ou attend son tour) et partira chez l'agent : lignes « en préparation » de « Mes agents »
   const finies = new Map(); // dossier enregistré à l'instant, pas encore confié : la ligne ne disparaît pas entre les deux
+  // 30/12/2026 (Tullio, sur iPhone) : dossier en train de s'écrire sur un autre appareil : montré ici aussi
+  const ailleurs = (g) => !!(g.prend && g.prend.qui !== appareil && Date.now() - Date.parse(g.prend.le) < 5 * 60e3);
   window.jobelloEnPreparation = () => {
     if (!ready() || (typeof sansCle === "function" && sansCle())) return [];
     const attente = sansAccord(); // gardées, mais Claude pas accepté : « en attente de ton accord »
@@ -451,7 +453,7 @@
       const c = state.cands.find((x) => x.lien === g.url);
       if (c) return !(c.envoi && c.envoi.statut) && c.statut === "a_envoyer" && Date.now() - (finies.get(g.url) || 0) < 15e3;
       return aFaire(g);
-    }).map((g) => ({ url: g.url, offre: g.offre, encours: !attente && reprend && ecrit === g.url, attente, relire: g.relireLe || "" }));
+    }).map((g) => ({ url: g.url, offre: g.offre, encours: !attente && ((reprend && ecrit === g.url) || ailleurs(g)), attente, relire: g.relireLe || "" }));
   };
   const majDirect = () => { try { window.jobelloDirectMaj && window.jobelloDirectMaj(); } catch {} };
   async function reprendreGardees(manuel) {
@@ -726,7 +728,7 @@
       const recent = (iso) => iso && now - new Date(iso).getTime() < 3 * 864e5;
       if (e.statut === "envoyee" || c.statut !== "a_envoyer") { if (recent(e.fin || c.dateEnvoi)) L.push({ k: "ok", id: c.id, t: c.entreprise, s: c.poste, st: "Envoyée ✓", d: `Envoyée ${e.fin ? "le " + fmt(e.fin.slice(0, 10), { day: "numeric", month: "long" }) + " à " + new Date(e.fin).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : c.dateEnvoi ? "le " + fmt(c.dateEnvoi, { day: "numeric", month: "long" }) : ""}${e.via ? " via " + e.via : ""}`, at: e.fin }); return; }
       if (e.statut === "pause" && window.jobelloExclue?.(c)) return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "Exclue par toi", d: "Rien n'est envoyé à cette entreprise" });
-      if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: e.exclue ? "Tu l'avais exclue : touche pour la reprendre ou la supprimer" : "Envoi annulé : touche pour la reprendre ou la supprimer" });
+      if (e.statut === "pause") return L.push({ k: "pause", id: c.id, t: c.entreprise, s: c.poste, st: "En pause", d: e.horsFiche ? (e.raison || "Ne correspond pas à ta fiche") : e.exclue ? "Tu l'avais exclue : touche pour la reprendre ou la supprimer" : "Envoi annulé : touche pour la reprendre ou la supprimer" });
       if (window.jobelloAttendChrome?.(e)) return L.push({ k: "wait", id: c.id, t: c.entreprise, s: c.poste, st: window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : "Attend ton ordinateur", d: window.jobelloTexteNavigateur() });
       if (e.statut === "bloquee") return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.action === "mail" ? "Mail à valider" : window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e) ? "À répondre" : window.jobelloPasSur(e) ? "Regarde tes mails" : e.parToi ? "À envoyer par toi" : e.action === "main" ? "À finir toi-même" : "À toi de jouer", d: ((e.action === "navigateur" && window.jobelloTexteNavigateur?.()) || e.raison || "L'agent n'a pas pu terminer").replace(/[.\s]+$/, "") + (window.jobelloMainOuverte?.(c.id) ? " · touche pour faire l'étape" : e.page && !window.jobelloPasSur(e) ? " · touche pour ouvrir la page à finir" : "") });
       if (e.statut === "en_cours" && e.attente) return L.push({ k: "ko", id: c.id, t: c.entreprise || "Offre partagée", s: c.poste, st: e.attente.action === "compte" ? "Crée ton compte" : "Connecte-toi", d: cpCand(e) ? `${e.attente.action === "compte" ? "Ton compte à créer" : "Une connexion à faire"} sur ${e.attente.site || "le site"} : touche pour voir quoi faire` : `Sur ton ordi, l'onglet ${e.attente.site || "du site"} est ouvert : ${e.attente.action === "compte" ? "écris ton mot de passe et crée ton compte" : "connecte-toi"}, ton agent continue tout seul` });
@@ -1097,8 +1099,8 @@
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi annulé par toi (en pause)" }];
     }
     if (a === "reprendre") {
-      const { avant: _a, pauseLe: _p, parArret: _r, exclue: _x, ...e } = c.envoi;
-      if (_x) delete e.raison;
+      const { avant: _a, pauseLe: _p, parArret: _r, exclue: _x, horsFiche: _h, ...e } = c.envoi;
+      if (_x || _h) delete e.raison;
       c.historique = [...(c.historique || []), { date: todayISO(), texte: "Envoi repris" }];
       // Coach+ sans consigne : on rend la candidature à coachplus.js, qui la confie de nouveau à l'agent
       if (window.jobelloCoachPlus && window.jobelloCoachPlus() && !e.consigne) c.envoi = null;
@@ -1274,6 +1276,7 @@
   (function hook() {
     if (!(state && state.db)) return setTimeout(hook, 800);
     if (hooked) return; hooked = true;
+    state.db.doc(GK).onSnapshot((snap) => { if (snap.exists && !reprend) { gardDoc = snap.data(); majDirect(); } }, () => {});
     state.db.doc("demandes/envois").onSnapshot((snap) => { cfg = { valider: false, ...(snap.exists ? snap.data() : {}) }; try { drawPanel(); } catch {} }, () => {});
     if (new URLSearchParams(location.search).has("swipe")) setTimeout(() => { if (ready()) openDeck(); }, 1200);
     setTimeout(() => majLien().then(() => reveil()), 2500);
