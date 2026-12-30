@@ -96,7 +96,7 @@ console.log("✓ Plafond IA existant respecté, compte à tâches laissé");
 // « Envoie-le pour moi »
 tables.docs = [];
 const envoyes = [], gm = { envoyer: async (b) => envoyes.push(b), chercher: async () => ({ messages: [] }) };
-const rel = (id, a, extra = {}) => poser("candidatures/" + id, { entreprise: "Acme", statut: "envoyee", historique: [], relanceMail: { statut: "a_envoyer", a, objet: "Ma candidature", texte: "Bonjour, où en est le recrutement ?", ...extra } });
+const rel = (id, a, extra = {}) => poser("candidatures/" + id, { entreprise: "Acme", statut: "envoyee", historique: [], relanceMail: { statut: "a_envoyer", a, objet: "Ma candidature", texte: "Bonjour, où en est le recrutement ?", demandeLe: new Date().toISOString(), ...extra } });
 rel("ok", "julie@acme.fr"); rel("relais", "noreply@indeed.com"); rel("devine", "p.n@autre.fr", { nonSure: true });
 await G.envoyerValides(sb, cp, { owner: O }, gm);
 await G.envoyerValides(sb, cp, { owner: O }, gm);

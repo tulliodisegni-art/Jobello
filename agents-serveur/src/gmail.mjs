@@ -645,6 +645,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         continue;
       }
       if (candidatureFermee(c)) { c.relanceMail = { ...L, statut: "annule" }; await ecrireCand(sb, g.owner, c); continue; }
+      // demande restée sans suite (Gmail pas encore branché) : trop vieille, elle ne part pas en retard
+      if (!L.demandeLe || Date.now() - Date.parse(L.demandeLe) > 3 * 864e5) { await rater("Demande trop ancienne : relis ta relance et redemande-la"); continue; }
       // adresse réelle seulement : jamais un relais de plateforme, ni une adresse devinée
       if (!okMail(L.a) || relais(L.a) || L.nonSure || !String(L.texte || "").trim()) { await rater("Je n'ai pas d'adresse sûre du recruteur : envoie-le toi-même"); continue; }
       let tente = false;

@@ -859,6 +859,13 @@
   // Prépa d'entretien, 5 questions, « Qui sont-ils ? » : le serveur traite demandes/ia (voir agents-serveur/src/ia.mjs)
   // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
   window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
+  // Offre proposée sans texte (page carrière, alerte mail) : le serveur va lire sa page avant le dossier (agents-serveur/src/lire-offre.mjs)
+  window.jobelloLireOffre = async (url, signal) => {
+    try {
+      const r = await fetch(SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify({ url }) });
+      const j = r.ok ? await r.json() : null; return j && j.ok && j.description ? j : null;
+    } catch { return null; }
+  };
   window.jobelloIaServeur = async () => { try { await fetch(SERVEUR + "/ia", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   let gmailEnCours = false; // double appui : un seul onglet Google
   async function gmailOn() {
