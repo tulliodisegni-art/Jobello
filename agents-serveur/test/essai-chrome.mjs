@@ -241,6 +241,32 @@ for (const [url, texte] of [["https://employeur.fr/applythankyou?status=alreadyA
 }
 console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respectée");
 
+{ // Gestmax (essai MBDA du 30/12) : « déjà inscrit ? » à côté d'un dépôt de CV : l'agent passe par le CV ; création de compte : arrêt
+  const mdp = { ref: "e7", tag: "input", type: "password", label: "Mot de passe" }, cv = { ref: "e8", tag: "input", type: "file", label: "CV" };
+  const form = (els) => ({ url: "https://mbda.gestmax.fr/apply/1", cadres: [{ url: "https://mbda.gestmax.fr/apply/1", titres: [], texte: "Inscrivez-vous en téléchargeant votre CV", elements: els }] });
+  for (const [nom, els, passe] of [["dépôt de CV", [mdp, cv], true], ["connexion seule", [mdp], false], ["création de compte", [mdp, { ...mdp, ref: "e9" }, cv], false], ["dépôt désactivé", [mdp, { ...cv, desactive: true }], false]]) {
+    const S = await serveur("https://employeur.fr/offre", passe ? fauxClaude(() => rep(tu("joindre", { ref: "e8", fichier: "cv" }))) : jamais);
+    const { envoiId } = await S.appel("prendre", {});
+    const r = await S.appel("pas", { envoiId, page: form(els), signaux: { champsSensibles: { motDePasse: true } } });
+    if (passe) assert.deepEqual(r.actions?.map((x) => x.nom), ["joindre"], nom);
+    else assert.deepEqual([r.fin?.resultat, S.fiche().envoi.action], ["bloquee", "connexion"], nom);
+    S.fermer();
+  }
+}
+{ // Workday (essai Air Liquide du 30/12) : le cadre du bouton « Postuler avec LinkedIn » est ignoré ; la page LinkedIn, elle, arrête
+  let vu = "";
+  const S = await serveur("https://airliquidehr.wd3.myworkdayjobs.com/x", fauxClaude((t) => { vu = t; return rep(tu("cliquer", { ref: "e1" })); }));
+  const { envoiId } = await S.appel("prendre", {});
+  const p = page("https://airliquidehr.wd3.myworkdayjobs.com/x", "Offre", [{ ref: "e1", tag: "a", texte: "Postuler" }]);
+  p.cadres.push({ url: "https://www.linkedin.com/talentwidgets/x", titres: [], texte: "CADRE-LINKEDIN", elements: [{ ref: "c1-e1", tag: "button", texte: "Postuler avec LinkedIn" }] });
+  const r = await S.appel("pas", { envoiId, page: p, signaux: rien });
+  assert.deepEqual(r.actions?.map((x) => x.nom), ["cliquer"]); assert.doesNotMatch(vu, /CADRE-LINKEDIN|avec LinkedIn/);
+  const r2 = await S.appel("pas", { envoiId, page: page("https://www.linkedin.com/jobs/view/1"), signaux: rien, resultats: ["cliqué"] });
+  assert.equal(r2.fin?.resultat, "bloquee");
+  S.fermer();
+}
+console.log("✓ 3 quater. connexion facultative à côté d'un dépôt de CV");
+
 // ---------- 3 ter. le domaine ----------
 assert.equal(domaine("https://jobs.employeur.co.uk/x"), "employeur.co.uk");
 assert.equal(domaine("https://careers.employeur.fr/x"), "employeur.fr");

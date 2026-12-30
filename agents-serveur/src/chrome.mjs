@@ -44,7 +44,9 @@ export function domaine(u) {
   return /^[0-9.]+$/.test(hote(u)) ? hote(u) : L.slice(-n).join(".");
 }
 const HEBERGEURS = new Set(("myworkdayjobs.com workday.com greenhouse.io lever.co smartrecruiters.com taleo.net successfactors.com successfactors.eu sapsf.com sapsf.eu "
-  + "icims.com teamtailor.com workable.com recruitee.com personio.de personio.com jobvite.com oraclecloud.com softgarden.io welcomekit.co flatchr.io cornerstoneondemand.com csod.com taleez.com").split(" "));
+  + "icims.com teamtailor.com workable.com recruitee.com personio.de personio.com jobvite.com oraclecloud.com softgarden.io welcomekit.co flatchr.io cornerstoneondemand.com csod.com taleez.com "
+  // 30/12/2026 (essai MBDA) : logiciels de recrutement courants en France, refusés à tort comme « un autre site »
+  + "gestmax.fr talent-soft.com digitalrecruiters.com beetween.com jobaffinity.fr softy.pro nicoka.com profils.org avature.net ashbyhq.com bamboohr.com").split(" "));
 
 /** Le serveur a été refusé et rien n'a pu partir : la candidature peut attendre le Chrome de la personne. Sinon null. */
 export function attenteNavigateur(res, lien) {
@@ -184,18 +186,24 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
 
     const page = nettoyerPage(corps.page), signaux = corps.signaux || {};
     if (/^https?:/i.test(page.url)) { s.page = page.url; s.dir.adresse(page.url); }
-    const annonce = [page.url, ...page.cadres.map((c) => c.url)].find((u, i) => (i ? siteSansRobot(u) : siteDAnnonces(u)));
+    // 30/12/2026 (essai Air Liquide) : seule la page compte. Le cadre du bouton « Postuler avec LinkedIn », posé sur les pages
+    // Workday, arrêtait l'agent à tort : ce cadre est retiré plus bas, jamais lu ni touché.
+    const annonce = siteDAnnonces(page.url) ? page.url : "";
     if (annonce) return finir(s, "bloquee", "toi", pasSurAnnonces(s.c, nomSiteDAnnonces(annonce), "La candidature renvoie vers " + nomSiteDAnnonces(annonce) + "."), { page: s.lien });
     if (!urlSure(page.url)) return finir(s, "bloquee", "site", "La page n'est pas une adresse sûre.", { page: s.lien });
     if (SITES_PERSONNELS.test(hote(page.url))) return finir(s, "bloquee", "site", "La page mène à un de tes comptes personnels : l'agent n'y touche pas.", { page: s.lien });
     const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
     if (!autorise(page.url)) return finir(s, "bloquee", "toi", "La candidature mène à un autre site (" + hote(page.url) + ") : l'agent n'y va pas, à toi de finir.", { page: s.lien });
     // un cadre venu d'un autre domaine n'est ni lu par Claude ni rempli
-    page.cadres = page.cadres.filter((c, i) => !i || autorise(c.url));
+    page.cadres = page.cadres.filter((c, i) => !i || (autorise(c.url) && !siteSansRobot(c.url)));
     if (signaux.captcha) return finir(s, "bloquee", "captcha", "Le site demande de prouver que tu n'es pas un robot : à toi de finir.");
     const champs = signaux.champsSensibles || {};
     if (champs.carte) return finir(s, "bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
-    if (champs.motDePasse || page.cadres.some((c) => c.elements.some((e) => e.type === "password"))) return finir(s, "bloquee", "connexion", "Le site demande de se connecter ou de créer un compte : à toi de finir.");
+    // « Déjà inscrit ? » à côté d'un dépôt de CV (Gestmax) : un seul mot de passe et un champ fichier, l'agent passe par le CV.
+    // Il ne remplit jamais le mot de passe (page.js le refuse). Deux mots de passe = création de compte : à la personne.
+    const E = page.cadres.flatMap((c) => c.elements), mdp = E.filter((e) => e.type === "password").length;
+    const parLeCv = mdp === 1 && E.some((e) => e.type === "file" && !e.desactive);
+    if ((champs.motDePasse || mdp) && !parLeCv) return finir(s, "bloquee", "connexion", "Le site demande de se connecter ou de créer un compte : à toi de finir.");
     if (champs.code) return finir(s, "bloquee", "connexion", "Le site demande un code reçu par e-mail ou SMS : à toi de finir.");
     if (Date.now() - s.debut > MAX_MINUTES * 60e3) return finir(s, "bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
 
