@@ -4,6 +4,8 @@
 
 import { chromium, request } from "playwright";
 import dns from "node:dns/promises";
+import net from "node:net";
+import { ouvrirProxy, PAGE_SANS_ROBOT } from "./garde-proxy.mjs";
 import fs from "node:fs";
 
 // Leurs conditions d'utilisation interdisent les robots : l'agent n'y ouvre rien et n'y remplit JAMAIS un formulaire, même
@@ -17,24 +19,33 @@ const SITES_COMPTE = [/(^|\.)francetravail\.fr$/i, /(^|\.)pole-emploi\.fr$/i];
 const CAPTCHA = /recaptcha\/(api2|enterprise)\/bframe|hcaptcha\.com\/.*(challenge|hcaptcha\.html#frame=challenge)|challenges\.cloudflare\.com|arkoselabs|funcaptcha|geo\.captcha-delivery\.com/i;
 
 export const siteACompte = (url) => { try { const h = new URL(url).hostname; return SITES_COMPTE.some((r) => r.test(h)); } catch { return false; } };
+// Adresses IP qui ne sont pas l'Internet public. IPv4 : réseaux privés, boucle locale, CGNAT, lien local, réservés, multicast.
+// IPv6 : seul 2000::/3 est public ; on en retire les formes qui cachent une adresse IPv4 (6to4, Teredo) et les réservés.
+// Tout le reste est donc refusé : ::, ::1, ::ffff:x (IPv4 mappée), 64:ff9b::, fc00::/7 (fdaa:: de Fly), fe80::, ff00::…
+const liste = (type, reseaux) => { const l = new net.BlockList(); for (const [a, n] of reseaux) l.addSubnet(a, n, type); return l; };
+const PRIVEES4 = liste("ipv4", [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3]]);
+const PUBLIQUES6 = liste("ipv6", [["2000::", 3]]);
+const RESERVEES6 = liste("ipv6", [["2001::", 32], ["2001:2::", 48], ["2001:10::", 28], ["2001:db8::", 32], ["2002::", 16], ["3fff::", 20]]);
+export function ipInterne(ip) {
+  const famille = net.isIP(ip);
+  if (famille === 4) return PRIVEES4.check(ip, "ipv4");
+  if (famille !== 6 || ip.includes("%")) return true;
+  return !PUBLIQUES6.check(ip, "ipv6") || RESERVEES6.check(ip, "ipv6");
+}
 export function adresseInterne(url) {
   try {
     const u = new URL(url);
     if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:") return false;
     if (u.protocol !== "http:" && u.protocol !== "https:") return true;
-    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".internal") || h.endsWith(".local") || h.endsWith(".flycast")) return true;
-    if (h.includes(":")) return h === "::1" || h === "::" || /^(fc|fd|fe80)/i.test(h) || h.startsWith("::ffff:"); // IPv6 local ou privée
-    const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-    if (!ip) return /^\d+$/.test(h) || /^0x/i.test(h); // adresses écrites en un seul nombre
-    const [a, b] = [+ip[1], +ip[2]];
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); // « localhost. » = localhost
+    if (!h || h === "localhost" || /\.(localhost|internal|local|flycast|home\.arpa)$/.test(h)) return true;
+    if (net.isIP(h)) return ipInterne(h); // l'analyseur d'adresse a déjà remis 0x7f.1, 2130706433… en 127.0.0.1
+    return /^\d+$/.test(h) || /^0x/i.test(h); // adresses écrites en un seul nombre
   } catch { return true; }
 }
 // Garde renforcée (jugement du 23/12/2026) : un nom d'apparence publique peut pointer vers une adresse interne
 // (DNS vers 127.0.0.1 ou fdaa:: du réseau privé de Fly). On résout le nom et on vérifie chaque adresse IP obtenue.
 const cacheDns = new Map();
-const ipInterne = (ip) => adresseInterne("http://" + (String(ip).includes(":") ? "[" + ip + "]" : ip) + "/");
 export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: true, verbatim: true })) {
   if (adresseInterne(url)) return true;
   let u; try { u = new URL(url); } catch { return true; }
@@ -46,7 +57,7 @@ export async function hoteInterne(url, resoudre = (h) => dns.lookup(h, { all: tr
   let v;
   // nom introuvable ou sans adresse : refusé (2e passe du 23/12/2026), le navigateur pourrait le résoudre autrement
   let panne = false;
-  try { const r = await resoudre(h); v = !r.length || r.some((x) => ipInterne(x.address)); } catch { v = true; panne = true; }
+  try { const r = await resoudre(h); v = !r.length || r.some((x) => ipInterne(String(x.address))); } catch { v = true; panne = true; }
   if (!panne) cacheDns.set(h, { v, t: Date.now() }); // une panne DNS passagère n'est pas gardée en mémoire
   return v;
 }
@@ -173,7 +184,7 @@ export const creerGarde = (interne, optionsIsole) => async function garde(route)
   if (req.resourceType() === "media" || req.resourceType() === "eventsource") return route.abort("blockedbyclient");
   const navigation = req.isNavigationRequest();
   // site qui interdit les robots : aucune page ne lui est demandée ; l'agent voit cette adresse et s'arrête
-  if (navigation && siteSansRobot(url)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: "<!doctype html><meta charset=utf-8><p>Ce site interdit les robots : Jobolino ne l'ouvre pas.</p>" });
+  if (navigation && siteSansRobot(url)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PAGE_SANS_ROBOT });
   const script = req.resourceType() === "fetch" || req.resourceType() === "xhr";
   const origine = req.headers().origin || origineDe(url); // origine de la page qui demande (sans en-tête : même origine)
   let ici = url, methode = req.method(), corps, rep, ailleurs = false;
@@ -281,30 +292,97 @@ export const nomSiteDAnnonces = (url) => { const h = hoteDe(url); return siteACo
 /** Chromium seul (sans page), pour fabriquer les PDF avec le code de l'appli (pdf.mjs). */
 export const lancerChromium = () => chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 
-export async function ouvrirNavigateur(etatSession) {
-  const browser = await chromium.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+// Avec le mandataire (garde-proxy.mjs), context.route ne fait plus que trier : Chromium fait lui-même ses requêtes.
+// Attention : dès qu'une route existe, Playwright répond seul « oui » aux requêtes préalables CORS (OPTIONS) : la demande
+// est donc faite ici au vrai serveur, comme dans l'ancienne garde (prealableAccepte), à travers le mandataire.
+// LIMITE connue : la requête préalable d'une REDIRECTION (que la route ne voit pas) reçoit toujours ce « oui » automatique.
+export const creerFiltre = (interne, optionsIsole) => async function filtre(route) {
+  const req = route.request(), url = req.url();
+  if (!/^(https?|data|blob|about):/i.test(url)) return route.abort("blockedbyclient");
+  if (!/^https?:/i.test(url)) return route.continue();
+  if (req.resourceType() === "media" || req.resourceType() === "eventsource") return route.abort("blockedbyclient");
+  if (req.isNavigationRequest() && siteSansRobot(url)) return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: PAGE_SANS_ROBOT });
+  if (await interne(url)) return route.abort("blockedbyclient");
+  if (req.resourceType() === "fetch" || req.resourceType() === "xhr") {
+    const origine = req.headers().origin;
+    try {
+      if (origine && origine !== origineDe(url) && !(await prealableAccepte(route, req.headers(), origine, optionsIsole))) return route.abort("accessdenied");
+    } catch { return route.abort("failed"); }
+  }
+  return route.continue();
+};
+
+// Redirection suivie par Chromium vers un site sans robots : le mandataire la refuse (context.route ne la voit pas). On ouvre
+// alors cette adresse, pour que la route rende la page « interdit les robots » : l'agent voit la vraie adresse et s'arrête.
+const renvois = new WeakMap(); // page → cette ouverture, en cours ou finie
+/** Après un page.goto raté : true si c'était un renvoi vers un site sans robots, maintenant affiché. */
+export async function renvoiSansRobot(page) {
+  const r = renvois.get(page);
+  renvois.delete(page);
+  return r ? r : false;
+}
+async function montrer(page, url) {
+  for (let n = 0; n < 4; n++) {
+    await page.waitForTimeout(100 + n * 200); // la page d'erreur du navigateur s'installe d'abord
+    try { await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 }); return true; } catch {}
+  }
+  return false;
+}
+function suivreRenvois(context) {
+  context.on("requestfailed", (r) => {
+    try {
+      if (!r.isNavigationRequest() || !r.redirectedFrom() || !siteSansRobot(r.url()) || r.frame().parentFrame()) return;
+      const page = r.frame().page();
+      renvois.set(page, montrer(page, r.url()).catch(() => false));
+    } catch {}
+  });
+}
+
+// essai : réservé à test/essai-garde-proxy.mjs (résolveur et vérification d'adresse factices, certificat autosigné)
+export async function ouvrirNavigateur(etatSession, essai = {}) {
+  // (Seul l'essai local, qui imite un site sur 127.0.0.1, coupe toute garde : variable AGENTS_ESSAI_LOCAL=1.)
+  const libre = process.env.AGENTS_ESSAI_LOCAL === "1";
+  // TEMPORAIRE (30/12/2026) : AGENTS_GARDE=ancienne garde l'ancienne garde (requêtes refaites par Node), le temps de
+  // comparer les deux depuis le serveur. À retirer ensuite, avec creerGarde et test/essai-garde-cors.mjs.
+  const ancienne = !libre && process.env.AGENTS_GARDE === "ancienne";
+  const proxy = libre || ancienne ? null : await ouvrirProxy({ resoudre: essai.resoudre, interne: essai.interne });
+  const server = proxy && "http://127.0.0.1:" + proxy.port;
+  let browser;
+  try {
+    browser = await chromium.launch({
+      args: ["--no-sandbox", "--disable-dev-shm-usage", ...(proxy ? [
+        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", // Chromium ne résout rien lui-même
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", // WebRTC : rien en UDP hors du mandataire
+        "--disable-quic",
+      ] : [])],
+      // « <-loopback> » : localhost et 127.0.0.1 passent AUSSI par le mandataire (par défaut Chromium les joint en direct)
+      ...(proxy ? { proxy: { server, bypass: "<-loopback>" } } : {}),
+    });
+  } catch (e) { await proxy?.fermer(); throw e; }
+  if (proxy) browser.on("disconnected", () => proxy.fermer());
   const context = await browser.newContext({
     locale: "fr-FR", timezoneId: "Europe/Paris", viewport: { width: 1280, height: 900 },
     ...(etatSession ? { storageState: etatSession } : {}),
     acceptDownloads: false, permissions: [],
     serviceWorkers: "block", // un service worker passerait à côté de context.route
+    ...essai.contexte,
   });
   context.setDefaultTimeout(15000);
   // Garde (contrôle de sécurité du 21/12/2026) : le lien de l'offre vient des données de la personne. Le navigateur ne va jamais
   // vers le réseau interne de l'hébergeur (localhost, adresses privées, *.internal) ni vers autre chose que http(s).
-  // (Seul l'essai local, qui imite un site sur 127.0.0.1, coupe cette garde : variable AGENTS_ESSAI_LOCAL=1.)
-  if (process.env.AGENTS_ESSAI_LOCAL !== "1") {
-    await context.route("**/*", garderReseau);
+  if (!libre) {
+    await context.route("**/*", ancienne ? garderReseau : creerFiltre(essai.interne || adresseInterne, { proxy: { server }, ...essai.contexte }));
+    if (proxy) suivreRenvois(context);
     // WebSocket : ne passe pas par context.route ; même vérification de l'adresse (ws → http pour la vérifier)
     await context.routeWebSocket(/.*/, async (ws) => {
       const http = ws.url().replace(/^ws(s?):/i, "http$1:");
-      if (!/^https?:/i.test(http) || (await hoteInterne(http))) return ws.close({ code: 1008, reason: "bloqué" });
+      if (!/^https?:/i.test(http) || (await (essai.interne || hoteInterne)(http))) return ws.close({ code: 1008, reason: "bloqué" });
       ws.connectToServer();
     });
   }
   // Jamais de paiement, jamais de pop-up de permission
   const page = await context.newPage();
-  return { browser, context, page };
+  return { browser, context, page, proxy };
 }
 
 // Script injecté dans chaque cadre : numérote les éléments utiles et renvoie une description compacte.
@@ -392,7 +470,8 @@ export function suivreStatuts(context) {
   context.on("response", (r) => {
     try {
       const f = r.frame(), page = f.page();
-      if (r.request().isNavigationRequest() && !f.parentFrame()) { statuts.set(page, r.status()); donneesRefusees.delete(page); echecs.delete(page); }
+      // x-jobolino-garde : un refus de notre mandataire n'est pas un refus du site
+      if (r.request().isNavigationRequest() && !f.parentFrame()) { statuts.set(page, r.headers()["x-jobolino-garde"] ? 0 : r.status()); donneesRefusees.delete(page); echecs.delete(page); }
       else if (!f.parentFrame() && ["fetch", "xhr"].includes(r.request().resourceType()) && [403, 429, 451].includes(r.status()) && new URL(r.url()).host === new URL(page.url()).host) donneesRefusees.add(page);
       if (r.status() >= 400) noterEchec(r.request(), r.status());
     } catch {}

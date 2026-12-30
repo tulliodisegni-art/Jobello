@@ -3,7 +3,7 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, nomSiteDAnnonces, renvoiSansRobot } from "./navigateur.mjs";
 import { pageVide } from "./capture.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, noterReponse, RAISON_SANS_PREUVE } from "./preuve.mjs";
@@ -325,7 +325,7 @@ async function mener(t, nav, direct, client, suivi) {
   const cliche = async () => { try { await t.capture?.(page); } catch {} };   // « En direct » : ce que voit l'agent
   await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
-  try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
+  try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { if (!(await renvoiSansRobot(page))) return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
   voir();
 
