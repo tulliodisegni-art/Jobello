@@ -40,7 +40,7 @@
     if (ouvert) return; ouvert = true;
     await lire(true);
     // sans compte connecté, un paiement ne pourrait être rattaché à personne : pas de bouton d'achat
-    const su = supa(), A = su && su.user ? window.jobelloAchats : null, prix = etat && etat.prix ? String(etat.prix).replace(".", ",") : "14,90";
+    const su = supa(), A = su && su.user ? window.jobelloAchats : null, prix = etat && etat.prix ? Number(etat.prix).toFixed(2).replace(".", ",") : "14,90";
     const abonne = etat && etat.abonne;
     const f = feuille(`<h2 style="font-size:1.375rem">Coach</h2>
       ${pourquoi ? `<p class="muted" style="margin:0">${E(pourquoi)}</p>` : ""}
