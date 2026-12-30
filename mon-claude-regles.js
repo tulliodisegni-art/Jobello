@@ -44,9 +44,11 @@ export function etat(c, toutes, profil) {
   if (!e.consigne || !(e.fichiers || []).some((f) => f.type === "cv") || !lienPermis(lienDe(c)) || doublon(c, toutes) || exclue(profil, c)) return "";
   return e.claudeLe && !(e.relanceLe > e.claudeLe) ? "retour" : "prete";
 }
+/* agent = "claude" pendant la prise : le serveur remet en file une fiche « en_cours » marquée « coachplus » après 45 minutes
+   (coachplus.prendre). La marque revient à la fin. */
 export function prise(c, le) {
   const { attente: _a, clic: _c, etat: _e, ...e } = c.envoi;
-  return { envoi: { ...e, statut: "en_cours", par: "claude", debut: le, claudeLe: le, via: "Ton Claude (dans Chrome)", raison: "" } };
+  return { envoi: { ...e, statut: "en_cours", agent: "claude", par: "claude", debut: le, claudeLe: le, via: "Ton Claude (dans Chrome)", raison: "" } };
 }
 /** Juste avant le bouton final. Renvoie la fiche à écrire, ou la raison d'arrêter. */
 export function avantEnvoi(c, debut, profil, le) {
@@ -56,17 +58,19 @@ export function avantEnvoi(c, debut, profil, le) {
   // à partir d'ici, un arrêt net laisse « à vérifier » : aucun agent ne la refait
   return { patch: { envoi: { ...e, etat: "pas_sur", clicLe: le } } };
 }
+/** « Envoyée » : seulement une candidature que Claude tient, ou qui est peut-être déjà partie. */
+export const peutNoter = (c, enMain) => !!c.envoi && c.envoi.statut !== "envoyee" && ((c.envoi.statut === "en_cours" && c.envoi.par === "claude") || pasSur(c.envoi) || enMain);
 const plus7 = (d) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + 7); return x.toISOString().slice(0, 10); };
 export function envoyee(c, jour, le) {
-  if (c.statut !== "a_envoyer") return { envoi: { ...c.envoi, statut: "envoyee", etat: "parti", fin: le, via: "Ton Claude (dans Chrome)", par: "" } };
-  return { statut: "envoyee", dateEnvoi: jour, prochaineRelance: plus7(jour), envoi: { ...c.envoi, statut: "envoyee", etat: "parti", action: "", raison: "", fin: le, via: "Ton Claude (dans Chrome)", par: "" },
+  if (c.statut !== "a_envoyer") return { envoi: { ...c.envoi, statut: "envoyee", agent: "coachplus", etat: "parti", fin: le, via: "Ton Claude (dans Chrome)", par: "" } };
+  return { statut: "envoyee", dateEnvoi: jour, prochaineRelance: plus7(jour), envoi: { ...c.envoi, statut: "envoyee", agent: "coachplus", etat: "parti", action: "", raison: "", fin: le, via: "Ton Claude (dans Chrome)", par: "" },
     historique: [...(c.historique || []), { date: jour, texte: "Candidature envoyée par ton Claude dans Chrome" }] };
 }
 export const RAISONS = { compte: ["compte", "Compte à créer", "Le site demande de créer un compte."], connexion: ["connexion", "Connexion ou code", "Le site demande de te connecter."], question: ["main", "Question sans réponse", "Une question attend ta réponse."], fichier: ["main", "CV impossible à joindre", "Le site n'a pas accepté les PDF."], fermee: ["main", "Offre fermée ou introuvable", "L'offre n'est plus en ligne."], autre: ["main", "Autre", "Ton Claude n'a pas pu finir."] };
 export function bloquee(c, cle, jour, le) {
   const [action, , raison] = RAISONS[cle] || RAISONS.autre, e = c.envoi;
   const risque = e.etat === "pas_sur";
-  return { envoi: { ...e, statut: "bloquee", par: "", fin: le, claudeLe: le, action: risque ? "main" : action, etat: risque ? "pas_sur" : "pas_parti",
+  return { envoi: { ...e, statut: "bloquee", agent: "coachplus", par: "", fin: le, claudeLe: le, action: risque ? "main" : action, etat: risque ? "pas_sur" : "pas_parti",
       raison: risque ? "À vérifier par toi : ton Claude a pu cliquer sur « Envoyer », ta candidature est peut-être déjà partie." : raison },
     historique: [...(c.historique || []), { date: jour, texte: "Ton Claude s'est arrêté : " + (risque ? "à vérifier dans tes mails" : raison) }] };
 }

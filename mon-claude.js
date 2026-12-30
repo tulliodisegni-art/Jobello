@@ -2,7 +2,7 @@
    Jobolino ne se connecte pas au compte Claude (Anthropic l'interdit aux applis tierces) : c'est Claude qui ouvre cette page,
    prend une candidature prête, remplit le site de l'employeur, puis note le résultat ici.
    Base de l'appli des stores (Jobolino), connexion par code reçu par e-mail, comme l'extension. Règles : mon-claude-regles.js. */
-import { MAX_PAR_PASSAGE, RAISONS, arret, avantEnvoi, bloquee, envoyee, etat, lienDe, prise } from "./mon-claude-regles.js";
+import { MAX_PAR_PASSAGE, RAISONS, arret, avantEnvoi, bloquee, envoyee, etat, lienDe, peutNoter, prise } from "./mon-claude-regles.js";
 
 const BASE = "https://plfxbkyxgjeovxlahasg.supabase.co", CLE = "sb_publishable_SqXqsjyHPQ9D8bb7k_JdfQ_VYYqN8Hv"; // clé publique
 const SK = "jb-mon-claude", $ = (id) => document.getElementById(id);
@@ -136,7 +136,7 @@ async function agir(b) {
     enMain.feu = c ? { ok: true, t: "OK : tu peux cliquer sur le bouton final du site, une seule fois." } : { ok: false, t: "STOP : n'envoie rien. " + (stop || "Cette candidature n'existe plus.") };
     if (!c) { dire(enMain.feu.t, true); enMain = null; await dessiner(); return dire("STOP : n'envoie rien. " + stop, true); }
   }
-  if (a === "envoyee") { await changer(id, (x) => (x.envoi && x.envoi.statut !== "envoyee" ? envoyee(x, jour(), le) : null)); enMain = null; }
+  if (a === "envoyee") { await changer(id, (x) => (peutNoter(x, !!enMain && enMain.id === id) ? envoyee(x, jour(), le) : null)); enMain = null; }
   if (a === "bloque") { await changer(id, (x) => (x.envoi && x.envoi.statut === "en_cours" && x.envoi.par === "claude" ? bloquee(x, b.dataset.r, jour(), le) : null)); enMain = null; }
   if (a === "relancer") await changer(id, (x) => (x.envoi && x.envoi.statut === "bloquee" ? { envoi: { ...x.envoi, relanceLe: le } } : null));
   await dessiner();

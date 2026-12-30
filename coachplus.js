@@ -75,7 +75,10 @@
   /* « Mon Claude postule » (30/12/2026, Tullio) : le Claude payant de la personne fait ses candidatures dans SON Chrome, depuis la
      page mon-claude.html (il ne se connecte pas à Jobolino, et Jobolino pas à lui : Anthropic l'interdit aux applis tierces).
      action = "claude" : ni le serveur (« valide »), ni l'extension et le téléphone (« navigateur ») ne la prennent. */
-  window.jobelloVersClaude = (e) => (claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e);
+  window.jobelloVersClaude = (e0) => {
+    const e = e0 && e0.agent === "claude" ? { ...e0, agent: "coachplus" } : e0; // laissée en route par ton Claude : la marque de l'agent revient
+    return claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e;
+  };
   window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && (e.action === "claude" || (e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone)));
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)

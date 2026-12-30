@@ -2,7 +2,7 @@
 // ou envoyée alors que la personne a dit stop. Données inventées.
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { SANS_ROBOT, arret, avantEnvoi, bloquee, doublon, envoyee, etat, exclue, pasSur, prise } from "../../mon-claude-regles.js";
+import { SANS_ROBOT, arret, avantEnvoi, bloquee, doublon, envoyee, etat, exclue, pasSur, peutNoter, prise } from "../../mon-claude-regles.js";
 import { SANS_ROBOT as EXT } from "../../extension-chrome/page.js";
 
 const J = "2026-12-30", T1 = "2026-12-30T10:00:00.000Z", T2 = "2026-12-30T10:05:00.000Z", T3 = "2026-12-30T11:00:00.000Z";
@@ -18,7 +18,8 @@ console.log("✓ Seules les candidatures prêtes et permises sont proposées");
 
 // prise : invisible pour le serveur (« valide ») et l'extension (« bloquee » + « navigateur »)
 const p = { ...c("a"), ...prise(c("a"), T1) };
-assert.equal(p.envoi.statut, "en_cours"); assert.equal(p.envoi.par, "claude"); assert.equal(etat(p, [p]), "encours");
+assert.equal(p.envoi.statut, "en_cours"); assert.equal(p.envoi.par, "claude"); assert.notEqual(p.envoi.agent, "coachplus", "le serveur la remettrait en file après 45 minutes");
+assert.ok(peutNoter(p, false)); assert.equal(peutNoter(c("a", { statut: "pause" }), false), false); assert.equal(etat(p, [p]), "encours");
 // même offre par le lien, ou même entreprise et même poste
 for (const x of [c("b", { statut: "en_cours" }, { lien: c("a").lien }), c("b", { statut: "valide" }, { lien: c("a").lien }), c("b", {}, { statut: "refus", dateEnvoi: J, entreprise: "ACME A", lien: "https://autre.fr/2" })]) { assert.ok(doublon(c("a"), [c("a"), x])); assert.equal(etat(c("a"), [c("a"), x]), ""); }
 assert.equal(doublon(c("a"), [c("a"), c("b", { statut: "envoyee" }, { statut: "envoyee", dateEnvoi: J })]), null);
@@ -36,7 +37,7 @@ assert.ok(pasSur(b2.envoi)); assert.equal(etat(b2, [b2]), ""); assert.match(b2.e
 console.log("✓ Pause, arrêt ou doute : rien ne part, rien n'est refait");
 
 const ok = { ...v, ...envoyee(v, J, T3) };
-assert.equal(ok.statut, "envoyee"); assert.equal(ok.prochaineRelance, "2027-01-06"); assert.equal(pasSur(ok.envoi), false);
+assert.equal(ok.statut, "envoyee"); assert.equal(ok.envoi.agent, "coachplus"); assert.equal(b2.envoi.agent, "coachplus"); assert.equal(ok.prochaineRelance, "2027-01-06"); assert.equal(pasSur(ok.envoi), false);
 const b1 = { ...p, ...bloquee(p, "connexion", J, T3) };
 assert.equal(etat(b1, [b1]), "retour"); assert.equal(etat({ ...b1, envoi: { ...b1.envoi, relanceLe: "2026-12-30T12:00:00.000Z" } }, [b1]), "prete");
 assert.ok(exclue({ fiche: { jamaisContacter: "Acme, Autre" } }, c("a"))); assert.ok(exclue({ fiche: { eviter: "pas Acme A" } }, c("a"))); assert.equal(exclue({ fiche: { jamaisContacter: "aucune", eviter: "nuit" } }, c("a")), false);
