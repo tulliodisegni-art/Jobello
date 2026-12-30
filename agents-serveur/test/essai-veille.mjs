@@ -196,6 +196,21 @@ function fausseBase(docs, journal = []) {
   const epuise = await veillePour(fausseBase(docs()), owner, { ...outils, lire: async () => { throw new Error("lecture inutile"); } }, { maintenant: MAINTENANT, notesRestantes: 0 });
   assert.ok(epuise.ignore && !epuise.echecs, "plus de note possible : rien n'est lu");
 
+  // 30/12/2026 : la file notée sur les mots du titre est revue par Claude ; refusée = retirée pour de bon, ajoutée à la main = intacte
+  const file = () => docs().concat({ owner, path: "alertes/jour", col: "alertes", data: { vus: ["v"], offres: [
+    { url: "https://f.fr/ok", titre: "Ingénieur mécanique bureau", entreprise: "F1", auto: true, aVerifier: true, score: 58, pourquoi: "Proche de ta recherche « x »." },
+    { url: "https://f.fr/non", titre: "Ingénieur qualité logiciel", entreprise: "F2", auto: true, score: 58, pourquoi: "Proche de ta recherche « x »." },
+    { url: "https://f.fr/main", titre: "Pâtissier", entreprise: "F3", score: 58, pourquoi: "Proche de ta recherche « x »." }] } });
+  const juge = { messages: { create: async (q) => { const non = JSON.stringify(q).includes("Offre : Ingénieur qualité logiciel"); return { content: [{ type: "tool_use", input: { score: non ? 20 : 82, metier_compatible: !non, prestataire: false, raison: "Ton CV colle." } }], usage: { input_tokens: 5000, output_tokens: 300 } }; } } };
+  let f = fausseBase(file()); await veillePour(f, owner, { ...outils, client: juge }, { maintenant: MAINTENANT });
+  let doc = f.tables.docs.find((d) => d.path === "alertes/jour").data; const par = (u) => doc.offres.find((x) => x.url === u);
+  assert.ok(par("https://f.fr/ok").noteIA && par("https://f.fr/ok").score === 82 && par("https://f.fr/ok").pourquoi === "Ton CV colle.", "revue par Claude");
+  assert.ok(!par("https://f.fr/non") && doc.vus.includes("https://f.fr/non") && doc.vus.includes("v"), "refusée : retirée, ne revient pas");
+  assert.equal(par("https://f.fr/main").score, 58, "ajoutée à la main : intacte");
+  const fs2 = file(); delete fs2[0].data.accordIA; f = fausseBase(fs2); await veillePour(f, owner, outils, { maintenant: MAINTENANT });
+  doc = f.tables.docs.find((d) => d.path === "alertes/jour").data;
+  assert.ok(par("https://f.fr/ok") && !par("https://f.fr/non") && par("https://f.fr/main"), "sans accord : nouveau tri par mots");
+
   // budget global du jour : la dépense d'un autre compte compte, et il s'arrête aussi en cours de passage
   const jour = MAINTENANT.toISOString().slice(0, 10), autre = { owner: "u2", jour, le: MAINTENANT.toISOString(), notees: 40, cout_usd: 3, data: {} };
   const tous = (base) => veilleTous(base, { client, lire: lecteur(), maintenant: () => MAINTENANT, distance: async () => null });
