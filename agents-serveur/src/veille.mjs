@@ -39,7 +39,7 @@ const MOTS_VIDES_POSTE = new Set(["charge", "chargee", "responsable", "assistant
 const GENERIQUES = new Set(["ingenieur", "ingenieure", "ingenieurs", "engineer", "technicien", "technicienne", "etude", "etudes", "chef", "projet", "projets", "developpement", "manager", "cadre", "cdi", "cdd", "be", "rd", "r", "d", "expert", "experte", "specialiste", "consultant", "consultante", "lead", "principal"]);
 const motsPoste = (q) => mots(q).filter((w) => w.length >= 3 && !MOTS_VIDES_POSTE.has(w));
 // même mot au pluriel ou au féminin près, ou préfixe commun de 7 lettres (« quali » ne fait plus passer « qualité » pour « qualification »)
-const racine = (w) => w.replace(/(es|s|x|e)$/, "");
+const racine = (w) => w.replace(/([^e])aux$/, "$1al").replace(/(es|s|x|e)$/, "").replace(/(ric|eus)$/, "eur").replace(/([oe])nn$/, "$1n"); // médicaux / médical, vendeuse / vendeur, rédactrice / rédacteur
 const memeMot = (a, b) => a === b || racine(a) === racine(b) || (a.length >= 7 && b.length >= 7 && a.slice(0, 7) === b.slice(0, 7));
 /** Mots du poste visé retrouvés dans le titre : tous, et ceux qui disent vraiment le métier. */
 export function motsCommuns(titre, q) {
@@ -192,7 +192,7 @@ const cleSocTitre = (o) => normSoc(o.entreprise) + "|" + norm(o.titre).trim();
 
 export function noterMots(o, fiche, recherche) {
   const desc = norm(o.titre + " " + o.description);
-  const { specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = hSpec, mt = specifiques.length ? specifiques : [recherche];
+  const { m, h, specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = specifiques.length ? hSpec : h, mt = specifiques.length ? specifiques : m; // « Chef de projet » : que des mots génériques, on les compte
   const savoirs = [...(fiche.logiciels || []), ...(fiche.competences || [])].filter((x) => contient(desc, x));
   let score = 35 + Math.round((hits.length / Math.max(1, mt.length)) * 35) + Math.min(20, savoirs.length * 5);
   if (o.mode === "prestataire" && fiche.typeEntreprise !== "egal") score -= 10;
@@ -340,6 +340,23 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const cvBloc = ia ? { type: "text", text: `CV de la personne :\n"""\n${cv.texte}\n"""\n\nFiche :\n${texteProfil(profil)}`, cache_control: { type: "ephemeral" } } : null;
   const sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const nouvelles = []; let notees = 0, essais = 0;
+  // 27/12/2026 : les offres déjà dans la file, notées seulement sur les mots du titre, sont revues d'abord (Claude si accord, sinon le nouveau tri par mots)
+  const revues = new Map(); // url -> ce qui change dans l'offre, ou null pour la retirer
+  for (const o of (alertes.offres || []).filter(parMots).slice(0, REVOIR_PAR_PASSAGE)) {
+    if (!ia) { if (!correspond(o.titre, postes)) revues.set(o.url, null); continue; }
+    if (!(budget.depense < budget.max && notees < notesRestantes)) break;
+    const c = o.description ? o : await completer(lire, o);
+    let r;
+    try { r = await noterOffre(client, cvBloc, { ...o, description: c.description || "" }); } catch (e) { echecs.push({ nom: "Claude", raison: String(e.message || e).slice(0, 80) }); break; }
+    usage.e += r.usage.input_tokens || 0; usage.s += r.usage.output_tokens || 0; usage.cl += r.usage.cache_read_input_tokens || 0; usage.ce += r.usage.cache_creation_input_tokens || 0;
+    notees++;
+    budget.depense += cout({ e: r.usage.input_tokens || 0, s: r.usage.output_tokens || 0, cl: r.usage.cache_read_input_tokens || 0, ce: r.usage.cache_creation_input_tokens || 0 }, NOTEUR);
+    const n = r.n;
+    if (!n) continue; // réponse illisible : on garde l'offre telle quelle, revue au prochain passage
+    await cp.from("veille_vues").upsert({ owner, cle: cle(o), score: n.score });
+    if (!n.metier_compatible || n.score < SEUIL || (sansPresta && n.prestataire)) { revues.set(o.url, null); continue; }
+    revues.set(o.url, { ...(c.description && !o.description ? { description: c.description } : {}), score: n.score, pourquoi: n.raison, verdict: n.score >= 75 ? "fonce" : "tente", ...(n.prestataire ? { mode: "prestataire" } : {}), noteIA: true });
+  }
   const departs = rayon ? await villesConnues(villes, distance) : []; // région, mot de trop : ignorés
   for (let o of candidates) {
     const claude = ia && budget.depense < budget.max; // relu à chaque offre : le budget peut s'épuiser en route
@@ -364,23 +381,6 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
     nouvelles.push({ ...o, score: n.score, pourquoi: n.raison, mode: n.prestataire ? "prestataire" : o.mode, noteIA: true });
   }
   nouvelles.sort((a, b) => b.score - a.score);
-  // 27/12/2026 : les offres déjà dans la file, notées seulement sur les mots du titre, sont revues (Claude si accord, sinon le nouveau tri par mots)
-  const revues = new Map(); // url -> offre revue, ou null pour la retirer
-  for (const o of (alertes.offres || []).filter(parMots).slice(0, REVOIR_PAR_PASSAGE)) {
-    if (!correspond(o.titre, postes)) { revues.set(o.url, null); continue; }
-    if (!(ia && budget.depense < budget.max && notees < notesRestantes)) continue;
-    const c = o.description ? o : await completer(lire, o);
-    let r;
-    try { r = await noterOffre(client, cvBloc, { ...o, description: c.description || "" }); } catch (e) { echecs.push({ nom: "Claude", raison: String(e.message || e).slice(0, 80) }); break; }
-    usage.e += r.usage.input_tokens || 0; usage.s += r.usage.output_tokens || 0; usage.cl += r.usage.cache_read_input_tokens || 0; usage.ce += r.usage.cache_creation_input_tokens || 0;
-    notees++;
-    budget.depense += cout({ e: r.usage.input_tokens || 0, s: r.usage.output_tokens || 0, cl: r.usage.cache_read_input_tokens || 0, ce: r.usage.cache_creation_input_tokens || 0 }, NOTEUR);
-    const n = r.n;
-    if (!n) continue; // réponse illisible : on garde l'offre telle quelle, revue au prochain passage
-    await cp.from("veille_vues").upsert({ owner, cle: cle(o), score: n.score });
-    if (!n.metier_compatible || n.score < SEUIL || (sansPresta && n.prestataire)) { revues.set(o.url, null); continue; }
-    revues.set(o.url, { ...o, ...(c.description && !o.description ? { description: c.description } : {}), score: n.score, pourquoi: n.raison, verdict: n.score >= 75 ? "fonce" : n.score >= 50 ? "tente" : "bof", noteIA: true });
-  }
   let garder = limiterGroupes(nouvelles, occupes(cands, maintenant)).map(versAlerte);
   if (mode === "douce") garder = garder.filter((o) => o.verdict === "fonce").slice(0, 5);
   if (mode === "oeil") garder = garder.filter((o) => o.verdict !== "bof").slice(0, 8).map((o) => ({ ...o, evolution: true }));
@@ -402,7 +402,9 @@ export async function veillePour(sb, owner, outils, { notesRestantes = MAX_NOTES
   const fin = choixDe(F);
   if (modeDe(fin.profil, maintenant) === null) return { ignore: "arrêtée pendant le passage", notees, coutUsd: cout(usage, NOTEUR) };
   const frais = F.find((d) => d.path === "alertes/jour")?.data || { offres: [], vus: [] };
-  const doc = fusionner({ ...frais, offres: (frais.offres || []).filter((o) => revues.get(o.url) !== null).map((o) => revues.get(o.url) || o).map((o) => (o.aVerifier && verifiees.get(o.url)) || (!o.description && remplies.has(o.url) ? (remplies.get(o.url).description ? { ...o, description: remplies.get(o.url).description, ville: o.ville || remplies.get(o.url).ville || "" } : { ...o, texteEssaye: remplies.get(o.url).texteEssaye }) : o)) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
+  // une offre retirée ne revient pas à la recherche du matin (qui saute « vus »)
+  const retirees = (frais.offres || []).filter((o) => revues.get(o.url) === null && parMots(o)).map((o) => o.url);
+  const doc = fusionner({ ...frais, vus: [...(frais.vus || []), ...retirees], offres: (frais.offres || []).map((o) => (o.aVerifier && verifiees.get(o.url)) || (!o.description && remplies.has(o.url) ? (remplies.get(o.url).description ? { ...o, description: remplies.get(o.url).description, ville: o.ville || remplies.get(o.url).ville || "" } : { ...o, texteEssaye: remplies.get(o.url).texteEssaye }) : o)).map((o) => ({ ...o, ...revues.get(o.url) })) }, garder.filter((o) => !fin.refusee(o)), cands, { lues: lues.map((s) => s.nom), maintenant, profil: fin.profil });
   const w = await sb.from("docs").upsert({ owner, path: "alertes/jour", col: "alertes", data: doc, updated_at: new Date().toISOString() }, { onConflict: "owner,path" });
   if (w?.error) throw new Error("écriture : " + w.error.message);
   return { trouvees: garder.length, notees, ia, coutUsd: cout(usage, NOTEUR), jetons: usage, sources: lues, echecs };

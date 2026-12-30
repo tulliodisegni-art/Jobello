@@ -370,7 +370,7 @@ const MOTS_VIDES_POSTE = new Set(["charge", "chargee", "responsable", "assistant
 const motsPoste = (q: string) => mots(q).filter((w) => w.length >= 3 && !MOTS_VIDES_POSTE.has(w));
 // 27/12/2026 : même règle que agents-serveur/src/veille.mjs : mots génériques exclus, plus de préfixe à 5 lettres (« qualité » ≠ « qualification »)
 const GENERIQUES = new Set(["ingenieur", "ingenieure", "ingenieurs", "engineer", "technicien", "technicienne", "etude", "etudes", "chef", "projet", "projets", "developpement", "manager", "cadre", "cdi", "cdd", "be", "rd", "r", "d", "expert", "experte", "specialiste", "consultant", "consultante", "lead", "principal"]);
-const racine = (w: string) => w.replace(/(es|s|x|e)$/, "");
+const racine = (w: string) => w.replace(/([^e])aux$/, "$1al").replace(/(es|s|x|e)$/, "").replace(/(ric|eus)$/, "eur").replace(/([oe])nn$/, "$1n"); // médicaux / médical, vendeuse / vendeur, rédactrice / rédacteur
 const memeMot = (a: string, b: string) => a === b || racine(a) === racine(b) || (a.length >= 7 && b.length >= 7 && a.slice(0, 7) === b.slice(0, 7));
 function motsCommuns(titre: string, q: string) {
   const mt = mots(titre), m = motsPoste(q).length ? motsPoste(q) : mots(q);
@@ -526,7 +526,7 @@ function stageEnTrop(profil, o) {
 // stages : fin
 function noter(o: Brute, fiche: Record<string, any>, recherche: string) {
   const desc = norm(o.titre + " " + o.description);
-  const { specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = hSpec, mt = specifiques.length ? specifiques : [recherche];
+  const { m, h, specifiques, hSpec } = motsCommuns(o.titre, recherche), hits = specifiques.length ? hSpec : h, mt = specifiques.length ? specifiques : m;
   const savoirs = [...(fiche.logiciels || []), ...(fiche.competences || [])].filter((x: string) => contient(desc, x));
   let score = 35 + Math.round((hits.length / Math.max(1, mt.length)) * 35) + Math.min(20, savoirs.length * 5);
   const mode = PRESTA.test(o.entreprise) ? "prestataire" : "direct";

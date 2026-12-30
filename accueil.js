@@ -93,6 +93,19 @@
   const boiteIntitule = () => F.intitule === undefined || !douteux().length ? "" : `<div class="fi-found" id="fi-intitule-box"><label for="fi-intitule" style="font-weight:600">« ${esc(douteux()[0])} » ressemble à une phrase. Quel intitulé écrire dans tes messages ?</label><input id="fi-intitule" data-fi="intitule" value="${esc(F.intitule)}" placeholder="ex. Électricien en alternance" style="width:100%;margin-top:6px"><p class="fi-note" style="margin:6px 0 0">Corrige-le si besoin, puis touche « Enregistrer ma fiche ».</p></div>`;
   const vide = (p) => !p || (!(p.postes || []).length && !(p.competencesDetail || []).length && !p.titre);
 
+  // 30/12/2026 : un savoir-faire n'est pas un logiciel ; « CATIA » et « CATIA V5 » ne font qu'un
+  const METHODE = /^(retroconception|reverse engineering|reconception|(cao|dao)( [23]d)*|conception( .*)?|modelisation( .*)?|mises? en plans?|cotation( .*)?|prototypage( .*)?|impression 3d)$/;
+  const VERSION = /^( (v ?\d+|r ?\d+|20\d\d|\d{2,3}))+$/;
+  function rangerOutils(F) {
+    const cle = (x) => normTxt(String(x).replace(/\(.*?\)/g, "")) || normTxt(x);
+    F.competences = sansDoublons(uniq([...F.competences, ...F.logiciels.filter((x) => METHODE.test(cle(x)))]));
+    const L = sansDoublons(F.logiciels.filter((x) => !METHODE.test(cle(x))));
+    F.logiciels = L.filter((x) => !L.some((y) => y !== x && cle(y).startsWith(cle(x)) && VERSION.test(cle(y).slice(cle(x).length))));
+    const pris = new Set(F.logiciels.map(cle)); F.competences = F.competences.filter((x) => !pris.has(cle(x)));
+  }
+  // « notions d'Ansys », « Abaqus (débutant) » : pas une compétence acquise, retiré du texte où l'on cherche outils et savoir-faire
+  const sansNotions = (text) => String(text).replace(/(^|[\n•·;|,.(])[^\n•·;|,.(]*\((notions?|d[ée]butante?|initiation)\)/gi, "$1 ").replace(/\b(notions?|initiation)\s*:[^\n]*/gi, " ").replace(/\b(notions?|initiation)\s+(de|d['’]|en|[àa]u?x?|sur)\s*[^\n•·;|,.]*/gi, " ");
+
   /* Brouillon de la fiche, pré-rempli avec ce qui existe déjà */
   let F = null, step = 0, cvFile = null, cvText = "", busy = false, found = "", scan = false;
   function depart() {
@@ -102,8 +115,8 @@
     const base = {
       nom: p.nom || "", email: p.email || "", telephone: p.telephone || "", linkedin: p.linkedin || "", ville: f.ville || p.mobilite || "", villeRecherche: f.villeRecherche || "",
       titre: p.titre || "", postes: [...(p.postes || [])], experience: f.experience || "", etudes: f.etudes || "", secteurs: [...(f.secteurs || [])],
-      competences: f.competences ? [...f.competences] : comp.filter((x) => !/logiciel|cao|outil|langue/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 40),
-      logiciels: f.logiciels ? [...f.logiciels] : comp.filter((x) => /logiciel|cao|outil/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 30),
+      competences: f.competences ? [...f.competences] : comp.filter((x) => x.niveau >= 2 && (METHODE.test(normTxt(x.nom)) || !/logiciel|cao|outil|langue/i.test(x.categorie || ""))).map((x) => x.nom).slice(0, 40),
+      logiciels: f.logiciels ? [...f.logiciels] : comp.filter((x) => x.niveau >= 2 && !METHODE.test(normTxt(x.nom)) && /logiciel|cao|outil/i.test(x.categorie || "")).map((x) => x.nom).slice(0, 30),
       langues: [...(f.langues || [])], contrats: [...(f.contrats || ["CDI"])], typeEntreprise: p.prestataires === "non" ? "jamais" : p.prestataires === "oui" && f.typeEntreprise === "jamais" ? "direct" : f.typeEntreprise || "direct", teletravail: f.teletravail || "",
       adresse: p.adresse || "", codePostal: p.codePostal || "", comptes: Object.keys(p.comptes || {}), sites: [...(f.sitesCarriere || [])], claude: f.claude || "",
       jobs: (f.jobs || []).map((j) => ({ ...j })), trajetMax: c.trajetMax || "", permis: f.permis || "", voiture: typeof f.voiture === "boolean" ? f.voiture : undefined, deplacements: c.deplacements || "", salaire: p.salaire || "", disponibilite: f.disponibilite || "", eviter: f.eviter || "", tempsPartielPct: f.tempsPartielPct || "", jamaisContacter: [].concat(f.jamaisContacter || []).join("\n"), tempsPartiel: f.tempsPartiel === true, interruption: f.interruption || "",
@@ -237,9 +250,10 @@
     if (cp) r.codePostal = cp[1];
     const rue = text.match(/\b(\d{1,4}\s?(?:bis|ter)?,?\s+(?:rue|avenue|av\.|boulevard|bd|all[ée]e|place|chemin|impasse|route|quai|cours|square|villa|r[ée]sidence)\s[^\n,·|]{2,45})/i);
     if (rue) r.adresse = rue[1].replace(/\s+\d{5}.*$/, "").trim();
-    r.logiciels = LOGICIELS.filter(([, m]) => new RegExp(m).test(n)).map(([x]) => x);
+    const nAcquis = nt(sansNotions(text));
+    r.logiciels = LOGICIELS.filter(([, m]) => new RegExp(m).test(nAcquis)).map(([x]) => x);
     if (r.logiciels.includes("Pack Office")) r.logiciels = r.logiciels.filter((x) => !["Word", "PowerPoint"].includes(x));
-    r.competences = SAVOIRS.filter(([, m]) => new RegExp(m).test(n)).map(([x]) => x);
+    r.competences = SAVOIRS.filter(([, m]) => new RegExp(m).test(nAcquis)).map(([x]) => x);
     const NIV = /\b(bilingue|courant|natif|maternelle|professionnel|intermediaire|notions|scolaire|[abc][12]|toeic \d{3}|toefl \d{2,3}|ielts \d)\b/;
     r.langues = LANGUES.filter((l) => n.includes(" " + normTxt(l) + " ")).map((l) => {
       const m = " " + normTxt(l) + " "; let lv = null;
@@ -267,8 +281,8 @@
   }
   async function lireIA(text) {
     const r = await state.sample.json(`Voici le texte d'un CV. Remplis la fiche du candidat. Réponds uniquement en JSON :
-{"nom":"","email":"","telephone":"","ville":"","adresse":"","codePostal":"","linkedin":"","titre":"son métier en quelques mots","postes":["3 à 6 intitulés de poste qu'il peut viser, d'après son parcours"],"experience":"${EXP.slice(1).join("|")}","etudes":"${ETUDES.slice(1).join("|")}","secteurs":["parmi : ${SECTEURS.join(", ")}"],"competences":["savoir-faire métier, 4 mots max chacun"],"logiciels":["logiciels et outils"],"langues":["Anglais (courant)"]}
-Adresse = numéro et rue seulement. N'invente rien : laisse vide ce qui n'est pas dans le CV.
+{"nom":"","email":"","telephone":"","ville":"","adresse":"","codePostal":"","linkedin":"","titre":"son métier en quelques mots","postes":["3 à 6 intitulés de poste qu'il peut viser, d'après son parcours"],"experience":"${EXP.slice(1).join("|")}","etudes":"${ETUDES.slice(1).join("|")}","secteurs":["parmi : ${SECTEURS.join(", ")}"],"competences":["savoir-faire métier, 4 mots max chacun"],"logiciels":["logiciels seulement, jamais une méthode ; une seule fois chacun, avec sa version"],"langues":["Anglais (courant)"]}
+Adresse = numéro et rue seulement. N'invente rien : laisse vide ce qui n'est pas dans le CV. Ne mets ni en compétence ni en logiciel ce que le CV donne comme « notions », « initiation » ou « débutant ».
 
 ${text.slice(0, 12000)}`, { cache: false });
     return r && typeof r === "object" ? r : {};
@@ -280,7 +294,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     return [...vus.values()];
   }
   function fusion(r, remplacer) {
-    let n = 0;
+    let n = 0; const avant = { competences: [...F.competences], logiciels: [...F.logiciels] };
     // tout en majuscules (CV ou réponse de Claude) : écrit normalement, pour les messages et les lettres
     r = { ...r, ...(r.nom ? { nom: casseNom(r.nom) } : {}), ...(r.titre ? { titre: casseTitre(r.titre) } : {}), ...(Array.isArray(r.postes) ? { postes: r.postes.map(casseTitre) } : {}) };
     // 25/12/2026 4e passe : en reconversion, le métier lu dans le CV est le métier actuel, pas le métier visé
@@ -292,7 +306,10 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (F.experience && !EXP.includes(F.experience)) F.experience = "";
     if (F.etudes && !ETUDES.includes(F.etudes)) F.etudes = "";
     ["postes", "secteurs", "competences", "logiciels", "langues"].forEach((k) => { const a = F[k].length; F[k] = uniq([...F[k], ...(Array.isArray(r[k]) ? r[k] : [])]); n += F[k].length - a; });
-    F.competences = sansDoublons(F.competences);
+    // 30/12/2026 : un outil que la personne a noté « jamais fait » ou « notions » n'est pas ajouté par la lecture du CV
+    const faibles = new Set((state.profil?.competencesDetail || []).filter((x) => x && x.nom && (x.niveau === 0 || x.niveau === 1)).map((x) => normTxt(x.nom)));
+    ["competences", "logiciels"].forEach((k) => { F[k] = F[k].filter((x) => avant[k].includes(x) || !faibles.has(normTxt(x))); });
+    rangerOutils(F);
     // CV d'alternance ou de stage : le « CDI » coché par défaut ne convient pas
     if (r.contrat && !fiche()?.contrats && F.contrats.join() === "CDI") F.contrats = [r.contrat];
     if (F.secteurs.length) F.secteurs = F.secteurs.map((s) => SECTEURS.find((x) => normTxt(x) === normTxt(s)) || s);
