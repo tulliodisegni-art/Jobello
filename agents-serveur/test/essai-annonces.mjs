@@ -76,5 +76,24 @@ const t1 = await tel.evaluate(async () => { const r = await jobelloTelephone.lir
 assert.match(t1.r.description, /CATIA V5/); assert.deepEqual([t1.ouvertes, t1.fermees], [1, 1]);
 const t2 = await tel.evaluate(async () => { window.__.html = "<main></main>"; const u = "https://soc.wd3.myworkdayjobs.com/2"; setTimeout(() => window.__.ecoute.fermee(), 1500); const r = await jobelloTelephone.lireAnnonce(u), encore = await jobelloTelephone.lireAnnonce(u); return { r, encore, interdit: await jobelloTelephone.lireAnnonce("https://fr.indeed.com/x"), ouvertes: window.__.ouvertes }; });
 assert.deepEqual(t2, { r: null, encore: null, interdit: null, ouvertes: 2 });
+
+// coachplus.js en vrai : le site demande à sa fonction « lire-offre », l'appli au serveur des agents, avec le jeton de la personne
+for (const appli of [false, true]) {
+  const p = await nav.newPage(), erreurs = []; p.on("pageerror", (e) => erreurs.push(String(e)));
+  await p.route("https://appli.test/**", async (r) => { const c = new URL(r.request().url()).pathname; return c === "/" ? r.fulfill({ contentType: "text/html", body: "<body></body>" }) : r.fulfill({ contentType: "text/javascript", body: await readFile(new URL("." + c, racine), "utf8") }); });
+  await p.goto("https://appli.test/");
+  await p.evaluate((appli) => {
+    window.JOBELLO_CONFIG = { url: "https://base.test" }; if (appli) window.JOBELLO_STORE_CONFIG = window.JOBELLO_CONFIG; window.appels = []; for (const n of ["saveCand", "openCand", "render", "drawDeck", "toast", "closeSheet", "esc", "renderPicks", "renderAlerts", "prepDossier", "drawCandSum", "liveStart", "openDoc", "renderPrep"]) window[n] = () => {};
+    window.state = { cands: [], docs: [], profil: {}, db: { doc: () => ({ get: async () => ({ exists: false }), onSnapshot: () => () => {} }), collection: () => ({ onSnapshot: () => () => {}, get: async () => ({ docs: [] }) }) } };
+    window.jobelloSupa = () => ({ user: { id: "moi" }, sb: { auth: { getSession: async () => ({ data: { session: { access_token: "jeton" } } }) } } });
+    window.fetch = async (u, o = {}) => { if (/lire-offre/.test(u)) window.appels.push([u, o.headers.authorization, o.body]); return new Response(JSON.stringify({ ok: true, description: "Missions" })); };
+  }, appli);
+  await p.addScriptTag({ url: "https://appli.test/coachplus.js" });
+  assert.deepEqual(erreurs, []);
+  const r = await p.evaluate(async () => [await jobelloLireOffre("https://a.fr/1"), window.appels]);
+  assert.equal(r[0]?.description, "Missions", erreurs.join(" ; "));
+  assert.deepEqual(r[1], [appli ? ["https://jobolino-agents.fly.dev/lire-offre", "Bearer jeton", '{"url":"https://a.fr/1"}'] : ["https://base.test/functions/v1/lire-offre", "Bearer jeton", '{"lire":"https://a.fr/1"}']]);
+  await p.close();
+}
 await nav.close();
 console.log("Annonces lues par Chrome : choix, rangement, reprise par le serveur, page réelle, offre gardée d'abord, téléphone");
