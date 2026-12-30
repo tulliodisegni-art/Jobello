@@ -13,6 +13,7 @@
 import { societeExclue } from "./exclusions.mjs";
 import http from "node:http";
 import { iaPour, iaTous } from "./ia.mjs";
+import { demandesPour, demandesTous } from "./demandes.mjs";
 import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
@@ -360,6 +361,7 @@ http.createServer(async (req, res) => {
     if (!process.env.COACHPLUS_CLE || req.headers["x-cle"] !== process.env.COACHPLUS_CLE) { res.writeHead(403).end(); return; }
     if (!courrier) { dernierTravail = Date.now(); courrier = courrierTous(sb, cp).then((b) => console.log("mails :", JSON.stringify(b))).catch((e) => console.error("mails :", e))
       .then(() => iaTous(sb, cp)).then((b) => b.length && console.log("ia :", JSON.stringify(b))).catch((e) => console.error("ia :", e))
+      .then(() => demandesTous(sb, cp)).then((b) => b.length && console.log("demandes :", JSON.stringify(b))).catch((e) => console.error("demandes :", e))
       .then(() => dossiersEnAttente()).then(lancerDossiers).catch((e) => console.error("dossiers :", e.message)).finally(() => { courrier = null; dernierTravail = Date.now(); }); }
     res.writeHead(202, { "content-type": "application/json" }).end('{"ok":true}');
     return;
@@ -372,7 +374,8 @@ http.createServer(async (req, res) => {
       const owner = await proprietaire(sb, req);
       const { data: actif } = owner ? await cp.rpc("abonne_actif", { p_owner: owner }) : { data: false };
       if (!owner || !actif) { res.writeHead(403, CORS).end(); return; }
-      if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
+      if (!iaEnCours.has(owner)) { iaEnCours.add(owner); dernierTravail = Date.now(); iaPour(sb, cp, owner).catch((e) => console.error("ia :", e.message))
+        .then(() => demandesPour(sb, cp, owner)).catch((e) => console.error("demandes :", e.message)).finally(() => { iaEnCours.delete(owner); dernierTravail = Date.now(); }); }
       res.writeHead(202, { ...CORS, "content-type": "application/json" }).end('{"ok":true}');
     } catch (e) { console.error("ia :", e.message); if (!res.headersSent) res.writeHead(500, CORS).end(); }
     return;

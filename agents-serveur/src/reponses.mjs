@@ -167,7 +167,7 @@ const jourParis = (le) => { const d = new Date(le); return Number.isNaN(d.getTim
 /** Jour du dernier mail parti vers cette personne, toutes candidatures confondues ("" = jamais). */
 export function dernierEnvoi(cands, a) {
   const x = String(a || "").trim().toLowerCase();
-  return cands.flatMap((c) => [[c.relanceAuto?.a, c.relanceAuto?.le], [c.reponseMail?.a, c.reponseMail?.envoyeLe], [c.mailAuto?.a, c.mailAuto?.envoyeLe], [c.mailCandidature?.a, c.mailCandidature?.envoyeLe]])
+  return cands.flatMap((c) => [[c.relanceAuto?.a, c.relanceAuto?.le], [c.reponseMail?.a, c.reponseMail?.envoyeLe], [c.mailAuto?.a, c.mailAuto?.envoyeLe], [c.mailCandidature?.a, c.mailCandidature?.envoyeLe], [c.relanceMail?.a, c.relanceMail?.envoyeLe]])
     .filter(([vers, le]) => le && String(vers || "").trim().toLowerCase() === x).map(([, le]) => jourParis(le)).sort().pop() || "";
 }
 
@@ -203,7 +203,7 @@ export function aRelancer(cands, profil, moi = []) {
   const vieille = (() => { const d = new Date(t + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 14); return d.toISOString().slice(0, 10); })();
   return cands.filter((c) => (["envoyee", "relancee"].includes(c.statut) || apresEntretien(c)) && !["stop", "pause"].includes(c.decision)
     && !societeExclue(profil, c) && c.prochaineRelance && c.prochaineRelance <= t && c.prochaineRelance >= vieille && !c.relancePar && !c.archive && nbRelances(c) < 2 && adresseRecruteur(c, miennes)
-    && !(c.relanceAuto && c.relanceAuto.enCours) && (!repris || String(c.dateEnvoi || "") > repris));
+    && !(c.relanceAuto && c.relanceAuto.enCours) && !["a_envoyer", "envoi_en_cours"].includes(c.relanceMail?.statut) && (!repris || String(c.dateEnvoi || "") > repris));
 }
 
 /** Envoie les relances du jour depuis le Gmail de la personne. */
