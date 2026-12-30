@@ -204,7 +204,8 @@
     const garde = (u) => G.has(u);
     // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
-    const unique = (c) => !c.lien || !state.cands.some((x) => x.id !== c.id && memeLien(x.lien, c.lien) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || String(x.id) < String(c.id)));
+    // 30/12/2026 (tour 2) : même société et même poste sous deux liens (alerte et partage) compte aussi, comme une offre déjà envoyée puis supprimée
+    const unique = (c) => !window.jobelloJumelle?.(c, true) && (c.id === aLaMain || !window.jobelloDejaSupprimee?.(c));
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = unCV();
     const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && ((!discrete(profil) && profil.coachplus?.envoisAuto !== false) || c.id === aLaMain));

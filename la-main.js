@@ -414,7 +414,7 @@
       if (a === "rester") return replier();
       if (a === "plus-tard") { await toutEnvoyer(); return quitter("La page reste ouverte quelques minutes. Si tu ne reviens pas, ton agent s'arrête là et rien n'est perdu."); }
       if (a === "laisser") { annulerDemande(); return quitter("Ton agent continue tout seul."); }
-      if (a === "pause") { b.disabled = true; annulerDemande(); cherche++; await window.jobelloPauseSite?.(o.cid); return quitter(); }
+      if (a === "pause") { b.disabled = true; annulerDemande(); cherche++; await window.jobelloPauseSite?.(o.cid, false); return quitter(); }
       if (a === "sans-fichier") { replier(); partage = false; if (v?.choix) geste({ type: "sansfichier" }); return; }
       if (a === "joindre") { replier(); await toutEnvoyer(); const j = await geste({ type: "joindre", fichier: b.dataset.f, ...(b.dataset.r ? { r: b.dataset.r } : {}) }); partage = false; if (j && !j.message) dire(b.dataset.f === "cv" ? "Ton CV est joint ✓" : "Ta lettre est jointe ✓"); }
     });

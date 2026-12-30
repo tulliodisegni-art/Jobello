@@ -137,7 +137,7 @@ nav.tabs .dot { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 
 @media (min-width: 820px) {
   .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
   .topbar .brand { font-family: var(--display); font-weight: 600; font-size: 1.125rem; display: flex; align-items: center; gap: 8px; }
-  nav.tabs { position: static; border: 0; background: transparent; padding: 0; margin: 0; gap: 4px; }
+  nav.tabs { position: static; border: 0; background: transparent; padding: 0; margin: 0; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   nav.tabs a { flex: none; flex-direction: row; font-size: .875rem; border-radius: 8px; padding: 8px 12px; gap: 6px; }
   nav.tabs a svg { width: 18px; height: 18px; }
   nav.tabs a[aria-current="page"] { background: var(--accent-soft); }
@@ -3527,6 +3527,22 @@ function lireCleLien(u) {
 }
 const memeLien = (a, b) => !!a && !!b && (a === b || cleLien(a) === cleLien(b));
 const dejaSuivie = (o) => state.cands.find((c) => memeLien(c.lien, o.url) || (o.entreprise && o.titre && offerKey(c) === offerKey(o) && memeVille(c.ville, o.ville)));
+/* 30/12/2026 (tour 2) : une AUTRE fiche de la même offre est-elle déjà confiée, envoyée, ou (rang) à confier avant celle-ci ?
+   Même lien, ou même société (nom entier), même poste et même ville depuis moins de 6 mois. Le serveur revérifie (doublon.mjs). */
+const memeOffreDe = (x, c) => memeLien(x.lien, c.lien) || (() => {
+  const a = norm(x.entreprise || ""), b = norm(c.entreprise || "");
+  return !!a && !!b && !!(x.poste || x.titre) && (a === b || a.startsWith(b + " ") || b.startsWith(a + " ")) && offerKey(x) === offerKey(c) && memeVille(x.ville, c.ville) && !(Date.now() - Date.parse(x.dateEnvoi || x.createdAt || x.le || 0) > 183 * 864e5 && (x.dateEnvoi || x.createdAt || x.le));
+})();
+window.jobelloJumelle = (c, rang) => state.cands.find((x) => x.id !== c.id && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || (rang && String(x.id) < String(c.id) && !x.sansEnvoi && x.decision !== "pause" && x.decision !== "stop")) && memeOffreDe(x, c));
+/* Candidature partie (ou peut-être) puis supprimée du carnet : l'offre est retenue, l'agent n'y repostule jamais tout seul */
+window.jobelloDejaSupprimee = (c) => (state.envoisDoc?.parties || []).find((x) => memeOffreDe(x, c));
+const estPartie = (d) => !!d && ((d.statut && !["a_envoyer", "abandon"].includes(d.statut)) || !!d.dateEnvoi || !!window.jobelloPasSur?.(d.envoi));
+const noterPartie = (d, retirer) => enFile("parties", async () => {
+  const L = ((await relireListe("demandes/envois"))?.parties || []).filter((x) => !(x.lien === (d.lien || "") && x.poste === (d.poste || "") && x.entreprise === (d.entreprise || "")));
+  if (!retirer) L.push({ lien: d.lien || "", entreprise: d.entreprise || "", poste: d.poste || "", ville: d.ville || "", le: d.dateEnvoi || todayISO() });
+  await state.db.doc("demandes/envois").set({ parties: L.slice(-200) }, { merge: true });
+  state.envoisDoc = { ...(state.envoisDoc || {}), parties: L.slice(-200) };
+}).catch((e) => console.warn("parties :", e?.message));
 const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein : supprime d'anciens dossiers." : e.copie ? e.message
   : jbSansReseau(e) ? MSG_HORS_LIGNE
   : "Enregistrement refusé, réessaie.");
@@ -3569,12 +3585,15 @@ async function ecrireCand(c, o) {
 const dejaParti = (m) => !!m && ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours));
 // enregistrement refusé (coupure) : la fiche ouverte reprend le champ et l'historique d'avant, sinon un autre bouton l'enregistrerait plus tard
 const garderAvant = (c, champ) => { const v = structuredClone(c[champ]), n = (c.historique || []).length; return () => { if (dejaParti(c[champ]) && !dejaParti(v)) return; /* relue : déjà partie */ if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
+const douteMail = (m) => !!m && (/^À vérifier/.test(m.raison || "") || /^À vérifier/.test(m.erreur || "")) && !dejaParti(m);
+const pasPartiSur = (m) => !douteMail(m) || confirm("Ce mail est peut-être déjà parti : regarde d'abord tes mails envoyés. Tu es sûr qu'il n'est PAS parti ? OK : je l'envoie.");
 async function saveSiPasParti(c, champ) {
-  let parti = false;
-  const r = await saveCand(c, { si: (cur) => !(parti = dejaParti(cur[champ])) });
+  let parti = false, doute = false; const vu = douteMail(baseDe("candidatures", c)?.[champ]);
+  // le serveur vient de marquer ce mail « à vérifier, peut-être déjà parti » : la personne ne l'a pas encore vu
+  const r = await saveCand(c, { si: (cur) => !(parti = dejaParti(cur[champ]) || (doute = douteMail(cur[champ]) && !vu)) });
   if (!parti) return r;
   try { const s = await relire(state.db.collection("candidatures").doc(c.id)); if (s.exists) { const cur = versFiche("candidatures", c.id, s.data()); Object.keys(c).forEach((k) => { if (!(k in cur) && k[0] !== "_") delete c[k]; }); Object.assign(c, cur); noterBase(c); } } catch (e) {}
-  toast("Ce mail est déjà parti : rien n'a été renvoyé"); drawCandSum(); return null;
+  toast(doute ? "Ce mail est peut-être déjà parti : regarde tes mails envoyés, rien n'a été renvoyé" : "Ce mail est déjà parti : rien n'a été renvoyé"); drawCandSum(); return null;
 }
 
 const MAILS_FICHE = { ma: ["mailAuto", "a_valider", "Remerciement"], mc: ["mailCandidature", "a_valider", "Candidature par e-mail"], dc: ["dossierCompetences", "reponse_a_valider", "Réponse au dossier de compétences"] };
@@ -3659,6 +3678,7 @@ async function supprimerCand(id, avec = {}) {
   await enFile("candidatures/" + id, async () => {
     const ref = state.db.collection("candidatures").doc(id), s = await relire(ref);
     const data = s.exists ? structuredClone(s.data()) : null;
+    if (estPartie(data)) await noterPartie(data);
     await ref.delete();
     state.cands = state.cands.filter((x) => x.id !== id); if (window.jbRappelsMaintenant) window.jbRappelsMaintenant();
     const aussi = [];
@@ -3671,7 +3691,7 @@ async function supprimerCand(id, avec = {}) {
     if (!data) return toast(supprimee);
     delete data.id;
     toastAnnuler(supprimee, () => enFile("candidatures/" + id, async () => {
-      await ref.set(data);
+      await ref.set(data); if (estPartie(data)) noterPartie(data, true);
       for (const [col, liste, o] of aussi) { const { id: autre, ...d } = o; await state.db.collection(col).doc(autre).set(d); if (!state[liste].some((x) => x.id === autre)) state[liste] = state[liste].concat(o); }
       if (!state.cands.some((x) => x.id === id)) state.cands = state.cands.concat(versFiche("candidatures", id, data));
       render(); toast("Candidature remise");
@@ -3750,7 +3770,7 @@ async function saveDoc(dup) {
         if (await joindreCV(doc.pourCand, ref.id)) return;
       } }
     toast(data.pdfAJour === false ? "Texte enregistré. Le PDF n'a pas pu être refait." : "Document enregistré");
-    const id = doc.id; closeSheet(); if (id && !dup) viewDoc({ ...data, id, createdAt: data.createdAt || doc.createdAt });
+    const id = doc.id, retour = docBack; closeSheet(); docBack = retour; if (id && !dup) viewDoc({ ...data, id, createdAt: data.createdAt || doc.createdAt });
   } catch (e) { toast(e.code === "no_assets" ? "L'envoi de fichiers n'est pas disponible ici. Colle plutôt le texte." : refusEcriture(e)); rendre(); }
 }
 
@@ -5550,6 +5570,7 @@ async function replyValider(btn) {
   const txt = ($("#rp-msg")?.value || R.draft || replyText(c)).trim(), dest = R.a && !isRelay(R.a) ? R.a : recruiterOf(c).email;
   if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
   if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
+  if (!pasPartiSur(R)) return;
   btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
   const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
@@ -5631,7 +5652,7 @@ function rrDays(cur) { const L = nextWorkDays(15); return cur && !L.includes(cur
 function rrPlages() { try { const p = JSON.parse(localStorage.getItem("jb-plages") || "null"); if (Array.isArray(p) && p.length === 3) return p; } catch {} return ["entre 12 h et 14 h", "", ""]; }
 const rrContact = (c) => recruiterOf(c);
 function rrInit(c) {
-  const sig = (c.mails || []).length + "|" + (c.contact || ""); // un mail rangé depuis : nom et adresse relus
+  const sig = [(c.mails || []).length, c.contact || "", c.statut, c.dateEntretien || "", c.dateReponse || "", c.reponseMail ? 1 : 0].join("|"); // un mail rangé depuis : nom et adresse relus
   if (rr && rr.id === (c.id || "new") && rr.sig === sig) return rr;
   const parTel = /t[ée]l[ée]phon|phone|appel/i.test((c.typeEntretien || "") + " " + dernierMail(c));
   const k = rrContact(c), defType = c.statut === "entretien" ? (c.dateEntretien && c.dateEntretien < todayISO() ? "merci" : c.dateEntretien ? "confirmer" : "dispos") : ACTIVE.includes(c.statut) ? (demandeDispos(dernierMail(c)) ? "dispos" : c.reponseMail || c.dateReponse || (c.mails || []).some((m) => m.type !== "accuse") ? (parTel ? "tel" : "dispos") : "relance") : c.statut === "refus" ? "refus" : c.statut === "offre" ? "offre" : "dispos";
@@ -6109,9 +6130,11 @@ async function markRelanced() {
   try { await markRelanced0(); } finally { markRelanced.encours = false; }
 }
 async function markRelanced0() {
-  const c = editing; if (c.statut !== "entretien") c.statut = "relancee";
+  const c = editing, avant = { statut: c.statut, sansRelance: c.sansRelance, prochaineRelance: c.prochaineRelance }; if (c.statut !== "entretien") c.statut = "relancee";
   c.sansRelance = ""; c.prochaineRelance = addDays(todayISO(), 7); noterUneFois(c, "Relance envoyée" + (relanceRoutes(c)[sumRoute] ? " (" + relanceRoutes(c)[sumRoute].label + ")" : ""));
-  if (await saveCand(c)) { toast("Relance notée. Prochaine dans 7 jours si pas de réponse."); closeSheet(); }
+  // passée à « entretien », « offre » ou « refus » entre-temps (mail lu par l'agent) : la relance est notée, l'étape et la date restent
+  let etape = "";
+  if (await saveCand(c, { si: (cur) => { if (cur.statut !== avant.statut && !ACTIVE.includes(cur.statut)) { etape = cur.statut; Object.assign(c, avant); } return true; } })) { toast(etape ? `Relance notée. Ta candidature est maintenant à l'étape « ${LABEL[etape] || etape} ».` : "Relance notée. Prochaine dans 7 jours si pas de réponse."); closeSheet(); }
 }
 function openContactSum(id) {
   const p = state.contacts.find((x) => x.id === id); if (!p) return;
@@ -6352,6 +6375,28 @@ function redessinerFiche(ouvrir) {
   open.concat(ouvrir || []).forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
   const s2 = $("#overlay .sheet"); if (s2) s2.scrollTop = sc;
 }
+/* 30/12/2026 (tour 2) : la fiche ouverte suit ce que l'agent ou l'autre appareil vient d'écrire (envoyée, entretien, « à vérifier »…).
+   Ce qui est en cours de frappe est gardé ; pendant qu'on écrit, le nouveau dessin attend qu'on quitte le champ. */
+let ficheEnRetard = false;
+const enFrappe = () => { const x = document.activeElement; return !!x && !!x.closest?.("#overlay") && /^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName) && !/^(checkbox|radio|button)$/.test(x.type); };
+function suivreFiche() {
+  if (sheetKind !== "candsum" || !editing?.id) return;
+  const lue = state.cands.find((x) => x.id === editing.id), base = bases.get(editing); if (!lue || !base) return;
+  if (String(lue.updatedAt || "") < String(base.updatedAt || "")) return; // version d'avant notre dernier enregistrement
+  const cur = structuredClone(lue);
+  if (!memeJ({ ...cur, updatedAt: 0 }, { ...base, updatedAt: 0 })) { fusionner(editing, base, cur); ficheEnRetard = true; }
+  if (!ficheEnRetard || enFrappe()) return;
+  ficheEnRetard = false;
+  const saisi = [...document.querySelectorAll("#overlay input[id], #overlay textarea[id]")].filter((x) => !/^(checkbox|radio|file)$/.test(x.type) && x.value !== x.defaultValue).map((x) => [x.id, x.value]);
+  redessinerFiche();
+  saisi.forEach(([id, v]) => { const x = document.getElementById(id); if (x) x.value = v; });
+}
+document.addEventListener("focusout", () => { if (ficheEnRetard) setTimeout(suivreFiche, 150); });
+/* Version relue en base juste avant un geste (postuler.js) : la liste et la fiche ouverte la prennent */
+window.jobelloFicheRelue = (id, d) => {
+  const c = state.cands.find((x) => x.id === id); if (!c) return;
+  const cur = versFiche("candidatures", id, structuredClone(d)); Object.keys(c).forEach((k) => { if (!(k in cur)) delete c[k]; }); Object.assign(c, cur); suivreFiche();
+};
 /* Recopie un champ du serveur (ou son absence) dans la fiche ouverte et dans sa version de départ */
 function copierChamp(source, k) {
   for (const o of [editing, bases.get(editing)]) { if (!o) continue; if (source[k] === undefined) delete o[k]; else o[k] = structuredClone(source[k]); }
@@ -8253,10 +8298,10 @@ $("#overlay").addEventListener("click", async (e) => {
       const okMail = (a) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a) && !isRelay(a);
       if (act === "ma-cancel") { c.mailAuto = { ...c.mailAuto, statut: "annule", valide: false }; c.historique.push({ date: todayISO(), texte: "Mail de remerciement : pas envoyé (ton choix)" }); }
       else if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
-      else if (act === "ma-retry") { const a = ($("#ma-a")?.value || "").trim(); if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); c.mailAuto = { ...c.mailAuto, a, statut: "a_valider", valide: false, raison: "", demandeLe: new Date().toISOString() }; }
+      else if (act === "ma-retry") { const a = ($("#ma-a")?.value || "").trim(); if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); if (!pasPartiSur(c.mailAuto)) return; c.mailAuto = { ...c.mailAuto, a, statut: "a_valider", valide: false, raison: "", demandeLe: new Date().toISOString() }; }
       else {
         const a = ($("#ma-a")?.value || "").trim(), txt = ($("#ma-txt")?.value || "").trim();
-        if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); if (txt.length < 20) return toast("Le mail est vide");
+        if (!okMail(a)) return toast("Mets l'adresse directe de la personne"); if (txt.length < 20) return toast("Le mail est vide"); if (!pasPartiSur(c.mailAuto)) return;
         c.mailAuto = { ...c.mailAuto, a, texteVoulu: txt, statut: "a_envoyer", valide: true, valideLe: new Date().toISOString(), raison: "" }; c.messageMerci = txt;
         c.historique.push({ date: todayISO(), texte: `Remerciement validé par toi : il part à ${a} depuis ton Gmail` });
       }
@@ -8271,6 +8316,7 @@ $("#overlay").addEventListener("click", async (e) => {
         if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
         const a = ($("#mc-a")?.value || "").trim(), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
+        if (!pasPartiSur(m)) return;
         c.mailCandidature = { ...m, a, objet, texte, statut: "valide", valide: true, valideLe: new Date().toISOString(), raison: "" };
         c.historique.push({ date: todayISO(), texte: `Candidature par e-mail validée par toi : elle part à ${a} depuis ton Gmail` });
       }
@@ -8291,10 +8337,10 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "dc-ok" || act === "dc-no" || act === "dc-cancel") {
       const c = editing, d = c.dossierCompetences; if (!d) return;
       if (act === "dc-ok" && exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
-      if (act === "dc-ok") { const txt = ($("#dc-txt")?.value || "").trim(); if (txt.length < 20) return toast("Le mail est vide"); c.dossierCompetences = { ...d, reponse: txt, statut: "reponse_validee", valide: true, valideLe: new Date().toISOString() }; c.historique.push({ date: todayISO(), texte: "Réponse au dossier de compétences validée par toi" }); }
+      if (act === "dc-ok") { const txt = ($("#dc-txt")?.value || "").trim(); if (txt.length < 20) return toast("Le mail est vide"); if (!pasPartiSur(d)) return; c.dossierCompetences = { ...d, reponse: txt, statut: "reponse_validee", valide: true, valideLe: new Date().toISOString(), raison: "" }; c.historique.push({ date: todayISO(), texte: "Réponse au dossier de compétences validée par toi" }); }
       else if (act === "dc-cancel") c.dossierCompetences = { ...d, statut: "reponse_a_valider", valide: false };
       else { c.dossierCompetences = { ...d, statut: "fait", valide: false, reponseParToi: true }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences : tu réponds toi-même" }); }
-      if (await saveCand(c)) { toast(act === "dc-ok" ? "Validé : la réponse part dans l'heure" : act === "dc-cancel" ? "Envoi annulé, elle t'attend" : "D'accord, rien ne part"); drawCandSum(); }
+      if (await (act === "dc-ok" ? saveSiPasParti(c, "dossierCompetences") : saveCand(c))) { toast(act === "dc-ok" ? "Validé : la réponse part dans l'heure" : act === "dc-cancel" ? "Envoi annulé, elle t'attend" : "D'accord, rien ne part"); drawCandSum(); }
       return;
     }
     if (act === "hc-save") {
@@ -8396,7 +8442,11 @@ $("#overlay").addEventListener("click", async (e) => {
       c.statut = "envoyee"; c.dateEnvoi = todayISO(); if (!viaContact(c)) c.prochaineRelance = addDays(todayISO(), 7); c.historique = [...c.historique, { date: todayISO(), texte: "Candidature envoyée" + (c.source ? " via " + c.source : "") + (c.claudeLe ? ", avec Claude" : "") }];
       try { if (await saveCand(c)) { toastAnnuler("Envoyée. Je te rappelle de relancer dans 7 jours.", async () => {
         const x = editing?.id === c.id ? editing : state.cands.find((y) => y.id === c.id); if (!x) return;
-        Object.assign(x, avant);
+        // l'agent (ou l'autre appareil) a bougé entre-temps : son état est gardé, et une candidature vraiment partie le reste
+        let d = null; try { const s = await relire(state.db.collection("candidatures").doc(c.id)); d = s.exists ? s.data() : null; } catch { return toast("Pas annulé : vérifie ta connexion"); }
+        if (!d) return;
+        if (d.envoi?.statut === "envoyee" && avant.envoi?.statut !== "envoyee") return toast("Ton agent l'avait déjà envoyée : elle reste envoyée.");
+        Object.assign(x, avant); if (!memeJ(d.envoi, avant.envoi)) x.envoi = d.envoi;
         if (await saveCand(x)) { toast("Annulé : elle reste à envoyer."); if (editing?.id === c.id && sheetKind === "candsum") drawCandSum(); }
       }); drawCandSum(); } else Object.assign(c, avant); } finally { apEnCours = null; } return; }
     if (act === "ap-notyet") { delete editing.claudeLe; if (await saveCand(editing)) { toast("D'accord, elle reste à envoyer."); drawCandSum(); } return; }
@@ -8531,6 +8581,18 @@ $("#overlay").addEventListener("change", (e) => {
   if (e.target.id === "rr-type" && rr) { rr.type = e.target.value; rr.draft = ""; rr.open = true; return rrRedraw(); }
   if (e.target.id === "m-target" && mailRes) { mailRes.match = e.target.value; return drawMailResult(); }
   if (e.target.id === "d-file") $("#d-file-name").textContent = e.target.files[0] ? "Sera joint : " + e.target.files[0].name : ""; });
+/* 30/12/2026 (tour 2) : au clavier, Tab restait dans la page derrière « Bienvenue » et « Mes agents ». La fenêtre du dessus le garde,
+   et Échap y touche « Plus tard » ou « Fermer ». */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Tab" && e.key !== "Escape") return;
+  const la = [...document.querySelectorAll(".fi-ov, #dv-ov, #ts-fond, #overlay, .cp-ov, dialog[open]")].filter((x) => !x.hidden && x.getClientRects().length); if (!la.length) return;
+  const z = (x) => +getComputedStyle(x).zIndex || 0, ov = la.reduce((a, b) => (b.matches("dialog") || z(b) >= z(a) ? b : a));
+  if (e.key === "Escape") { if (ov.matches(".fi-ov")) { const b = ov.querySelector(".sheet-head button.ghost, [data-g=tard]"); if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); } } return; }
+  if (ov.matches("dialog, .lm-ov")) return;
+  const L = [...ov.querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")].filter((x) => !x.disabled && x.getClientRects().length); if (!L.length) return;
+  const dedans = ov.contains(document.activeElement), bord = e.shiftKey ? L[0] : L[L.length - 1];
+  if (!dedans || document.activeElement === bord) { e.preventDefault(); (e.shiftKey ? L[L.length - 1] : L[0]).focus(); }
+}, true);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#overlay").hidden && !$("#signal-dlg")) return fermerSheet();
   if (e.ctrlKey || e.metaKey || e.altKey || !$("#overlay").hidden || e.target.closest("input, textarea, select")) return;
@@ -8664,7 +8726,7 @@ render();
   use("assets").then((a) => { state.assets = a; planifierDurees(); });
   use("sample").then((s) => { state.sample = s; });
   use("downloads").then((d) => { state.downloads = d; if (!window.JOBELLO_CONFIG && $("#jb-export")) $("#jb-export").hidden = false; });
-  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; planifierDurees(); window.__jbOk = true; document.getElementById("jb-wd")?.remove(); if (state.erreurCharge) { state.erreurCharge = false; banner(""); } renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || "");
+  db.collection("candidatures").onSnapshot((snap) => { retenir("candidatures", snap.docs); state.cands = snap.docs.map((d) => ({ id: d.id, historique: [], ...d.data() })); state.loaded = true; planifierDurees(); suivreFiche(); window.__jbOk = true; document.getElementById("jb-wd")?.remove(); if (state.erreurCharge) { state.erreurCharge = false; banner(""); } renderBientot(() => { iaRafraichir(); refusAutoPasse(); iaAuto(); window.jbContactsAuto?.(); }); }, (e) => { window.__jbStep = "lecture du carnet"; window.__jbErr = String(e?.message || e || "");
     const quoi = jbSansReseau(e) ? MSG_HORS_LIGNE : /abort/i.test(String(e?.name) + e?.message) ? "Le réseau ne répond pas. Vérifie ton Wi-Fi ou tes données, puis réessaie." : "Tes candidatures ne se chargent pas. Réessaie dans un instant.";
     state.erreurCharge = true; render(); banner(quoi + " "); $("#banner").insertAdjacentHTML("beforeend", `<button type="button" class="small" data-recharger>Réessayer</button>`); });
   db.collection("documents").onSnapshot((snap) => { state.docs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); state.docsVu = true; planifierDurees(); renderBientot(); }, () => {});

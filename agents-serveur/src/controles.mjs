@@ -6,7 +6,8 @@ import { horsFiche } from "./fiche.mjs";
 import { pageDe } from "./bonne-offre.mjs";
 import { lienFichierAutorise } from "./navigateur.mjs";
 import { MODELE } from "./agent.mjs";
-import { dejaPartie, liensDe, RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
+import { dejaPartie, dejaSupprimee, liensDe, raisonDoublon } from "./doublon.mjs";
+const RAISON_PAR_MAIL = "Ta candidature part déjà par e-mail à cette entreprise : je ne remplis pas le formulaire en plus.";
 import { estDemo } from "./demo.mjs";
 import { partieALaMain, pageConfirmation, RAISON_SEMBLE_PARTIE } from "./preuve.mjs";
 import { lireArret, lireProfil, veilleDiscrete } from "./arret.mjs";
@@ -55,7 +56,7 @@ export const texteDecision = (d) => (d === "stop" ? "Rien n'est parti : tu as ar
 async function reglagesEnvoi(sb, owner) {
   const profil = await lireProfil(sb, owner);
   const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "demandes/envois").maybeSingle();
-  return profil === null || error ? null : { profil, valider: !!data?.data?.valider };
+  return profil === null || error ? null : { profil, valider: !!data?.data?.valider, parties: data?.data?.parties || [] };
 }
 
 /** L'offre de la fiche, à comparer avec la page où arrive l'agent (bonne-offre.mjs). lien : la page qu'il va ouvrir. */
@@ -147,9 +148,12 @@ export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, di
   }
   // tour 11 : cette adresse (ou, 26/12, la même offre chez la même société) a déjà reçu une candidature : rien ne part
   const lienVise = c.lienPostuler || c.envoi.lienOffre || c.lien;
-  const doublon = demo ? false : await dejaPartie(sb, owner, candId, [lienVise, ...liensDe(c)], c);
+  // 30/12/2026 (tour 2) : la candidature part (ou est partie) par e-mail : pas de formulaire en plus
+  const parMail = !demo && ["envoi_en_cours", "envoye"].includes(c.mailCandidature?.statut);
+  const doublon = demo ? false : parMail || await dejaPartie(sb, owner, candId, [lienVise, ...liensDe(c)], c)
+    .then((d) => (d === false && !aLaMain && dejaSupprimee(reglages.parties, c) ? "offre" : d));
   if (doublon !== false) {
-    const raison = doublon === "offre" ? RAISON_DEJA : doublon ? RAISON_DOUBLON : "Problème technique passager : relance l'envoi dans quelques minutes.";
+    const raison = parMail ? RAISON_PAR_MAIL : doublon ? raisonDoublon(doublon) : "Problème technique passager : relance l'envoi dans quelques minutes.";
     const { error: e9 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison, etat: "pas_parti", reponses: [], extrait: "", capture: "" } }, p_histo: doublon ? [{ date: today(), texte: raison }] : [], p_suivi: { resultat: doublon ? "annulee" : "erreur", action: "", raison: doublon ? "doublon" : "doublon inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });
     if (e9) console.error(`[${envoi_id}] finir (doublon) :`, e9.message);
     await dir.fin(); return null;

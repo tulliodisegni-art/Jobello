@@ -22,10 +22,10 @@ import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { phraseArret, ficheArret } from "./preuve.mjs";
-import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
+import { dejaPartie, raisonDoublon } from "./doublon.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
-import { noterClicEnvoi } from "./clic.mjs";
+import { noterClicEnvoi, finirSur } from "./clic.mjs";
 import { creerCapture, purger, oublier } from "./capture.mjs";
 import { menage } from "./casier.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
@@ -170,7 +170,7 @@ async function traiterUne() {
     const chercherEmployeur = chercheurDe(owner, c);
     const dejaEnvoyee = async (url) => {
       const d = await dejaPartie(sb, owner, candId, [url], { ...c, lienPostuler: url });
-      return d === "offre" ? RAISON_DEJA : d !== false;
+      return d === "offre" || d === "route" ? raisonDoublon(d) : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
     const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, lienOrigine: c.lienOrigine || "", offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, source: c.source, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
@@ -179,7 +179,7 @@ async function traiterUne() {
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
-    res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi ? "pas_sur" : "pas_parti" };
+    res = { resultat: "bloquee", action: "site", raison: "L'agent a rencontré une erreur technique sur ce site.", page: etatAgent.onglet?.url() || c.lien, etapes: 0, jetons: {}, coutUsd: 0, erreur: true, etat: etatAgent.clicEnvoi || etatAgent.postule?.poste ? "pas_sur" : "pas_parti" };
   } finally { finTravail(); await avances.abandonner(owner, c.lien); try { await nav?.browser.close(); } catch {} } // avances : sans effet si la page a été reprise
   // « pas sûr » : la dernière image reste (22 h au plus, purge de la base) pour vérifier ; sinon elle part avec la candidature
   const image = res?.etat === "pas_sur" ? await capture?.garder() : "";
@@ -236,8 +236,8 @@ async function traiterUne() {
   }
   // envoyée par la personne : pas comptée sur son pass (comme « J'ai envoyé moi-même »)
   const suivi = { resultat: res.erreur ? "erreur" : res.parPersonne ? "annulee" : res.resultat, action: res.action, raison: res.raison, etapes: res.etapes, modele: res.modele || MODELE, jetons: res.jetons, cout_usd: res.coutUsd };
-  const { error: e2 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
-  if (e2) console.error(`[${envoi_id}] finir :`, e2.message);
+  const { error: e2 } = await finirSur(cp, { p_envoi_id: envoi_id, p_patch: patch, p_histo: histo, p_suivi: suivi });
+  if (e2) console.error(`[${envoi_id}] finir (5 essais) :`, e2.message); // l'envoi noté avant le clic la gardera « à vérifier »
   if (parToi) {
     const { error: e8 } = await sb.from("push_queue").upsert({ user_id: owner, app: "jobello", key: "partoi:" + candId, kind: "agents", send_at: maintenant,
       title: "À envoyer par toi (" + (c.entreprise || "candidature") + ")", body: res.raison, url: "./?ouvrir=" + candId });

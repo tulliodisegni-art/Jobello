@@ -1,0 +1,291 @@
+// « Jamais deux fois, jamais un faux statut » : tous les chemins côté appli. La vraie index.html, deux appareils, une fausse base
+// partagée, réseau extérieur coupé. Un « ✗ TROU » = le code laisse passer : l'essai échoue exprès.
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { chromium, devices } from "playwright";
+
+const racine = fileURLToPath(new URL("../../", import.meta.url));
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
+const srv = http.createServer((q, r) => {
+  const p = decodeURIComponent(q.url.split("?")[0]), f = path.join(racine, p.endsWith("/") ? p + "index.html" : p);
+  fs.readFile(f, (e, d) => { if (e) return r.writeHead(404).end(); r.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }).end(d); });
+}).listen(0, "127.0.0.1");
+await new Promise((ok) => srv.once("listening", ok));
+
+/* ---------- La fausse base, commune aux deux appareils ---------- */
+const DB = new Map();
+const FAUX = `window.supabase={createClient:()=>{const user={id:'u1',email:'a@ex.fr'};
+const q=(t)=>{const f={};let op='select',rows=null,un=false;const p=new Proxy({},{get:(_,k)=>{
+ if(k==='then')return(ok,ko)=>(async()=>{if(window.__off)return{data:null,error:{message:'Failed to fetch'}};if(t!=='docs')return{data:un?null:[],error:null};
+   const r=await window.__base(op,f,rows);if(window.__perdue&&op!=='select'){window.__perdue=false;return{data:null,error:{message:'Failed to fetch'}}}return{data:op==='select'?(un?r[0]||null:r):r,error:null}})().then(ok,ko);
+ return(...a)=>{if(k==='eq')f[a[0]]=a[1];else if(k==='maybeSingle'||k==='single')un=true;else if(['upsert','insert','update','delete'].includes(k)){op=k;rows=a[0]}return p}}});return p};
+const rpc=async(n)=>({data:n==='coachplus_etat'?{actif:true,palier:'mois',jusqu_au:'2030-01-01',passes:0}:null,error:null});
+const ses=async()=>({data:{session:{access_token:'j',user}},error:null});
+return{auth:{getSession:ses,getUser:async()=>({data:{user}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),signOut:async()=>({error:null})},from:q,rpc,schema:()=>({from:q,rpc}),
+ functions:{invoke:async()=>({data:null,error:null})},channel:()=>{const c={on:()=>c,subscribe:()=>c,state:'joined',unsubscribe(){}};return c},removeChannel(){},realtime:{isConnected:()=>true},
+ storage:{from:()=>({upload:async()=>({error:null}),download:async()=>({data:null,error:{}}),createSignedUrl:async()=>({data:null,error:{}})})}}}};`;
+const base = (op, f, rows) => {
+  if (op === "select") return [...DB].filter(([k]) => (!f.path || k === f.path) && (!f.col || k.slice(0, k.lastIndexOf("/")) === f.col)).map(([p, d]) => ({ path: p, data: structuredClone(d) }));
+  if (op === "delete") DB.delete(f.path);
+  else for (const x of [].concat(rows)) DB.set(x.path || f.path, structuredClone(x.data));
+  return [];
+};
+
+const nav = await chromium.launch();
+async function appareil(modele) {
+  const ctx = await nav.newContext({ ...devices[modele], deviceScaleFactor: 1, locale: "fr-FR", serviceWorkers: "block" });
+  await ctx.route((u) => !["127.0.0.1", "localhost"].includes(u.hostname), (r) => r.abort());
+  await ctx.route("**/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: "window.JOBELLO_CONFIG={url:'https://faux.supabase.co',key:'k'};" }));
+  await ctx.route("**/vendor/supabase.js", (r) => r.fulfill({ contentType: "text/javascript", body: FAUX }));
+  await ctx.addInitScript(() => { for (const [k, v] of [["jobello.auth", JSON.stringify({ user: { id: "u1", email: "a@ex.fr" } })], ["gate.jobello.ok", "1"], ["jobello.iaOk", "true"], ["jb.iaOk", "true"], ["jobello.compte.deja", "1"], ["td.deja", "1"]]) localStorage.setItem(k, v); });
+  const page = await ctx.newPage();
+  await page.exposeFunction("__base", base);
+  page.demandes = []; page.accepte = true; // les « confirmer ? » de l'appli
+  page.on("dialog", (d) => { page.demandes.push(d.message()); d[page.accepte ? "accept" : "dismiss"](); });
+  await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`);
+  await page.waitForFunction(() => window.jobelloConfierAgent && window.jobelloCoachPlus && window.jobelloCoachPlus() && typeof state !== "undefined" && state.loaded && state.db, null, { timeout: 20000 });
+  return page;
+}
+
+/* ---------- Outils ---------- */
+const jour = (n = 0) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const il_y_a = (min) => new Date(Date.now() - min * 60e3).toISOString();
+const dors = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const lire = (id) => DB.get("candidatures/" + id);
+const fiches = () => [...DB].filter(([k]) => k.startsWith("candidatures/")).map(([k, d]) => ({ id: k.slice(13), ...d }));
+const poser = (id, d) => DB.set("candidatures/" + id, structuredClone(d));
+const fiche = (plus = {}) => ({ poste: "Vendeuse", entreprise: "Fnac", ville: "Lyon", statut: "a_envoyer", lien: "https://emploi.exemple.fr/offre/1", historique: [{ date: jour(-1), texte: "Dossier créé" }], ...plus });
+const envoi = (statut, plus = {}) => ({ statut, auto: true, agent: "coachplus", consigne: "consigne", valideLe: il_y_a(60), lienOffre: "https://emploi.exemple.fr/offre/1", ...plus });
+const bloquee = (plus = {}) => envoi("bloquee", { action: "question", raison: "Une question attend ta réponse", fin: il_y_a(30), ...plus });
+const PAS_SUR = { action: "main", etat: "pas_sur", raison: "Peut-être déjà partie : regarde tes mails", fin: il_y_a(1) };
+const enMarche = (e) => ["valide", "en_cours"].includes(e?.statut);
+let A, B;
+const actualiser = async (p = A) => { await p.evaluate(() => window.jobelloRefresh()); await dors(450); };
+/** Table rase (aux deux appareils), puis les fiches de l'essai. */
+async function scene(cands = {}, autres = {}) {
+  for (const p of [A, B]) await p.evaluate(() => { try { closeSheet(); } catch {} window.__off = false; window.__perdue = false; });
+  await dors(150); DB.clear();
+  DB.set("profil/main", { nom: "Ana", postes: ["vendeuse"], fiche: { ville: "Lyon" }, accordIA: { ok: true } });
+  DB.set("documents/cv1", { type: "cv", titre: "CV", contenu: "Ana, vendeuse depuis 3 ans." });
+  for (const [k, d] of Object.entries(autres)) DB.set(k, d);
+  for (const [id, d] of Object.entries(cands)) poser(id, d);
+  for (const p of [A, B]) { await actualiser(p); p.demandes = []; p.accepte = true; }
+}
+const ouvrir = async (id, p = A) => { await p.evaluate((id) => openCand(id), id); await dors(250); };
+/** Touche n fois de suite (dans le même instant) le bouton de la fiche ; renvoie faux s'il n'existe pas. */
+const toucher = async (sel, n = 1, p = A) => { const ok = await p.evaluate(([s, n]) => { const b = document.querySelector("#overlay " + s) || document.querySelector(s); if (!b) return false; for (let i = 0; i < n; i++) b.click(); return true; }, [sel, n]); await dors(600); return ok; };
+const lignes = (id, motif) => (lire(id)?.historique || []).filter((h) => motif.test(h.texte)).length;
+const confier = async (p = A) => { await p.evaluate(() => render()); await dors(1900); };
+
+const essais = [], essai = (titre, fn) => essais.push([titre, fn]);
+
+/* ---------- Double appui ---------- */
+essai("« C'est envoyé » touché deux fois : noté une seule fois", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true }) }); await ouvrir("c1");
+  assert.ok(await toucher('[data-act="ap-sent"]', 3));
+  assert.equal(lire("c1").statut, "envoyee"); assert.equal(lignes("c1", /Candidature envoyée/), 1);
+});
+essai("« Relance notée » : deux appuis, une seule relance", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-10), prochaineRelance: jour(-3) }) }); await ouvrir("c1");
+  await A.evaluate(() => Promise.all([markRelanced(), markRelanced()])); await dors(300);
+  assert.equal(lire("c1").statut, "relancee"); assert.equal(lignes("c1", /elanc/), 1);
+});
+essai("« Annuler l'envoi » touché deux fois : une seule pause, rien ne repart", async () => {
+  await scene({ c1: fiche({ envoi: envoi("en_cours", { debut: il_y_a(1) }) }) }); await ouvrir("c1");
+  assert.ok(await toucher('[data-ag="pause"]', 2));
+  assert.equal(lire("c1").envoi.statut, "pause"); assert.equal(lignes("c1", /Envoi annulé/), 1);
+});
+
+/* ---------- Mise en route par l'appli ---------- */
+essai("Deux appareils confient la même fiche en même temps : un seul envoi", async () => {
+  await scene(); poser("c1", fiche({ coachplus: { auto: true } })); await Promise.all([actualiser(A), actualiser(B)]);
+  await Promise.all([confier(A), confier(B)]);
+  assert.equal(lire("c1").envoi?.statut, "valide"); assert.equal(lignes("c1", /Confiée/), 1);
+});
+essai("Même lien deux fois (suivi publicitaire en plus) : un seul part", async () => {
+  await scene({ c1: fiche({ coachplus: { auto: true } }), c2: fiche({ coachplus: { auto: true }, lien: "https://emploi.exemple.fr/offre/1?utm_source=mail" }) });
+  await confier();
+  assert.equal(fiches().filter((c) => c.envoi?.statut === "valide").length, 1);
+});
+essai("Même société et même poste, deux liens différents (alerte mail + partage) : un seul part", async () => {
+  await scene({ c1: fiche({ coachplus: { auto: true } }), c2: fiche({ coachplus: { auto: true }, lien: "https://autre-site.fr/annonce/987" }) });
+  await confier();
+  const n = fiches().filter((c) => c.envoi?.statut === "valide").length;
+  assert.equal(n, 1, n + " envois en route pour la même offre Fnac · Vendeuse · Lyon");
+});
+essai("Candidature envoyée, supprimée, puis la même offre remise : pas confiée sans le dire", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), envoi: envoi("envoyee") }) });
+  await A.evaluate(() => supprimerCand("c1")); await dors(400);
+  poser("c2", fiche({ coachplus: { auto: true } })); await actualiser(); await confier();
+  assert.ok(!enMarche(lire("c2").envoi), "l'agent repart postuler chez le même employeur (" + lire("c2").envoi?.statut + ")");
+});
+essai("Suppression puis « Annuler » : la fiche envoyée revient envoyée, rien ne repart", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), envoi: envoi("envoyee") }) });
+  await A.evaluate(() => supprimerCand("c1")); await dors(300);
+  await A.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^Annuler$/.test(b.textContent.trim()) && b.offsetParent)?.click()); await dors(700);
+  assert.equal(lire("c1")?.statut, "envoyee"); await confier(); assert.equal(lire("c1").envoi.statut, "envoyee");
+});
+essai("Statut remis de « envoyée » à « à envoyer » : l'agent ne repart pas tout seul", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), coachplus: { auto: true }, envoi: envoi("envoyee") }) });
+  await A.evaluate(async () => { const c = structuredClone(state.cands[0]); noterBase(c); setStatut("a_envoyer", c); await saveCand(c); }); await confier();
+  assert.equal(lire("c1").statut, "a_envoyer"); assert.ok(!enMarche(lire("c1").envoi));
+});
+
+/* ---------- Fiche restée ouverte pendant que le serveur (ou l'autre appareil) avance : la base change sans que l'écran le sache ---------- */
+essai("Fiche périmée « bloquée », en fait déjà envoyée : « Réessayer » ne la remet pas en route", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) }); await ouvrir("c1");
+  poser("c1", fiche({ statut: "envoyee", dateEnvoi: jour(), envoi: envoi("envoyee") }));
+  assert.ok(await toucher('[data-ag="retry"]'));
+  assert.equal(lire("c1").statut, "envoyee"); assert.ok(!enMarche(lire("c1").envoi));
+});
+essai("Fiche périmée « bloquée », devenue « peut-être déjà partie » : « Réessayer » ne la renvoie pas", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) }); await ouvrir("c1");
+  poser("c1", fiche({ envoi: bloquee(PAS_SUR) }));
+  assert.ok(await toucher('[data-ag="retry"]'));
+  assert.ok(!enMarche(lire("c1").envoi), "repartie (« " + lire("c1").envoi.statut + " »), l'avertissement « peut-être partie » est effacé");
+});
+essai("Fiche périmée « bloquée », un agent déjà au travail : « Réessayer » ne lance pas un 2e agent", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) }); await ouvrir("c1");
+  const debut = il_y_a(0); poser("c1", fiche({ envoi: envoi("en_cours", { debut }) }));
+  assert.ok(await toucher('[data-ag="retry"]'));
+  assert.equal(lire("c1").envoi.statut, "en_cours", "l'envoi en cours est repassé « " + lire("c1").envoi.statut + " » : repris par un autre agent");
+});
+essai("« Envoyer » (dernier OK) sur une fiche annulée entre-temps sur l'autre appareil : rien ne part", async () => {
+  await scene({ c1: fiche({ envoi: envoi("a_valider") }) }); await ouvrir("c1");
+  poser("c1", fiche({ envoi: envoi("pause", { pauseLe: il_y_a(0), annuleLe: il_y_a(0) }) }));
+  assert.ok(await toucher('[data-ag="ok"]'));
+  assert.equal(lire("c1").envoi.statut, "pause", "l'annulation faite sur l'autre appareil est écrasée");
+});
+essai("« Non, l'agent termine » (Mes agents) alors que c'est devenu « peut-être partie » : ne relance pas", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) });
+  poser("c1", fiche({ envoi: bloquee(PAS_SUR) }));
+  await A.evaluate(() => window.jobelloApresBlocage("retry", "c1", "")); await dors(500);
+  assert.ok(!enMarche(lire("c1").envoi), "relancée alors qu'elle est peut-être partie");
+});
+
+/* ---------- « Peut-être déjà partie » ---------- */
+essai("« Peut-être déjà partie » : aucun bouton pour repartir sans dire « non, pas envoyée »", async () => {
+  for (const e of [bloquee(PAS_SUR), envoi("pause", { ...PAS_SUR, pauseLe: il_y_a(1) })]) {
+    await scene({ c1: fiche({ envoi: e }) }); await ouvrir("c1");
+    for (const s of ['[data-ag="retry"]', '[data-ag="reprendre"]', '[data-ag="ok"]', '[data-ag="relancer-ici"]', '[data-ag="deja-compte"]']) assert.equal(await A.locator("#overlay " + s).count(), 0, s);
+    assert.ok(!(await A.evaluate(() => window.jobelloRouvrirPage("c1", true))));
+    await confier(); assert.ok(!enMarche(lire("c1").envoi));
+  }
+});
+
+/* ---------- « Je finis tout moi-même », « Tu as envoyé ? » ---------- */
+essai("« Tu as envoyé ? Oui » deux fois, puis sur un autre appareil : une seule fois « envoyée »", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) });
+  await A.evaluate(() => Promise.all([window.jobelloApresBlocage("fait", "c1"), window.jobelloApresBlocage("fait", "c1")])); await dors(300);
+  await B.evaluate(() => window.jobelloApresBlocage("fait", "c1")); await dors(300);
+  assert.equal(lire("c1").statut, "envoyee"); assert.equal(lignes("c1", /envoyée par toi/), 1);
+});
+essai("« Je finis tout moi-même » pendant que l'agent tourne : il est mis en pause avant que le site s'ouvre", async () => {
+  await scene({ c1: fiche({ envoi: envoi("en_cours", { debut: il_y_a(1) }) }) });
+  assert.ok(await A.evaluate(() => window.jobelloPauseSite("c1"))); assert.equal(lire("c1").envoi.statut, "pause");
+});
+essai("Site fermé sans répondre à « Tu as envoyé ? » : « Reprendre l'envoi » repose la question", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) });
+  await A.evaluate(() => window.jobelloPauseSite("c1")); await actualiser(); await ouvrir("c1"); A.demandes = []; A.accepte = false;
+  assert.ok(await toucher('[data-ag="reprendre"]'));
+  assert.ok(A.demandes.length && !enMarche(lire("c1").envoi), "repartie sans rien demander (" + lire("c1").envoi.statut + ")");
+});
+essai("« C'est envoyé » à la main pendant que l'agent travaille (fiche ouverte avant) : l'agent est arrêté", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true }) }); await ouvrir("c1");
+  poser("c1", fiche({ envoi: envoi("en_cours", { debut: il_y_a(1) }) }));
+  assert.ok(await toucher('[data-act="ap-sent"]'));
+  assert.equal(lire("c1").statut, "envoyee"); assert.ok(!enMarche(lire("c1").envoi), "l'agent continue (" + lire("c1").envoi?.statut + ")");
+});
+const annuler = () => A.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^Annuler$/.test(b.textContent.trim()) && b.offsetParent)?.click()).then(() => dors(800));
+essai("Déjà envoyée par l'agent, fiche périmée : « C'est envoyé » puis « Annuler » n'efface pas la preuve d'envoi", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true }) }); await ouvrir("c1");
+  poser("c1", fiche({ statut: "envoyee", dateEnvoi: jour(), envoi: envoi("envoyee", { etat: "parti", fin: il_y_a(0) }) }));
+  assert.ok(await toucher('[data-act="ap-sent"]')); await annuler();
+  const c = lire("c1");
+  assert.ok(c.statut === "envoyee" && c.envoi?.statut === "envoyee", `fiche revenue « ${c.statut} », envoi « ${c.envoi?.statut || "effacé"} » : elle peut repartir`);
+});
+
+/* ---------- Hors ligne, réponse perdue ---------- */
+essai("Hors ligne : « C'est envoyé » et « Réessayer » n'écrivent rien, et rien n'est rejoué au retour", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true }), c2: fiche({ entreprise: "Darty", lien: "https://x.fr/2", envoi: bloquee() }) });
+  for (const [id, s] of [["c1", '[data-act="ap-sent"]'], ["c2", '[data-ag="retry"]']]) {
+    await ouvrir(id); await A.evaluate(() => (window.__off = true)); assert.ok(await toucher(s));
+    await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); closeSheet(); }); await dors(500);
+  }
+  assert.equal(lire("c1").statut, "a_envoyer"); assert.equal(lire("c2").envoi.statut, "bloquee");
+  assert.equal(await A.evaluate(() => state.cands.find((c) => c.id === "c1").statut), "a_envoyer", "l'écran ment");
+});
+essai("Réponse perdue après l'écriture d'une nouvelle candidature : le 2e essai ne crée pas de doublon", async () => {
+  await scene();
+  await A.evaluate(async () => { const c = Object.assign(blankCand(), { poste: "Caissière", entreprise: "Lidl" }); window.__perdue = true; await saveCand(c); await saveCand(c); });
+  assert.equal(fiches().length, 1);
+});
+
+/* ---------- Mails ---------- */
+const mail = (statut, plus = {}) => ({ statut, a: "rh@fnac.fr", objet: "Candidature", texte: "Bonjour, je vous adresse ma candidature pour ce poste.", ...plus });
+const A_VERIFIER = "À vérifier par toi : l'envoi a été interrompu, il est peut-être déjà parti.";
+essai("Mail de candidature validé deux fois : un seul envoi en attente", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("a_valider") }) }); await ouvrir("c1");
+  assert.ok(await toucher('[data-act="mc-ok"]', 2));
+  assert.equal(lire("c1").mailCandidature.statut, "valide"); // un seul mail : le serveur lit ce seul statut
+});
+essai("Mail déjà parti par le serveur, fiche périmée : « Valider » ne le renvoie pas", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("a_valider") }) }); await ouvrir("c1");
+  poser("c1", fiche({ statut: "envoyee", dateEnvoi: jour(), mailCandidature: mail("envoye", { envoyeLe: il_y_a(0) }) }));
+  assert.ok(await toucher('[data-act="mc-ok"]')); assert.equal(lire("c1").mailCandidature.statut, "envoye");
+});
+essai("« Je l'envoie moi-même » alors que le serveur est en train de l'envoyer : le mail ne s'ouvre pas", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("valide", { valide: true }) }) }); await ouvrir("c1");
+  await A.evaluate(() => { editing.mailCandidature.statut = "valide"; });
+  poser("c1", fiche({ sansEnvoi: true, mailCandidature: mail("envoi_en_cours", { valide: true }) }));
+  await A.evaluate(() => mailAMoi(document.createElement("button"), "mc", "moi")); await dors(400);
+  assert.equal(lire("c1").mailCandidature.statut, "envoi_en_cours");
+});
+essai("Mail « à vérifier : peut-être déjà parti » : « Valider » demande d'abord « il n'est pas parti ? »", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("erreur", { raison: A_VERIFIER }) }) }); await ouvrir("c1"); A.demandes = []; A.accepte = false;
+  if (!(await toucher('[data-act="mc-ok"]'))) return;
+  assert.ok(A.demandes.length && lire("c1").mailCandidature.statut !== "valide", "un seul appui et le mail repart");
+});
+essai("Fiche périmée : le serveur a marqué le mail « à vérifier », « Valider » ne le renvoie pas", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("a_valider") }) }); await ouvrir("c1"); A.accepte = false;
+  poser("c1", fiche({ sansEnvoi: true, mailCandidature: mail("erreur", { raison: A_VERIFIER }) }));
+  assert.ok(await toucher('[data-act="mc-ok"]'));
+  assert.notEqual(lire("c1").mailCandidature.statut, "valide", "revalidé par-dessus « peut-être déjà parti »");
+});
+
+/* ---------- La fiche ouverte suit l'agent ---------- */
+essai("Fiche ouverte pendant que l'agent l'envoie : l'écran passe à « envoyée », le texte en cours de frappe reste", async () => {
+  await scene({ c1: fiche({ envoi: bloquee() }) }); await ouvrir("c1");
+  assert.ok(await A.evaluate(() => !!document.querySelector('#overlay [data-ag="retry"]')));
+  poser("c1", fiche({ statut: "envoyee", dateEnvoi: jour(), updatedAt: new Date(Date.now() + 1000).toISOString(), envoi: envoi("envoyee", { fin: il_y_a(0) }) })); await actualiser(); await dors(300);
+  assert.deepEqual(await A.evaluate(() => [editing.statut, !!document.querySelector('#overlay [data-ag="retry"]')]), ["envoyee", false]);
+});
+essai("« Relance notée » alors qu'un entretien vient d'arriver : l'entretien reste", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-10), prochaineRelance: jour(-3) }) }); await ouvrir("c1");
+  poser("c1", fiche({ statut: "entretien", dateEnvoi: jour(-10), dateEntretien: jour(2), prochaineRelance: "" }));
+  await A.evaluate(() => markRelanced()); await dors(300);
+  assert.equal(lire("c1").statut, "entretien"); assert.equal(lire("c1").prochaineRelance, ""); assert.equal(lignes("c1", /elanc/), 1);
+});
+essai("Offre envoyée puis supprimée : « Confier à mon agent » prévient avant", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), envoi: envoi("envoyee") }) });
+  await A.evaluate(() => supprimerCand("c1")); await dors(400);
+  poser("c2", fiche({ cv: "cv1", dossierPret: true })); await actualiser(); A.accepte = false; A.demandes = [];
+  await ouvrir("c2"); assert.ok(await toucher('[data-ag="confier"]')); await dors(300);
+  assert.match(A.demandes.join(" "), /déjà postulé/); assert.ok(!enMarche(lire("c2").envoi));
+});
+
+/* ---------- Déroulement ---------- */
+let trous = 0;
+try {
+  A = await appareil("iPhone 14"); B = await appareil("Pixel 7");
+  const seul = process.env.SEUL;
+  for (const [titre, fn] of essais) {
+    if (seul && !titre.includes(seul)) continue;
+    try { await fn(); console.log("✓ " + titre); } catch (e) { trous++; console.log("✗ TROU : " + titre + "\n    " + String(e.message).split("\n")[0].slice(0, 200)); }
+  }
+} finally { await nav.close(); srv.close(); srv.closeAllConnections(); }
+console.log(`${essais.length} chemins, ${trous} trou(s)`);
+process.exit(trous ? 1 : 0);

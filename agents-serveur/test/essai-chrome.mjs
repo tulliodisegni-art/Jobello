@@ -506,7 +506,7 @@ console.log("✓ 3 ter. autre domaine : arrêt sans appeler Claude");
     await window.jobelloTelephone.lancer();
     await new Promise((ok) => setTimeout(ok, 300));
     assert.equal(recu.length, n, quoi);
-    assert.deepEqual([U2.fiche().statut, U2.fiche().envoi.statut, U2.fiche().envoi.action, U2.fiche().envoi.clic], ["a_envoyer", "bloquee", action, undefined], quoi);
+    assert.deepEqual([U2.fiche().statut, U2.fiche().envoi.statut, U2.fiche().envoi.action, U2.fiche().envoi.clic || undefined], ["a_envoyer", "bloquee", action, undefined], quoi);
     assert.equal(ferme > fermees, quoi === "fond", "prise en main : la page reste ouverte");
     document.visibilityState = "visible";
     U2.fermer();

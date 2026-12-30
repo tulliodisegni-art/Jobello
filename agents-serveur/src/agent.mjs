@@ -200,12 +200,17 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   // suivi : ce qui est déjà fait (clic d'envoi, réponses, fichiers). t.suivi le garde même si l'agent plante en route.
   const suivi = t.suivi || {};
   const res = await mener(t, nav, direct, client, suivi);
+  if (suivi.postule && res.resultat !== "envoyee") { // arrêtée juste après « Postuler » : la page dit si c'est parti
+    const page = suivi.onglet || nav.page;
+    try { jugerPostuler(suivi, page.url(), await texteDe(page), await lirePage(page)); }
+    catch { if (suivi.postule.poste) { suivi.clicEnvoi = true; suivi.avant = suivi.postule.avant; } } // page fermée après avoir reçu des données
+  }
   if (suivi.clicEnvoi && res.resultat !== "envoyee" && res.action !== "doublon") {
     const page = suivi.onglet || nav.page;
     const vu = await texteDe(page);
     if (suivi.confirme || confirmationApresClic(page.url(), vu, suivi.avant)) {
       await direct("Candidature envoyée ✓");
-      return { ...res, resultat: "envoyee", action: "aucune", raison: "La page confirme l'envoi.", etat: "parti" };
+      return { ...res, resultat: "envoyee", action: "aucune", raison: suivi.parPersonne ? "Envoyée par toi." : "La page confirme l'envoi.", etat: "parti", ...(suivi.parPersonne ? { parPersonne: true } : {}) };
     }
     res.extrait = vu.trim().slice(0, 1500);
     try { await t.capture?.(page); } catch {}
@@ -263,7 +268,7 @@ async function mener(t, nav, direct, client, suivi) {
   // tour 11 : noté dans la fiche avant un clic qui peut envoyer, pour ne pas la remettre en file si le serveur s'arrête
   let note = false, rempli = false;
   const noter = async () => !!avance || (note ||= !t.noterClic || await t.noterClic().catch(() => false));
-  const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postuler|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
+  const peutEnvoyer = (lecture, ref) => { const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref); return rempli || /envoy|soumettre|submit|send|transmettre|valider|confirmer|postul|candidat|apply|terminer|finaliser|valider ma candidature/i.test(`${e?.texte || ""} ${e?.label || ""}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); };
   let mains = 0, maxEtapes = MAX_ETAPES, debutTravail = debut;
   let rappels = 0;
   // 30/12/2026 : « demande » = la personne a touché « Prendre la main » ; parPersonne = elle a envoyé elle-même depuis la fenêtre
@@ -314,9 +319,12 @@ async function mener(t, nav, direct, client, suivi) {
     await noter();   // la personne peut appuyer elle-même sur « Envoyer »
     await direct("À toi : " + raison);
     const pause = Date.now();
+    // 30/12/2026 (tour 2) : elle a pu envoyer elle-même, puis fermer la fenêtre ou dépasser le temps : la page est relue (envoyerCandidature)
+    const doute = suivi.clicEnvoi ? null : (suivi.postule = { ...await avantPostuler(page), main: true });
     const r = await t.main({ action, raison, page });
     debutTravail += Date.now() - pause; // le temps passé par la personne ne compte pas dans la limite de l'agent
     if (!r || !r.ok) return false;
+    if (suivi.postule === doute) suivi.postule = null;
     if (r.page) page = r.page;
     if (r.envoyee) { await direct("Candidature envoyée par toi ✓"); parPersonne = { ...fin("envoyee", "aucune", "Envoyée par toi."), parPersonne: true }; return true; }
     const compte = ["compte", "valider", "connexion"].includes(action) || (action === "demande" && !!t.compteAttendu); // la page attendait une connexion
@@ -333,6 +341,13 @@ async function mener(t, nav, direct, client, suivi) {
   const cliche = async () => { try { await t.capture?.(page); } catch {} };   // « En direct » : ce que voit l'agent
   await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
+  // des données partent vers le site juste après « Postuler » (formulaire caché, appel de la page) : voir jugerPostuler
+  nav.context.on?.("request", (r) => {
+    const p = suivi.postule; if (!p || p.poste === true || !/^(POST|PUT|PATCH)$/.test(r.method())) return;
+    const site = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
+    if (r.resourceType() === "document") p.poste = true;
+    else if (/^(xhr|fetch)$/.test(r.resourceType()) && site(r.url()) === site(page.url())) p.poste = "xhr"; // peut n'être que de la mesure
+  });
   try { await page.goto(lien, { waitUntil: "domcontentloaded", timeout: 30000 }); } catch { if (!(await renvoiSansRobot(page))) return fin("bloquee", "site", "La page de l'offre ne s'ouvre pas."); }
   await page.waitForTimeout(2500);
   voir();
@@ -351,6 +366,7 @@ async function mener(t, nav, direct, client, suivi) {
     etapes++;
     voir();
     await cliche();
+    if (suivi.postule) { jugerPostuler(suivi, page.url(), await texteDe(page), await lirePage(page)); risque = suivi.clicEnvoi || rempli; }
     // un site d'annonces atteint en route (redirection, bouton du site, « Postuler avec… ») : on n'y remplit rien
     if (interditIci(page.url())) return fin("bloquee", "toi", pasSurAnnonces(t, nomSiteDAnnonces(page.url()), "La candidature renvoie vers " + nomSiteDAnnonces(page.url()) + ".", employeur?.lienPostuler), employeur?.lienPostuler || t.lien);
     // le site refuse notre serveur (403, Cloudflare…) : inutile d'insister, et aucun appel à Claude
@@ -436,10 +452,11 @@ async function mener(t, nav, direct, client, suivi) {
         return fin("bloquee", "inscription", RAISON_INSCRIPTION);
       }
       if (a.name === "cliquer" && await annulee(true)) { await direct("Envoi annulé : je m'arrête"); return arret(); } // un clic peut être « Envoyer »
-      if (a.name === "cliquer" && peutEnvoyer(lecture, a.input.ref) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
+      if (a.name === "cliquer" && (peutEnvoyer(lecture, a.input.ref) || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
-      if (a.name === "cliquer" && (rempli || boutonEnvoi(lecture, a.input.ref))) risque = true;
-      if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) { suivi.avant = await texteDe(page); suivi.clicEnvoi = true; }
+      if (a.name === "cliquer" && (rempli || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape))) risque = true;
+      if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) { suivi.avant = await texteDe(page); suivi.clicEnvoi = true; suivi.postule = null; }
+      else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = await avantPostuler(page, lecture);
       const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
@@ -468,6 +485,37 @@ export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
   const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
   return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && (!NAVIGATION.test(nom) || (/postul|candidat|apply/.test(nom) && !(e?.lien && MENTIONS.test(nom)))));
+}
+/* 30/12/2026 (tour 2) : profil déjà rempli sur le site, un seul « Postuler » (« Je postule », « Candidater ») envoie la candidature. Le
+   plus souvent, ce bouton ouvre seulement un formulaire : on ne sait qu'APRÈS, en regardant la page.
+   suivi.postule = { avant : texte d'avant le clic, noms : champs et boutons déjà là, poste : le site a reçu des données
+   (serveur seulement ; absent dans Chrome), tours, doute }. */
+const nomDe = (x) => plat(`${x.texte || ""} ${x.label || ""} ${x.valeur || ""}`).trim(), signe = (x) => (x.tag || "") + "|" + (x.type || "") + "|" + nomDe(x);
+export const reperes = (lecture, avant) => ({ avant, noms: new Set(lecture.cadres.flatMap((c) => c.elements).map(signe)) });
+const avantPostuler = async (page, lecture) => ({ ...reperes(lecture || await lirePage(page).catch(() => ({ cadres: [] })), await texteDe(page)), poste: false });
+export function boutonPostuler(lecture, ref) {
+  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref), t = plat(`${e?.texte || ""} ${e?.label || ""} ${e?.valeur || ""}`);
+  return !!e && /postul|candidat|\bapply\b|\bapplication\b/.test(t) && !(e.lien && MENTIONS.test(t));
+}
+/** Le clic sur « Postuler » a-t-il envoyé ? Confirmation lue : oui. Un formulaire ou une suite à l'écran : non. Rien de tout ça : pas sûr. */
+export function jugerPostuler(suivi, url, vu, lecture) {
+  const p = suivi.postule; if (!p) return;
+  p.tours = (p.tours || 0) + 1;
+  const deja = p.noms || new Set(), E = lecture.cadres.flatMap((c) => c.elements).filter((x) => !deja.has(signe(x)));
+  const oui = () => { suivi.parPersonne = !!p.main; suivi.clicEnvoi = true; suivi.avant = p.avant; };
+  if (confirmationApresClic(url, vu, p.avant)) { oui(); suivi.confirme = true; suivi.postule = null; return; }
+  // un NOUVEAU champ de formulaire : rien n'est parti. Un nouveau bouton « Postuler avec mon CV » aussi ; « Continuer », « Se connecter »,
+  // seulement si aucun formulaire n'est parti. Un simple « Postuler » ne dit rien : c'est peut-être une offre voisine.
+  const estChamp = (x) => /^(file|password|tel)$/.test(x.type || "") || x.tag === "textarea" || (x.tag === "input" && /\b(pre)?nom\b|name\b/.test(nomDe(x))) || (x.type === "email" && !/alerte|newsletter/.test(nomDe(x)));
+  // « Prendre la main » : le formulaire est toujours là, ou la page n'a pas bougé : elle n'a pas envoyé
+  const champ = E.some(estChamp) || (p.main && (vu === p.avant || lecture.cadres.some((c) => c.elements.some(estChamp))));
+  const clique = (x) => x.tag === "button" || x.lien || /submit|button/.test(x.type || "");
+  const bouton = E.some((x) => clique(x) && /\b(postuler|candidater|apply) (avec|sans|via|en|manuellement|rapidement|with|without|manually|now)\b/.test(nomDe(x)))
+    || (p.poste !== true && E.some((x) => clique(x) && /\b(continuer|continue|suivant|next|commencer|start|se connecter|connexion|log ?in|sign ?in)\b/.test(nomDe(x))));
+  const suite = champ || bouton || (p.poste === undefined && vu === p.avant); // Chrome : la page n'a pas bougé du tout
+  if (suite || p.poste === false) { if (p.doute) { suivi.clicEnvoi = false; p.doute = false; } if (suite) suivi.postule = null; }
+  else { oui(); p.doute = true; }
+  if (p.tours >= 3) suivi.postule = null; // la page a eu le temps de s'afficher : on garde cet avis
 }
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
 export function noterFait(suivi, nom, entree, element) {

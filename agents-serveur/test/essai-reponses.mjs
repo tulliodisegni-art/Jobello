@@ -149,6 +149,18 @@ const profil = { nom: "Léa Martin", telephone: "06 00 00 00 00", email: "lea@ex
   assert.equal(R.adresseRecruteur({ mails: [{ email: "piege@evil.fr", de: "X" }], contact: "X · piege@evil.fr" }), "", "mail collé dans l'appli : jamais d'envoi seul");
   const transfere = { mails: [{ auto: true, reel: true, email: "Lea@exemple.fr" }], contact: "moi lea@exemple.fr" };
   assert.equal(R.adresseRecruteur(transfere, ["lea@exemple.fr"]), "", "mail transféré à la main : jamais sa propre adresse");
+  // tour 2 du 30/12 : un proche écrit depuis Gmail (« ta candidature chez Acme ? ») : la relance ne part jamais chez lui
+  const proche = { auto: true, reel: true, email: "paul.martin@gmail.com" }, partie = { envoyeLe: "2026-12-20T10:00:00Z", a: "rh@acme.fr" };
+  assert.equal(R.adresseRecruteur({ entreprise: "Acme", mailCandidature: partie, mails: [proche], contact: "Paul · paul.martin@gmail.com" }), "rh@acme.fr");
+  assert.equal(R.adresseRecruteur({ entreprise: "Acme", mails: [proche], contact: "Paul · paul.martin@gmail.com" }), "", "ni recopiée dans le contact");
+  assert.equal(R.adresseRecruteur({ entreprise: "Acme", recruteur: { email: "patron.acme@gmail.com" }, mails: [proche] }), "patron.acme@gmail.com", "notée par la personne : gardée");
+  assert.equal(R.adresseRecruteur({ entreprise: "Acme", mailCandidature: partie, mails: [{ reel: true, email: "julie@acme.fr" }, proche] }), "julie@acme.fr");
+  assert.equal(R.adresseRecruteur({ entreprise: "Acme", mails: [{ reel: true, email: "eva@cabinet-rh.fr" }, proche] }), "eva@cabinet-rh.fr");
+  // serveur arrêté pendant une relance : à vérifier, jamais bloquée en silence ni renvoyée
+  let f = { id: "z", entreprise: "Acme", statut: "envoyee", dateEnvoi: J(-9), prochaineRelance: J(0), recruteur: { email: "rh@acme.fr" }, historique: [], relanceAuto: { enCours: new Date(Date.now() - 3600e3).toISOString(), a: "rh@acme.fr", texte: "x" } };
+  const pousses = [];
+  await R.relancer({ sb: {}, owner: "u", gm: { chercher: async () => ({}), envoyer: () => assert.fail("renvoyée") }, mime: () => "", profil: { ...profil, accordIA: { ok: true } }, lireCands: async () => [structuredClone(f)], relire: async () => structuredClone(f), ecrire: async (c) => { f = structuredClone(c); }, pousser: async (...x) => pousses.push(x) });
+  assert.ok(f.relanceAuto.aVerifier && !f.relanceAuto.enCours && f.statut === "relancee" && pousses.length === 1);
   console.log("✓ Relances : seulement vers l'expéditeur réel ou une adresse saisie, jamais une adresse lue dans le texte");
 }
 
