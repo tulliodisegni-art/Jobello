@@ -145,6 +145,22 @@ export function creerCapture({ sb, owner, envoiId, dir }) {
   };
 }
 
+/** Compte supprimé (appli et page web) : toutes les images de cette personne, tout de suite. owner vient de son jeton, jamais de la demande. */
+export async function oublier(sb, owner) {
+  if (!/^[0-9a-f-]{36}$/i.test(owner || "")) return 0;
+  let n = 0;
+  for (let i = 0; i < 20; i++) {
+    const { data, error } = await sb.storage.from(SEAU).list(owner, { limit: 500 });
+    if (error) throw error;
+    const L = (data || []).filter((f) => f.id).map((f) => owner + "/" + f.name);
+    if (!L.length) break;
+    const { error: e2 } = await sb.storage.from(SEAU).remove(L);
+    if (e2) throw e2;
+    n += L.length;
+  }
+  return n;
+}
+
 /** Filet des 24 h : la base donne les images trop vieilles, le serveur les efface par l'API du stockage (un DELETE SQL
     laisserait le fichier en place). */
 export async function purger(sb, chemins) {

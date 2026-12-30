@@ -25,7 +25,7 @@ import { dejaPartie, RAISON_DEJA } from "./doublon.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger, directeur, today, plusJours, decisionBloque, misEnPause, texteDecision } from "./controles.mjs";
 import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse } from "./chrome.mjs";
 import { noterClicEnvoi } from "./clic.mjs";
-import { creerCapture, purger } from "./capture.mjs";
+import { creerCapture, purger, oublier } from "./capture.mjs";
 import { menage } from "./casier.mjs";
 import { trouverSiteEmployeur, cacheDocs, lienSansPartenaire } from "./site-employeur.mjs";
 import { ouvrirMain, routeMain, suivreTravail, demandeMain, mainsOuvertes, CORS, proprietaire, lireCorps } from "./main.mjs";
@@ -171,7 +171,7 @@ async function traiterUne() {
       return d === "offre" ? RAISON_DEJA : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
-    const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
+    const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, lienOrigine: c.lienOrigine || "", offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, source: c.source, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) };
     res = avance ? await avance.continuer(tache, dir) : await envoyerCandidature(tache, nav, dir.ligne);
     await garderSession(cp, owner, nav.context);
@@ -415,6 +415,19 @@ http.createServer(async (req, res) => {
     return;
   }
   // Offre proposée sans texte : l'appli demande sa description avant de préparer le dossier (voir lire-offre.mjs)
+  // Compte supprimé : ses images de candidature partent tout de suite (capture.mjs), sans attendre le filet des 24 h
+  if ((req.url || "").split("?")[0] === "/captures/oublier") {
+    if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
+    if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }
+    try {
+      const owner = await proprietaire(sb, req);
+      if (!owner) { res.writeHead(403, CORS).end(); return; }
+      dernierTravail = Date.now();
+      const n = await oublier(sb, owner);
+      res.writeHead(200, { ...CORS, "content-type": "application/json" }).end(JSON.stringify({ ok: true, effacees: n }));
+    } catch (e) { console.error("captures, oubli :", e.message || e); if (!res.headersSent) res.writeHead(500, CORS).end(); }
+    return;
+  }
   if ((req.url || "").split("?")[0] === "/lire-offre") {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS).end(); return; }
     if (req.method !== "POST") { res.writeHead(405, CORS).end(); return; }

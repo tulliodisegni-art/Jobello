@@ -72,7 +72,7 @@ export function creerAvances({ sb, cp, places, lienDe, chercheurDe, actif = () =
     if (plein() || [...A.values()].filter((a) => a.owner === owner && !a.res).length >= PAR_PERSONNE) return { ok: false, raison: "occupe" };
     let ouverte; enOuverture.set(k, new Promise((ok) => { ouverte = ok; })); quand.set(owner, [...recentes, Date.now()]);
     try {
-      const c = { lien: url, lienPostuler: lien(o.lienPostuler), lienOrigine: lien(o.lienOrigine), poste: texte(o.poste, 200), entreprise: texte(o.entreprise, 120), ville: texte(o.ville, 120), contrat: texte(o.contrat, 60), salaire: texte(o.salaire, 80), mode: texte(o.mode, 40), description: texte(o.description, 8000), envoi: {} };
+      const c = { lien: url, lienPostuler: lien(o.lienPostuler), lienOrigine: lien(o.lienOrigine), poste: texte(o.poste, 200), entreprise: texte(o.entreprise, 120), ville: texte(o.ville, 120), contrat: texte(o.contrat, 60), salaire: texte(o.salaire, 80), mode: texte(o.mode, 40), source: texte(o.source, 120), description: texte(o.description, 8000), envoi: {} };
       const non = await refus(owner, c); if (non) return { ok: false, raison: non };
       if (deja) await clore(deja);
       const vu = await lienDe(owner, c), session = await lireSession(cp, owner).catch(() => null);
@@ -86,7 +86,7 @@ export function creerAvances({ sb, cp, places, lienDe, chercheurDe, actif = () =
         if (Date.now() - luLe > 3000) { luLe = Date.now(); const x = await lireArret(sb, owner); arrete = !!x; }
         return arrete;
       };
-      a.tache = { avance: a, consigne: consigne + NOTE_AVANCE, lien: vu, offre: offreDe(c, vu, c.profil), entreprise: c.entreprise, poste: c.poste, fichiers: {}, suivi: a.suivi, annule,
+      a.tache = { avance: a, consigne: consigne + NOTE_AVANCE, lien: vu, offre: offreDe(c, vu, c.profil), entreprise: c.entreprise, poste: c.poste, source: c.source, lienOrigine: c.lienOrigine, fichiers: {}, suivi: a.suivi, annule,
         chercherEmployeur: chercheurDe(owner, c), exclue: (societe) => societeExclue(c.profil, { entreprise: societe }),
         dejaEnvoyee: async (u) => { const d = await dejaPartie(sb, owner, "", [u], { ...c, lienPostuler: u }); return d === "offre" ? RAISON_DEJA : d !== false; },
         adresse: (u) => { a.adresseVue = u; return a.dir?.adresse(u); }, main: async () => ({ ok: false }) };

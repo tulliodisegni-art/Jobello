@@ -3,7 +3,7 @@
 // ces alertes et leurs offres rejoignent alertes/jour (même forme que la fonction « offres »). Lecture sans IA ; Claude Haiku
 // seulement quand la mise en page n'est pas reconnue. Les liens sont gardés tels quels et jamais suivis.
 
-import { siteDAnnonces } from "./navigateur.mjs";
+import { siteDAnnonces, sourceInconnue } from "./navigateur.mjs";
 import { societeExclue, stageEnTrop, horsInformatique } from "./exclusions.mjs";
 import fs from "node:fs";
 import { correspond, postesDe } from "./veille.mjs";
@@ -44,7 +44,7 @@ const siteCarriere = (d, mail) => {
   const r = racineDe(d), outil = OUTILS.includes(r);
   if (!outil && !CARRIERES.some((c) => racineDe(c) === r)) return null;
   const nom = String(mail.nom || "").replace(/[\r\n]+/g, " ").trim().slice(0, 60);
-  return { ...generique(nom && !/^no.?reply|notification/i.test(nom) ? nom : outil ? "site carrière" : r, r, ...OUTILS, ...CARRIERES), carriere: true };
+  return { ...generique(nom && !/^no.?reply|notification/i.test(nom) ? nom : outil ? "site carrière" : r.split(".")[0], r, ...OUTILS, ...CARRIERES), carriere: true };
 };
 const expediteur = (adresse) => (String(adresse || "").toLowerCase().split("@")[1] || "").trim();
 
@@ -129,7 +129,7 @@ const sansPistage = (u) => u.replace(/#.*$/, "").replace(/([?&])utm_[^&]*&?/g, "
 /** { site, offres } si ce mail est une alerte emploi d'un des sites, sinon null (il suit le chemin des mails de recruteurs). */
 export function alerte(mail) {
   const d = expediteur(mail.adresse);
-  const site = siteAlerte(mail.adresse) || siteCarriere(d, mail) || (d.includes(".") && !MESSAGERIES.test(racineDe(d)) ? generique(racineDe(d), racineDe(d)) : null);
+  const site = siteAlerte(mail.adresse) || siteCarriere(d, mail) || (d.includes(".") && !MESSAGERIES.test(racineDe(d)) ? { ...generique(racineDe(d), racineDe(d)), inconnu: true } : null);
   if (!site || PAS_ALERTE.test(mail.objet || "")) return null;
   const tete = `${String(mail.adresse).split("@")[0]} ${mail.objet || ""}`;
   const M = morceaux(mail.html), dit = () => VOCABULAIRE.test(`${tete} ${M.flatMap((m) => m.lignes).join(" ")}`);
@@ -179,7 +179,7 @@ const societe = (x) => norm(x).replace(/ (sas|sa|sarl|group|groupe|france)(?= )/
 const racine = (x, connus) => { const n = societe(x); return connus.filter((c) => c.trim() && n.startsWith(c)).sort((a, b) => a.length - b.length)[0] || n; };
 const MAX_GROUPE = 3;
 
-export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour }) {
+export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour, inconnu = false }) {
   const fiche = profil.fiche || {}, vus = new Set(doc.vus || []), anciennes = doc.offres || [];
   const eviter = String(fiche.eviter || "").split(/[,;\n]+/).map((x) => x.trim()).filter((x) => x.length > 2);
   const contrats = fiche.contrats || [], sansPresta = profil.prestataires === "non" || fiche.typeEntreprise === "jamais";
@@ -205,8 +205,8 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
     const g = racine(o.entreprise, connus);
     if (g.trim() && occupes.filter((e) => racine(e, connus) === g).length >= MAX_GROUPE) continue;
     liensDe(o).forEach((l) => liens.add(l)); cles.push(k); occupes.push(o.entreprise);
-    out.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville || "", type, salaire: o.salaire || "", source: site, date: jour,
-      description: "", recherche: "", auto: true, mode, pourquoi: "Reçue par ton alerte " + site, ...(siteDAnnonces(o.url) ? { aVerifier: true } : {}) });
+    out.push({ url: o.url, titre: o.titre, entreprise: o.entreprise, ville: o.ville || "", type, salaire: o.salaire || "", source: inconnu ? sourceInconnue(site) : site, date: jour,
+      description: "", recherche: "", auto: true, mode, pourquoi: "Reçue par ton alerte " + site, ...(siteDAnnonces(o.url) ? { aVerifier: true } : inconnu ? { aToi: true } : {}) });
   }
   return out;
 }
@@ -216,7 +216,7 @@ export function filtrer(offres, { profil = {}, doc = {}, cands = [], site, jour 
  * noter(offre) → { score, metier_compatible, prestataire, raison } ou null (30/12/2026) : chaque offre est notée sur la fiche AVANT
  * d'être proposée. Null (pas d'accord, plafond atteint, réponse illisible) : le tri par mots seul, revue au passage suivant de la veille.
  */
-export async function ranger(sb, owner, profil, cands, site, offres, jour, noter = null) {
+export async function ranger(sb, owner, profil, cands, site, offres, jour, noter = null, inconnu = false) {
   const m = profil.recherche?.mode;
   if (profil.veille?.active === false || m === "pause" || m === "arret") return 0;
   const { data, error } = await sb.from("docs").select("data").eq("owner", owner).eq("path", "alertes/jour").maybeSingle();
@@ -224,7 +224,7 @@ export async function ranger(sb, owner, profil, cands, site, offres, jour, noter
   const doc = data?.data || { offres: [], vus: [] };
   const postes = postesDe(profil, m), sansPresta = profil.prestataires === "non" || profil.fiche?.typeEntreprise === "jamais";
   const neuves = [], refusees = [];
-  for (const o of filtrer(offres, { profil, doc, cands, site, jour })) {
+  for (const o of filtrer(offres, { profil, doc, cands, site, jour, inconnu })) {
     if (postes.length && !correspond(o.titre, postes)) continue;
     let n = null; try { n = noter && (await noter(o)); } catch (e) { console.error("alerte, note :", e.message); }
     if (!n) neuves.push(o);

@@ -79,13 +79,14 @@
     const e = e0 && e0.agent === "claude" ? { ...e0, agent: "coachplus" } : e0; // laissée en route par ton Claude : la marque de l'agent revient
     return claudeOn() && e && e.agent === "coachplus" && e.statut === "valide" ? { ...e, statut: "bloquee", action: "claude", parToi: false, etat: "", par: "", raison: "Attend ton Claude." } : e;
   };
-  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
+  window.jobelloTexteNavigateur = (e) => (e && e.action === "claude" ? "Attend le passage de ton Claude, dans Chrome sur ton ordinateur" : window.jobelloTelephone ? "Attend ton ordinateur ou ton téléphone" : !chromeOn() || window.JB_NATIVE || (!LIEN_EXTENSION && !chromeRelie()) ? "Ce site refuse notre serveur : fais-la toi-même" : chromeVu() ? "Attend ton ordinateur (Chrome ouvert)" : "Ce site refuse notre serveur : ouvre Chrome avec l'extension Jobolino, ou fais-la toi-même");
   window.jobelloAttendChrome = (e) => !!e && e.statut === "bloquee" && (e.action === "claude" || (e.action === "navigateur" && (chromeVu() || !!window.jobelloTelephone)));
   // étape facultative : dans les réglages « Mon agent » (toujours) et dans les premières étapes (jusqu'à « Plus tard »)
   window.jobelloCarteChrome = (reglages) => {
-    if (chromeRelie() || !chromeOn()) return "";
+    // jamais dans l'appli des stores, ni tant que l'extension n'est pas publiée (Apple refuse « Bientôt disponible »)
+    if (window.JB_NATIVE || !LIEN_EXTENSION || chromeRelie() || !chromeOn()) return "";
     try { if (!reglages && localStorage.getItem("cp-chrome-plustard")) return ""; } catch {}
-    return `<div class="cp-card jb-chrome" style="text-align:left"><p style="margin:0"><b>Facultatif</b> · Tu as un ordinateur ? Ajoute Jobolino à Chrome : tes candidatures partiront même quand un site refuse notre serveur.</p><div class="row" style="margin-top:8px">${LIEN_EXTENSION ? `<a class="btn small" href="${LIEN_EXTENSION}" target="_blank" rel="noopener">Ajouter à Chrome</a>` : `<span class="muted">Bientôt disponible</span>`}<button type="button" class="ghost small" data-chrome-plustard>Plus tard</button></div></div>`;
+    return `<div class="cp-card jb-chrome" style="text-align:left"><p style="margin:0"><b>Facultatif</b> · Tu as un ordinateur ? Ajoute Jobolino à Chrome : tes candidatures partiront même quand un site refuse notre serveur.</p><div class="row" style="margin-top:8px"><a class="btn small" href="${LIEN_EXTENSION}" target="_blank" rel="noopener">Ajouter à Chrome</a><button type="button" class="ghost small" data-chrome-plustard>Plus tard</button></div></div>`;
   };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-chrome-plustard]"); if (!b) return;
@@ -363,6 +364,8 @@
   })();
 
   /* ---------- Pass Coach+ ---------- */
+  // dans l'appli, on ne nomme que le magasin du téléphone (règle 2.3.10 d'Apple) ; sur le site, les deux
+  window.jobelloMagasin = () => { let p = ""; try { p = window.JB_NATIVE ? window.Capacitor.getPlatform() : ""; } catch {} return p === "ios" ? "Apple" : p === "android" ? "Google" : "Apple ou Google"; };
   const profilLu = () => (typeof state !== "undefined" && state ? state.profil : null);
   const reglage = (k) => profilLu()?.coachplus?.[k];
   const { lectureOn, envoisOn, chromeOn, claudeOn, chromeRelie } = window.jobelloReglagesAgent;
@@ -542,7 +545,7 @@
   window.jobelloMailsResume = () => (!gmailLu ? "Brancher ou vérifier la lecture de tes mails" : gmail && gmail.erreur ? "Ton Gmail est à reconnecter" : gmailOk() ? `Gmail connecté · ${gmail.email}` : gmail && gmail.adresse ? `Ta boîte ${NOMS[source()] || "mail"}${transfertOk() ? " est branchée" : " : une étape à finir"}` : "Pas encore branchés");
   let mesMails = null;
   function mesMailsHtml() {
-    const t = (gmail && gmail.transfert) || {}, auto = lignesAuto(), dit = (k, nom) => { const x = auto.find((y) => y.k === k); return `<p>${nom} : <b>${x.on ? "allumées" : "éteintes"}</b>${x.on && x.n ? `<br>${E(x.n)}` : ""}</p>`; };
+    const t = (gmail && gmail.transfert) || {}, auto = lignesAuto(), dit = (k, nom) => { const x = auto.find((y) => y.k === k); return `<p>${nom} : <b>${x.on ? (/^Rien ne part/.test(x.n || "") ? "à l'arrêt" : "allumées") : "éteintes"}</b>${x.on && x.n ? `<br>${E(x.n)}` : ""}</p>`; };
     const recu = t.dernier ? `Dernier mail reçu le ${E(new Date(t.dernier).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}. ` : "";
     return `${mailsBranches() ? "" : carteReste("")}${plafondAtteint()}${lectureCoupee()}
       ${gmailOk() ? `<div class="cp-card cp-mails"><h3><i class="cp-ok" aria-hidden="true">✓</i>Gmail connecté</h3><p class="cp-mel">${E(gmail.email)}</p><p>Tes réponses validées et tes relances partent de cette adresse.</p><button type="button" class="ghost" data-cpp="gmail-off">Déconnecter mon Gmail</button></div>` : ""}
@@ -758,6 +761,8 @@
     const calme = stop || mode === "douce" || mode === "oeil";
     const chezClaude = window.jobelloCoachPlusMiroir() ? "Réglage suivi par l'appli Jobolino. Pour relier tes mails, ouvre l'appli sur ton téléphone." : delegue() ? "Pour ton compte, tes tâches Claude s'en occupent encore : ce bouton agira quand l'appli prendra le relais." : "";
     const mailsFermes = !delegue() && !mailsVisibles() ? "Sert quand tes mails sont ouverts dans Jobolino (Coach+)." : "";
+    // sans Gmail connecté, rien ne part tout seul (boîte Orange, iCloud… : seulement la lecture)
+    const sansGmail = !delegue() && gmailLu && !gmailOk() ? "Rien ne part : connecte ton Gmail pour ça. Sinon, c'est toi qui envoies." : "";
     const enPause = window.jobelloReprenable ? (state.cands || []).filter(window.jobelloReprenable).length : 0;
     return [
       { k: "veille", t: "Veille des offres", d: "Je cherche de nouvelles offres pour toi chaque jour.", on: veilleOn(),
@@ -765,16 +770,17 @@
       { k: "lecture", t: "Lecture des mails des recruteurs", d: "Je lis leurs réponses et je mets tes fiches à jour.", on: lectureOn(),
         n: chezClaude || mailsFermes || (lectureOn() ? (!gmail || (!gmail.adresse && !gmail.email) ? "Branche d'abord tes mails pour que ça marche." : "") : "Coupée : les mails qui arrivent ne sont pas lus. Les candidatures d'avant ne seront plus relancées toutes seules.") },
       { k: "relances", t: "Relances automatiques", d: "Je relance les recruteurs sans réponse : après 7 jours, 2 fois au plus. Le mail dit qu'un assistant IA l'envoie pour toi.", on: relancesOn(),
-        n: chezClaude || mailsFermes || (!lectureOn() ? "Rien ne part : la lecture des mails est coupée." : calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+        n: chezClaude || mailsFermes || (!lectureOn() ? "Rien ne part : la lecture des mails est coupée." : relancesOn() && sansGmail ? sansGmail : calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
       { k: "reponses", t: "Réponses automatiques", d: "Je réponds seul aux invitations d'entretien, en disant qu'un assistant IA écrit pour toi. Le reste attend ton accord.", on: repAutoOn(),
-        n: chezClaude || mailsFermes || (repAutoOn() && !lectureOn() ? "Rien ne part : la lecture des mails est coupée." : repAutoOn() && calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
+        n: chezClaude || mailsFermes || (repAutoOn() && !lectureOn() ? "Rien ne part : la lecture des mails est coupée." : repAutoOn() && sansGmail ? sansGmail : repAutoOn() && calme ? "Rien ne part tant que ta recherche est en pause ou en veille." : "") },
       { k: "envois", t: "Envois des candidatures par l'agent", d: "Mon agent envoie tes candidatures à ta place.", on: coach && envoisOn() && !stop, off: !coach,
         n: !coach ? "Avec Coach+." : stop ? "Ton agent est arrêté : allume pour le relancer." : envoisOn() && enPause ? `${enPause} envoi${enPause > 1 ? "s" : ""} en pause : touche « Reprendre » dans « Mes agents ».` : "" },
       { k: "chrome", t: "Agent dans Chrome", d: "Si un site refuse mon serveur, ton ordinateur envoie la candidature.", on: coach && chromeOn(), off: !coach,
         n: !coach ? "Avec Coach+." : !chromeOn() ? "" : chromeRelie() ? "Ton ordinateur est relié." : "Il faut l'extension Jobolino dans Chrome, sur ton ordinateur." },
-      { k: "monclaude", t: "Postuler avec mon Claude", d: "Si tu as un abonnement Claude payant, ton propre Claude envoie tes candidatures dans Chrome, sur ton ordinateur.", on: coach && claudeOn(), off: !coach,
+      { k: "monclaude", t: "Postuler avec mon Claude", d: (window.JB_NATIVE ? "Ton" : "Si tu as un abonnement Claude payant, ton") + " propre Claude envoie tes candidatures dans Chrome, sur ton ordinateur.", on: coach && claudeOn(), off: !coach,
         n: !coach ? "Avec Coach+." : claudeOn() ? "Il envoie quand il passe, ordinateur allumé et Chrome ouvert." : "" },
-    ];
+      // appli des stores : ces deux réglages se font sur l'ordinateur ; ici, seulement s'ils servent déjà (pour pouvoir les couper)
+    ].filter((x) => !window.JB_NATIVE || (x.k !== "chrome" && x.k !== "monclaude") || (x.k === "chrome" ? chromeRelie() : claudeOn()));
   }
   // propriétaire avant la bascule : son adresse de réception se crée et s'affiche, rien n'est lu (proprio.mjs, reception.mjs)
   function monAdresse() {
@@ -790,7 +796,7 @@
     const z = auto && auto.feuille.$("#cp-autos"); if (!z) return;
     const actif = document.activeElement?.dataset?.auto;
     z.innerHTML = lignesAuto().map((x) => `<div class="cp-auto"><div><b id="cpa-${x.k}">${x.t}</b><span id="cpd-${x.k}">${x.d}</span>${x.n ? `<em id="cpn-${x.k}">${E(x.n)}</em>` : ""}</div>
-      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : x.k === "reponses" ? relierGmail() : x.k === "monclaude" && x.on ? `<div class="cp-adr"><b>Sur ton ordinateur</b><p>Ouvre cette page dans Chrome et suis « Installer » :</p><p class="mono">${E(PAGE_CLAUDE)}</p><button type="button" class="ghost" data-auto-adr="page-claude">Copier l'adresse</button></div>` : ""}`).join("");
+      <button type="button" class="cp-sw" role="switch" aria-checked="${x.on ? "true" : "false"}" aria-labelledby="cpa-${x.k}" aria-describedby="cpd-${x.k}${x.n ? " cpn-" + x.k : ""}" data-auto="${x.k}"${x.off ? " disabled" : ""}><i></i></button></div>${x.k === "lecture" ? monAdresse() : x.k === "reponses" ? relierGmail() : x.k === "monclaude" && x.on && !window.JB_NATIVE ? `<div class="cp-adr"><b>Sur ton ordinateur</b><p>Ouvre cette page dans Chrome et suis « Installer » :</p><p class="mono">${E(PAGE_CLAUDE)}</p><button type="button" class="ghost" data-auto-adr="page-claude">Copier l'adresse</button></div>` : ""}`).join("");
     if (actif) z.querySelector(`[data-auto="${actif}"]`)?.focus();
   }
   const ecrireReglage = (patch, msg) => saveProfil({ coachplus: { ...(profilLu()?.coachplus || {}), ...patch } }, msg);
@@ -902,7 +908,7 @@
       ouvrir: (o, { langue } = {}) => aLaSuite(o.url, async () => {
         const cv = await borne(window.jobelloAvancePermise(o)); if (!cv) return false;
         const contrat = o.type === "Permanent" ? "CDI" : o.type || "", salaire = o.salaire && o.salaire !== "N/A" ? o.salaire : "";
-        const offre = { poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", contrat, salaire, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", description: o.description || "", lienPostuler: o.lienPostuler || "", lienOrigine: o.lienOrigine || "" };
+        const offre = { source: o.source || "", poste: o.titre || "", entreprise: o.entreprise || "", ville: o.ville || "", contrat, salaire, mode: guessMode(o.entreprise) === "prestataire" ? "prestataire" : "", description: o.description || "", lienPostuler: o.lienPostuler || "", lienOrigine: o.lienOrigine || "" };
         const langueDocs = langue || (annonceEn({ description: offre.description }) ? "en" : "");
         const consigne = chromePrompt({ ...offre, lien: o.url, jobId: o.jobId || "", cv: cv.id, ...(langue ? { langue } : {}), ...(langueDocs ? { langueDocs } : {}) }, true, { avance: true });
         ouvertes.add(o.url);
@@ -957,6 +963,10 @@
   }
   // Suppression du compte (sync.js) : le serveur révoque l'accès Gmail chez Google et efface le jeton, sans question
   // renvoie true si l'accès Gmail est coupé (ou n'existait pas), false si le serveur ou Google n'a pas répondu
+  // compte supprimé : les images de ses candidatures partent tout de suite (sinon, le serveur les efface en moins de 24 h)
+  window.jbCapturesOublier = async () => {
+    try { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15e3); const r = await fetch(SERVEUR + "/captures/oublier", { method: "POST", signal: ctl.signal, headers: { authorization: "Bearer " + (await jeton()) } }); clearTimeout(t); return r.ok; } catch { return false; }
+  };
   window.jbGmailOublier = async () => {
     try {
       const r = await fetch(SERVEUR + "/gmail/deconnecter", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } });
@@ -1150,7 +1160,7 @@
         <div id="cp-boutons" class="row" style="flex-direction:column;gap:8px"><p class="muted" style="margin:0">Chargement des prix…</p></div>
         <div class="row"><button type="button" class="ghost" style="font-size:.875rem" data-cpx="restaurer">Restaurer mes achats</button></div>`
       : apercuSeul ? `<button type="button" class="primary" disabled>Prendre le pass · ${prixPass()} €</button>` : `<p class="muted">L'achat se fait dans l'appli Jobolino sur iPhone ou Android (paiement sécurisé par Apple ou Google).</p>`}
-      <p class="muted" style="font-size:.8125rem">Paiement par ton compte Apple ou Google. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
+      <p class="muted" style="font-size:.8125rem">Paiement par ton compte ${window.jobelloMagasin()}. <a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       ${apercuSeul ? "" : lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;

@@ -795,6 +795,7 @@
       try { const { data, error: ge } = await sb.rpc("coachplus_gmail"); if (!ge) { relie = !!(data && data.email); su = true; transfert = !!(data && data.adresse); } } catch (e) {}
       if (relie || !su) { const coupe = await window.jbGmailOublier(); if (relie) gmailCoupe = coupe; }
     }
+    if (window.JB_NATIVE && window.jbCapturesOublier) await window.jbCapturesOublier(); // jamais bloquant
     await appleRevoque();
     voulu = true; // le « déconnecté » qui peut suivre est normal
     const { error } = await sb.rpc("delete_my_account");
@@ -851,6 +852,7 @@
     try { sessionStorage.clear(); } catch (e) {}
     try { indexedDB.deleteDatabase("jobello"); indexedDB.deleteDatabase("jobello-copie"); } catch (e) {}
     try { localStorage.removeItem("calendrier.choix"); } catch (e) {}
+    try { if (window.jbPartageVider) await Promise.race([window.jbPartageVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
     try { if (window.jbWidgetVider) await Promise.race([window.jbWidgetVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}
   }
   // format : { docs: { "candidatures/abc": {...}, "profil/main": {...} }, blobs: { id: { type, b64 } } }
