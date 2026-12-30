@@ -4,7 +4,7 @@ process.env.AGENTS_ESSAI_LOCAL = "1";
 import http from "node:http";
 import assert from "node:assert/strict";
 import { ouvrirNavigateur } from "../src/navigateur.mjs";
-import { envoyerCandidature, RAISON_INSCRIPTION } from "../src/agent.mjs";
+import { envoyerCandidature, RAISON_INSCRIPTION, RAISON_COMPTE } from "../src/agent.mjs";
 
 const recu = [];
 const H = (h) => "<!doctype html><meta charset=utf-8>" + h;
@@ -28,7 +28,7 @@ const claude = () => ({ beta: { messages: { create: async (req) => {
   if (!/Marie/.test(avant)) return r(tu("remplir", { ref: e(/^Prénom/), texte: "Marie" }));
   return r(tu("cliquer", { ref: e(/^Suivant/) }));
 } } } });
-const lancer = async (main) => { const nav = await ouvrirNavigateur(); try { return await envoyerCandidature({ consigne: "Prénom : Marie", lien, entreprise: "Acme", poste: "Ingénieur", fichiers, main }, nav, async () => {}, claude()); } finally { await nav.browser.close(); } };
+const lancer = async (main, plus = {}, faux = claude()) => { const nav = await ouvrirNavigateur(); try { return await envoyerCandidature({ consigne: "Prénom : Marie", lien, entreprise: "Acme", poste: "Ingénieur", fichiers, main, ...plus }, nav, async () => {}, faux); } finally { await nav.browser.close(); } };
 
 { // la personne appuie elle-même, avec les deux PDF déjà joints, puis l'agent envoie
   let mains = 0;
@@ -46,5 +46,28 @@ const lancer = async (main) => { const nav = await ouvrirNavigateur(); try { ret
   recu.length = 0;
   for (const main of [undefined, async () => ({ ok: false })]) { const r = await lancer(main); assert.deepEqual([r.resultat, r.action, r.raison, recu.length], ["bloquee", "inscription", RAISON_INSCRIPTION, 0]); }
   console.log("✓ 2. personne absente : arrêt, aucun compte créé");
+}
+{ // « j'ai déjà un compte » : jamais d'inscription, la personne se connecte, puis l'agent vérifie ses candidatures
+  for (const dedans of [false, true]) {
+    recu.length = 0; let actions = [], vus = "";
+    const base = claude(), faux = { beta: { messages: { create: async (req) => {
+      const t = JSON.stringify(req.messages[0].content); vus += t;
+      const r = (x) => ({ content: [tu("terminer", x)], usage: { input_tokens: 1, output_tokens: 1 }, stop_reason: "tool_use" });
+      if (/Mes candidatures : Ingénieur/.test(t)) return r({ resultat: "bloquee", action: "doublon", raison: "Déjà dans ses candidatures" });
+      if (!/a pris la main/.test(t)) return r({ resultat: "bloquee", action: "inscription", raison: "Inscription" });
+      return base.beta.messages.create(req);
+    } } } };
+    const r = await lancer(async ({ action, raison, page }) => {
+      actions.push([action, raison]); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("input[type=file]")].map((x) => x.files.length)), [0, 0], "rien joint à l'inscription");
+      await page.setContent(dedans ? "<h1>Mon espace</h1><p>Mes candidatures : Ingénieur, envoyée le 30/12</p>" : `<h1>Votre candidature</h1><form method=post action="${lien}envoyer"><button>Envoyer ma candidature</button></form>`);
+      return { ok: true };
+    }, { dejaCompte: true }, faux);
+    assert.deepEqual(actions, [["connexion", RAISON_COMPTE]]); assert.match(vus, /DÉJÀ un compte/); assert.match(vus, /liste de ses candidatures/);
+    assert.deepEqual([r.resultat, r.action], dedans ? ["bloquee", "doublon"] : ["envoyee", "aucune"], r.raison);
+    assert.deepEqual(recu.map((x) => x[0]), dedans ? [] : ["/envoyer"], "aucun compte créé, aucun double envoi");
+  }
+  // un Claude qui appuie quand même sur « Suivant » : le code l'arrête à la connexion
+  recu.length = 0; const r = await lancer(undefined, { dejaCompte: true }); assert.deepEqual([r.action, recu.length], ["connexion", 0]);
+  console.log("✓ 3. déjà un compte : connexion, candidatures vérifiées, aucun double envoi");
 }
 srv.close();

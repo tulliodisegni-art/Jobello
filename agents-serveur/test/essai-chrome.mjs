@@ -289,6 +289,15 @@ console.log("✓ 3 bis. envoi confirmé seulement avec la page, annulation respe
     assert.ok(!/vous-même/.test(S.fiche().envoi.raison)); S.fermer();
   }
 }
+{ // « j'ai déjà un compte » : rien n'est joint à l'inscription ; le serveur garde la page pour la connexion, sinon la personne se connecte
+  for (const [url, statut, action] of [["https://mbda.gestmax.fr/1", "valide", ""], ["https://employeur.fr/offre", "bloquee", "connexion"]]) {
+    let vu = ""; const S = await serveur("https://employeur.fr/offre", fauxClaude((_, p) => { vu = JSON.stringify(p?.messages || ""); return rep(tu("terminer", { resultat: "bloquee", action: "inscription", raison: "x" })); }));
+    S.fiche().envoi.dejaCompte = "2026-12-30T14:29:00Z";
+    const { envoiId } = await S.appel("prendre", {});
+    await S.appel("pas", { envoiId, page: page(url, "Inscrivez-vous en téléchargeant votre CV", [{ ref: "e1", tag: "input", type: "file", label: "CV" }]), signaux: rien });
+    assert.deepEqual([S.fiche().envoi.statut, S.fiche().envoi.action], [statut, action]); assert.match(vu, /DÉJÀ un compte/); S.fermer();
+  }
+}
 {
   const L = (texte, titre = "", type = "file") => ({ cadres: [{ titres: [titre], texte: "", elements: [{ ref: "a", type, label: "CV" }, { ref: "b", tag: "button", texte }] }] });
   for (const [b, titre, type, oui] of [["Suivant", "Inscrivez-vous en téléchargeant votre CV", "file", true], ["Créer mon compte", "", "password", true], ["S'inscrire", "", "file", true], ["Suivant", "Postuler", "file", false], ["Envoyer ma candidature", "Postuler", "file", false], ["Créer un compte", "Accueil", "text", false]])
