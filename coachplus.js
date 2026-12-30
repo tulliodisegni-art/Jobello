@@ -320,8 +320,6 @@
 
   // la fenêtre elle-même : la-main.js (la même partout : bandeau, fiche, « Mes agents », notification)
   function ouvrirMain(cid) {
-    // site : la connexion d'ici n'est pas celle de la base de l'appli, le serveur de l'agent la refuserait
-    if (window.jobelloCoachPlusMiroir && window.jobelloCoachPlusMiroir()) return toast("Ouvre l'appli Jobolino sur ton téléphone : c'est là que tu fais cette étape, puis ton agent continue.");
     if (!window.jobelloFenetreMain) return;
     const d = mains[cid] || {}, c = state.cands.find((x) => x.id === cid) || {}, ici = enAttente().some(([k]) => k === cid);
     window.jobelloFenetreMain({ cid, entreprise: d.entreprise || c.entreprise, poste: d.poste || c.poste, main: ici ? d.main : null, ...(window.jobelloMainInfos?.(cid) || {}) });
@@ -974,7 +972,7 @@
   function moiHtml() {
     if (moi()) {
       const u = (etat && etat.utilises) || 0, r = etat && etat.reste;
-      if (window.jobelloCoachPlusMiroir()) return `<p style="margin:8px 0 0"><b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur : tu fais glisser, Claude écrit CV et lettre, et l'agent s'en occupe une ou deux minutes après. Si un site te demande de te connecter, fais l'étape dans l'appli Jobolino.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
+      if (window.jobelloCoachPlusMiroir()) return `<p style="margin:8px 0 0"><b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur : tu fais glisser, Claude écrit CV et lettre, et l'agent s'en occupe une ou deux minutes après. Si un site te demande de te connecter, touche « Prendre la main » : tu le fais ici, puis il continue.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
       if (!etat) return `<p style="margin:8px 0 0"><b>Coach+ est choisi pour ton compte.</b> Je vérifie ton inscription côté serveur… En attendant, tes offres sont gardées et partiront dès sa réponse.</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
       return `<p style="margin:8px 0 0">${etat && etat.actif ? `<b>Tes candidatures partent par l'agent Coach+</b>, depuis le serveur, comme pour un client : tu fais glisser, tu touches « Préparer mes dossiers », et l'agent envoie. ${u} envoyée${u > 1 ? "s" : ""} ce mois-ci${r != null ? `, encore ${r} possible${r > 1 ? "s" : ""}` : ""}.` : "<b>Coach+ est choisi pour ton compte</b>, mais la base ne t'a pas encore inscrit : tes offres sont gardées, rien ne part en attendant."}</p><div class="row" style="margin-top:6px"><button type="button" class="ghost small" data-cpp="moi-off">Revenir à mes agents Claude</button></div>`;
     }

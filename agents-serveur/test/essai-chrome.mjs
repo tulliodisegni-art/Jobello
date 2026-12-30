@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { ouvrirNavigateur, lirePage } from "../src/navigateur.mjs";
 import { envoyerCandidature, SYSTEME, SYSTEME_CHROME, OUTILS, boutonInscription } from "../src/agent.mjs";
-import { routesChrome, attenteNavigateur, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
+import { routesChrome, attenteNavigateur, noterRefus, dejaRefuse, idsExtension, domaine, EXTENSION_IDS } from "../src/chrome.mjs";
 import { jbLire, jbSignaux, jbAgir, SANS_ROBOT } from "../../extension-chrome/page.js";
 import { faireCandidature } from "../../extension-chrome/agent.js";
 
@@ -54,6 +54,10 @@ const fauxClaude = (repondre) => ({ beta: { messages: { create: async (req) => r
   assert.equal(attenteNavigateur({ ...r, action: "captcha" }, "https://employeur.fr/offre"), null);
   assert.equal(attenteNavigateur(r, "https://fr.indeed.com/viewjob"), null);
   assert.equal(attenteNavigateur(r, "http://192.168.1.1/"), null);
+  // le refus est retenu une semaine, pour ce site seulement (Safran, 30/12)
+  const e = noterRefus("https://www.employeur.fr/offre");
+  assert.equal(dejaRefuse(e, "https://jobs.employeur.fr/autre"), true); assert.equal(dejaRefuse(e, "https://employeur.gestmax.fr/apply"), false);
+  assert.equal(dejaRefuse({ refusServeur: { ...e.refusServeur, le: "2026-01-01" } }, "https://www.employeur.fr/offre"), false); assert.equal(dejaRefuse({}, "https://www.employeur.fr/offre"), false); assert.equal(dejaRefuse(e, ""), false);
   assert.ok(SYSTEME_CHROME !== SYSTEME && !/sur un serveur/.test(SYSTEME_CHROME) && /navigateur Chrome de la personne/.test(SYSTEME_CHROME));
   console.log("✓ 1. refus du site : la candidature attend le navigateur");
 }
@@ -99,7 +103,11 @@ function base(lien) {
 }
 
 const pdf = Buffer.from("%PDF-1.4\n% faux CV\n");
-async function serveur(lien, claude) {
+// l'offre vérifiée d'abord (bonne-offre.mjs), puis ce que répond le faux Claude ; { brut: true } : sans cette vérification
+const OFFRE_OK = { meme_offre: "incertain", titre: "", lieu: "", contrat: "", experience_min: 0, ouverte: "oui", difference: "" };
+const verifie = (claude) => ({ beta: { messages: { create: async (req) => { const r = await claude.beta.messages.create(req); return r?.content ? { ...r, content: [{ type: "tool_use", id: "v" + Math.random(), name: "verifier_offre", input: OFFRE_OK }, ...r.content] } : r; } } } });
+async function serveur(lien, claude, { brut } = {}) {
+  if (!brut) claude = verifie(claude);
   const B = base(lien);
   const c = routesChrome({ sb: B.sb, cp: B.cp, client: claude, telecharger: async () => ({ nom: "CV Marie.pdf", buffer: pdf }) });
   const srv = http.createServer((q, r) => c.route(q, r).catch((e) => { console.error(e); r.writeHead(500).end(); }));
@@ -196,6 +204,26 @@ for (const [nom, vue, signaux, action, parToi] of [
   S.fermer();
 }
 console.log("✓ 3. site d'annonces, captcha, mot de passe, code, carte : arrêt sans appeler Claude");
+
+{ // 30/12/2026 (Safran) : la page est une autre offre, ou n'est pas vérifiée : rien n'est rempli ni cliqué dans le Chrome de la personne
+  const autre = await serveur("https://employeur.fr/offre", fauxClaude(() => rep(tu("verifier_offre", { ...OFFRE_OK, meme_offre: "oui", titre: "Chef de projet", contrat: "Stage" }), tu("cliquer", { ref: "e1" }))), { brut: true });
+  Object.assign(autre.docs[1].data, { contrat: "CDI", lienPostuler: "https://employeur.fr/autre", lienOrigine: "https://employeur.fr/offre" });
+  let { envoiId } = await autre.appel("prendre", {});
+  const lue = { envoiId, page: page("https://employeur.fr/autre", "Formulaire", bouton), signaux: rien };
+  let r = await autre.appel("pas", lue);
+  for (let i = 0; i < 3 && !r.fin; i++) { assert.deepEqual(r.actions || [], []); r = await autre.appel("pas", lue); }
+  assert.deepEqual([r.fin.resultat, r.fin.action], ["bloquee", "offre"]);
+  const f = autre.fiche();
+  assert.match(f.envoi.raison, /Contrat : CDI sur ta fiche, Stage sur la page/);
+  assert.deepEqual([f.envoi.etat, f.envoi.clic, f.lienPostuler, f.envoi.offreRefusee, f.statut], ["pas_parti", undefined, "", "https://employeur.fr/autre", "a_envoyer"]);
+  autre.fermer();
+  const presse = await serveur("https://employeur.fr/offre", fauxClaude(() => rep(tu("cliquer", { ref: "e1" }))), { brut: true });
+  ({ envoiId } = await presse.appel("prendre", {}));
+  for (let i = 0; i < 6; i++) { r = await presse.appel("pas", { envoiId, page: page("https://employeur.fr/offre", "Formulaire", bouton), signaux: rien }); assert.deepEqual(r.actions || [], []); if (r.fin) break; }
+  assert.equal(r.fin.action, "offre"); assert.equal(presse.fiche().envoi.clic, undefined);
+  presse.fermer();
+  console.log("✓ 3 bis. autre offre, ou offre jamais vérifiée : rien de cliqué");
+}
 
 { // « envoyee » sans confirmation : refusé ; après un clic et une confirmation : envoyée
   const S = await serveur("https://employeur.fr/offre", fauxClaude((t) => {

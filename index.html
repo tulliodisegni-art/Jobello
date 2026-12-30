@@ -8338,6 +8338,22 @@ render();
 <script src="nav4.js"></script>
 <script src="victoires.js"></script>
 <script src="anim.js"></script>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+/* 30/12/2026 (Tullio : page ouverte avant la mise à jour, bouton absent) : la page restée ouverte cherche la nouvelle version et se
+   recharge toute seule, jamais pendant que la personne écrit, a une fenêtre ouverte ou qu'un dossier se prépare. */
+if ("serviceWorker" in navigator) (function (sw) {
+  var avant = !!sw.controller, neuf = false, touche = Date.now();
+  function occupe() {
+    var a = document.activeElement;
+    try { if (lockY !== null || (live && live.state === "run") || (window.jobelloEnPreparation && window.jobelloEnPreparation().some(function (x) { return x.encours; }))) return true; } catch (e) { return true; }
+    return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable));
+  }
+  function recharger() { if (neuf && !occupe() && (document.hidden || Date.now() - touche > 5000)) { neuf = false; location.reload(); } }
+  function chercher() { sw.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}); }
+  ["pointerdown", "keydown", "wheel"].forEach(function (t) { addEventListener(t, function () { touche = Date.now(); }, { passive: true, capture: true }); });
+  sw.addEventListener("controllerchange", function () { if (avant) neuf = true; avant = true; recharger(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) chercher(); recharger(); });
+  setInterval(recharger, 5000); setInterval(function () { if (!document.hidden) chercher(); }, 300000);
+})(navigator.serviceWorker);</script>
 </body>
 </html>
