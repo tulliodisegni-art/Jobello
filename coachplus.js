@@ -873,9 +873,11 @@
   // Dossier de compétences : le serveur le cherche et le remplit dès que la personne a touché le bouton (voir agents-serveur/src/dossier.mjs)
   window.jobelloDossierServeur = async () => { try { await fetch(SERVEUR + "/dossier", { method: "POST", headers: { authorization: "Bearer " + (await jeton()) } }); } catch {} };
   // Offre proposée sans texte (page carrière, alerte mail) : le serveur va lire sa page avant le dossier (agents-serveur/src/lire-offre.mjs)
+  // Sur le site, le serveur refuse le jeton (autre base) : c'est la fonction « offres » de la base du site qui lit (30/12/2026)
   window.jobelloLireOffre = async (url, signal) => {
     try {
-      const r = await fetch(SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify({ url }) });
+      const site = surSite() && window.JOBELLO_CONFIG && window.JOBELLO_CONFIG.url;
+      const r = await fetch(site ? site + "/functions/v1/offres" : SERVEUR + "/lire-offre", { method: "POST", signal, headers: { authorization: "Bearer " + (await jeton()), "content-type": "application/json" }, body: JSON.stringify(site ? { lire: url } : { url }) });
       const j = r.ok ? await r.json() : null; return j && j.ok && j.description ? j : null;
     } catch { return null; }
   };
