@@ -699,6 +699,13 @@ details.qa { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10
 .tasks > .task:last-child, .task-more > .task:last-child { border-bottom: 0; }
 .task:hover { background: var(--surface-2); }
 .task:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-l { border-bottom: 1px solid var(--line); }
+.task-l > .task { width: 100%; border-bottom: 0; padding-bottom: 6px; }
+.tasks > .task-l:last-child, .task-more > .task-l:last-child { border-bottom: 0; }
+.task-ch { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 14px 12px 34px; }
+.task-l:has(.jl-row) .task-ch { padding-left: 58px; }
+.task-ch button { position: relative; min-height: 36px; padding: 0 12px; font-size: .8125rem; font-weight: 600; border-radius: 999px; }
+.task-ch button::after { content: ""; position: absolute; inset: -4px; } /* 44 px sous le doigt */
 .task-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--st, var(--accent)); }
 .task-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .task-txt b { font-weight: 600; overflow-wrap: anywhere; }
@@ -1505,7 +1512,9 @@ const viaContact = (c) => { const p = c.relancePar && state.contacts.find((x) =>
 /* Une relance prévue avant un nouvel entretien appartient au tour d'avant : elle ne compte plus (on demandera « et ensuite ? » après l'entretien) */
 const relanceAncienne = (c) => !!(c.dateEntretien && c.prochaineRelance && (!c.attente || c.attente < c.dateEntretien));
 /* Pas de relance quand un entretien est déjà fixé, ni quand une réponse à leur mail attend (c'est elle l'action à faire) */
-const ownRelance = (c) => (ACTIVE.includes(c.statut) || c.statut === "entretien") && c.decision !== "stop" && c.decision !== "pause" && c.prochaineRelance && !viaContact(c)
+/* « Ne pas relancer » choisi le (date) : ni rappel, ni relance automatique. Un entretien fixé depuis ouvre une nouvelle étape. Même règle : reponses.mjs */
+const sansRel = (c) => !!c.sansRelance && !(c.dateEntretien && c.dateEntretien > c.sansRelance);
+const ownRelance = (c) => !sansRel(c) && (ACTIVE.includes(c.statut) || c.statut === "entretien") && c.decision !== "stop" && c.decision !== "pause" && c.prochaineRelance && !viaContact(c)
   && !relanceAncienne(c) && !(c.reponseMail && !c.reponseMail.envoye) && !(c.dateEntretien && c.dateEntretien >= todayISO());
 const isDue = (c) => ownRelance(c) && c.prochaineRelance <= todayISO();
 const PRESTA_RE = /\b(alten|akkodis|akka|modis|expleo|segula|assystem|altran|capgemini engineering|ausy|scalian|astek|amaris|apside|extia|abylsen|ekium|bertrandt|aktiv|elsys design|silkan|sogeti|alteca|ingeliance|cimpa|aerocontact|sii|helis|alphatec|atexis|ametra|inetum)\b/i;
@@ -1559,6 +1568,7 @@ function homeTasks() {
     const pc = viaContact(c);
     const av = mailsAValider(c); if (av.length) return T.push({ ...base, p: 0, k: "val", task: "reponse", t: `${!gmailSans() ? "Valider" : "Envoyer"} ${av[0]} ${soc ? "à " + soc : chez}`, s: !gmailSans() ? "Prêt à partir de ton Gmail, rien ne part sans ton accord" : "Le mail est prêt : relis-le, puis envoie-le toi-même", w: !gmailSans() ? "à valider" : "à envoyer", hot: true });
     if (c.reponseMail && !c.reponseMail.envoye && !repAuto(c.reponseMail)) return T.push({ ...base, p: 0, k: "rep", task: "reponse", t: `Répondre à ${ent}`, s: c.reponseMail.type === "entretien" && c.reponseMail.dateProp ? `Entretien proposé le ${dayFr(c.reponseMail.dateProp)}${c.reponseMail.heureProp ? " à " + hFr(c.reponseMail.heureProp) : ""}` : (MAILTYPES[c.reponseMail.type] || "Mail reçu"), w: "réponse prête", hot: true });
+    if (c.statut === "offre" && (c.sansReponse || (c.rappelOffre || "") > today)) return; // « Ne pas répondre » ou « Plus tard »
     if (c.statut === "offre") { const l = limiteOffre(c), passe = !!l && l < today; return T.push({ ...base, p: 0, k: "offre", t: soc ? `Répondre à l'offre ${deSoc(soc)}` : "Répondre à l'offre partagée", ...(l ? { s: passe ? `Limite : ${fmt(l).replace(/\.$/, "")}` : "Ta réponse est attendue", w: passe ? "date passée" : "avant le " + fmt(l), hot: l <= addDays(today, 2) } : {}) }); }
     if (entretienAVenir(c) && c.dateEntretien > today) return; // entretien des jours suivants : bloc « À venir », pas une action
     if (entretienAVenir(c) && c.dateEntretien <= addDays(today, 14)) {
@@ -1566,12 +1576,12 @@ function homeTasks() {
       return T.push({ ...base, p: 0, k: "ent", t: `Entretien ${chez}`, s: [c.typeEntretien, c.poste].filter(Boolean).join(" · "), w: d + (c.heureEntretien ? " · " + hFr(c.heureEntretien) : ""), hot: c.dateEntretien <= addDays(today, 1) });
     }
     if (needThanks(c)) return T.push({ ...base, p: 1, k: "merci", t: soc ? `Remercier ${soc} après l'entretien` : "Envoyer ton remerciement après l'entretien" });
-    if (afterInterview(c) && (!c.prochaineRelance || relanceAncienne(c))) return T.push({ ...base, p: 1, k: "suite", t: `Ton entretien ${chez} : et ensuite ?`, s: c.notesEntretien ? "Tes notes sont là : dis-moi juste la suite" : "Note comment ça s'est passé et ce qui suit" });
+    if (afterInterview(c) && !sansRel(c) && (!c.prochaineRelance || relanceAncienne(c))) return T.push({ ...base, p: 1, k: "suite", t: `Ton entretien ${chez} : et ensuite ?`, s: c.notesEntretien ? "Tes notes sont là : dis-moi juste la suite" : "Note comment ça s'est passé et ce qui suit" });
     if (c.statut === "entretien" && !c.dateEntretien && dispoEnvoyees(c) && c.reponseMail.envoye > addDays(today, -5)) return; // tes dispos sont parties : c'est à eux de fixer la date (de retour ici au bout de 5 j sans réponse)
-    if (c.statut === "entretien" && !c.dateEntretien && !isDue(c) && c.decision !== "pause") return T.push({ ...base, p: 2, k: "ent", t: `Entretien ${chez} : date à fixer`, s: "Note la date, ou dis-moi si tu l'as déjà passé", w: "à fixer" });
+    if (c.statut === "entretien" && !c.dateEntretien && !isDue(c) && !sansRel(c) && !((c.relanceRepoussee || "") > today) && c.decision !== "pause") return T.push({ ...base, p: 2, k: "ent", t: `Entretien ${chez} : date à fixer`, s: "Note la date, ou dis-moi si tu l'as déjà passé", w: "à fixer" });
     if (refusProposeDu(c)) return T.push({ ...base, p: 2, k: "sn", t: `${soc || "Offre partagée"} : toujours rien, on continue ?`, s: "Pas de nouvelles depuis 3 semaines : j'attends, refus ou j'abandonne", w: `${sansNouvellesJ(c)} j sans nouvelles` });
     if (isDue(c)) { const n = late(c.prochaineRelance); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n }); }
-    if (pc && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
+    if (pc && !sansRel(c) && c.decision !== "pause" && (pc.prochaineAction || "9") <= today) { const n = late(pc.prochaineAction); return T.push({ ...base, p: 2, k: "rel", t: `Relancer ${ent} via ${firstName(pc.nom) || pc.nom}`, w: n > 0 ? `${n} j de retard` : "aujourd'hui", hot: n > 0, n, contact: pc.id }); }
     // agent bloqué : il attend la personne, c'est une chose à faire (jamais « Tout est à jour »). k « agent » : hors de la série d'envois
     if (tenuParAgent(c) && c.decision !== "stop" && c.decision !== "pause" && !window.jobelloAttendChrome?.(c.envoi) && (c.envoi.statut === "bloquee" || (c.envoi.statut === "en_cours" && (c.envoi.attente || window.jobelloMainOuverte?.(c.id))))) {
       const e = c.envoi, laMain = !!window.jobelloMainOuverte?.(c.id), attend = laMain || !e.parToi && !!(e.attente || e.action === "compte" || e.action === "connexion" || window.jobelloBloqueQuestion?.(e));
@@ -1614,6 +1624,51 @@ const venirInfos = (c) => {
   return adresseHTML(c, true);
 };
 const taskAttrs = (x) => x.href ? `href="${x.href}"` : x.contact ? `data-contact="${esc(x.contact)}"` : `data-open="${esc(x.c.id)}"${x.task ? ` data-task="${x.task}"` : ""}`;
+/* 30/12/2026 (Tullio : « je peux pas choisir ») : sous « Relancer… » et « Répondre à l'offre… », deux choix : « Plus tard » (délai) et
+   « Ne pas relancer ». La date de relance de la fiche est aussi celle que lit le serveur : l'envoi automatique est décalé ou arrêté avec. */
+let tacheOuverte = "";
+const tacheCle = (x) => x.k === "offre" ? "o:" + x.c.id : x.k === "rel" ? (x.c ? "c:" + x.c.id : "p:" + x.contact) : "";
+function tacheDelais(c) {
+  const today = todayISO(), l = limiteOffre(c || {}), ok = (n) => !l || l < today || addDays(today, n) <= l, L = [[3, "3 jours"], [7, "1 semaine"]].filter(([n]) => ok(n));
+  return L.length ? L : ok(1) ? [[1, "Demain"]] : []; // offre à rendre bientôt : jamais un rappel après la date limite
+}
+function tacheChoixHTML(x) {
+  const k = tacheCle(x), b = (a, t, n) => `<button type="button" data-tache="${esc(k)}" data-tc="${a}"${n ? ` data-n="${n}"` : ""} aria-label="${esc((n > 1 ? "Dans " : "") + t + " : " + x.t)}">${esc(t)}</button>`, D = tacheDelais(x.c);
+  return `<div class="task-ch">${tacheOuverte === k ? D.map(([n, t]) => b("plus", t, n)).join("") + b("retour", "Retour") : (D.length ? b("ouvrir", "Plus tard") : "") + b("non", x.k === "offre" ? "Ne pas répondre" : x.c ? "Ne pas relancer" : "Ne pas rappeler")}</div>`;
+}
+async function tacheChoisir(cle, n) {
+  const [g, ...r] = cle.split(":"), id = r.join(":"), today = todayISO(), d = n ? addDays(today, n) : "", c = g === "p" ? null : state.cands.find((x) => x.id === id);
+  const quand = d ? jourMois(d) : "", p = g === "p" ? state.contacts.find((x) => x.id === id) : g === "c" && c ? viaContact(c) : null, CH = ["prochaineRelance", "sansRelance", "relanceRepoussee", "relanceMail", "rappelOffre", "sansReponse"];
+  if (!c && !p) return;
+  let avant = null, enCours = false, ligneH = ""; const actionP = p ? p.prochaineAction || "" : "";
+  const majP = async (v) => { if (p && state.db) { await state.db.collection("contacts").doc(p.id).update({ prochaineAction: v, updatedAt: new Date().toISOString() }); p.prochaineAction = v; } };
+  if (c) {
+    const ecrit = await window.jobelloSurFiche(c, (cur) => {
+      if (g === "c" && (Date.now() - Date.parse(cur.relanceAuto?.enCours) < 36e5 || cur.relanceMail?.statut === "envoi_en_cours")) { enCours = true; return null; }
+      avant = Object.fromEntries(CH.map((k) => [k, cur[k] ?? ""]));
+      const texte = ligneH = g === "o" ? (d ? `Réponse à l'offre : à faire le ${quand}` : "Décision : ne pas répondre à l'offre") : d ? `Plus tard : à reprendre le ${quand}` : "Décision : pas d'autre message de ta part";
+      return { ...(g === "o" ? { rappelOffre: d, sansReponse: d ? "" : today } : { prochaineRelance: p ? cur.prochaineRelance || "" : d, relanceRepoussee: d, sansRelance: d ? "" : today, ...(!p && !d ? { prochaineRelance: "" } : {}), ...(cur.relanceMail?.statut === "a_envoyer" ? { relanceMail: { ...cur.relanceMail, statut: "annule" } } : {}) }),
+        historique: [...(cur.historique || []), { date: today, texte }] };
+    });
+    if (enCours) return toast("La relance est en train de partir : trop tard pour la changer.");
+    if (!ecrit) return toast(MSG_HORS_LIGNE);
+  }
+  try { await majP(d); } catch { if (!c) return toast(MSG_HORS_LIGNE); }
+  tacheOuverte = ""; renderHome();
+  toastAnnuler(d ? `${n === 1 ? "Rappel demain" : "Rappel le " + quand}${g === "c" ? ", rien ne part avant" : ""}` : g === "o" ? "Noté, je ne te le demande plus" : g === "p" ? "Noté, plus de rappel" : "Noté, aucune relance ne partira", async () => {
+    if (c && !(await window.jobelloSurFiche(c, (cur) => ({ ...avant, historique: (cur.historique || []).filter((h) => !(h.date === today && h.texte === ligneH)) })))) throw new Error("reseau");
+    await majP(actionP); renderHome();
+  });
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest && e.target.closest("[data-tache]"); if (!b) return;
+  e.stopPropagation(); const k = b.dataset.tache, a = b.dataset.tc;
+  if (a === "ouvrir" || a === "retour") { tacheOuverte = a === "ouvrir" ? k : ""; renderHome(); [...document.querySelectorAll("[data-tache]")].find((x) => x.dataset.tache === k)?.focus({ preventScroll: true }); return; }
+  if (tacheChoisir.encours) return; tacheChoisir.encours = true;
+  b.closest(".task-ch").querySelectorAll("button").forEach((x) => (x.disabled = true));
+  try { await tacheChoisir(k, +b.dataset.n || 0); } catch (x) { toast("Pas enregistré : réessaie."); }
+  finally { tacheChoisir.encours = false; b.closest(".task-ch")?.querySelectorAll("button").forEach((x) => (x.disabled = false)); }
+}, true);
 const TASK_ST = { suite: "entretien", rep: "entretien", offre: "offre", ent: "entretien", merci: "entretien", rel: "relancee", sn: "refus", send: "a_envoyer", agent: "a_envoyer", li: "envoyee", net: "envoyee" };
 let homeDay = "";
 function renderHomeDay(evs) {
@@ -1651,7 +1706,8 @@ function renderHome() {
     + withPj.map((c) => `<div class="pj-card"><button type="button" class="linkish pj-card-t" data-open="${esc(c.id)}">Entretien ${esc(c.entreprise || "")} · ${esc(c.dateEntretien === today ? "aujourd'hui" : c.dateEntretien === addDays(today, 1) ? "demain" : fmt(c.dateEntretien, { weekday: "long", day: "numeric", month: "long" }))}${c.heureEntretien ? " à " + esc(hFr(c.heureEntretien)) : ""}</button>${adresseHTML(c, true)}${piecesHTML(c, true)}</div>`).join("");
 
   const [first, ...rest] = [null, ...T], tag = (x) => x.w ? `<span class="task-w${x.hot ? " hot" : ""}">${esc(x.w)}</span>` : "";
-  const row = (x) => `<${x.href ? "a" : "button type=\"button\""} class="task st-${TASK_ST[x.k]}${x.c && x.c.entreprise && window.jbLogo ? " jl-row" : ""}" ${taskAttrs(x)}>${x.c && x.c.entreprise && window.jbLogo ? `<span class="jl-st">${jbLogo(x.c.entreprise, { lien: x.c.lien, taille: 34 })}</span>` : `<span class="task-dot"></span>`}<span class="task-txt"><b>${esc(x.t)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}</span>${tag(x)}${ICON.chev}</${x.href ? "a" : "button"}>`;
+  const row = (x) => tacheCle(x) ? `<div class="task-l">${ligne(x)}${tacheChoixHTML(x)}</div>` : ligne(x);
+  const ligne = (x) => `<${x.href ? "a" : "button type=\"button\""} class="task st-${TASK_ST[x.k]}${x.c && x.c.entreprise && window.jbLogo ? " jl-row" : ""}" ${taskAttrs(x)}>${x.c && x.c.entreprise && window.jbLogo ? `<span class="jl-st">${jbLogo(x.c.entreprise, { lien: x.c.lien, taille: 34 })}</span>` : `<span class="task-dot"></span>`}<span class="task-txt"><b>${esc(x.t)}</b>${x.s ? `<span>${esc(x.s)}</span>` : ""}</span>${tag(x)}${ICON.chev}</${x.href ? "a" : "button"}>`;
   $("#focus").innerHTML = "" &&  `<div class="focus st-${TASK_ST[first.k]}"><span class="focus-l">À faire en premier</span><b class="focus-t">${esc(first.t)}</b>${first.s ? `<span class="focus-s">${esc(first.s)}</span>` : ""}${first.w ? `<span class="task-w${first.hot ? " hot" : ""}">${esc(first.w)}</span>` : ""}
     <${first.href ? "a" : "button type=\"button\""} class="btn primary focus-go" ${taskAttrs(first)}>${TASK_BTN[first.k]}</${first.href ? "a" : "button"}></div>`;
   const U = homeUpcoming(), jourFr = (d) => d === addDays(today, 1) ? "demain" : fmt(d, { weekday: "long", day: "numeric", month: "long" });
@@ -1746,11 +1802,14 @@ function nextOf(c) {
   if (c.reponseMail && !c.reponseMail.envoye) return ["Réponse à envoyer", "hot"];
   if (c.statut === "entretien" && entretienAVenir(c)) return [`Entretien ${c.dateEntretien === today ? "aujourd'hui" : "le " + fmt(c.dateEntretien)}${c.heureEntretien ? " à " + hFr(c.heureEntretien) : ""}`, "ent"];
   if (c.statut === "entretien" && !c.dateEntretien) return ["Date d'entretien à fixer", ""];
-  if (afterInterview(c) && (!c.prochaineRelance || relanceAncienne(c))) return c.notesEntretien ? ["Et ensuite ? Dis-moi la suite", "hot"] : ["Dire comment ça s'est passé", "hot"];
+  if (afterInterview(c) && !sansRel(c) && (!c.prochaineRelance || relanceAncienne(c))) return c.notesEntretien ? ["Et ensuite ? Dis-moi la suite", "hot"] : ["Dire comment ça s'est passé", "hot"];
   if (c.statut === "a_envoyer" && exclu(c)) return ["Exclue par toi", ""];
   if (c.statut === "a_envoyer" && c.envoi?.statut === "pause") return ["En pause", ""];
   if (c.statut === "a_envoyer") return ["À envoyer", ""];
+  if (c.statut === "offre" && c.sansReponse) return ["Tu ne réponds pas", ""];
+  if (c.statut === "offre" && (c.rappelOffre || "") > today) return [`Répondre le ${fmt(c.rappelOffre)}`, ""];
   if (c.statut === "offre") return ["Répondre à l'offre", "hot"];
+  if (sansRel(c)) return ["Pas de relance", ""];
   const pc = viaContact(c);
   if (pc && pc.prochaineAction) return pc.prochaineAction <= today ? [`Relancer via ${firstName(pc.nom)}`, "hot"] : [`Relance via ${firstName(pc.nom)} le ${fmt(pc.prochaineAction)}`, ""];
   if (c.decision === "pause") return ["En pause", ""];
@@ -3061,7 +3120,7 @@ function relanceText(c) {
   const sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
   const quel = c.poste ? " au poste " + dePoste(c.poste) : "", chez = c.entreprise ? " chez " + c.entreprise : "", ref = c.refOffre ? ` (réf. ${c.refOffre})` : "";
   const kw = (c.motsCles || []).filter((k) => String(k).length < 40).slice(0, 3).map(kwLow);
-  const deja = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+  const deja = (c.historique || []).filter((h) => /^relanc(?!e repouss)/i.test(h.texte || "")).length;
   if (apresEntretien(c)) return `${qui}
 
 Je reviens vers vous après notre entretien du ${fmt(c.dateEntretien, { day: "numeric", month: "long" })}${posteNet(c) ? " pour le poste " + dePoste(posteNet(c)) : ""}. J'aimerais savoir où en est la suite du processus.
@@ -3101,7 +3160,7 @@ function relanceTextEn(c) {
   const salut = salutEn(c), sig = [state.profil?.nom || "", state.profil?.telephone, state.profil?.email].filter(Boolean).join("\n");
   const poste = posteNet(c), pour = poste ? ` for the ${poste} position` : "", at = c.entreprise ? " at " + c.entreprise : "", ref = c.refOffre ? ` (ref. ${c.refOffre})` : "";
   const quand = c.dateEnvoi ? ` on ${dateEnL(c.dateEnvoi)}` : "";
-  const deja = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+  const deja = (c.historique || []).filter((h) => /^relanc(?!e repouss)/i.test(h.texte || "")).length;
   if (apresEntretien(c)) return `${salut}
 
 I am following up after our interview on ${dateEnL(c.dateEntretien)}${pour}. I would be glad to hear how the process is moving forward.
@@ -3349,7 +3408,8 @@ function readDossier() {
   if ($("#f-visio")) { const vv = extractUrl(v("f-visio")); if (/^(https?:\/\/|www\.|teams\.|zoom\.|meet\.)/i.test(vv)) { editing.lienVisio = vv; editing.lieuEntretien = ""; } else { editing.lieuEntretien = vv; editing.lienVisio = ""; } }
   // 25/12/2026 4e passe : date d'envoi corrigée : la relance posée toute seule suit ; une relance choisie à la main reste
   if (editing.dateEnvoi && editing.dateEnvoi !== avant.envoi && avant.relance && editing.prochaineRelance === avant.relance && avant.relance === addDays(avant.envoi || todayISO(), 7)) editing.prochaineRelance = addDays(editing.dateEnvoi, 7);
-  if (ACTIVE.includes(editing.statut) && editing.dateEnvoi && !editing.prochaineRelance && !viaContact(editing)) editing.prochaineRelance = addDays(editing.dateEnvoi, 7);
+  if (editing.prochaineRelance && editing.prochaineRelance !== avant.relance) editing.sansRelance = ""; // date choisie à la main : les relances reprennent
+  if (ACTIVE.includes(editing.statut) && !sansRel(editing) && editing.dateEnvoi && !editing.prochaineRelance && !viaContact(editing)) editing.prochaineRelance = addDays(editing.dateEnvoi, 7);
 }
 /* 25/12/2026 4e passe : lien de l'offre (nouveau ou modifié) : on garde l'adresse collée avec du texte autour, on refuse une adresse cassée */
 function lienCorrect() {
@@ -3388,7 +3448,7 @@ function setStatut(s, f = editing) {
   if (f.refusAuto && s !== "refus") { f.refusAuto = null; f.refusAutoRepris = todayISO(); }
   f.historique.push({ date: todayISO(), texte: "Statut : " + LABEL[s], manuel: true });
   if (s === "envoyee" && !f.dateEnvoi) f.dateEnvoi = todayISO();
-  if (ACTIVE.includes(s) && !f.prochaineRelance) f.prochaineRelance = addDays(f.dateEnvoi || todayISO(), 7);
+  if (ACTIVE.includes(s) && !sansRel(f) && !f.prochaineRelance) f.prochaineRelance = addDays(f.dateEnvoi || todayISO(), 7);
   if (["entretien", "offre", "refus"].includes(s) && !f.dateReponse) f.dateReponse = todayISO();
   if (f.statut === "offre" && s !== "offre" && f.offre) { const { date, ...reste } = f.offre; f.offre = Object.keys(reste).length ? reste : null; }
   if (s === "offre" && !f.offre?.date) f.offre = { ...(f.offre || {}), date: todayISO() }; // le « Tu as accepté ? » attend 7 jours
@@ -5086,7 +5146,7 @@ async function applyMail() {
     if (r.type === "offre") c.offre = offreDuMail(c, r);
     c.historique = [{ date: todayISO(), texte: "Dossier créé depuis un mail" }];
   }
-  if (ACTIVE.includes(c.statut) && !c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi || r.dateMail || todayISO(), 7);
+  if (ACTIVE.includes(c.statut) && !sansRel(c) && !c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi || r.dateMail || todayISO(), 7);
   c.historique.push({ date: entry.date, texte: `Mail reçu (${MAILTYPES[r.type]})${r.resume ? " : " + r.resume : ""}` });
   c.mails = [...(c.mails || []), entry].slice(-12);
   if (r.reponse && String(r.reponse).trim()) c.reponseMail = { ...(!r.dateEntretien && demandeDispos(r.texte) ? { dispos: true } : {}), type: r.type, a: r.emailExpediteur || "", objet: r.objetMail || "", salut: r.salutation || "Bonjour,", texte: String(r.reponse).trim(), date: entry.date, dateProp: r.dateEntretien || "", heureProp: r.heureEntretien || "", mode: "oui" };
@@ -5494,7 +5554,7 @@ async function rrSent(btn) {
   }
   if (t === "confirmer") Object.assign(c, { statut: c.statut === "offre" ? "offre" : "entretien", dateEntretien: rr.date || c.dateEntretien, heureEntretien: rr.heure || c.heureEntretien, typeEntretien: (rr.mode === "visio" && /visio/i.test(c.typeEntretien || "")) ? c.typeEntretien : typeEnt[rr.mode] || c.typeEntretien, entretienAConfirmer: false });
   if (t === "decaler") { if (c.dateEntretien && c.dateEntretien === rr.date) { c.dateEntretien = ""; c.heureEntretien = ""; } c.entretienAConfirmer = true; }
-  if (t === "relance") { if (c.statut === "envoyee") c.statut = "relancee"; c.prochaineRelance = addDays(today, 7); }
+  if (t === "relance") { if (c.statut === "envoyee") c.statut = "relancee"; c.sansRelance = ""; c.prochaineRelance = addDays(today, 7); }
   if (t === "decliner") c.statut = "abandon";
   if (t === "refus" && c.statut !== "refus") c.statut = "refus";
   if (["tel", "visio", "physique", "decaler"].includes(t) && !c.prochaineRelance) c.prochaineRelance = addDays(today, 4);
@@ -5652,7 +5712,7 @@ function drawCandSum() {
   const pc = viaContact(c);
   const urgent = isDue(c) || (!!pc && (pc.prochaineAction || "9") <= todayISO());
   const md = modeOf(c), chips = [canalLabel(c), MODEL[md], c.ville, c.contrat, c.salaire, c.dateEnvoi && !["envoyee", "relancee"].includes(c.statut) && `Envoyée le ${fmt(c.dateEnvoi)}`].filter(Boolean);
-  const next = pc ? `Relance via ${pc.nom}${pc.prochaineAction ? " le " + fmt(pc.prochaineAction) : ""}` : ownRelance(c) ? (isDue(c) ? "Relance à faire maintenant" : `Prochaine relance le ${fmt(c.prochaineRelance)}`) : "";
+  const next = pc ? `Relance via ${pc.nom}${pc.prochaineAction ? " le " + fmt(pc.prochaineAction) : ""}` : ownRelance(c) ? (isDue(c) ? "Relance à faire maintenant" : `Prochaine relance le ${fmt(c.prochaineRelance)}`) : sansRel(c) && !archivedCand(c) ? "Pas de relance : c'est ton choix" : "";
   const fold = (t, sub, body, open, id) => body ? `<details class="sec"${id ? ` id="${id}"` : ""}${open ? " open" : ""}><summary>${t} <small>${esc(sub || "")}</small></summary><div class="body">${body}</div></details>` : "";
   const cv = state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre);
   const poste = (c.resume ? `<p style="margin:0">${esc(c.resume)}</p>` : `<p class="muted" style="margin:0">Pas encore de résumé du poste : « Modifier les infos » puis colle le texte de l'offre.</p>`)
@@ -5707,7 +5767,7 @@ function drawCandSum() {
   const b2 = `<button type="button"${b1 || (c.statut === "a_envoyer" && exclu(c)) ? "" : ' class="primary"'} data-act="go-ech">${I_MAIL} ${arch ? "Répondre" : "Relancer / répondre"}</button>`;
   const b3 = arch ? "" : `<button type="button" data-act="go-stop" aria-expanded="${stopOpen}">${I_PAUSE} Pause ou arrêter</button>`;
   const b4 = `<button type="button" data-act="sum-edit">${I_EDIT} Modifier</button>`;
-  const stopPanel = stopOpen && !arch ? `<div class="relance-box" id="stop-box">${c.decision === "pause" ? `<div class="row stop-row"><span class="muted">En pause :</span><button type="button" class="small primary" data-act="rel-reprendre">Reprendre les relances</button></div>` : ""}<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span>${canRel ? `<button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button>` : ""}${c.decision === "pause" ? "" : `<button type="button" class="small" data-act="rel-pause">En pause</button>`}<button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div></div>` : "";
+  const stopPanel = stopOpen && !arch ? `<div class="relance-box" id="stop-box">${c.decision === "pause" || sansRel(c) ? `<div class="row stop-row"><span class="muted">${c.decision === "pause" ? "En pause" : "Pas de relance"} :</span><button type="button" class="small primary" data-act="rel-reprendre">Reprendre les relances</button></div>` : ""}<div class="row stop-row"><span class="muted">Ils ont répondu ?</span><button type="button" class="small" data-act="rel-refus">C'est un refus</button><button type="button" class="small" data-act="rel-mail">Importer leur mail</button></div><div class="row stop-row"><span class="muted">Ou bien :</span>${canRel ? `<button type="button" class="small" data-act="rel-later">Plus tard (7 j)</button>` : ""}${c.decision === "pause" ? "" : `<button type="button" class="small" data-act="rel-pause">En pause</button>`}<button type="button" class="small ghost danger" data-act="rel-stop">J'abandonne ce poste</button></div></div>` : "";
   // Fil des échanges : mails reçus et historique fusionnés (un mail n'apparaît qu'une fois)
   const debut = (t) => norm(String(t || "")).slice(0, 40);
   const mailsEv = (c.mails || []).map((m) => ({ date: m.date || "", html: `📩 <b>${esc(MAILTYPES[m.type] || "Mail reçu")}</b>${m.de ? ` <span class="muted">de ${esc(m.de)}</span>` : ""} : ${esc(m.resume || "")}${m.auto ? ` <span class="muted" style="font-size:.8125rem">(lu par Claude)</span>` : ""}${lienGmail(m) ? ` <a class="fil-gmail" href="${esc(lienGmail(m))}" data-ios="${esc(JSON.stringify(liensMailIOS(m)))}" target="_blank" rel="noopener">✉️ Ouvrir le mail</a>` : ""}${m.texte ? `<details class="fil-mail"><summary>Lire le mail</summary><p style="white-space:pre-wrap;margin:4px 0 0">${esc(m.texte)}</p></details>` : ""}`, cle: debut(m.resume) }));
@@ -5793,7 +5853,7 @@ async function markRelanced() {
 }
 async function markRelanced0() {
   const c = editing; if (c.statut !== "entretien") c.statut = "relancee";
-  c.prochaineRelance = addDays(todayISO(), 7); noterUneFois(c, "Relance envoyée" + (relanceRoutes(c)[sumRoute] ? " (" + relanceRoutes(c)[sumRoute].label + ")" : ""));
+  c.sansRelance = ""; c.prochaineRelance = addDays(todayISO(), 7); noterUneFois(c, "Relance envoyée" + (relanceRoutes(c)[sumRoute] ? " (" + relanceRoutes(c)[sumRoute].label + ")" : ""));
   if (await saveCand(c)) { toast("Relance notée. Prochaine dans 7 jours si pas de réponse."); closeSheet(); }
 }
 function openContactSum(id) {
@@ -7482,7 +7542,7 @@ ${desc ? desc.slice(0, 6000) : "(texte complet indisponible : base-toi sur le ti
 async function relanceAI(btn) {
   const c = editing, ta = $("#rl-msg"); if (!ta) return;
   if (!state.sample) return toast("Claude n'est pas disponible pour le moment");
-  const n = (c.historique || []).filter((h) => /^relanc/i.test(h.texte || "")).length;
+  const n = (c.historique || []).filter((h) => /^relanc(?!e repouss)/i.test(h.texte || "")).length;
   btn.disabled = true; btn.textContent = "Claude écrit…";
   try {
     const en = relLang(c) === "en";
@@ -7734,7 +7794,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (t.dataset.statut) { readDossier(); setStatut(t.dataset.statut); return drawDossier(!editing.id); }
     if (t.dataset.dec) { readDossier(); editing.decision = t.dataset.dec; if (t.dataset.dec === "stop") editing.historique.push({ date: todayISO(), texte: "Décision : j'arrête" }); return drawDossier(!editing.id); }
     if (act === "copy-relance") return copyText($("#relance-msg").textContent, $("#relance-msg"), t);
-    if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.prochaineRelance = addDays(todayISO(), 7); noterUneFois(editing, "Relance envoyée"); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
+    if (act === "relanced") { if (t.disabled) return; t.disabled = true; setTimeout(() => (t.disabled = false), 1500); readDossier(); if (editing.statut !== "entretien") editing.statut = "relancee"; editing.sansRelance = ""; editing.prochaineRelance = addDays(todayISO(), 7); noterUneFois(editing, "Relance envoyée"); if (await saveCand(editing)) { toast("Relance notée. Prochaine dans 7 jours."); closeSheet(); } return; }
     if (act === "save" || act === "dup-garder") { readDossier(); if (!editing.poste && !editing.entreprise) return toast("Indique au moins le poste ou la société");
       // geste fait sur la fiche seulement si la décision vient de changer (pas une pause posée par « J'ai trouvé »)
       if (["pause", "stop"].includes(editing.decision)) window.jobelloSuspendreEnvoi?.(editing, state.cands.find((x) => x.id === editing.id)?.decision !== editing.decision); // 25/12/2026 4e passe : « Je veux continuer ? » : rien ne part
@@ -7807,9 +7867,9 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "rel-later" || act === "rel-pause" || act === "rel-stop" || act === "rel-refus") {
       const c = editing, today = todayISO();
       if (act === "rel-later") {
-        c.recruteurApres = addDays(today, 7);
-        if (sansCanalRelance(c) && c.historique.some((h) => /^Relance repoussée/.test(h.texte || ""))) { c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Plus de relance : personne à qui écrire (la plateforme ne permet pas de relancer), j'attends leur réponse" }); }
-        else { c.prochaineRelance = addDays(today, 7); c.historique.push({ date: today, texte: "Relance repoussée d'une semaine" }); }
+        c.recruteurApres = addDays(today, 7); c.sansRelance = "";
+        if (sansCanalRelance(c) && c.historique.some((h) => /^(Relance repoussée|Plus tard : repoussée)/.test(h.texte || ""))) { c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Plus de relance : personne à qui écrire (la plateforme ne permet pas de relancer), j'attends leur réponse" }); }
+        else { c.prochaineRelance = addDays(today, 7); c.historique.push({ date: today, texte: "Plus tard : repoussée d'une semaine" }); }
       }
       if (act === "rel-pause") { window.jobelloSuspendreEnvoi?.(c, true); c.decision = "pause"; c.prochaineRelance = ""; c.historique.push({ date: today, texte: "Mise en pause : plus de relance" }); }
       if (act === "rel-stop") { if (t.dataset.confirm !== "1") { t.dataset.confirm = "1"; t.textContent = "Confirmer l'abandon"; return; } Object.assign(c, { statut: "abandon", decision: "stop", prochaineRelance: "" }); c.historique.push({ date: today, texte: "Décision : j'abandonne ce poste" }); }
@@ -7985,7 +8045,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "go-soc") { ouvrirJusqua($("#sec-societe")); return; }
     if (act === "go-ech") { const d = $("#tir-echanges"); if (!d) return; d.open = true; ouvrirJusqua(d.querySelector(".relance-box") || d.querySelector("details.sec") || d); const rr = d.querySelector("details.sec"); if (rr && !d.querySelector(".relance-box")) rr.open = true; return; }
     if (act === "go-stop") { stopOpen = !stopOpen; drawCandSum(); if (stopOpen) $("#stop-box")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-    if (act === "rel-reprendre") { const c = editing; c.decision = "continuer"; if (!archivedCand(c) && ["envoyee", "relancee"].includes(c.statut)) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Reprise : les relances recommencent" }); stopOpen = false; if (await saveCand(c)) { toast("C'est reparti"); drawCandSum(); } return; }
+    if (act === "rel-reprendre") { const c = editing, sr = sansRel(c); c.decision = "continuer"; c.sansRelance = ""; if (!archivedCand(c) && (["envoyee", "relancee"].includes(c.statut) || (sr && c.statut === "entretien"))) c.prochaineRelance = addDays(todayISO(), 7); c.historique.push({ date: todayISO(), texte: "Reprise : les relances recommencent" }); stopOpen = false; if (await saveCand(c)) { toast("C'est reparti"); drawCandSum(); } return; }
     if (act === "go-post") { const el = $("#overlay .apply-box") || $("#nl-texte")?.closest(".relance-box"); if (el) ouvrirJusqua(el); return; }
     if (act === "go-suite") { ouvrirJusqua($("#apres-entretien")); return; }
     if (act === "suite-mode") { const sc = $("#overlay .sheet")?.scrollTop; editing.notesEntretien = $("#ni-notes")?.value ?? editing.notesEntretien; suiteMode = suiteMode === t.dataset.mode ? "" : t.dataset.mode; drawCandSum(); const sh = $("#overlay .sheet"); if (sh && sc != null) sh.scrollTop = sc; return; }
