@@ -52,7 +52,8 @@ export function jbLire(prefixe) {
     if (out.length >= 220) break;
   }
   const titres = [...document.querySelectorAll("h1, h2, h3, [role=alert], .error, .errors, [aria-invalid=true]")].filter(vis).slice(0, 30).map((h) => txt(h.innerText || h.getAttribute("aria-label"), 120)).filter(Boolean);
-  const texte = txt(document.body ? document.body.innerText : "", 2500);
+  // lignes gardées (31/12/2026) : le serveur compare la page ligne par ligne avant et après le clic d'envoi
+  const texte = String(document.body ? document.body.innerText : "").replace(/[^\S\n]+/g, " ").replace(/ ?\n\s*/g, "\n").trim().slice(0, 2500);
   return { elements: out, titres, texte };
 }
 

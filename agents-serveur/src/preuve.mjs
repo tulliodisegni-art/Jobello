@@ -23,9 +23,14 @@ export function dejaPostule(url, texte) {
 /** Preuve positive d'envoi : un message ou une adresse de confirmation reconnus, sans « déjà postulé ». Phrase par phrase :
     « Toute candidature envoyée sera étudiée », « Une fois votre candidature envoyée… » n'en sont pas (30/12/2026). */
 const GENERALE = /(^|[^a-z])(toute|chaque|aucune|les candidatures|any|all|every|each|no) /;
-const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s) => {
+/* « Votre candidature a bien été enregistrée en brouillon. Dernière étape : envoyez-la » : rien n'est parti (31/12/2026, tour 14) */
+const BROUILLON = /brouillon|\bdraft\b|pas encore (ete )?(envoye|transmis|depose)|not (yet )?(been )?(submitted|sent)/;
+const RESTE = /derniere etape|(last|final) step|il (ne )?(te |vous )?reste (plus )?(qu'a|a|une|encore)\b|pour (l'envoyer|la finaliser|finaliser|terminer|la transmettre)|\bfinalisez\b|to (complete|finish|finalize) (it|your application)/;
+const inachevee = (bouts, i, trouve) => { const t = plat(bouts.slice(i).filter((x) => x.trim()).slice(0, 3).join(" ")); return BROUILLON.test(t) || (RESTE.test(t) && !/envoye|transmis|sent|submitted/.test(plat(trouve))); };
+const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s, i, bouts) => {
   const m = CONFIRMATION.exec(s); if (!m || s.trim().endsWith("?")) return false;
   if (/(^|[^a-z])(pas|non|not|never|jamais)([^a-z]|$)|n't /.test(plat(m[0]))) return false; // « n'a pas été envoyée », « was not submitted » (31/12/2026)
+  if (inachevee(bouts, i, m[0])) return false;
   const avant = plat(s.slice(0, m.index + 1));
   return !PAS_ENCORE.test(avant.slice(0, -1)) && !GENERALE.test(avant.slice(0, -1));
 });
@@ -76,10 +81,11 @@ const NETTES = [
 const PAS_ENCORE = /(^|[^a-z])(une fois|apres|des que|lorsque|quand|si|avant que|once|after|when|if|before) [^,]*$/;
 function phrases(texte) {
   const L = [];
-  for (const bout of String(texte || "").split(/\n|(?<=[.!?])\s/)) {
+  const bouts = String(texte || "").split(/\n|(?<=[.!?])\s/);
+  for (const [i, bout] of bouts.entries()) {
     const s = plat(bout).trim();
     if (!s || s.endsWith("?")) continue;
-    for (const r of NETTES) { const m = r.exec(s); if (m && !PAS_ENCORE.test(s.slice(0, m.index))) L.push(m[0]); }
+    for (const r of NETTES) { const m = r.exec(s); if (m && !PAS_ENCORE.test(s.slice(0, m.index)) && !inachevee(bouts, i, m[0])) L.push(m[0]); }
   }
   return L;
 }

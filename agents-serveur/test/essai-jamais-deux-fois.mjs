@@ -469,6 +469,12 @@ await essai("42. Formulaire vidé par le site après le clic : jamais renvoyé, 
   assert.equal(A.envoiRepete(s, L(ch("Nom", "x", ob), ch("Mail", "x", ob)), "b", u, avant), true, "Chrome : formulaire vidé");
 });
 
+await essai("43. Brouillon ou dernière étape : jamais « envoyée » ; un message bref et chaleureux : si", async () => {
+  const { confirmationApresClic: ok } = await import("../src/preuve.mjs"), u = "https://ex.fr/f";
+  for (const t of ["Votre candidature a bien été enregistrée en brouillon.\nDernière étape : relisez puis envoyez-la.", "Votre candidature a été enregistrée. Il reste une dernière étape pour l'envoyer.", "Votre candidature a bien été enregistrée. Finalisez votre dossier", "Your application has been received as a draft"]) { assert.equal(ok(u, t, "Offre"), false, t); assert.equal(preuveEnvoi(u, t), false, t); }
+  for (const t of ["Candidature envoyée, merci !", "Votre candidature a bien été enregistrée.\nOffres similaires\nIl reste 3 jours pour postuler", "Votre candidature a été envoyée. Il vous reste à confirmer votre e-mail", "Votre candidature a bien été reçue. Nous vous répondrons"]) assert.equal(ok(u, t, "Offre"), true, t);
+});
+
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
 process.exit(trous.length ? 1 : 0);

@@ -589,7 +589,17 @@ const memePage = (m, lecture, ref, url) => {
   return la2 === m.champs.length || (court(url) === court(m.url) && la2 * 2 >= m.champs.length); // les mêmes champs, même à une autre adresse : le même formulaire
 };
 // lignes entières, avec leur nombre : « Champ obligatoire » sous un champ est nouveau, même si la légende « * Champ obligatoire » était déjà là
+/* Extension Chrome d'avant la 1.4.1 : toute la page tient en une ligne. On y cherche les mots ajoutés (plus longue suite commune). */
+const aPlat = (t) => { const L = String(t || "").split("\n"), max = Math.max(...L.map((l) => l.length)); return max > 60 && max > String(t).length * 0.6; };
+function motsAjoutes(vu, avant) {
+  const b = plat(vu).split(" ").slice(0, 1500), a = plat(avant).split(" ").slice(0, 1500), w = a.length + 1, T = new Uint16Array(w * (b.length + 1));
+  for (let i = b.length - 1; i >= 0; i--) for (let j = a.length - 1; j >= 0; j--) T[i * w + j] = b[i] === a[j] ? T[(i + 1) * w + j + 1] + 1 : Math.max(T[(i + 1) * w + j], T[i * w + j + 1]);
+  const L = []; let suite = [];
+  for (let i = 0, j = 0; i < b.length;) { if (j < a.length && b[i] === a[j]) { if (suite.length) L.push(suite.join(" ")); suite = []; i++; j++; } else if (j < a.length && T[i * w + j + 1] > T[(i + 1) * w + j]) j++; else suite.push(b[i++]); }
+  if (suite.length) L.push(suite.join(" ")); return L.join("\n");
+}
 const nouveau = (vu, avant) => {
+  if (aPlat(vu) || aPlat(avant)) return motsAjoutes(vu, avant);
   const lignes = (t) => String(t || "").split(/\n/).map(plat).filter(Boolean), n = {};
   for (const l of lignes(avant)) n[l] = (n[l] || 0) + 1;
   return lignes(vu).filter((l) => !(n[l]-- > 0)).join("\n");
