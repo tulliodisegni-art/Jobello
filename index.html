@@ -3560,6 +3560,31 @@ function saveCand(c, o = {}) {
   if (!state.db) { if (!o.silencieux) toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(null); }
   return c.id ? enFile("candidatures/" + c.id, () => ecrireCand(c, o)) : ecrireCand(c, o);
 }
+/* 31/12/2026 (tour 4) : une seule règle, pour TOUS les boutons : ce qui est parti reste noté parti. Si le serveur ou l'autre appareil a
+   envoyé (ou « peut-être ») la candidature ou un de ses mails depuis que la fiche est ouverte, un geste sur cet envoi (annuler, valider,
+   reprendre…) n'écrit rien : la fiche se remet à jour et le dit. Rend la phrase à montrer, ou "". */
+function partiEntreTemps(c, base, cur) {
+  if (!base || !cur) return "";
+  const sur = (e) => !!window.jobelloPasSur?.(e), eC = cur.envoi, eB = base.envoi;
+  if (eC && !memeJ(c.envoi, eB) && !memeJ(c.envoi, eC)) {
+    if (eC.statut === "envoyee" && eB?.statut !== "envoyee" && c.envoi?.statut !== "envoyee") return "Ta candidature est déjà partie : rien n'a changé.";
+    if (sur(eC) && !sur(eB) && c.statut === "a_envoyer") return "Ta candidature est peut-être déjà partie : regarde sa fiche.";
+  }
+  for (const k of ["mailCandidature", "mailAuto", "reponseMail", "dossierCompetences", "relanceMail"]) {
+    if (dejaParti(cur[k]) && !dejaParti(base[k]) && !memeJ(c[k], base[k]) && !dejaParti(c[k])) return enTrain(cur[k]) ? "Ce mail est en train de partir : trop tard pour le changer." : "Ce mail est déjà parti : rien n'a changé.";
+  }
+  return "";
+}
+const enTrain = (m) => m.statut === "envoi_en_cours" || (!("statut" in m) && !m.envoye && !!m.enCours);
+/* La liste et la fiche ouverte repartent de la version de la base (après les retours en arrière du bouton touché) */
+function reprendreDeLaBase(id, data) {
+  setTimeout(() => {
+    const neuf = () => versFiche("candidatures", id, structuredClone(data)), x = state.cands.find((y) => y.id === id);
+    if (x) { Object.keys(x).forEach((k) => delete x[k]); Object.assign(x, neuf()); noterBase(x); }
+    if (editing?.id === id && sheetKind === "candsum") { editing = neuf(); noterBase(editing); redessinerFiche(); }
+    try { render(); } catch {}
+  }, 60);
+}
 async function ecrireCand(c, o) {
   try {
     if (c.id) {
@@ -3571,6 +3596,8 @@ async function ecrireCand(c, o) {
       } else {
         const cur = versFiche("candidatures", c.id, s.data());
         if (o.si && !o.si(cur)) return c.id;
+        const parti = partiEntreTemps(c, baseDe("candidatures", c), cur);
+        if (parti) { reprendreDeLaBase(c.id, s.data()); if (!o.silencieux) toast(parti); return null; }
         fusionner(c, baseDe("candidatures", c), cur);
       }
     } else if (c.statut === "a_envoyer" && c.dateEnvoi && c.dateEnvoi <= todayISO()) { // nouvelle candidature déjà envoyée

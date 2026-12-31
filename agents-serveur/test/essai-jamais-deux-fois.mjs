@@ -257,6 +257,15 @@ await essai("23. Même poste chez la même entreprise, autre lien : bloquée une
     // offres voisines avec leurs filtres : toujours « pas sûr »
     assert.equal(juge("Offre", [b("Postuler")], "Offres similaires", [{ ref: "2", tag: "select", label: "Filtrer par contrat" }, b("Suivant")], { poste: true }), true);
   });
+  await essai("26. « Étape suivante », « Valider et continuer »… : une étape de plus n'est pas « peut-être partie », une page inconnue le reste", async () => {
+    const { clicPeutEnvoyer, boutonPostuler, boutonEtape } = await import("../src/agent.mjs");
+    for (const t of ["Étape suivante", "Poursuivre", "Enregistrer et continuer", "Valider et continuer", "Passer à l'étape suivante", "Save and continue"]) {
+      assert.equal(clicPeutEnvoyer(L([b(t)]), "1", true, 3), false, t); assert.ok(boutonPostuler(L([b(t)]), "1") && boutonEtape(L([b(t)]), "1"), t);
+      assert.equal(juge("Étape 1", [{ ref: "2", tag: "input", type: "text", label: "Nom" }, b(t)], "Étape 2", [{ ref: "2", tag: "input", type: "text", label: "Salaire" }, b(t)], { poste: true, etape: true }), false, t);
+      assert.equal(juge("Étape 3", [b(t)], "Offres similaires", [b("Mes alertes")], { poste: true, etape: true }), true, t);
+    }
+    assert.equal(clicPeutEnvoyer(L([b("Valider")]), "1", true, 3), true); assert.equal(clicPeutEnvoyer(L([b("Envoyer et continuer")]), "1", true, 3), true);
+  });
   await essai("25. Compte créé ou connexion faite par la personne, puis fenêtre fermée : pas « peut-être partie »", async () => {
     const mdp = [{ ref: "2", tag: "input", type: "password", label: "Mot de passe" }], main = { poste: true, main: true, compte: true };
     assert.equal(juge("Créer un compte", mdp, "Un e-mail d'activation de votre compte vient de vous être envoyé.", [], main), false);

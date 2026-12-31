@@ -456,7 +456,7 @@ async function mener(t, nav, direct, client, suivi) {
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
       if (a.name === "cliquer" && (rempli || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape))) risque = true;
       if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) { suivi.avant = await texteDe(page); suivi.clicEnvoi = true; suivi.postule = null; }
-      else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = await avantPostuler(page, lecture);
+      else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = { ...await avantPostuler(page, lecture), etape: boutonEtape(lecture, a.input.ref) };
       const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
       let res;
       try { res = await agir(page, { nom: a.name, entree: a.input }, t.fichiers); }
@@ -479,12 +479,13 @@ async function texteDe(page) {
 }
 
 /** Ce clic a-t-il pu envoyer la candidature ? Un bouton d'envoi, l'étape 7, ou tout clic après saisie qui n'est pas de la navigation. */
+const ETAPE = /^\W*((passer a l'|aller a l')?etape suivante|poursuivre|(enregistrer|valider|sauvegarder) (et|&) (continuer|poursuivre|passer)|save (and|&) (continue|next)|next step|proceed)\b/;
 const NAVIGATION = /^\W*(suivant|continuer|continue|next|precedent|retour|back|previous|ajouter|add|importer|parcourir|browse|upload|telecharger|choisir|modifier|fermer|close|accepter|tout accepter|refuser|j'accepte)\b|confidentialit|conditions|\bcgu\b|privacy|terms|cookie/;
 const MENTIONS = /confidentialit|conditions|\bcgu\b|privacy|terms|cookie/, AVANCER = /^\W*(suivant|next|precedent|retour|back|previous|fermer|close)\b/;
 export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
   const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
-  return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && (!NAVIGATION.test(nom) || (/postul|candidat|apply/.test(nom) && !(e?.lien && MENTIONS.test(nom)))));
+  return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && ((!NAVIGATION.test(nom) && !ETAPE.test(nom)) || (/postul|candidat|apply/.test(nom) && !(e?.lien && MENTIONS.test(nom)))));
 }
 /* 30/12/2026 (tour 2) : profil déjà rempli sur le site, un seul « Postuler » (« Je postule », « Candidater ») envoie la candidature. Le
    plus souvent, ce bouton ouvre seulement un formulaire : on ne sait qu'APRÈS, en regardant la page.
@@ -493,9 +494,12 @@ export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
 const nomDe = (x) => plat(`${x.texte || ""} ${x.label || ""} ${x.valeur || ""}`).trim(), signe = (x) => (x.tag || "") + "|" + (x.type || "") + "|" + nomDe(x);
 export const reperes = (lecture, avant) => ({ avant, noms: new Set(lecture.cadres.flatMap((c) => c.elements).map(signe)) });
 const avantPostuler = async (page, lecture) => ({ ...reperes(lecture || await lirePage(page).catch(() => ({ cadres: [] })), await texteDe(page)), poste: false });
+/** « Étape suivante »… : si le formulaire est encore là après le clic, rien n'est parti (jugerPostuler). */
+export const boutonEtape = (lecture, ref) => ETAPE.test(nomDe(lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {}));
 export function boutonPostuler(lecture, ref) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref), t = plat(`${e?.texte || ""} ${e?.label || ""} ${e?.valeur || ""}`);
-  return !!e && /postul|candidat|\bapply\b|\bapplication\b/.test(t) && !(e.lien && MENTIONS.test(t));
+  // « Étape suivante », « Valider et continuer »… : le plus souvent une étape de plus, jugée elle aussi après le clic
+  return !!e && (/postul|candidat|\bapply\b|\bapplication\b/.test(t) || ETAPE.test(t)) && !(e.lien && MENTIONS.test(t));
 }
 /** Le clic sur « Postuler » a-t-il envoyé ? Confirmation lue : oui. Un formulaire ou une suite à l'écran : non. Rien de tout ça : pas sûr. */
 export function jugerPostuler(suivi, url, vu, lecture) {
@@ -508,12 +512,12 @@ export function jugerPostuler(suivi, url, vu, lecture) {
   // seulement si aucun formulaire n'est parti. Un simple « Postuler » ne dit rien : c'est peut-être une offre voisine.
   const estChamp = (x) => /^(file|password|tel)$/.test(x.type || "") || x.tag === "textarea" || (x.tag === "input" && /\b(pre)?nom\b|name\b/.test(nomDe(x))) || (x.type === "email" && !/alerte|newsletter/.test(nomDe(x)));
   // « Prendre la main » : le formulaire est toujours là, ou la page n'a pas bougé : elle n'a pas envoyé
-  const champ = E.some(estChamp) || (p.main && (vu === p.avant || lecture.cadres.some((c) => c.elements.some(estChamp))));
+  const champ = E.some(estChamp) || ((p.main || p.etape) && (vu === p.avant || lecture.cadres.some((c) => c.elements.some(estChamp))));
   const clique = (x) => x.tag === "button" || x.lien || /submit|button/.test(x.type || "");
   const bouton = E.some((x) => clique(x) && /\b(postuler|candidater|apply) (avec|sans|via|en|manuellement|rapidement|with|without|manually|now)\b/.test(nomDe(x)))
     || (p.poste !== true && E.some((x) => clique(x) && /\b(continuer|continue|suivant|next|commencer|start|se connecter|connexion|log ?in|sign ?in)\b/.test(nomDe(x))));
   // 30/12/2026 (tour 3) : première étape sans nom ni fichier (listes, choix, « Suivant ») : c'est un formulaire, rien n'est parti
-  const etape = E.some((x) => clique(x) && /^(suivant|next|continuer|continue|etape suivante|next step|valider et continuer|save and continue)\b/.test(nomDe(x)))
+  const etape = lecture.cadres.some((c) => c.elements.some((x) => clique(x) && (/^(suivant|next|continuer|continue)\b/.test(nomDe(x)) || ETAPE.test(nomDe(x)))))
     && E.some((x) => (x.tag === "select" || /^(radio|checkbox|text|number|date)$/.test(x.type || "") || (x.tag === "input" && !x.type)) && !/recherch|search|mot.?cle|keyword|alerte|newsletter|cookie|filtr/.test(nomDe(x)));
   // connexion ou compte fait par la personne : « activez votre compte », ou le bouton « Postuler » de l'annonce : rien n'est parti
   const compte = p.compte && (/activ(er|ez|ation)[^.]{0,40}(compte|account)|(compte|account)[^.]{0,30}(active|cree|created)|(verifi|confirm)[^.]{0,30}(adresse|e-?mail|address)/.test(plat(vu))
