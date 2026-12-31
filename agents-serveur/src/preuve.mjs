@@ -25,6 +25,7 @@ export function dejaPostule(url, texte) {
 const GENERALE = /(^|[^a-z])(toute|chaque|aucune|les candidatures|any|all|every|each|no) /;
 const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s) => {
   const m = CONFIRMATION.exec(s); if (!m || s.trim().endsWith("?")) return false;
+  if (/(^|[^a-z])(pas|non|not|never|jamais)([^a-z]|$)|n't /.test(plat(m[0]))) return false; // « n'a pas été envoyée », « was not submitted » (31/12/2026)
   const avant = plat(s.slice(0, m.index + 1));
   return !PAS_ENCORE.test(avant.slice(0, -1)) && !GENERALE.test(avant.slice(0, -1));
 });

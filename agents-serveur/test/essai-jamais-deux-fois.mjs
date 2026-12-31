@@ -257,6 +257,15 @@ await essai("23. Même poste chez la même entreprise, autre lien : bloquée une
     // offres voisines avec leurs filtres : toujours « pas sûr »
     assert.equal(juge("Offre", [b("Postuler")], "Offres similaires", [{ ref: "2", tag: "select", label: "Filtrer par contrat" }, b("Suivant")], { poste: true }), true);
   });
+  await essai("26. « Étape suivante », « Valider et continuer »… : une étape de plus n'est pas « peut-être partie », une page inconnue le reste", async () => {
+    const { clicPeutEnvoyer, boutonPostuler, boutonEtape } = await import("../src/agent.mjs");
+    for (const t of ["Étape suivante", "Poursuivre", "Enregistrer et continuer", "Valider et continuer", "Passer à l'étape suivante", "Save and continue"]) {
+      assert.equal(clicPeutEnvoyer(L([b(t)]), "1", true, 3), false, t); assert.ok(boutonPostuler(L([b(t)]), "1") && boutonEtape(L([b(t)]), "1"), t);
+      assert.equal(juge("Étape 1", [{ ref: "2", tag: "input", type: "text", label: "Nom" }, b(t)], "Étape 2", [{ ref: "2", tag: "input", type: "text", label: "Salaire" }, b(t)], { poste: true, etape: true }), false, t);
+      assert.equal(juge("Étape 3", [b(t)], "Offres similaires", [b("Mes alertes")], { poste: true, etape: true }), true, t);
+    }
+    assert.equal(clicPeutEnvoyer(L([b("Valider")]), "1", true, 3), true); assert.equal(clicPeutEnvoyer(L([b("Envoyer et continuer")]), "1", true, 3), true);
+  });
   await essai("25. Compte créé ou connexion faite par la personne, puis fenêtre fermée : pas « peut-être partie »", async () => {
     const mdp = [{ ref: "2", tag: "input", type: "password", label: "Mot de passe" }], main = { poste: true, main: true, compte: true };
     assert.equal(juge("Créer un compte", mdp, "Un e-mail d'activation de votre compte vient de vous être envoyé.", [], main), false);
@@ -264,6 +273,34 @@ await essai("23. Même poste chez la même entreprise, autre lien : bloquée une
     assert.equal(juge("Connectez-vous", mdp, "Bienvenue", [b("Mes alertes")], main), true, "rien ne le dit : on ne sait pas, elle a pu l'envoyer elle-même");
   });
 }
+
+await essai("27. Mail de candidature validé, puis candidature abandonnée, en pause, refusée ou déjà en entretien : il ne part plus", async () => {
+  for (const [p, attendu] of [[{ statut: "abandon", decision: "stop" }, "annule"], [{ statut: "a_envoyer", decision: "pause" }, "a_valider"], [{ statut: "refus" }, "annule"], [{ statut: "entretien" }, "annule"]]) {
+    const B = base([profil(), doc("c1", { entreprise: "Acme", poste: "Chef", ...p, envoi: { statut: "bloquee", action: "mail", fichiers: pieces }, mailCandidature: mail({ valideLe: vieux() }) })]), g = gmail();
+    await envoyer(B, g); const x = B.fiche("c1");
+    assert.deepEqual([g.envois.length, x.statut, x.mailCandidature.statut, x.mailCandidature.valide], [0, p.statut, attendu, false], JSON.stringify(p));
+  }
+});
+await essai("28. Réponse validée vers une adresse qui ne reçoit pas : la fiche le dit, elle n'attend pas pour rien", async () => {
+  for (const a of ["julie.martin@francetravail.fr", "noreply@acme.fr", "pas une adresse"]) {
+    const B = base([profil(), doc("c1", { statut: "entretien", entreprise: "Acme", reponseMail: { valide: true, valideLe: vieux(), a, draft: "Bonjour, je confirme.", objet: "Entretien" } })]), g = gmail();
+    await envoyer(B, g); const r = B.fiche("c1").reponseMail;
+    assert.equal(g.envois.length, 0); assert.equal(r.valide, false, a); assert.match(r.erreur || "", /ne reçoit pas de réponse/);
+  }
+});
+await essai("29. « Votre profil a été transmis », suivi de préférences : « pas sûr », jamais « pas partie » ; une vraie étape reste une étape", async () => {
+  const { jugerPostuler, reperes, ditTransmis } = await import("../src/agent.mjs");
+  const L = (els) => ({ cadres: [{ url: "https://acme.fr/x", titres: [], texte: "", elements: els }] }), b = (texte) => ({ ref: "1", tag: "button", type: "button", texte });
+  const juge = (apres, els, plus) => { const s = { postule: { ...reperes(L([b("Postuler")]), "Offre"), ...plus } }; jugerPostuler(s, "https://acme.fr/x", apres, L(els)); return !!s.clicEnvoi; };
+  const suite = [{ ref: "2", tag: "select", label: "Mobilité" }, { ref: "3", tag: "input", type: "tel", label: "Téléphone" }, b("Continuer")];
+  for (const plus of [{ poste: true }, {}]) assert.equal(juge("C'est fait ! Votre profil a été transmis au recruteur. Précisez vos préférences.", suite, plus), true);
+  for (const t of ["Étape 1 sur 4", "Votre candidature sera transmise au recruteur à la fin.", "Un code vous a été envoyé par e-mail.", "Votre candidature n'est pas encore envoyée."]) for (const plus of [{ poste: true }, {}]) assert.equal(juge(t, suite, plus), false, t);
+  assert.equal(ditTransmis("Votre CV a été reçu", "Votre CV a été reçu"), false, "déjà écrit avant le clic");
+});
+await essai("30. « Votre candidature n'a pas été envoyée » : pas une preuve d'envoi", async () => {
+  for (const t of ["Votre candidature n'a pas été envoyée.", "Votre candidature n’a pas pu être envoyée", "Your application was not submitted.", "Candidature non envoyée"]) assert.equal(preuveEnvoi(SITE + "/offre", t), false, t);
+  for (const t of ["Votre candidature a bien été envoyée.", "Your application has been submitted."]) assert.equal(preuveEnvoi(SITE + "/offre", t), true, t);
+});
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");

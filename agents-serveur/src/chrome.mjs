@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, jugerPostuler, reperes, noterFait } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
@@ -315,7 +315,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           if (!postule) s.risque = true;
         }
         if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
-        if (postule) s.suivi.postule = reperes(page, vu); // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
+        if (postule) s.suivi.postule = { ...reperes(page, vu), etape: boutonEtape(page, entree.ref) }; // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
         actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });
         if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore

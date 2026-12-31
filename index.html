@@ -3533,7 +3533,8 @@ const memeOffreDe = (x, c) => memeLien(x.lien, c.lien) || (() => {
   const a = norm(x.entreprise || ""), b = norm(c.entreprise || "");
   return !!a && !!b && !!(x.poste || x.titre) && (a === b || a.startsWith(b + " ") || b.startsWith(a + " ")) && offerKey(x) === offerKey(c) && memeVille(x.ville, c.ville) && !(Date.now() - Date.parse(x.dateEnvoi || x.createdAt || x.le || 0) > 183 * 864e5 && (x.dateEnvoi || x.createdAt || x.le));
 })();
-window.jobelloJumelle = (c, rang, autreLien) => state.cands.find((x) => x.id !== c.id && !(autreLien && !memeLien(x.lien, c.lien)) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || (rang && String(x.id) < String(c.id) && !x.sansEnvoi && x.decision !== "pause" && x.decision !== "stop")) && memeOffreDe(x, c));
+// 31/12/2026 (tour 5) : une fiche arrêtée PARCE QUE celle-ci existe n'est pas une candidature : elle ne fait douter de rien
+window.jobelloJumelle = (c, rang, autreLien) => state.cands.find((x) => x.id !== c.id && !(x.statut === "a_envoyer" && window.jobelloEstProche(x.envoi)) && !(autreLien && !memeLien(x.lien, c.lien)) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || (rang && String(x.id) < String(c.id) && !x.sansEnvoi && x.decision !== "pause" && x.decision !== "stop")) && memeOffreDe(x, c));
 /* Candidature partie (ou peut-être) puis supprimée du carnet : l'offre est retenue, l'agent n'y repostule jamais tout seul */
 window.jobelloDejaSupprimee = (c) => (state.envoisDoc?.parties || []).find((x) => memeOffreDe(x, c));
 /* Même poste chez la même entreprise, mais un autre lien : c'est peut-être une autre offre. L'agent ne l'envoie pas tout seul ; la
@@ -3542,7 +3543,8 @@ window.jobelloProche = (c) => {
   if (c.envoi?.autreOffre || window.jobelloJumelle(c, false, true)) return "";
   const j = window.jobelloJumelle(c), p = !j && window.jobelloDejaSupprimee(c); if (!j && !p) return "";
   const nom = [(j || p).poste || c.poste, (j || p).entreprise || c.entreprise].filter(Boolean).join(" · "), le = j ? j.dateEnvoi : p.le;
-  return j ? `Tu as déjà une candidature pour le même poste chez cette entreprise : « ${nom} »${le ? ", envoyée le " + fmt(le) : ""}` : `Tu as déjà envoyé une candidature à cette offre${le ? " le " + fmt(le) : ""}, puis tu l'as supprimée de ton carnet`;
+  const arretee = j && !estPartie(j) && (j.statut === "abandon" ? "abandonné" : j.envoi?.statut === "pause" ? "mis en pause" : "");
+  return j ? `Tu as ${arretee ? arretee + " une" : "déjà une"} candidature pour le même poste chez cette entreprise : « ${nom} »${le ? ", envoyée le " + fmt(le) : ""}` : `Tu as déjà envoyé une candidature à cette offre${le ? " le " + fmt(le) : ""}, puis tu l'as supprimée de ton carnet`;
 };
 window.jobelloEstProche = (e) => !!e && e.statut === "bloquee" && /même poste chez cette entreprise|supprimée de ton carnet/.test(e.raison || "");
 const estPartie = (d) => !!d && ((d.statut && !["a_envoyer", "abandon"].includes(d.statut)) || !!d.dateEnvoi || !!window.jobelloPasSur?.(d.envoi));
@@ -3560,6 +3562,37 @@ function saveCand(c, o = {}) {
   if (!state.db) { if (!o.silencieux) toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(null); }
   return c.id ? enFile("candidatures/" + c.id, () => ecrireCand(c, o)) : ecrireCand(c, o);
 }
+/* 31/12/2026 (tour 4) : une seule règle, pour TOUS les boutons : ce qui est parti reste noté parti. Si le serveur ou l'autre appareil a
+   envoyé (ou « peut-être ») la candidature ou un de ses mails depuis que la fiche est ouverte, un geste sur cet envoi (annuler, valider,
+   reprendre…) n'écrit rien : la fiche se remet à jour et le dit. Rend la phrase à montrer, ou "". */
+function partiEntreTemps(c, base, cur) {
+  if (!base || !cur) return "";
+  const sur = (e) => !!window.jobelloPasSur?.(e), eC = cur.envoi, eB = base.envoi;
+  if (eC && !memeJ(c.envoi, eB) && !memeJ(c.envoi, eC)) {
+    if (eC.statut === "envoyee" && eB?.statut !== "envoyee" && c.envoi?.statut !== "envoyee") return "Ta candidature est déjà partie : rien n'a changé.";
+    if (sur(eC) && !sur(eB) && c.statut === "a_envoyer") return "Ta candidature est peut-être déjà partie : regarde sa fiche.";
+  }
+  for (const k of ["mailCandidature", "mailAuto", "reponseMail", "dossierCompetences", "relanceMail"]) {
+    if (dejaParti(cur[k]) && !dejaParti(base[k]) && !memeJ(c[k], base[k]) && !dejaParti(c[k])) return enTrain(cur[k]) ? "Ce mail est en train de partir : trop tard pour le changer." : "Ce mail est déjà parti : rien n'a changé.";
+  }
+  return "";
+}
+const enTrain = (m) => m.statut === "envoi_en_cours" || (!("statut" in m) && !m.envoye && !!m.enCours);
+/* La liste et la fiche ouverte repartent de la version de la base (après les retours en arrière du bouton touché) */
+function reprendreDeLaBase(id, data) {
+  setTimeout(() => {
+    const neuf = () => versFiche("candidatures", id, structuredClone(data)), x = state.cands.find((y) => y.id === id);
+    if (x) { Object.keys(x).forEach((k) => delete x[k]); Object.assign(x, neuf()); noterBase(x); }
+    if (editing?.id === id && sheetKind === "candsum") { editing = neuf(); noterBase(editing); redessinerFiche(); }
+    try { render(); } catch {}
+  }, 60);
+}
+/* 31/12/2026 (tour 5) : abandonnée, en pause ou plus « à envoyer » : la candidature par mail validée ne part plus (le serveur vérifie aussi) */
+function retenirMail(c) {
+  const m = c.mailCandidature; if (!m || m.statut !== "valide" || m.envoyeLe) return;
+  if (c.statut === "a_envoyer" && !["pause", "stop"].includes(c.decision)) return;
+  c.mailCandidature = { ...m, statut: c.statut === "a_envoyer" ? "a_valider" : "annule", valide: false };
+}
 async function ecrireCand(c, o) {
   try {
     if (c.id) {
@@ -3571,8 +3604,11 @@ async function ecrireCand(c, o) {
       } else {
         const cur = versFiche("candidatures", c.id, s.data());
         if (o.si && !o.si(cur)) return c.id;
+        const parti = partiEntreTemps(c, baseDe("candidatures", c), cur);
+        if (parti) { reprendreDeLaBase(c.id, s.data()); if (!o.silencieux) toast(parti); return null; }
         fusionner(c, baseDe("candidatures", c), cur);
       }
+      retenirMail(c);
     } else if (c.statut === "a_envoyer" && c.dateEnvoi && c.dateEnvoi <= todayISO()) { // nouvelle candidature déjà envoyée
       c.statut = "envoyee";
       if (!c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi, 7);
@@ -5860,7 +5896,7 @@ async function rrSent(btn) {
 /* ---------- Résumé de fiche + Relancer ---------- */
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
 // Adresses de plateformes (Indeed, logiciels de recrutement, no-reply…) : jamais le bon destinataire d'une réponse
-const RELAY_PLATS = [["indeed", "Indeed"], ["myworkday", "Workday"], ["workday", "Workday"], ["beetween", "Beetween"], ["teamtailor", "Teamtailor"], ["welcomekit", "Welcome to the Jungle"], ["welcometothejungle", "Welcome to the Jungle"], ["taleez", "Taleez"], ["recruitee", "Recruitee"], ["icims", "iCIMS"], ["gestmax", "Gestmax"], ["profils.org", "Profils"], ["smartrecruiters", "SmartRecruiters"], ["successfactors", "SuccessFactors"], ["lever.co", "Lever"], ["greenhouse", "Greenhouse"], ["jobvite", "Jobvite"], ["talentsoft", "Talentsoft"], ["taleo", "Taleo"], ["cornerstone", "Cornerstone"], ["flatchr", "Flatchr"], ["digitalrecruiters", "Digital Recruiters"], ["werecruit", "Werecruit"], ["softy", "Softy"], ["apec", "l'Apec"], ["hellowork", "HelloWork"], ["linkedin", "LinkedIn"], ["jobteaser", "JobTeaser"], ["monster", "Monster"], ["cadremploi", "Cadremploi"], ["meteojob", "Meteojob"]];
+const RELAY_PLATS = [["indeed", "Indeed"], ["myworkday", "Workday"], ["workday", "Workday"], ["beetween", "Beetween"], ["teamtailor", "Teamtailor"], ["welcomekit", "Welcome to the Jungle"], ["welcometothejungle", "Welcome to the Jungle"], ["taleez", "Taleez"], ["recruitee", "Recruitee"], ["icims", "iCIMS"], ["gestmax", "Gestmax"], ["profils.org", "Profils"], ["smartrecruiters", "SmartRecruiters"], ["successfactors", "SuccessFactors"], ["lever.co", "Lever"], ["greenhouse", "Greenhouse"], ["jobvite", "Jobvite"], ["talentsoft", "Talentsoft"], ["taleo", "Taleo"], ["cornerstone", "Cornerstone"], ["flatchr", "Flatchr"], ["digitalrecruiters", "Digital Recruiters"], ["werecruit", "Werecruit"], ["softy", "Softy"], ["apec", "l'Apec"], ["hellowork", "HelloWork"], ["linkedin", "LinkedIn"], ["jobteaser", "JobTeaser"], ["monster", "Monster"], ["cadremploi", "Cadremploi"], ["meteojob", "Meteojob"], ["glassdoor", "Glassdoor"], ["jooble", "Jooble"], ["francetravail", "France Travail"], ["pole-emploi", "France Travail"]];
 const RELAY_RE = /(^|[._+-])(no-?reply|noreply|ne-?pas-?repondre|donotreply|do-not-reply|notifications?|mailer-daemon|auto-?reply|bounce)([._+-]|@)|^(myhr|reply-[\w]+|message|applications?|candidates?|jobs?-?alert)@/i;
 const relayPlat = (e) => { const d = String(e || "").toLowerCase().split("@")[1] || ""; return (RELAY_PLATS.find(([k]) => d.includes(k)) || [])[1] || ""; };
 const isRelay = (e) => !!e && (RELAY_RE.test(String(e)) || !!relayPlat(e));
@@ -8329,6 +8365,8 @@ $("#overlay").addEventListener("click", async (e) => {
         const a = ($("#mc-a")?.value || "").trim(), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
         if (!pasPartiSur(m)) return;
+        if (c.statut !== "a_envoyer") return toast("Cette candidature n'est plus « À envoyer » : rien ne part.");
+        if (["pause", "stop"].includes(c.decision)) c.decision = "continuer"; // valider ce mail, c'est la reprendre
         c.mailCandidature = { ...m, a, objet, texte, statut: "valide", valide: true, valideLe: new Date().toISOString(), raison: "" };
         c.historique.push({ date: todayISO(), texte: `Candidature par e-mail validée par toi : elle part à ${a} depuis ton Gmail` });
       }

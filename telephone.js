@@ -49,6 +49,7 @@
     const r = await fetch(SERVEUR + "/chrome/" + route, { method: "POST", keepalive: !!(corps.abandon || corps.main), headers: { authorization: "Bearer " + jeton, "content-type": "application/json" }, body: JSON.stringify({ ...corps, client: "telephone" }) });
     if (!r.ok) throw new Error("serveur " + r.status);
     const o = await r.json();
+    if (route === "pas" && corps.page) c.clic = false; // le serveur a vu la page d'après le clic : avant, fermer = « peut-être partie »
     if (route === "prendre") { c.envoiId = o.envoiId; c.pris = !!o.envoiId; c.entreprise = o.entreprise || ""; }
     return o;
   }
@@ -73,7 +74,6 @@
         await charger(); await dormir(2500); verifier();
       },
       async lire() {
-        course.clic = false;
         const e = await etat(), url = e.url || "", p = { url, titre: e.titre || "", cadres: [] };
         const signaux = { captcha: false, champsSensibles: { motDePasse: false, carte: false, code: false } };
         cadres = new Map();

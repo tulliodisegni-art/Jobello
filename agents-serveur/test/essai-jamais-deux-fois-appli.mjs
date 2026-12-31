@@ -304,6 +304,50 @@ essai("« J'ai eu un contact » en cours de saisie : une écriture de l'agent ne
   assert.deepEqual(await lu(), avant);
 });
 
+/* ---------- Tous les gestes sur un envoi, alors que c'est déjà parti (règle commune, partiEntreTemps) ---------- */
+const DEPART = { statut: "envoyee", dateEnvoi: jour(-3) };
+const mailC = (p) => ({ a: "rh@fnac.fr", objet: "Candidature", texte: "Bonjour, je vous adresse ma candidature.", valide: true, ...p });
+for (const [nom, geste, avant, apres, lu] of [
+  ["Annuler l'envoi, candidature envoyée", '[data-ag="pause"]', { envoi: envoi("en_cours", { debut: il_y_a(1) }) }, { ...DEPART, envoi: envoi("envoyee", { fin: il_y_a(0) }) }, (c) => [c.statut, c.envoi.statut]],
+  ["Annuler l'envoi, « peut-être partie »", '[data-ag="pause"]', { envoi: envoi("en_cours", { debut: il_y_a(2) }) }, { envoi: bloquee(PAS_SUR) }, (c) => [c.envoi.statut, c.envoi.etat, c.envoi.raison]],
+  ["Annuler le mail de candidature", '[data-act="mc-cancel"]', { sansEnvoi: true, mailCandidature: mailC({ statut: "valide" }) }, { ...DEPART, sansEnvoi: true, mailCandidature: mailC({ statut: "envoye", envoyeLe: il_y_a(0) }) }, (c) => [c.statut, c.mailCandidature.statut]],
+  ["Annuler la réponse « dossier de compétences »", '[data-act="dc-cancel"]', { ...DEPART, dossierCompetences: { a: "rh@fnac.fr", reponse: "Voici le dossier.", statut: "reponse_validee", valide: true } }, { ...DEPART, dossierCompetences: { a: "rh@fnac.fr", reponse: "Voici le dossier.", statut: "fait", valide: true, reponseEnvoyeeLe: il_y_a(0) } }, (c) => [c.dossierCompetences.statut, !!c.dossierCompetences.reponseEnvoyeeLe]],
+  ["Annuler la réponse au recruteur", '[data-act="rp-annuler"]', { ...DEPART, reponseMail: { a: "rh@fnac.fr", draft: "Merci pour votre message.", valide: true, valideLe: il_y_a(5), auto: true } }, { ...DEPART, reponseMail: { a: "rh@fnac.fr", draft: "Merci pour votre message.", valide: true, auto: true, envoye: jour(), envoyeAuto: true } }, (c) => [!!c.reponseMail.envoye, c.reponseMail.valide]],
+]) essai("Fiche périmée, « " + nom + " » : rien n'est effacé, la fiche se remet à jour", async () => {
+  await scene({ c1: fiche(avant) }); await ouvrir("c1"); poser("c1", fiche(apres));
+  assert.ok(await toucher(geste), "bouton absent"); await dors(400);
+  assert.deepEqual(lu(lire("c1")), lu(fiche(apres)));
+  assert.deepEqual(lu(await A.evaluate(() => structuredClone(state.cands[0]))), lu(fiche(apres)), "liste"); assert.deepEqual(lu(await A.evaluate(() => structuredClone(editing))), lu(fiche(apres)), "fiche ouverte");
+  await toucher('[data-ag="reprendre"]'); assert.ok(!enMarche(lire("c1").envoi));
+});
+
+/* ---------- Tour 5 (31/12/2026) ---------- */
+essai("Mail de candidature validé, puis « Abandon » ou « En pause » : il ne part plus", async () => {
+  for (const [p, attendu] of [[{ statut: "abandon", decision: "stop" }, "annule"], [{ decision: "pause" }, "a_valider"]]) {
+    await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mailC({ statut: "valide" }) }) }); await ouvrir("c1");
+    await A.evaluate((p) => saveCand(Object.assign(editing, p)), p); await dors(300);
+    assert.deepEqual([lire("c1").mailCandidature.statut, lire("c1").mailCandidature.valide], [attendu, false]);
+  }
+  // le valider à nouveau, c'est reprendre la candidature : il part pour de vrai
+  await actualiser(); await ouvrir("c1"); assert.ok(await toucher('[data-act="mc-ok"]')); await dors(300);
+  assert.deepEqual([lire("c1").decision, lire("c1").mailCandidature.statut], ["continuer", "valide"]);
+});
+essai("Fiche arrêtée « même poste » : elle ne fait pas douter de l'original, et l'accueil dit « À toi de choisir »", async () => {
+  const raison = "Tu as déjà une candidature pour le même poste chez cette entreprise : « Vendeuse · Fnac »";
+  await scene({ c1: fiche({ envoi: bloquee({ action: "site", raison: "Erreur du site" }) }), c2: fiche({ lien: "https://emploi.exemple.fr/offre/2", envoi: bloquee({ action: "main", etat: "pas_parti", raison }) }) });
+  await A.evaluate(() => { try { go("today"); } catch {} render(); }); await dors(400);
+  const t = await A.evaluate(() => document.body.innerText); assert.ok(/À toi de choisir/.test(t) && !/À finir toi-même/.test(t), "étiquette de l'accueil");
+  await ouvrir("c1"); assert.ok(await toucher('[data-ag="retry"]')); await dors(400);
+  assert.doesNotMatch(A.demandes.join(" "), /même poste/); assert.equal(lire("c1").envoi.statut, "valide");
+});
+essai("Même poste mis en pause ou abandonné : la question dit vrai (pas « déjà une candidature »)", async () => {
+  for (const [p, mot] of [[{ envoi: envoi("pause", { pauseLe: il_y_a(5) }) }, /mis en pause une candidature pour le même poste/], [{ statut: "abandon", decision: "stop" }, /abandonné une candidature pour le même poste/]]) {
+    await scene({ c1: fiche(p), c2: fiche({ lien: "https://emploi.exemple.fr/offre/2", envoi: bloquee() }) });
+    A.accepte = false; await ouvrir("c2"); assert.ok(await toucher('[data-ag="retry"]')); await dors(300);
+    assert.match(A.demandes.join(" "), mot); assert.doesNotMatch(A.demandes.join(" "), /\.\. /); assert.ok(!enMarche(lire("c2").envoi));
+  }
+});
+
 /* ---------- Déroulement ---------- */
 let trous = 0;
 try {
