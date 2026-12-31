@@ -2,6 +2,8 @@
 -- Base JOBOLINO seulement (plfxbkyxgjeovxlahasg), éditeur SQL. Rejouable. N'efface rien.
 -- À lancer APRÈS jobolino-notifications.sql, correctifs-4e-passe-2026-12-25.sql et correctifs-tour-11-2026-12-25.sql :
 -- relancer ensuite un de ces fichiers remettrait l'ancienne version, relancer alors celui-ci.
+-- Ne pas lancer sur la base du site (Jobello) : sa push_server_due est celle de rappels-frais.sql, jamais posée ici (vérifié dans
+-- la base Jobolino le 31/12 : pas de jobello_rappel_frais). Si rappels-frais.sql y est posé un jour, reprendre ici son étape « frais ».
 --
 -- Essai du 31/12 avec un compte ordinaire (transaction annulée) : il ne lit et ne modifie que ses propres lignes et fichiers,
 -- il ne peut ni s'offrir Coach+, ni toucher aux réglages. Restaient trois façons de gêner TOUT LE MONDE depuis son compte :

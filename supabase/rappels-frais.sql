@@ -2,7 +2,8 @@
    Les rappels (relances, réponses à envoyer, remerciements…) sont calculés par l'appli quand elle est ouverte.
    Entre-temps, les tâches Claude (mails, agents) ou un autre appareil peuvent avoir déjà fait l'action :
    juste avant l'envoi, on relit les fiches dans docs et on retire (ou on réécrit) ce qui n'a plus lieu d'être.
-   Mêmes règles que l'appli (index.html : ownRelance, relanceAncienne). */
+   Mêmes règles que l'appli (index.html : ownRelance, relanceAncienne).
+   Base du SITE (Jobello) seulement : la base Jobolino a la push_server_due de protections-2026-12-31.sql, que ce fichier effacerait. */
 
 create or replace function public.jobello_relance_due(c jsonb, d date) returns boolean
 language sql immutable as $$
