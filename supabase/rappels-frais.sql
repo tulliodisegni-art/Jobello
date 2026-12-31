@@ -2,7 +2,8 @@
    Les rappels (relances, réponses à envoyer, remerciements…) sont calculés par l'appli quand elle est ouverte.
    Entre-temps, les tâches Claude (mails, agents) ou un autre appareil peuvent avoir déjà fait l'action :
    juste avant l'envoi, on relit les fiches dans docs et on retire (ou on réécrit) ce qui n'a plus lieu d'être.
-   Mêmes règles que l'appli (index.html : ownRelance, relanceAncienne). */
+   Mêmes règles que l'appli (index.html : ownRelance, relanceAncienne).
+   Base du SITE (Jobello) seulement : la base Jobolino a la push_server_due de protections-2026-12-31.sql, que ce fichier effacerait. */
 
 create or replace function public.jobello_relance_due(c jsonb, d date) returns boolean
 language sql immutable as $$
@@ -120,7 +121,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object('key', f.key, 'kind', f.kind, 'title', f.r->>'title', 'body', f.r->>'body', 'url', f.r->>'url',
     'subs', (select coalesce(jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'sub', s.sub)), '[]'::jsonb) from push_subs s
-             where s.user_id = f.user_id and s.app = f.app and (f.kind = 'test' or coalesce((s.prefs->>f.kind)::boolean, true)))
+             where s.user_id = f.user_id and s.app = f.app and (f.kind = 'test' or coalesce(s.prefs->>f.kind, '') <> 'false'))
   )), '[]'::jsonb) into out
   from frais f where f.r is not null;
   return out;
