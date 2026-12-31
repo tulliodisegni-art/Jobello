@@ -3636,7 +3636,8 @@ async function ecrireCand(c, o) {
 const dejaParti = (m) => !!m && (!!m.reponseEnvoyeeLe || ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours)));
 // enregistrement refusé (coupure) : la fiche ouverte reprend le champ et l'historique d'avant, sinon un autre bouton l'enregistrerait plus tard
 // (autres : champs changés par le même geste, statut d'une fiche déclinée…)
-const garderAvant = (c, champ, autres = []) => { const v = structuredClone(c[champ]), w = autres.map((k) => [k, structuredClone(c[k])]), n = (c.historique || []).length; return () => { if ((dejaParti(c[champ]) && !dejaParti(v)) || (douteMail(c[champ]) && !douteMail(v))) return; /* relue : déjà partie, ou peut-être */ w.forEach(([k, x]) => { if (x === undefined) delete c[k]; else c[k] = x; }); if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
+const PARTI_MOI = ["statut", "dateEnvoi", "prochaineRelance", "remerciement", "messageMerci"];
+const garderAvant = (c, champ, autres = []) => { const v = structuredClone(c[champ]), w = autres.map((k) => [k, structuredClone(c[k])]), n = (c.historique || []).length; return () => { const lu = baseDe("candidatures", c)?.[champ]; if ((dejaParti(lu) && !dejaParti(v)) || (douteMail(lu) && !douteMail(v))) return; /* relue en base : déjà partie, ou peut-être. (Le geste lui-même ne compte pas : « Je l'ai envoyé moi-même » hors ligne revient en arrière.) */ w.forEach(([k, x]) => { if (x === undefined) delete c[k]; else c[k] = x; }); if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
 const douteMail = (m) => !!m && (/^À vérifier/.test(m.raison || "") || /^À vérifier/.test(m.erreur || "")) && !dejaParti(m);
 const pasPartiSur = (m) => !douteMail(m) || confirm("Ce mail est peut-être déjà parti : regarde d'abord tes mails envoyés. Tu es sûr qu'il n'est PAS parti ? OK : je l'envoie.");
 async function saveSiPasParti(c, champ) {
@@ -3655,7 +3656,7 @@ async function mailAMoi(btn, k, geste) {
   const c = editing, [champ, aRelire, nom] = MAILS_FICHE[k]; if (!c || !c[champ]) return;
   btn.disabled = true;
   const attendu = geste === "moi" ? [k === "ma" ? "a_envoyer" : k === "mc" ? "valide" : "reponse_validee"] : ["envoi_en_cours"];
-  const remettre = garderAvant(c, champ);
+  const remettre = garderAvant(c, champ, PARTI_MOI);
   if (geste === "moi") {
     c[champ] = { ...c[champ], statut: aRelire, valide: false };
     c.historique.push({ date: todayISO(), texte: nom + " : envoi automatique annulé, tu l'envoies toi-même" });
@@ -8333,7 +8334,7 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "dc-open") { t.href = mailPret(editing.dossierCompetences?.a || "", "Dossier de compétences" + (editing.poste ? " : " + editing.poste : ""), $("#dc-txt")?.value || ""); return; }
     if (/^(ma|mc|dc)-(moi|parti)$/.test(act)) return mailAMoi(t, ...act.split("-"));
     if (act === "ma-sent") {
-      const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto");
+      const c = editing; if (!c.mailAuto) return; const remettre = garderAvant(c, "mailAuto", PARTI_MOI);
       const a = ($("#ma-a")?.value || "").trim(), txt = ($("#ma-txt")?.value || "").trim();
       if (t.disabled) return; t.disabled = true;
       c.mailAuto = { ...c.mailAuto, a, texte: txt, statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() }; c.messageMerci = txt; c.remerciement = todayISO();
@@ -8342,7 +8343,7 @@ $("#overlay").addEventListener("click", async (e) => {
       return;
     }
     if (act === "mc-sent") {
-      const c = editing, m = c.mailCandidature; if (!m || t.disabled) return; t.disabled = true; const remettre = garderAvant(c, "mailCandidature");
+      const c = editing, m = c.mailCandidature; if (!m || t.disabled) return; t.disabled = true; const remettre = garderAvant(c, "mailCandidature", PARTI_MOI);
       c.mailCandidature = { ...m, a: ($("#mc-a")?.value || "").trim(), objet: ($("#mc-obj")?.value || "").trim(), texte: ($("#mc-txt")?.value || "").trim(), statut: "envoye", parToi: true, valide: false, envoyeLe: new Date().toISOString() };
       if (c.statut === "a_envoyer") setStatut("envoyee", c);
       if (await saveCand(c)) { toast("Candidature notée comme envoyée"); drawCandSum(); } else { remettre(); t.disabled = false; }

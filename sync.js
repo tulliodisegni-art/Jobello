@@ -127,16 +127,31 @@
   const majListe = async (col, id, data) => { const c = await copie.get("l:" + col); if (!c || !Array.isArray(c.v)) return; const l = c.v.filter((x) => x.id !== id); if (data !== undefined) l.push({ id, data }); copie.set("l:" + col, l); };
 
   /* ---------- Bandeau « hors ligne » (au lieu d'un écran qui bloque) ---------- */
-  let bandeau = null, sonde = null;
+  let bandeau = null, sonde = null, repli = null, vuLe = 0, debutLe = 0, ditLe = "";
+  function replier(petit) {
+    clearTimeout(repli); if (!bandeau) return;
+    if (petit) bandeau.dataset.petit = "1"; else { delete bandeau.dataset.petit; }
+    const t = bandeau.querySelector("#jb-hl-t"), b = bandeau.querySelector("button");
+    b.style.display = petit ? "none" : ""; t.style.display = petit ? "none" : "";
+    let p = bandeau.querySelector("i"); if (!p) { p = document.createElement("i"); p.style.fontStyle = "normal"; p.textContent = "Hors ligne"; bandeau.appendChild(p); }
+    p.style.display = petit ? "" : "none";
+    Object.assign(bandeau.style, petit ? { left: "50%", right: "auto", transform: "translateX(-50%)", padding: "3px 12px", top: "calc(2px + env(safe-area-inset-top))", fontSize: ".75rem" } : { left: "10px", right: "10px", transform: "", padding: "10px 12px", top: "calc(8px + env(safe-area-inset-top))", fontSize: ".875rem" });
+  }
   function horsLigne(on, texte) {
-    if (!on) { if (bandeau) { bandeau.remove(); bandeau = null; if (sessionOk) { clearTimeout(relance); relance = null; } } return; }
+    if (!on) { if (bandeau) { vuLe = Date.now(); bandeau.remove(); bandeau = null; if (sessionOk) { clearTimeout(relance); relance = null; } } return; }
     if (!bandeau) {
       bandeau = document.createElement("div");
       bandeau.style.cssText = "position:fixed;left:10px;right:10px;top:calc(8px + env(safe-area-inset-top));z-index:9997;background:#1d4552;color:#e6f1ef;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font:.875rem/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3)";
       bandeau.innerHTML = `<span style="flex:1" id="jb-hl-t"></span><button style="font:inherit;font-weight:600;border:0;border-radius:12px;background:#0E7A5A;color:#fff;padding:8px 12px">Réessayer</button>`;
       bandeau.querySelector("button").onclick = () => { bandeau.querySelector("#jb-hl-t").textContent = "Connexion…"; verifier(true); };
+      // 31/12/2026 (tour 7) : déplié, il couvrait « Fermer » des fiches et du tri tant qu'on était hors ligne : il se replie en pastille
+      bandeau.addEventListener("click", (e) => { if (!e.target.closest("button")) replier(!bandeau.dataset.petit); });
       (document.body || document.documentElement).appendChild(bandeau);
+      // il est recréé à chaque nouvelle tentative : 4 s déplié pour toute la coupure, pas à chaque fois
+      if (Date.now() - vuLe > 60e3) debutLe = Date.now();
+      clearTimeout(repli); if (!texte) { const reste = debutLe + 4000 - Date.now(); if (reste <= 0) replier(true); else repli = setTimeout(() => replier(true), reste); }
     }
+    if (texte && texte !== ditLe) { ditLe = texte; replier(false); repli = setTimeout(() => replier(true), 12000); } // une fois, le temps de le lire ; un appui le rouvre
     bandeau.querySelector("#jb-hl-t").textContent = texte || "Hors ligne : tu vois ta dernière copie du carnet. Elle se met à jour toute seule dès que la connexion revient.";
     if (!texte && !sonde) sonde = setTimeout(diagnostic, 4000);
     if (!relance && !enCours) relancer(); // le bandeau promet de se mettre à jour tout seul : une nouvelle tentative est toujours prévue

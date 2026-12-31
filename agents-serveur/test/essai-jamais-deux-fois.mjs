@@ -308,17 +308,23 @@ await essai("31. Le site répond mal après « Envoyer » et l'agent insiste : u
   const insiste = () => { let n = 0; return fauxClaude((E) => { const x = E.find((e) => e.tag === "button"); return x && n++ < 4 ? tu("cliquer", { ref: x.ref, etape: 7 }) : fin(); }); };
   for (const m of ["500", "500form"]) { const x = await agent("b" + m, { m, claude: insiste() }); assert.equal(x.recu, 1, m + " : " + x.recu + " envois"); assert.equal(x.res.etat, "pas_sur"); }
 });
-await essai("32. Reclic permis après une correction, une nouvelle étape ou « Confirmer » ; refusé sur la même page", async () => {
-  const { marqueEnvoi, envoiRepete, noterFait } = await import("../src/agent.mjs");
+await essai("32. Reclic permis après une correction, une nouvelle étape ou une demande nouvelle du site ; refusé sinon, même après un autre bouton", async () => {
+  const { noterEnvoi, oublierEnvoi, envoiRepete, noterFait } = await import("../src/agent.mjs");
   const L = (els) => ({ cadres: [{ url: "https://acme.fr/x", titres: [], texte: "", elements: els }] }), b = (ref, texte) => ({ ref, tag: "button", type: "submit", texte }), nom = { ref: "9", tag: "input", type: "text", label: "Nom" };
-  const p = L([nom, b("1", "Valider")]), u = "https://acme.fr/x", neuf = () => ({ clicEnvoi: true, dernierEnvoi: marqueEnvoi(p, "1", u) });
-  assert.equal(envoiRepete({ clicEnvoi: false }, p, "1", u), false); assert.equal(envoiRepete(neuf(), p, "1", u), true);
-  let s = neuf(); noterFait(s, "cocher", { coche: true }, { label: "RGPD" }); assert.equal(envoiRepete(s, p, "1", u), false, "corrigé");
-  assert.equal(envoiRepete(neuf(), p, "1", u + "/2"), false, "autre page");
-  assert.equal(envoiRepete(neuf(), L([{ ...nom, label: "Salaire" }, b("1", "Valider")]), "1", u), false, "étape suivante");
-  assert.equal(envoiRepete(neuf(), L([nom, b("1", "Valider"), b("2", "Valider")]), "2", u), false, "fenêtre de confirmation");
-  s = neuf(); s.dernierEnvoi.requete = false; assert.equal(envoiRepete(s, p, "1", u), false, "rien n'est parti");
-  s = neuf(); s.dernierEnvoi.erreur = s.dernierEnvoi.corrige = true; assert.equal(envoiRepete(s, L([b("3", "Réessayer")]), "3", u + "/2"), true, "erreur du site");
+  const p = L([nom, b("1", "Valider"), b("5", "Transmettre")]), u = "https://acme.fr/x", neuf = (serveur) => { const s = { clicEnvoi: true }; noterEnvoi(s, p, "1", u, "Formulaire", serveur); return s; };
+  const non = (s, l = p, ref = "1", url = u, vu = "Formulaire") => envoiRepete(s, l, ref, url, vu);
+  assert.equal(envoiRepete({ clicEnvoi: false }, p, "1", u), false); assert.equal(non(neuf()), true); assert.equal(non(neuf(), p, "1", u + "?ok=1"), true, "même formulaire, paramètre en plus");
+  let s = neuf(); noterFait(s, "cocher", { coche: true }, { label: "RGPD" }); assert.equal(non(s), false, "corrigé");
+  noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s), false, "corrigé 2 fois"); noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s), true, "pas 3");
+  s = neuf(); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s, p, "1", u, "Une erreur est survenue, réessayez"), false); noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s, p, "1", u, "Une erreur est survenue, réessayez"), true, "« réessayez » : une fois");
+  s = neuf(); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), false); noterEnvoi(s, p, "1", u, ""); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), true, "la demande ne vaut qu'une fois");
+  assert.equal(non(neuf(), p, "1", u, "C'est dans la boîte !"), true); assert.equal(non(neuf(), p, "1", u, "Votre candidature a été transmise. Vérifiez vos mails"), true);
+  s = neuf(); noterEnvoi(s, p, "5", u, ""); assert.equal(non(s), true, "un autre clic d'envoi n'efface pas le premier");
+  assert.equal(non(neuf(), p, "1", u + "/2"), false, "autre page");
+  assert.equal(non(neuf(), L([{ ...nom, label: "Salaire" }, b("1", "Valider")])), false, "étape suivante"); assert.equal(non(neuf(), L([nom, { ...nom, ref: "8", label: "Parcours" }, b("1", "Valider")])), false, "section de plus");
+  assert.equal(non(neuf(), L([nom, b("1", "Valider"), b("2", "Valider")]), "2"), false, "fenêtre de confirmation");
+  s = neuf(true); assert.equal(non(s), false, "rien n'est parti"); s.dernierEnvoi.requete = true; assert.equal(non(s), true); oublierEnvoi(s); assert.equal(non(s), false, "clic pas fait");
+  s = neuf(true); s.dernierEnvoi.erreur = s.dernierEnvoi.corrige = true; assert.equal(non(s, L([b("3", "Réessayer")]), "3", u + "/2"), true, "erreur du site");
 });
 await essai("33. Refus reçu après la validation d'un remerciement : il est retenu. Pass terminé : le mail de candidature le dit", async () => {
   const c = G.appliquer({ statut: "envoyee", mailAuto: { statut: "a_envoyer", valide: true, a: "rh@acme.fr", texteVoulu: "Merci" }, dossierCompetences: { statut: "reponse_validee", valide: true } }, { type: "refus", dateMail: R.today(), resume: "", expediteur: "RH", emailExpediteur: "", reponse: "" }, { id: "m", adresse: "rh@acme.fr", nom: "RH", objet: "Refus", texte: "non" });

@@ -333,6 +333,7 @@ async function mener(t, nav, direct, client, suivi) {
     await page.waitForTimeout(1500);
     await cliche();
     fait.push(`- (La personne a pris la main pour : ${raison} Elle a terminé. Relis la page et continue.${compte ? APRES_COMPTE : ""})`);
+    corrigeEnvois(suivi); // captcha coché, case remplie par la personne : l'agent peut finir
     await direct("Merci, je reprends");
     maxEtapes = Math.min(etapes + 20, MAX_ETAPES + 40);
     return true;
@@ -342,9 +343,9 @@ async function mener(t, nav, direct, client, suivi) {
   await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
   // des données partent vers le site juste après « Postuler » (formulaire caché, appel de la page) : voir jugerPostuler
-  nav.context.on?.("response", (r) => { const m = suivi.dernierEnvoi; if (m && m.requete && r.status() >= 500 && r.request().resourceType() === "document") m.erreur = true; });
+  nav.context.on?.("response", (r) => { const m = suivi.dernierEnvoi; if (m && m.requete && r.status() >= 500 && r.request().frame()?.parentFrame?.() == null && r.request().resourceType() === "document") m.erreur = true; });
   nav.context.on?.("request", (r) => {
-    if (suivi.dernierEnvoi && !/^(GET|HEAD|OPTIONS)$/.test(r.method())) suivi.dernierEnvoi.requete = true;
+    if (suivi.dernierEnvoi && (!/^(GET|HEAD|OPTIONS)$/.test(r.method()) || r.isNavigationRequest())) suivi.dernierEnvoi.requete = true;
     const p = suivi.postule; if (!p || p.poste === true || !/^(POST|PUT|PATCH)$/.test(r.method())) return;
     const site = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
     if (r.resourceType() === "document") p.poste = true;
@@ -458,12 +459,13 @@ async function mener(t, nav, direct, client, suivi) {
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
       if (a.name === "cliquer" && (rempli || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape))) risque = true;
       if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) {
-        if (envoiRepete(suivi, lecture, a.input.ref, page.url())) {
+        const vuAvant = await texteDe(page);
+        if (envoiRepete(suivi, lecture, a.input.ref, page.url(), vuAvant)) {
           if ((suivi.refusRepete = (suivi.refusRepete || 0) + 1) >= 3) return fin("bloquee", "site", RAISON_SANS_PREUVE);
           fait.push(REFUS_REPETE); await page.waitForTimeout(8000); break;
         }
-        suivi.dernierEnvoi = marqueEnvoi(lecture, a.input.ref, page.url()); suivi.dernierEnvoi.requete = false;
-        suivi.avant = await texteDe(page); suivi.clicEnvoi = true; suivi.postule = null;
+        noterEnvoi(suivi, lecture, a.input.ref, page.url(), vuAvant, true);
+        suivi.avant = vuAvant; suivi.clicEnvoi = true; suivi.postule = null;
       }
       else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = { ...await avantPostuler(page, lecture), etape: boutonEtape(lecture, a.input.ref) };
       const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
@@ -473,7 +475,7 @@ async function mener(t, nav, direct, client, suivi) {
       if (res && typeof res === "object") { page = suivi.onglet = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
       const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined, etape: undefined });
       fait.push(`- ${a.name} ${resume} → ${res}`);
-      if (a.name === "cliquer" && /^(ÉCHEC|REFUS)/.test(String(res)) && suivi.dernierEnvoi && !suivi.dernierEnvoi.requete) suivi.dernierEnvoi = null; // le clic n'a pas eu lieu
+      if (a.name === "cliquer" && /^(ÉCHEC|REFUS)/.test(String(res)) && suivi.dernierEnvoi && !suivi.dernierEnvoi.requete) oublierEnvoi(suivi); // le clic n'a pas eu lieu
       if (!/^(ÉCHEC|REFUS)/.test(String(res))) noterFait(suivi, a.name, a.input, cible);
       await cliche();
       if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
@@ -546,28 +548,54 @@ export function jugerPostuler(suivi, url, vu, lecture) {
   else { oui(); p.doute = true; }
   if (p.tours >= 3) suivi.postule = null; // la page a eu le temps de s'afficher : on garde cet avis
 }
-/* 31/12/2026 (tour 6) : après un clic d'envoi, jamais un 2e clic « pour réessayer » : le site a pu recevoir la candidature. On ne
-   reclique que si quelque chose a été corrigé (case oubliée…), ou si la page a vraiment changé (étape suivante, « Confirmer » en plus).
-   Page d'erreur du site (5xx) après l'envoi : plus aucun clic d'envoi. m.requete (serveur seulement) : des données sont parties. */
+/* 31/12/2026 (tours 6 et 7) : après un clic d'envoi, pas de 2e clic « pour réessayer » sur le même bouton du même formulaire : le site a
+   pu recevoir la candidature. suivi.envois garde CHAQUE clic d'envoi (bouton, champs, adresse). On ne reclique que si :
+   - le navigateur n'a rien envoyé (m.requete === false, serveur seulement) ;
+   - quelque chose a été corrigé, ou la personne a pris la main (2 fois au plus, 1 seule si le site dit « réessayez ») ;
+   - la page demande NOUVELLEMENT de confirmer, vérifier, accepter, réessayer… (1 fois).
+   Page d'erreur du site (5xx) après l'envoi : plus aucun clic d'envoi. */
 const boutonsDe = (lecture, s) => lecture.cadres.flatMap((c) => c.elements).filter((x) => signe(x) === s).length;
 const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || "")).map((x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || ""));
-const sansAncre = (u) => String(u || "").split("#")[0];
-export function marqueEnvoi(lecture, ref, url) {
-  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {}, s = signe(e);
-  return { signe: s, nombre: boutonsDe(lecture, s), champs: champsDe(lecture), url: sansAncre(url), corrige: false };
+const elementDe = (lecture, ref) => lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
+const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|something went wrong|(n'a|a) pas (pu|abouti)|echec/;
+const DEMANDE = /reessay|try again|verifi|confirm|relis|relire|corrig|obligatoire|requis|required|manqu|missing|invalid|incorrect|accept|robot|captcha|etape \d|step \d|section|complet/;
+const memePage = (m, lecture, ref, url) => {
+  if (signe(elementDe(lecture, ref)) !== m.signe) return false;
+  const la = new Set(champsDe(lecture)), sans = (u) => String(u || "").split("#")[0], court = (u) => sans(u).split("?")[0];
+  if (!m.champs.length) return !la.size && sans(url) === m.url;
+  if ([...la].some((x) => !m.champs.includes(x))) return false; // un champ de plus : section suivante du même formulaire
+  return court(url) === court(m.url) && m.champs.filter((x) => la.has(x)).length * 2 >= m.champs.length;
+};
+const nouveau = (vu, avant) => { const deja = plat(avant); return String(vu || "").split(/\n/).map(plat).filter((s) => s && !deja.includes(s)).join("\n"); };
+const corrigeEnvois = (suivi) => { for (const m of suivi.envois || []) m.corrige = true; };
+/** Ce clic d'envoi est noté. serveur : les requêtes du navigateur sont suivies (absent dans Chrome). */
+export function noterEnvoi(suivi, lecture, ref, url, vu, serveur = false) {
+  const M = (suivi.envois ||= []); let m = M.find((x) => memePage(x, lecture, ref, url));
+  if (m) { m.repris = m.requete !== false; if (m.repris) m.n++; }
+  else M.push(m = { signe: signe(elementDe(lecture, ref)), champs: champsDe(lecture), url: String(url || "").split("#")[0], n: 0, avant: vu });
+  m.nombre = boutonsDe(lecture, m.signe); m.corrige = false; if (serveur) m.requete = false;
+  suivi.dernierEnvoi = m;
 }
-export function envoiRepete(suivi, lecture, ref, url) {
-  const m = suivi.dernierEnvoi; if (!m || !suivi.clicEnvoi) return false;
-  if (m.erreur) return true;
-  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
-  if (m.corrige || m.requete === false || signe(e) !== m.signe || sansAncre(url) !== m.url || boutonsDe(lecture, m.signe) > m.nombre) return false;
-  const la = new Set(champsDe(lecture));
-  return !m.champs.length || m.champs.filter((x) => la.has(x)).length * 2 >= m.champs.length;
+/** Le clic n'a pas eu lieu (échec, page changée avant). */
+export function oublierEnvoi(suivi) {
+  const m = suivi.dernierEnvoi; if (!m) return;
+  if (m.n) { if (m.repris) m.n--; } else suivi.envois = suivi.envois.filter((x) => x !== m);
+  suivi.dernierEnvoi = null;
+}
+export function envoiRepete(suivi, lecture, ref, url, vu = "") {
+  const M = suivi.envois || []; if (!M.length || !suivi.clicEnvoi) return false;
+  if (M.some((m) => m.erreur)) return true;
+  const m = M.find((x) => memePage(x, lecture, ref, url)); if (!m || m.requete === false) return false;
+  if (boutonsDe(lecture, m.signe) > m.nombre) return false; // fenêtre « Confirmer » par-dessus, avec le même bouton
+  const neuf = nouveau(vu, m.avant);
+  if (m.corrige) return m.n >= (RATE.test(neuf) ? 1 : 2);
+  return !(m.n < 1 && DEMANDE.test(neuf) && !ditTransmis(vu, m.avant));
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
 export function noterFait(suivi, nom, entree, element) {
-  if (nom !== "cliquer" && suivi.dernierEnvoi && ["remplir", "choisir", "cocher", "joindre"].includes(nom)) suivi.dernierEnvoi.corrige = true;
+  // un bouton « J'accepte les conditions » vaut une case cochée
+  if (["remplir", "choisir", "cocher", "joindre"].includes(nom) || (nom === "cliquer" && /accept|consen|\bagree\b|lu et|robot/.test(nomDe(element || {})) && !/postul|candidat|envoy|submit|cookie/.test(nomDe(element || {})))) corrigeEnvois(suivi);
   if (nom === "joindre") (suivi.fichiers ||= []).push(entree.fichier);
   if (nom === "remplir") noterReponse(suivi, element, entree.texte);
   if (nom === "choisir") noterReponse(suivi, element, entree.valeur);

@@ -361,6 +361,17 @@ for (const [nom, geste, plus, champ] of [
   await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300);
   assert.deepEqual(lire("c1")[champ], avant); assert.equal(lire("c1").notes, "autre geste");
 });
+essai("Hors ligne, « Je l'ai envoyé moi-même » : rien n'est noté, même avec le geste suivant", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("a_valider") }), c2: fiche({ ...DEPART, entreprise: "Darty", lien: "https://x.fr/2", reponseMail: { type: "demande", a: "rh@darty.fr", date: jour(-1), objet: "Votre candidature", draft: "Bonjour, voici ma réponse." } }) });
+  for (const [id, geste] of [["c1", "mc-sent"], ["c2", "rp-sent"]]) {
+    await ouvrir(id); const avant = lire(id);
+    await A.evaluate((g) => { window.__off = true; const b = document.createElement("button"); b.dataset.act = g; b.className = "essai-clic"; document.querySelector("#overlay form, #overlay .sheet, #overlay").appendChild(b); }, geste);
+    assert.ok(await toucher(".essai-clic")); await dors(400); await A.evaluate(() => { window.__off = false; });
+    assert.deepEqual(await A.evaluate(() => [editing.statut, editing.dateEnvoi || "", editing.mailCandidature?.statut || "", editing.reponseMail?.envoye || ""]), [avant.statut, avant.dateEnvoi || "", avant.mailCandidature?.statut || "", ""], geste);
+    await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300);
+    assert.deepEqual([lire(id).statut, lire(id).mailCandidature?.statut, lire(id).reponseMail?.envoye, lire(id).notes], [avant.statut, avant.mailCandidature?.statut, undefined, "autre geste"], geste);
+  }
+});
 essai("Remerciement et dossier validés, puis candidature abandonnée : retenus ; les valider ensuite marche", async () => {
   await scene({ c1: fiche({ ...DEPART, mailAuto: { type: "merci", statut: "a_envoyer", valide: true, a: "rh@fnac.fr", texteVoulu: "Merci pour notre échange." }, dossierCompetences: { a: "rh@fnac.fr", reponse: "Voici le dossier.", statut: "reponse_validee", valide: true } }) }); await ouvrir("c1");
   await A.evaluate(() => saveCand(Object.assign(editing, { statut: "abandon", decision: "stop" }))); await dors(300);

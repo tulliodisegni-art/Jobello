@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, marqueEnvoi, envoiRepete, REFUS_REPETE } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, noterEnvoi, oublierEnvoi, envoiRepete, REFUS_REPETE } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
@@ -184,7 +184,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
       const resume = a.nom === "remplir" ? `${a.entree.ref} = « ${String(a.entree.texte).slice(0, 60)} »` : JSON.stringify({ ...a.entree, journal: undefined, etape: undefined });
       s.fait.push(`- ${a.nom} ${resume} → ${r}`);
       if (!/^(ÉCHEC|REFUS|pas faite)/.test(r)) noterFait(s.suivi, a.nom, a.entree, a.element);
-      if (a.nom === "cliquer" && /^(ÉCHEC|REFUS|pas faite)/.test(r)) s.suivi.dernierEnvoi = null; // le clic n'a pas eu lieu
+      if (a.nom === "cliquer" && /^(ÉCHEC|REFUS|pas faite)/.test(r)) oublierEnvoi(s.suivi); // le clic n'a pas eu lieu
       if (/^ÉCHEC/.test(r) && ++s.echecs >= 2) monter(s, "Plusieurs actions ont échoué");
     });
     s.attente = [];
@@ -308,7 +308,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           if (manque.length && (s.rappels = (s.rappels || 0) + 1) <= 2) { s.fait.push(rappelPdf(manque)); return { actions: [] }; }
           return inscrire(s, page.url, "inscription", RAISON_INSCRIPTION);
         }
-        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape) && envoiRepete(s.suivi, page, entree.ref, page.url)) {
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape) && envoiRepete(s.suivi, page, entree.ref, page.url, vu)) {
           if (actions.length) break; // les corrections partent d'abord, puis on relit la page
           if ((s.suivi.refusRepete = (s.suivi.refusRepete || 0) + 1) >= 3) return finir(s, "bloquee", "site", RAISON_SANS_PREUVE);
           s.fait.push(REFUS_REPETE); return { actions: [] };
@@ -320,7 +320,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           s.note = true;
           if (!postule) s.risque = true;
         }
-        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { s.suivi.dernierEnvoi = marqueEnvoi(page, entree.ref, page.url); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { noterEnvoi(s.suivi, page, entree.ref, page.url, vu); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
         if (postule) s.suivi.postule = { ...reperes(page, vu), etape: boutonEtape(page, entree.ref) }; // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
         actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });
