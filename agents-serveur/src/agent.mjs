@@ -397,6 +397,7 @@ async function mener(t, nav, direct, client, suivi) {
     // la confirmation peut disparaître (message passager) : retenue dès qu'on la voit après le clic d'envoi
     if (suivi.clicEnvoi && confirmationApresClic(page.url(), await texteDe(page), suivi.avant)) suivi.confirme = true;
     lecture = await lirePage(page);
+    suivreEnvois(suivi, lecture);
     const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
     let r;
     try {
@@ -552,15 +553,19 @@ export function jugerPostuler(suivi, url, vu, lecture) {
 /* 31/12/2026 (tours 6 et 7) : après un clic d'envoi, pas de 2e clic « pour réessayer » sur le même bouton du même formulaire : le site a
    pu recevoir la candidature. suivi.envois garde CHAQUE clic d'envoi (bouton, champs, adresse). On ne reclique que si :
    - le navigateur n'a rien envoyé (m.requete === false, serveur seulement) ;
-   - la page demande NOUVELLEMENT de confirmer, corriger, accepter, réessayer… : 1 fois, 2 si quelque chose a été corrigé depuis.
+   - la page demande NOUVELLEMENT de confirmer, corriger, accepter, réessayer… : 1 fois, 2 si quelque chose a été corrigé depuis ;
+   - tour 12 : un champ obligatoire resté vide, ou nommé par le site, a été rempli depuis (messages dans des mots qu'on ne connaît pas).
+   Ce que fait le formulaire compte plus que les mots : VIDÉ par le site après le clic, il a sans doute été reçu (m.videe) ; il faut alors
+   un vrai message d'erreur pour recliquer.
    Page d'erreur du site (5xx) après l'envoi : plus aucun clic d'envoi. */
 const boutonsDe = (lecture, s) => lecture.cadres.flatMap((c) => c.elements).filter((x) => signe(x) === s).length;
 const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || "")).map((x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || ""));
 const elementDe = (lecture, ref) => lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
 const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|something went wrong|(n'a|a) pas (pu|abouti)|echec/;
 // mots entiers : « informations » n'est pas « format », « candidature validée » n'est pas « e-mail valide »
-const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\bverifie[rz]\b|\bverify\b|\bconfirme[rz]\b|\bconfirm\b|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet|necessaire|\b(indique|ajoute|joigne|fournisse|precise|choisisse)z\b|\b(merci|veuillez)( de| d'| bien vouloir)? ?(indiquer|ajouter|joindre|fournir|preciser|choisir|entrer|deposer)\b|\bplease (enter|fill|provide|select|choose|add|upload|attach|tick|check the|specify)\b/;
-const REMERCIE = /merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
+const ERREUR = /reessay|try again|\berreurs?\b|\berrors?\b|corrig|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|invalid|incorrect|necessaire|\bdoi(t|vent) (etre|contenir|comporter)\b|\bmust (be|contain|have)\b|\btrop (long|court|lourd|volumineu|grand|gros)|\btoo (long|short|large|big)\b/;
+const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\b(verifie[rz]|verify|confirme[rz]|confirm)\b(?![^.!?]{0,30}\b(boite|mails?|messagerie|e-?mails?|inbox|spams?)\b)|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet|necessaire|\b(indique|ajoute|joigne|fournisse|precise|choisisse)z\b|\b(merci|veuillez)( de| d'| bien vouloir)? ?(indiquer|ajouter|joindre|fournir|preciser|choisir|entrer|deposer)\b|\bplease (enter|fill|provide|select|choose|add|upload|attach|tick|check the|specify)\b/;
+const REMERCIE = /merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bpris(e|es)? en compte\b|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
 const memePage = (m, lecture, ref, url) => {
   if (signe(elementDe(lecture, ref)) !== m.signe) return false;
   const la = new Set(champsDe(lecture)), sans = (u) => String(u || "").split("#")[0], court = (u) => sans(u).split("?")[0];
@@ -570,15 +575,33 @@ const memePage = (m, lecture, ref, url) => {
   return la2 === m.champs.length || (court(url) === court(m.url) && la2 * 2 >= m.champs.length); // les mêmes champs, même à une autre adresse : le même formulaire
 };
 const nouveau = (vu, avant) => { const deja = plat(avant); return String(vu || "").split(/\n/).map(plat).filter((s) => s && !deja.includes(s)).join("\n"); };
-const corrigeEnvois = (suivi) => { for (const m of suivi.envois || []) m.corrige = true; };
-const vide = (x) => !!x.obligatoire && !x.desactive && (x.type === "file" ? !x.fichiers?.length : x.type === "checkbox" ? !x.coche : x.type !== "radio" && /^(input|select|textarea)$/.test(x.tag || "") && !String(x.valeur || "").trim());
+const corrigeEnvois = (suivi, cle) => { for (const m of suivi.envois || []) { m.corrige = true; if (cle) m.corriges.push(cle); } };
+const champs = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || ""));
+const cleDe = (x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || "");
+const vide = (x) => (x.type === "file" ? !x.fichiers?.length : x.type === "checkbox" ? !x.coche : x.type !== "radio" && !String(x.valeur || "").trim());
+const mots = (t) => " " + plat(t).replace(/[^a-z0-9]+/g, " ").trim() + " ";
 /** Ce clic d'envoi est noté. serveur : les requêtes du navigateur sont suivies (absent dans Chrome). */
 export function noterEnvoi(suivi, lecture, ref, url, vu, serveur = false) {
   const M = (suivi.envois ||= []); let m = M.find((x) => memePage(x, lecture, ref, url));
   if (m) { m.repris = m.requete !== false; if (m.repris) m.n++; }
   else M.push(m = { signe: signe(elementDe(lecture, ref)), champs: champsDe(lecture), url: String(url || "").split("#")[0], n: 0, avant: vu });
-  m.nombre = boutonsDe(lecture, m.signe); m.corrige = false; m.manque = lecture.cadres.flatMap((c) => c.elements).some(vide); if (serveur) m.requete = false;
+  const C = champs(lecture), saisis = suivi.saisis || [];
+  m.frais = true; m.nombre = boutonsDe(lecture, m.signe); m.corrige = m.videe = false; m.corriges = [];
+  m.manque = C.filter((x) => x.obligatoire && !x.desactive && vide(x)).map(cleDe).filter((k) => !saisis.includes(k)); // obligatoires encore vides
+  m.remplis = [...new Set(C.filter((x) => x.tag !== "select" && x.type !== "radio" && !vide(x)).map(cleDe).concat(saisis.filter((k) => m.champs.includes(k))))];
+  if (serveur) m.requete = false;
   suivi.dernierEnvoi = m;
+}
+/** Chrome : champs remplis dans la même série d'actions que le clic (la page lue avant les montre encore vides). */
+export const noterSaisies = (suivi, actions) => { for (const a of actions) if (a.element && ["remplir", "choisir", "cocher", "joindre"].includes(a.nom)) (suivi.saisis ||= []).push(cleDe(a.element)); };
+/** À chaque relecture de la page : le site a-t-il vidé le formulaire après le clic d'envoi ? */
+export function suivreEnvois(suivi, lecture) {
+  if (!suivi.envois?.length) return;
+  const C = champs(lecture);
+  for (const m of suivi.envois) {
+    const la = m.remplis.map((k) => C.filter((x) => cleDe(x) === k)).filter((L) => L.length);
+    if (la.filter((L) => L.every(vide)).length * 2 > la.length) { if (!m.videe) suivi.saisis = []; m.videe = true; }
+  }
 }
 /** Le clic n'a pas eu lieu (échec, page changée avant). */
 export function oublierEnvoi(suivi) {
@@ -589,20 +612,26 @@ export function oublierEnvoi(suivi) {
 export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const M = suivi.envois || []; if (!M.length || !suivi.clicEnvoi) return false;
   if (M.some((m) => m.erreur)) return true;
-  const m = M.find((x) => memePage(x, lecture, ref, url)); if (!m || m.requete === false) return false;
+  // formulaire vidé, puis un champ de plus en dessous (« Comment nous avez-vous connu ? ») : c'est toujours le même
+  const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.videe && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)));
+  if (!m || m.requete === false) return false;
   if (boutonsDe(lecture, m.signe) > m.nombre) return false; // fenêtre « Confirmer » par-dessus, avec le même bouton
   const neuf = nouveau(vu, m.avant);
-  // un champ obligatoire était vide au moment du clic (simple bulle du navigateur, aucun texte dans la page), il est rempli depuis
-  if (m.manque && m.corrige && m.n < 2 && !REMERCIE.test(neuf) && !ditTransmis(vu, m.avant)) return false;
-  // le site n'a rien demandé de nouveau (formulaire vidé après un envoi réussi…), ou il remercie : remplir à nouveau n'est pas corriger
-  if (!DEMANDE.test(neuf) || REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true;
+  if (REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true; // le site remercie : remplir à nouveau n'est pas corriger
+  const rempli = (k) => m.corriges.includes(k) || champs(lecture).some((x) => cleDe(x) === k && !vide(x));
+  const cite = () => m.corriges.some((k) => mots(k.split("|")[1]).trim().length > 2 && mots(neuf).includes(mots(k.split("|")[1])));
+  if (!ERREUR.test(neuf) && !(!m.videe && DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite()))) return true;
   return m.n >= (m.corrige && !RATE.test(neuf) ? 2 : 1);
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
 export function noterFait(suivi, nom, entree, element) {
+  const m = suivi.dernierEnvoi; // le clic d'envoi lui-même : une correction ne compte qu'après lui
+  if (nom === "cliquer" && m?.frais) { m.frais = m.corrige = false; m.corriges = []; return; }
   // un bouton « J'accepte les conditions » vaut une case cochée
-  if (["remplir", "choisir", "cocher", "joindre"].includes(nom) || (nom === "cliquer" && /accept|consen|\bagree\b|lu et|robot/.test(nomDe(element || {})) && !/postul|candidat|envoy|submit|cookie/.test(nomDe(element || {})))) corrigeEnvois(suivi);
+  if (["remplir", "choisir", "cocher", "joindre"].includes(nom) || (nom === "cliquer" && /accept|consen|\bagree\b|lu et|robot/.test(nomDe(element || {})) && !/postul|candidat|envoy|submit|cookie/.test(nomDe(element || {})))) {
+    const k = element ? cleDe(element) : ""; corrigeEnvois(suivi, k); if (k && nom !== "cliquer") (suivi.saisis ||= []).push(k);
+  }
   if (nom === "joindre") (suivi.fichiers ||= []).push(entree.fichier);
   if (nom === "remplir") noterReponse(suivi, element, entree.texte);
   if (nom === "choisir") noterReponse(suivi, element, entree.valeur);

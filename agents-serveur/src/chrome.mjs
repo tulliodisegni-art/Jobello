@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, noterEnvoi, oublierEnvoi, envoiRepete, REFUS_REPETE } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, noterEnvoi, oublierEnvoi, envoiRepete, suivreEnvois, noterSaisies, REFUS_REPETE } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
@@ -230,6 +230,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (corps.page) {
       const p = nettoyerPage(corps.page); p.cadres = p.cadres.filter((c, i) => !i || (autorise(c.url) && !siteSansRobot(c.url)));
       const lu = p.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n"); s.vu_texte = lu;
+      suivreEnvois(s.suivi, p);
       if (s.suivi.postule) { const avant = s.suivi.clicEnvoi; jugerPostuler(s.suivi, p.url, lu, p); if (s.suivi.clicEnvoi) s.risque = true; else if (avant) s.risque = false; }
       if (s.suivi.clicEnvoi && confirmationApresClic(p.url, lu, s.suivi.avant)) s.suivi.confirme = true;
       if (s.suivi.confirme) { if (/^https?:/i.test(p.url)) { s.page = p.url; s.dir.adresse(p.url); } return finir(s, "envoyee", "aucune", "La page confirme l'envoi."); }
@@ -330,7 +331,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           s.note = true;
           if (!postule) s.risque = true;
         }
-        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { noterEnvoi(s.suivi, page, entree.ref, page.url, vu); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { noterSaisies(s.suivi, actions); noterEnvoi(s.suivi, page, entree.ref, page.url, vu); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
         if (postule) s.suivi.postule = { ...reperes(page, vu), etape: boutonEtape(page, entree.ref) }; // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
         actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });

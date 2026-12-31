@@ -445,6 +445,26 @@ await essai("41. Champ oublié puis corrigé : l'agent peut renvoyer, une seule 
   const [, s] = refuse("", o); A.noterEnvoi(s, L("06", o.plus), "b", u, avant); A.noterFait(s, "remplir", { ref: "t", texte: "07" }, L("").cadres[0].elements[0]); assert.equal(A.envoiRepete(s, L("07", o.plus), "b", u, avant), true, "3e clic");
 });
 
+/* ---------- Tour 12 (31/12/2026) : ce que fait le formulaire compte plus que les mots ---------- */
+await essai("42. Formulaire vidé par le site après le clic : jamais renvoyé, quoi qu'il y ait d'autre dans la page ; gardé et corrigé : une fois de plus", async () => {
+  const A = await import("../src/agent.mjs"), u = "https://ex.fr/postuler", avant = "Postuler";
+  const ch = (label, valeur, plus = {}) => ({ ref: label, tag: "input", type: "text", label, valeur, ...plus }), L = (...c) => ({ cadres: [{ elements: [...c, { ref: "b", tag: "button", type: "submit", texte: "Envoyer ma candidature" }] }] });
+  const lettre = ch("Recevoir les offres", "", { obligatoire: true });
+  const joue = (avantClic, apres, corrige, vu) => { const s = { clicEnvoi: true }; A.noterEnvoi(s, avantClic, "b", u, avant); A.noterFait(s, "cliquer", {}, { texte: "Envoyer ma candidature" }); A.suivreEnvois(s, apres); for (const c of corrige) A.noterFait(s, "remplir", { texte: "x" }, c); return A.envoiRepete(s, L(...apres.cadres[0].elements.slice(0, -1).map((e) => (corrige.some((c) => c.label === e.label) ? { ...e, valeur: "x" } : e))), "b", u, avant + "\n" + vu); };
+  const plein = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), lettre), videe = L(ch("Nom", ""), ch("Mail", ""), lettre), re = [ch("Nom", ""), ch("Mail", "")];
+  assert.equal(joue(plein, videe, re, ""), true, "inscription aux offres en pied de page");
+  assert.equal(joue(plein, videe, re, "Vérifiez votre boîte mail."), true); assert.equal(joue(plein, videe, re, "Candidature prise en compte. Vérifiez vos informations"), true);
+  assert.equal(joue(plein, L(ch("Nom", ""), ch("Mail", ""), lettre, ch("Comment nous avez-vous connu ?", "")), re, "Comment nous avez-vous connu ?"), true, "champ apparu après le succès");
+  assert.equal(joue(plein, videe, re, "Le CV est obligatoire"), false, "le site vide tout mais dit pourquoi");
+  const tel = ch("Téléphone *", ""), garde = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), tel);
+  for (const t of ["Téléphone doit être rempli(e)", "Téléphone : dix chiffres", "Phone can't be blank", "Message est trop long"]) assert.equal(joue(garde, garde, [tel], t), false, t);
+  assert.equal(joue(garde, garde, [tel], ""), true, "aucun mot du site"); assert.equal(joue(garde, garde, [], "Bonne journée"), true);
+  // Chrome : champs remplis dans la même série que le clic, la page lue avant les montre vides
+  const s = { clicEnvoi: true }, ob = { obligatoire: true }, neuve = L(ch("Nom", "", ob), ch("Mail", "", ob)); A.noterSaisies(s, [{ nom: "remplir", element: ch("Nom", "") }, { nom: "remplir", element: ch("Mail", "") }]); A.noterEnvoi(s, neuve, "b", u, avant);
+  for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, "")); A.noterFait(s, "cliquer", {}, {}); A.suivreEnvois(s, neuve); for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, ""));
+  assert.equal(A.envoiRepete(s, L(ch("Nom", "x", ob), ch("Mail", "x", ob)), "b", u, avant), true, "Chrome : formulaire vidé");
+});
+
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
 process.exit(trous.length ? 1 : 0);
