@@ -321,6 +321,33 @@ for (const [nom, geste, avant, apres, lu] of [
   await toucher('[data-ag="reprendre"]'); assert.ok(!enMarche(lire("c1").envoi));
 });
 
+/* ---------- Tour 5 (31/12/2026) ---------- */
+essai("Mail de candidature validé, puis « Abandon » ou « En pause » : il ne part plus", async () => {
+  for (const [p, attendu] of [[{ statut: "abandon", decision: "stop" }, "annule"], [{ decision: "pause" }, "a_valider"]]) {
+    await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mailC({ statut: "valide" }) }) }); await ouvrir("c1");
+    await A.evaluate((p) => saveCand(Object.assign(editing, p)), p); await dors(300);
+    assert.deepEqual([lire("c1").mailCandidature.statut, lire("c1").mailCandidature.valide], [attendu, false]);
+  }
+  // le valider à nouveau, c'est reprendre la candidature : il part pour de vrai
+  await actualiser(); await ouvrir("c1"); assert.ok(await toucher('[data-act="mc-ok"]')); await dors(300);
+  assert.deepEqual([lire("c1").decision, lire("c1").mailCandidature.statut], ["continuer", "valide"]);
+});
+essai("Fiche arrêtée « même poste » : elle ne fait pas douter de l'original, et l'accueil dit « À toi de choisir »", async () => {
+  const raison = "Tu as déjà une candidature pour le même poste chez cette entreprise : « Vendeuse · Fnac »";
+  await scene({ c1: fiche({ envoi: bloquee({ action: "site", raison: "Erreur du site" }) }), c2: fiche({ lien: "https://emploi.exemple.fr/offre/2", envoi: bloquee({ action: "main", etat: "pas_parti", raison }) }) });
+  await A.evaluate(() => { try { go("today"); } catch {} render(); }); await dors(400);
+  const t = await A.evaluate(() => document.body.innerText); assert.ok(/À toi de choisir/.test(t) && !/À finir toi-même/.test(t), "étiquette de l'accueil");
+  await ouvrir("c1"); assert.ok(await toucher('[data-ag="retry"]')); await dors(400);
+  assert.doesNotMatch(A.demandes.join(" "), /même poste/); assert.equal(lire("c1").envoi.statut, "valide");
+});
+essai("Même poste mis en pause ou abandonné : la question dit vrai (pas « déjà une candidature »)", async () => {
+  for (const [p, mot] of [[{ envoi: envoi("pause", { pauseLe: il_y_a(5) }) }, /mis en pause une candidature pour le même poste/], [{ statut: "abandon", decision: "stop" }, /abandonné une candidature pour le même poste/]]) {
+    await scene({ c1: fiche(p), c2: fiche({ lien: "https://emploi.exemple.fr/offre/2", envoi: bloquee() }) });
+    A.accepte = false; await ouvrir("c2"); assert.ok(await toucher('[data-ag="retry"]')); await dors(300);
+    assert.match(A.demandes.join(" "), mot); assert.doesNotMatch(A.demandes.join(" "), /\.\. /); assert.ok(!enMarche(lire("c2").envoi));
+  }
+});
+
 /* ---------- Déroulement ---------- */
 let trous = 0;
 try {

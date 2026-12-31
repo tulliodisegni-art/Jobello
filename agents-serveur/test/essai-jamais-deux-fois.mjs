@@ -274,6 +274,34 @@ await essai("23. Même poste chez la même entreprise, autre lien : bloquée une
   });
 }
 
+await essai("27. Mail de candidature validé, puis candidature abandonnée, en pause, refusée ou déjà en entretien : il ne part plus", async () => {
+  for (const [p, attendu] of [[{ statut: "abandon", decision: "stop" }, "annule"], [{ statut: "a_envoyer", decision: "pause" }, "a_valider"], [{ statut: "refus" }, "annule"], [{ statut: "entretien" }, "annule"]]) {
+    const B = base([profil(), doc("c1", { entreprise: "Acme", poste: "Chef", ...p, envoi: { statut: "bloquee", action: "mail", fichiers: pieces }, mailCandidature: mail({ valideLe: vieux() }) })]), g = gmail();
+    await envoyer(B, g); const x = B.fiche("c1");
+    assert.deepEqual([g.envois.length, x.statut, x.mailCandidature.statut, x.mailCandidature.valide], [0, p.statut, attendu, false], JSON.stringify(p));
+  }
+});
+await essai("28. Réponse validée vers une adresse qui ne reçoit pas : la fiche le dit, elle n'attend pas pour rien", async () => {
+  for (const a of ["julie.martin@francetravail.fr", "noreply@acme.fr", "pas une adresse"]) {
+    const B = base([profil(), doc("c1", { statut: "entretien", entreprise: "Acme", reponseMail: { valide: true, valideLe: vieux(), a, draft: "Bonjour, je confirme.", objet: "Entretien" } })]), g = gmail();
+    await envoyer(B, g); const r = B.fiche("c1").reponseMail;
+    assert.equal(g.envois.length, 0); assert.equal(r.valide, false, a); assert.match(r.erreur || "", /ne reçoit pas de réponse/);
+  }
+});
+await essai("29. « Votre profil a été transmis », suivi de préférences : « pas sûr », jamais « pas partie » ; une vraie étape reste une étape", async () => {
+  const { jugerPostuler, reperes, ditTransmis } = await import("../src/agent.mjs");
+  const L = (els) => ({ cadres: [{ url: "https://acme.fr/x", titres: [], texte: "", elements: els }] }), b = (texte) => ({ ref: "1", tag: "button", type: "button", texte });
+  const juge = (apres, els, plus) => { const s = { postule: { ...reperes(L([b("Postuler")]), "Offre"), ...plus } }; jugerPostuler(s, "https://acme.fr/x", apres, L(els)); return !!s.clicEnvoi; };
+  const suite = [{ ref: "2", tag: "select", label: "Mobilité" }, { ref: "3", tag: "input", type: "tel", label: "Téléphone" }, b("Continuer")];
+  for (const plus of [{ poste: true }, {}]) assert.equal(juge("C'est fait ! Votre profil a été transmis au recruteur. Précisez vos préférences.", suite, plus), true);
+  for (const t of ["Étape 1 sur 4", "Votre candidature sera transmise au recruteur à la fin.", "Un code vous a été envoyé par e-mail.", "Votre candidature n'est pas encore envoyée."]) for (const plus of [{ poste: true }, {}]) assert.equal(juge(t, suite, plus), false, t);
+  assert.equal(ditTransmis("Votre CV a été reçu", "Votre CV a été reçu"), false, "déjà écrit avant le clic");
+});
+await essai("30. « Votre candidature n'a pas été envoyée » : pas une preuve d'envoi", async () => {
+  for (const t of ["Votre candidature n'a pas été envoyée.", "Votre candidature n’a pas pu être envoyée", "Your application was not submitted.", "Candidature non envoyée"]) assert.equal(preuveEnvoi(SITE + "/offre", t), false, t);
+  for (const t of ["Votre candidature a bien été envoyée.", "Your application has been submitted."]) assert.equal(preuveEnvoi(SITE + "/offre", t), true, t);
+});
+
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
 process.exit(trous.length ? 1 : 0);

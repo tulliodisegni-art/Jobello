@@ -590,6 +590,11 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       c.reponseMail = { ...reste, valide: false };
       histo(`Réponse automatique pas envoyée : ${bloque}. Elle attend que tu la valides`); await ecrireCand(sb, g.owner, c);
     }
+    // 31/12/2026 (tour 5) : adresse à laquelle on ne peut pas répondre : on le dit, au lieu d'attendre pour rien
+    if (bloque === "" && R && R.valide === true && !R.envoye && !R.enCours && (!okMail(R.a) || relais(R.a))) {
+      c.reponseMail = { ...R, valide: false, envoyeAuto: false, auto: false, erreur: "Pas envoyée : cette adresse ne reçoit pas de réponse. Mets celle du recruteur, ou réponds-lui sur le site d'où vient son message" };
+      await ecrireCand(sb, g.owner, c); continue;
+    }
     if (bloque === "" && R && R.valide === true && !R.envoye && R.draft && okMail(R.a) && !relais(R.a)) {
       let parti = false, tente = false;
       try {
@@ -710,6 +715,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
       // partie autrement (formulaire, ou par la personne) : le mail n'est pas envoyé, et on ne dit pas qu'il l'est
       if (c.statut === "envoyee" && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison: "Ta candidature est déjà partie : ce mail n'a pas été envoyé." }; await ecrireCand(sb, g.owner, c); continue; }
+      // 31/12/2026 (tour 5) : abandonnée, en pause, close ou déjà en entretien depuis la validation : le mail ne part plus
+      if (C.statut === "valide" && (candidatureFermee(c) || c.statut !== "a_envoyer")) { c.mailCandidature = mailRetenu(c, C); histo("Candidature par e-mail pas envoyée : elle n'est plus à envoyer"); await ecrireCand(sb, g.owner, c); continue; }
       if (C.statut === "envoi_en_cours") {
         if (recent(C.enCoursLe)) continue;
         // CE mail (même objet, depuis la tentative) : un mail plus ancien à la même adresse, pour une autre offre, ne prouve rien
@@ -734,7 +741,7 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       let parti = false, tente = false;
       try {
         c = await relire(); const F = c?.mailCandidature;
-        if (!F || F.statut !== "valide" || F.valide !== true || F.envoyeLe || F.a !== C.a) continue;
+        if (!F || F.statut !== "valide" || F.valide !== true || F.envoyeLe || F.a !== C.a || candidatureFermee(c) || c.statut !== "a_envoyer") continue;
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
         if (!(await reserver(sb, g.owner, c, "mailCandidature", "valide"))) continue;
         const pj = []; for (const f of await fichiersAJour({ sb, owner: g.owner, candId: id, c: { ...c, envoi: { ...c.envoi, fichiers } }, lancer: lancerChromium })) pj.push(await telechargerPdf(f, g.owner));
@@ -756,6 +763,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
   return faits;
 }
 
+// En pause : le mail revient « à valider ». Abandonnée, refusée ou déjà avancée : il est annulé.
+const mailRetenu = (c, C) => (c.statut === "a_envoyer" ? { ...C, statut: "a_valider", valide: false } : { ...C, statut: "annule", valide: false, raison: "Ta candidature n'est plus à envoyer : ce mail n'est pas parti." });
 // Les adresses de la personne elle-même : e-mail du compte, Gmail relié, adresse de son CV
 async function mesAdresses(sb, g, profil) {
   let compte = "";

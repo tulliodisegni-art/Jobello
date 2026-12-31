@@ -484,7 +484,7 @@ const NAVIGATION = /^\W*(suivant|continuer|continue|next|precedent|retour|back|p
 const MENTIONS = /confidentialit|conditions|\bcgu\b|privacy|terms|cookie/, AVANCER = /^\W*(suivant|next|precedent|retour|back|previous|fermer|close)\b/;
 export function clicPeutEnvoyer(lecture, ref, rempli, etape) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref);
-  const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const nom = String(e?.texte || e?.label || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'").trim();
   return boutonEnvoi(lecture, ref) || etape === 7 || (!!rempli && ((!NAVIGATION.test(nom) && !ETAPE.test(nom)) || (/postul|candidat|apply/.test(nom) && !(e?.lien && MENTIONS.test(nom)))));
 }
 /* 30/12/2026 (tour 2) : profil déjà rempli sur le site, un seul « Postuler » (« Je postule », « Candidater ») envoie la candidature. Le
@@ -500,6 +500,13 @@ export function boutonPostuler(lecture, ref) {
   const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref), t = plat(`${e?.texte || ""} ${e?.label || ""} ${e?.valeur || ""}`);
   // « Étape suivante », « Valider et continuer »… : le plus souvent une étape de plus, jugée elle aussi après le clic
   return !!e && (/postul|candidat|\bapply\b|\bapplication\b/.test(t) || ETAPE.test(t)) && !(e.lien && MENTIONS.test(t));
+}
+/** Une phrase NOUVELLE qui dit le profil, le CV ou la demande transmis ou reçu, sans être une confirmation reconnue. */
+export function ditTransmis(vu, avant) {
+  const deja = plat(avant);
+  return String(vu || "").split(/\n|(?<=[.!?])\s/).map(plat).some((s) => s && !deja.includes(s) && !s.endsWith("?")
+    && /\b(profil|cv|dossier|demande|candidature|profile|resume|application|details)\b[^.!?]{0,50}\b(transmis|envoye|recu|soumis|depose|sent|received|submitted|forwarded)(e?s?)\b/.test(s)
+    && !/\b(pas|non|not|si|if|une fois|once|apres|after|avant|before|quand|when|sera|seront|doit|will|must|toute|chaque|any|every)\b/.test(s));
 }
 /** Le clic sur « Postuler » a-t-il envoyé ? Confirmation lue : oui. Un formulaire ou une suite à l'écran : non. Rien de tout ça : pas sûr. */
 export function jugerPostuler(suivi, url, vu, lecture) {
@@ -522,7 +529,9 @@ export function jugerPostuler(suivi, url, vu, lecture) {
   // connexion ou compte fait par la personne : « activez votre compte », ou le bouton « Postuler » de l'annonce : rien n'est parti
   const compte = p.compte && (/activ(er|ez|ation)[^.]{0,40}(compte|account)|(compte|account)[^.]{0,30}(active|cree|created)|(verifi|confirm)[^.]{0,30}(adresse|e-?mail|address)/.test(plat(vu))
     || lecture.cadres.some((c) => c.elements.some((x) => clique(x) && /\b(postuler|candidater|apply)\b/.test(nomDe(x)) && !(x.lien && MENTIONS.test(nomDe(x))))));
-  const suite = champ || bouton || etape || compte || (p.poste === undefined && vu === p.avant); // Chrome : la page n'a pas bougé du tout
+  // 31/12/2026 (tour 5) : « Votre profil a été transmis au recruteur. Précisez vos préférences » : le site dit avoir reçu quelque chose
+  const transmis = !p.main && !p.compte && p.poste !== false && ditTransmis(vu, p.avant);
+  const suite = (!transmis && (champ || bouton || etape)) || compte || (p.poste === undefined && vu === p.avant); // Chrome : la page n'a pas bougé du tout
   if (suite || p.poste === false) { if (p.doute) { suivi.clicEnvoi = false; p.doute = false; } if (suite) suivi.postule = null; }
   else { oui(); p.doute = true; }
   if (p.tours >= 3) suivi.postule = null; // la page a eu le temps de s'afficher : on garde cet avis
