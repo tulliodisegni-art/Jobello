@@ -26,7 +26,18 @@ const GENERALE = /(^|[^a-z])(toute|chaque|aucune|les candidatures|any|all|every|
 /* « Votre candidature a bien été enregistrée en brouillon. Dernière étape : envoyez-la » : rien n'est parti (31/12/2026, tour 14) */
 const BROUILLON = /brouillon|\bdraft\b|pas encore (ete )?(envoye|transmis|depose)|not (yet )?(been )?(submitted|sent)/;
 const RESTE = /derniere etape|(last|final) step|il (ne )?(te |vous )?reste (plus )?(qu'a|a|une|encore)\b|pour (l'envoyer|la finaliser|finaliser|terminer|la transmettre)|\bfinalisez\b|to (complete|finish|finalize) (it|your application)/;
-const inachevee = (bouts, i, trouve) => { const t = plat(bouts.slice(i).filter((x) => x.trim()).slice(0, 3).join(" ")); return BROUILLON.test(t) || (RESTE.test(t) && !/envoye|transmis|sent|submitted/.test(plat(trouve))); };
+/* « Merci pour votre candidature. Malheureusement, cette offre est expirée : elle n'a pas été transmise » : un refus poli n'est pas un
+   envoi (31/12/2026, tour 16). « Si vous n'avez pas de réponse… », « nous ne pouvons pas répondre à tous » n'en sont pas. */
+const REFUSEE = new RegExp([
+  "\\b(n'a|n'est|ne sera|ne peut|n'a pu|ne pourra)( [a-z]+){0,3} (transmise?|prise? en compte|enregistree?|envoyee?|acceptee?|deposee?|validee?|aboutie?|soumise?)\\b(?! dans| au)",
+  "\\b(is|was|has|could|can|will)( not|n't|not) (be |been )?(submitted|sent|accepted|processed|considered|transmitted|recorded|completed)\\b",
+  "no longer (accepting|open|available)|(is|are) not accepting",
+  "\\b(offre|annonce|poste|recrutement|job|position|vacancy|posting)\\b[^.!?]{0,30}\\b(a expire|n'est plus|has expired|(est|a ete|is|has been|was)( [a-z]+)? (expiree?|pourvue?|cloturee?|close?|fermee?|desactivee?|expired|filled|closed))\\b",
+  "\\b(quota|limite|limit|maximum)\\b[^.!?]{0,40}\\b(atteinte?|depassee?|reached|exceeded)\\b|\\b(atteint|depasse|reached|exceeded)\\b[^.!?]{0,20}\\b(quota|limite|limit|maximum)\\b",
+].join("|"));
+const refus = (s) => { const t = plat(s), m = REFUSEE.exec(t); return !!m && !/(^|[^a-z])(si|if|sans|without|unless|considere[rz]?|consider) [^.!?]*$/.test(t.slice(0, m.index + 1)); };
+const refusePres = (bouts, i) => { const L = bouts.slice(i).filter((x) => x.trim()).slice(0, 5), A = bouts.slice(0, i).filter((x) => x.trim()).slice(-2); return [...A, ...L].some(refus); };
+const inachevee = (bouts, i, trouve) => { if (refusePres(bouts, i)) return true; const t = plat(bouts.slice(i).filter((x) => x.trim()).slice(0, 3).join(" ")); return BROUILLON.test(t) || (RESTE.test(t) && !/envoye|transmis|sent|submitted/.test(plat(trouve))); };
 const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s, i, bouts) => {
   const m = CONFIRMATION.exec(s); if (!m || s.trim().endsWith("?")) return false;
   if (/(^|[^a-z])(pas|non|not|never|jamais)([^a-z]|$)|n't /.test(plat(m[0]))) return false; // « n'a pas été envoyée », « was not submitted » (31/12/2026)
@@ -34,7 +45,7 @@ const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s,
   const avant = plat(s.slice(0, m.index + 1));
   return !PAS_ENCORE.test(avant.slice(0, -1)) && !GENERALE.test(avant.slice(0, -1));
 });
-export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (affirme(texte) || ADRESSE_CONFIRMATION.test(String(url || "")));
+export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (affirme(texte) || (ADRESSE_CONFIRMATION.test(String(url || "")) && !String(texte || "").split(/\n|(?<=[.!?])\s/).some(refus)));
 
 /* 26/12/2026 (Sodern) : l'adresse est-elle une page « candidature envoyée » ? Même règle que direct.js (l'appli). Elle ne
    PROUVE pas un envoi de l'agent (preuveEnvoi) : elle sert à ne pas relancer l'agent sur une candidature partie à la main. */
@@ -91,6 +102,8 @@ function phrases(texte) {
 }
 export function confirmationApresClic(url, texte, avant = "") {
   if (dejaPostule(url, texte)) return false;
+  const bouts = (t) => String(t || "").split(/\n|(?<=[.!?])\s/).map((x) => plat(x).trim()), la = new Set(bouts(avant));
+  if (bouts(texte).some((x) => !la.has(x) && refus(x))) return false; // un refus affiché depuis le clic, où qu'il soit
   const deja = new Set(phrases(avant));
   return phrases(texte).some((p) => !deja.has(p));
 }

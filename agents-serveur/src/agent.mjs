@@ -582,7 +582,7 @@ const ERREUR = /reessay|try again|\berreurs?\b|\berrors?\b|corrig|obligatoire|re
 // formulaire gardé, champ corrigé, texte nouveau du site : ce sont ces mots-là qui feraient douter, pas la façon de dire l'erreur
 const POSITIF = /\b(envoye|transmis|recu|soumis|depose|enregistre|sent|submitted|received|saved)(e?s?)\b|\bparvenue?s?\b|\b(boite|inbox|vos e?-?mails?|messagerie)\b|patient|en cours|chargement|loading|\bwait\b|c'est (fait|bon|tout)|\b(ok|done|super|genial|great|perfect|parfait)\b|contacter|revien|reviendr|get back|be in touch/;
 const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\b(verifie[rz]|verify|confirme[rz]|confirm)\b(?![^.!?]{0,30}\b(boite|mails?|messagerie|e-?mails?|inbox|spams?)\b)|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet|necessaire|\b(indique|ajoute|joigne|fournisse|precise|choisisse)z\b|\b(merci|veuillez)( de| d'| bien vouloir)? ?(indiquer|ajouter|joindre|fournir|preciser|choisir|entrer|deposer)\b|\bplease (enter|fill|provide|select|choose|add|upload|attach|tick|check the|specify)\b/;
-const REMERCIE = /merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bpris(e|es)? en compte\b|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
+const REMERCIE = /\bet voila\b|\bon (its|the) way\b|\ba tres vite\b|\ball set\b|\bc'est (fait|tout bon)\b|merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bpris(e|es)? en compte\b|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
 const memePage = (m, lecture, ref, url) => {
   if (signe(elementDe(lecture, ref)) !== m.signe) return false;
   const la = new Set(champsDe(lecture)), sans = (u) => String(u || "").split("#")[0], court = (u) => sans(u).split("?")[0];
@@ -652,17 +652,20 @@ export function oublierEnvoi(suivi) {
 export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const M = suivi.envois || []; if (!M.length || !suivi.clicEnvoi) return false;
   if (suivi.confirme || M.some((m) => m.erreur)) return true;
-  // formulaire vidé, puis un champ de plus en dessous (« Comment nous avez-vous connu ? ») : c'est toujours le même
-  const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.videe && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)));
+  // formulaire vidé, ou site qui remercie, puis un champ de plus en dessous (« Comment nous avez-vous connu ? ») : c'est toujours le même
+  const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.champs.length && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)) && (x.videe || (REMERCIE.test(nouveau(vu, x.avant)) && !/\b(etape|step|section)\b/.test(nouveau(vu, x.avant)))));
   if (!m || m.requete === false) return false;
   if (boutonsDe(lecture, m.signe) > m.nombre) return false; // fenêtre « Confirmer » par-dessus, avec le même bouton
   const neuf = nouveau(vu, m.avant);
   if (REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true; // le site remercie : remplir à nouveau n'est pas corriger
   const rempli = (k) => m.corriges.includes(k) || champs(lecture).some((x) => cleDe(x) === k && !vide(x));
-  const cite = () => m.corriges.some((k) => mots(k.split("|")[1]).trim().length > 1 && mots(neuf).includes(mots(k.split("|")[1])));
+  // seule une valeur déjà envoyée, puis remplacée, est une correction : remplir un champ facultatif (« un téléphone aide à vous joindre ») n'en est pas une
+  const refait = m.corriges.some((k) => m.remplis.includes(k));
+  // … sauf si le site le nomme en tête de ligne : « Téléphone : dix chiffres »
+  const cite = () => m.corriges.some((k) => (m.remplis.includes(k) || neuf.split("\n").some((l) => mots(l).startsWith(mots(k.split("|")[1])))) && mots(k.split("|")[1]).trim().length > 1 && mots(neuf).includes(mots(k.split("|")[1])));
   // vidé : une vraie erreur, ou un champ réclamé qui n'était pas rempli au moment du clic
   const vraie = () => neuf.split("\n").some((l) => ERREUR.test(l) && (!VIDE.test(l) || m.champs.some((k) => !m.remplis.includes(k) && mots(k.split("|")[1]).trim().length > 1 && mots(l).includes(mots(k.split("|")[1])))));
-  if (!(m.videe ? vraie() : ERREUR.test(neuf) || DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite() || (neuf && !POSITIF.test(neuf))))) return true;
+  if (!(m.videe ? vraie() : ERREUR.test(neuf) || DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite() || (refait && neuf && !POSITIF.test(neuf))))) return true;
   return m.n >= (m.corrige && !RATE.test(neuf) ? 2 : 1);
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
