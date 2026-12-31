@@ -1,5 +1,6 @@
 -- Tour 11 de la 4e passe (25/12/2026). Base JOBOLINO seulement (plfxbkyxgjeovxlahasg), éditeur SQL.
 -- À lancer APRÈS correctifs-4e-passe-2026-12-25.sql, mails-pour-tous.sql et veille-serveur.sql. Rejouable.
+-- 31/12/2026 : protections-2026-12-31.sql reprend coachplus.prendre (chacun son tour) : le relancer après celui-ci.
 -- Relancer ensuite correctifs-4e-passe-2026-12-25.sql remettrait l'ancienne version : relancer celui-ci après.
 --
 -- coachplus.prendre : après 45 minutes, une fiche dont l'agent a déjà cliqué ne repasse plus « valide » (double envoi),
