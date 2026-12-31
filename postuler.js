@@ -398,7 +398,7 @@
         if (redit(u, g, c)) accepter([u]); // revalidé depuis, ailleurs
         if (!annulees.has(u)) continue; // un nouveau « oui » est arrivé entre-temps : on n'y touche plus
         if (g && !g.cand && !c && u !== ecrit) { L.splice(L.indexOf(g), 1); enPrep.delete(u); }
-        else if (g) g.sansEnvoi = true; else L.push({ url: u, le, cand: c?.id, sansEnvoi: true });
+        else if (g) g.sansEnvoi = true; else if (c) L.push({ url: u, le, cand: c.id, sansEnvoi: true });
       } });
       if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(urls.filter((u) => annulees.has(u)));
       ok = true;

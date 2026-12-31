@@ -99,6 +99,14 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     // clic d'envoi puis confirmation vue : c'est parti, quoi qu'il arrive ensuite
     if (resultat !== "envoyee" && action !== "doublon" && s.suivi.confirme) [resultat, action, raison] = ["envoyee", "aucune", "La page confirme l'envoi."];
     sessions.delete(s.id);
+    /* 31/12/2026 (tour 9) : un vieil onglet fermé après coup écrasait la fiche reprise (ou finie, « à vérifier ») par un autre appareil, et
+       elle repartait. Si la fiche n'est plus à CETTE prise, seul un envoi confirmé s'y écrit. */
+    let autre = false;
+    if (resultat !== "envoyee") {
+      const { data, error } = await lireEnvoi(sb, s.owner, s.path);
+      autre = !error && !!data?.debut && !!s.c.envoi.debut && data.debut !== s.c.envoi.debut;
+      if (!error && resultat !== "annulee" && travailCoupe(data, s.c.envoi.debut)) { [resultat, action, raison] = ["annulee", "aucune", "La candidature a été reprise ou arrêtée ailleurs."]; s.encoreEnCours = !autre && data?.statut === "en_cours"; }
+    }
     const maintenant = new Date().toISOString(), d = today(), ok = resultat === "envoyee", ou = page || s.page || s.lien;
     let patch, histo = "";
     // annulée : une fiche que la personne a déjà mise en pause ou close reste telle quelle ; encore « en cours » (agent arrêté,
@@ -126,7 +134,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     // elle n'est ici que parce que le site a refusé le serveur : c'est retenu (sauf si le serveur prend le relais ailleurs)
     if (patch.envoi && !ok && resultat !== "relais" && s.c.envoi.action === "navigateur") patch.envoi = { ...patch.envoi, ...(s.c.envoi.refusServeur ? {} : noterRefus(s.lien)) };
     if (patch.envoi && s.note && !s.risque) patch.envoi = { ...patch.envoi, clic: "" }; // « Postuler » noté avant le clic, mais rien n'est parti
-    if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
+    if (autre) patch = {};
+    else if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
     const { error } = await finirSur(cp, { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });

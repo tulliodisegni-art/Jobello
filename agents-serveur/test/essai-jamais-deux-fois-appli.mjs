@@ -19,7 +19,7 @@ await new Promise((ok) => srv.once("listening", ok));
 const DB = new Map();
 const FAUX = `window.supabase={createClient:()=>{const user={id:'u1',email:'a@ex.fr'};
 const q=(t)=>{const f={};let op='select',rows=null,un=false;const p=new Proxy({},{get:(_,k)=>{
- if(k==='then')return(ok,ko)=>(async()=>{if(window.__off)return{data:null,error:{message:'Failed to fetch'}};if(t!=='docs')return{data:un?null:[],error:null};
+ if(k==='then')return(ok,ko)=>(async()=>{if(window.__lent&&t==='docs'){const n=window.__lent;window.__lent=0;await new Promise(o=>setTimeout(o,n));return{data:null,error:{message:'Failed to fetch'}}}if(window.__off)return{data:null,error:{message:'Failed to fetch'}};if(t!=='docs')return{data:un?null:[],error:null};
    const r=await window.__base(op,f,rows);if(window.__perdue&&op!=='select'){window.__perdue=false;return{data:null,error:{message:'Failed to fetch'}}}return{data:op==='select'?(un?r[0]||null:r):r,error:null}})().then(ok,ko);
  return(...a)=>{if(k==='eq')f[a[0]]=a[1];else if(k==='maybeSingle'||k==='single')un=true;else if(['upsert','insert','update','delete'].includes(k)){op=k;rows=a[0]}return p}}});return p};
 const rpc=async(n)=>({data:n==='coachplus_etat'?{actif:true,palier:'mois',jusqu_au:'2030-01-01',passes:0}:null,error:null});
@@ -407,6 +407,30 @@ essai("Tri : « oui » en ligne, « ↶ » hors ligne, puis « non » : l'offre 
   await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(900); await sw("no"); await sw("close"); await dors(700);
   const g = (DB.get("demandes/gardees").liste || []).find((x) => x.url === url); assert.ok(!g || g.sansEnvoi || g.abandon, "toujours gardée « oui »");
   assert.ok(!(await A.evaluate(() => window.jobelloEnPreparation().map((x) => x.url))).includes(url)); assert.ok(!fiches().some((c) => c.lien === url && enMarche(c.envoi)));
+});
+
+/* ---------- Tour 9 (31/12/2026) : ce que la règle du tour 8 défait, et quand ---------- */
+const ENTRETIEN = { statut: "entretien", dateEnvoi: jour(-20), dateEntretien: jour(-1), heureEntretien: "10:00", typeEntretien: "Sur place", lieuEntretien: "3 rue des Lilas", notesEntretien: "NOTES", contact: "Mme Roy", prepa: { questions: ["Q1"] } };
+const suite = async (m) => { await A.evaluate((m) => document.querySelector(`#overlay [data-act="suite-mode"][data-mode="${m}"]`).click(), m); await dors(300); };
+for (const [m, sel] of [["offre", "suite-offre"], ["refus", "suite-refus"]]) essai("Entretien, « " + m + " » hors ligne puis un autre geste : notes, lieu et préparation restent", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1"); await suite(m);
+  await A.evaluate(() => { window.__off = true; }); assert.ok(await toucher(`[data-act="${sel}"]`)); await A.evaluate(() => { window.__off = false; });
+  await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300); const c = lire("c1");
+  assert.deepEqual([c.statut, c.notesEntretien, c.lieuEntretien, c.prepa?.questions, (c.entretiens || []).length, c.notes], ["entretien", "NOTES", "3 rue des Lilas", ["Q1"], 0, "autre geste"]);
+});
+essai("Réseau lent : un premier geste échoue après que l'offre a été notée : l'offre est bien enregistrée", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1");
+  await A.evaluate(() => { window.__lent = 2500; }); assert.ok(await toucher('[data-act="ni-sent"]')); await suite("offre");
+  await A.evaluate(() => { document.querySelector("#su-sal").value = "2100 €"; }); assert.ok(await toucher('[data-act="suite-offre"]')); await dors(2500); const c = lire("c1");
+  assert.equal(c.statut, "offre"); assert.match(JSON.stringify(c.offre), /2100/); assert.equal(c.entretiens?.[0]?.notes, "NOTES");
+});
+essai("Tri : « oui » puis « ↶ » hors ligne : aucun dossier créé au retour du réseau", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/n/" + i, titre: "Vendeuse " + i, entreprise: "Kiabi" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await A.evaluate(() => { window.__off = true; }); await sw("yes"); await sw("undo");
+  await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(1500); await sw("close"); await dors(700);
+  assert.deepEqual((DB.get("demandes/gardees")?.liste || []).map((x) => x.url), []); assert.equal(fiches().length, 0);
 });
 
 /* ---------- Déroulement ---------- */

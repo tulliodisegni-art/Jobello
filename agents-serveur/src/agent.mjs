@@ -557,8 +557,9 @@ const boutonsDe = (lecture, s) => lecture.cadres.flatMap((c) => c.elements).filt
 const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || "")).map((x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || ""));
 const elementDe = (lecture, ref) => lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
 const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|something went wrong|(n'a|a) pas (pu|abouti)|echec/;
-const DEMANDE = /reessay|try again|erreur|error|verifi|confirm|relis|relire|corrig|renseign|saisi|rempli|selectionn|coche|obligatoire|requis|required|manqu|missing|vide|empty|invalid|valide|incorrect|format|au moins|at least|accept|robot|captcha|etape \d|step \d|section|complet/;
-const REMERCIE = /merci(?! de )|thank|bravo|felicit|a bientot|bien recu/; // le site remercie : jamais un autre envoi
+// mots entiers : « informations » n'est pas « format », « candidature validée » n'est pas « e-mail valide »
+const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\bverifie[rz]\b|\bverify\b|\bconfirme[rz]\b|\bconfirm\b|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet/;
+const REMERCIE = /merci(?! de )|thank|bravo|felicit|a bientot|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
 const memePage = (m, lecture, ref, url) => {
   if (signe(elementDe(lecture, ref)) !== m.signe) return false;
   const la = new Set(champsDe(lecture)), sans = (u) => String(u || "").split("#")[0], court = (u) => sans(u).split("?")[0];

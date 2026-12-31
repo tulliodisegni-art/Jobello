@@ -3560,11 +3560,17 @@ const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein
 /* o.silencieux : écriture faite par l'appli toute seule (aucun message) ; o.si : ne l'écrire que si la version relue le demande encore */
 function saveCand(c, o = {}) {
   if (!state.db) { if (!o.silencieux) toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(null); }
-  return c.id ? enFile("candidatures/" + c.id, () => ecrireCand(c, o)).then((r) => { if (r === null) defaireGeste(c); return r; }) : ecrireCand(c, o);
+  if (!c.id) return ecrireCand(c, o);
+  /* 31/12/2026 (tour 9) : réseau lent, un autre geste attend derrière celui-ci : il écrira la fiche entière. On ne défait rien tant
+     qu'il n'a pas répondu, sinon il s'écrivait sans ce que la personne venait de choisir, avec un « Bravo ! ». */
+  GESTES.set(c, (GESTES.get(c) || 0) + 1);
+  return enFile("candidatures/" + c.id, () => ecrireCand(c, o)).finally(() => GESTES.set(c, GESTES.get(c) - 1)).then((r) => { if (r === null && !GESTES.get(c)) defaireGeste(c); return r; });
 }
+const GESTES = new WeakMap();   // fiche → écritures en attente
 /* 31/12/2026 (tour 8) : une seule règle, pour TOUS les boutons : un geste pas enregistré (réseau coupé) est défait dans la fiche ouverte et
    dans la liste. Sinon il s'écrivait plus tard, avec un autre geste, sans que la personne le voie. Les textes tapés restent. Le dossier
    en cours de modification (formulaire) n'est pas touché : on y touche « Enregistrer » à nouveau. */
+// un nouveau champ écrit par un bouton de la fiche se rajoute ici
 const CHAMPS_GESTE = ["statut", "decision", "dateEnvoi", "dateReponse", "prochaineRelance", "sansRelance", "recruteurApres", "envoi", "sansEnvoi", "issue", "accepte", "offre", "refusAuto", "refusAutoRepris", "raisonRefus", "finRecherche",
   "entretiens", "entretienAuto", "entretienNote", "entretienAConfirmer", "dateEntretien", "heureEntretien", "typeEntretien", "attente", "etapeSuivante", "jamaisEnvoyee", "remerciement", "recruteurSkip", "contact", "historique"];
 const TEXTES_MAIL = ["a", "objet", "texte", "texteVoulu", "draft", "reponse", "mode", "creneaux", "dispos"];
@@ -3577,6 +3583,8 @@ function defaireGeste(c) {
     if (!b[k]) { delete c[k]; continue; }
     const v = structuredClone(b[k]); for (const t of TEXTES_MAIL) if (c[k] && t in c[k]) v[t] = c[k][t]; c[k] = v;
   }
+  // rangés ou vidés par le geste (entretien suivant, offre, refus) : la valeur enregistrée revient ; un texte tapé depuis reste
+  for (const k of ["notesEntretien", "lieuEntretien", "messageMerci", "prepa", "lienVisio"]) if (!c[k] && b[k]) c[k] = structuredClone(b[k]);
   c.historique ||= [];
 }
 /* 31/12/2026 (tour 4) : une seule règle, pour TOUS les boutons : ce qui est parti reste noté parti. Si le serveur ou l'autre appareil a

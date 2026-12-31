@@ -321,6 +321,8 @@ await essai("32. Reclic permis après une correction, une nouvelle étape ou une
   s = neuf(); remplit(s); assert.equal(non(s, p, "1", u, RE), false); noterEnvoi(s, p, "1", u, ""); remplit(s); assert.equal(non(s, p, "1", u, RE), true, "« réessayez » : une fois");
   s = neuf(); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), false); noterEnvoi(s, p, "1", u, ""); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), true, "la demande ne vaut qu'une fois");
   assert.equal(non(neuf(), p, "1", u, "C'est dans la boîte !"), true); assert.equal(non(neuf(), p, "1", u, "Votre candidature a été transmise. Vérifiez vos mails"), true);
+  for (const t of ["Nous avons bien reçu vos informations", "Informations reçues", "Candidature validée", "Votre dossier est complet", "Vos informations ont été enregistrées avec succès", "Informations saisies : Marie Durand", "Application completed", "Votre candidature a bien été enregistrée, sans erreur"]) assert.equal(non(neuf(), p, "1", u, t), true, "2e envoi après « " + t + " »");
+  for (const t of ["Veuillez saisir un e-mail valide", "Format du téléphone incorrect", "Ce champ est vide", "Merci de compléter les champs", "Le CV est obligatoire"]) { s = neuf(); s.envois.forEach((m) => (m.corrige = true)); assert.equal(non(s, p, "1", u, t), false, t); }
   s = neuf(); noterEnvoi(s, p, "5", u, ""); assert.equal(non(s), true, "un autre clic d'envoi n'efface pas le premier");
   assert.equal(non(neuf(), L([b("1", "Valider")]), "1", u + "/2"), false, "autre page");
   assert.equal(non(neuf(), L([{ ...nom, label: "Salaire" }, b("1", "Valider")])), false, "étape suivante"); assert.equal(non(neuf(), L([nom, { ...nom, ref: "8", label: "Parcours" }, b("1", "Valider")])), false, "section de plus");
@@ -344,6 +346,52 @@ await essai("34. Page muette (script sans fin) : la lecture rend la main au lieu
 await essai("35. Mail de candidature validé vers « rh@acme.fr. » : la fiche le dit", async () => {
   const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", envoi: { statut: "bloquee", action: "mail", fichiers: pieces }, mailCandidature: mail({ a: "rh@acme.fr.", valideLe: vieux() }) })]), g = gmail();
   await envoyer(B, g); assert.equal(g.envois.length, 0); assert.equal(B.fiche("c1").mailCandidature.statut, "erreur"); assert.match(B.fiche("c1").mailCandidature.raison, /adresse/);
+});
+
+/* ---------- Tour 9 (31/12/2026) ---------- */
+for (const panne of ["tri", "lecture", "base"]) await essai("36. Réponse d'un recruteur arrivée pendant une panne (" + panne + ") : jamais perdue, et pas de relance derrière", async () => {
+  const { demarrerReception } = await import("../src/reception.mjs");
+  const B = base([profil(), doc("c1", { statut: "envoyee", entreprise: "Acme", poste: "Chef de projet", dateEnvoi: "2026-01-02", prochaineRelance: "2026-01-09", contact: "rh@acme.fr", historique: [], envoi: {} })]);
+  await B.cp.from("gmail").insert({ owner: O, email: "marie@ex.fr", traites: [], transfert: {} });
+  let n = 0; const client = { messages: { create: async () => { if (panne === "tri" || n++) throw new Error("529"); return { content: [{ type: "tool_use", input: { recrutement: ["m1"] } }], usage: {} }; } } };
+  let muette = panne === "base"; const sb = { ...B.sb, from: (t) => { if (muette) throw new Error("base muette"); return B.sb.from(t); } };
+  const { serveur, enAttente, vider } = demarrerReception({ sb, cp: B.cp, port: 0, client });
+  const lot = { mails: [{ id: "m1", thread: "", boite: "marie@ex.fr", de: "RH <rh@acme.fr>", adresse: "rh@acme.fr", nom: "RH", objet: "Votre candidature : entretien", date: new Date().toUTCString(), messageId: "<1@acme>", texte: "Nous souhaitons vous rencontrer mardi.", html: "" }] };
+  enAttente.set(O, lot); await vider(O);
+  const traites = async () => (await B.cp.from("gmail").select("*").eq("owner", O).maybeSingle()).data.traites;
+  if (panne === "base") { assert.deepEqual(await traites(), []); assert.equal(enAttente.get(O)?.mails.length, 1, "remis en attente"); muette = false; await vider(O); }
+  serveur.close(); assert.equal(B.fiche("c1").mails?.length, 1, "le mail n'est pas sur la fiche"); assert.deepEqual(await traites(), ["m1"]); assert.ok(!enAttente.get(O));
+  const g = gmail(), lire = async () => [{ ...structuredClone(B.fiche("c1")), id: "c1" }];
+  await R.relancer({ sb: B.sb, owner: O, mime: G._pourEssais.mime, profil: { nom: "Marie" }, lireCands: lire, relire: async () => (await lire())[0], ecrire: async () => {}, pousser: async () => {}, gm: { ...g.gm, chercher: async () => ({ messages: [] }) } });
+  assert.equal(g.envois.length, 0, "relance envoyée au recruteur qui vient de répondre");
+});
+await essai("37. Vieil onglet Chrome fermé après que le téléphone a repris et envoyé : la fiche ne change pas, rien ne repart", async () => {
+  const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", lien: "https://acme.example/offre", envoi: { statut: "bloquee", action: "navigateur", agent: "coachplus", consigne: "Marie", fichiers: [], parMain: true } })]);
+  const f = () => B.fiche("c1"), avant = B.cp.rpc; let n = 0, dec = 0; const vrai = Date.now; Date.now = () => vrai() + dec;
+  try {
+    B.cp.rpc = async (nom, a) => {
+      if (nom === "prendre_chrome") { // agent-chrome.sql : reprise après 15 min sans clic noté
+        const e = f().envoi; if (e.statut === "en_cours" && Date.now() - Date.parse(e.debut) > 15 * 60e3 && e.clic !== String(n)) Object.assign(e, { statut: "bloquee", action: "navigateur" });
+        if (!(f().statut === "a_envoyer" && e.statut === "bloquee" && e.action === "navigateur")) return { data: null };
+        Object.assign(e, { statut: "en_cours", par: "chrome", debut: new Date(Date.now()).toISOString() });
+        return { data: { envoi_id: ++n, owner: O, path: "candidatures/c1", data: structuredClone(f()) } };
+      }
+      if (nom === "finir") { const { envoi, ...r } = a.p_patch; Object.assign(f(), r); Object.assign(f().envoi, envoi || {}); return {}; }
+      return avant(nom, a);
+    };
+    const u = (name, input) => ({ content: [{ type: "tool_use", id: name, name, input }], usage: {}, stop_reason: "tool_use" });
+    const client = { beta: { messages: { create: async (req) => { const t = req.messages[0].content.at(-1).text, b = elements(t).find((e) => e.tag === "button");
+      return !/verifier_offre/.test(t) ? u("verifier_offre", { meme_offre: "oui", titre: "Chef de projet", lieu: "", contrat: "", experience_min: 0, ouverte: "oui", difference: "" }) : b ? u("cliquer", { ref: b.ref, etape: 4 }) : u("terminer", { resultat: "bloquee", action: "site", raison: "Pas de confirmation." }); } } } };
+    const ch = routesChrome({ sb: B.sb, cp: B.cp, client }), s = http.createServer((q, r) => ch.route(q, r)); await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+    const appel = async (route, corps = {}) => (await fetch(`http://127.0.0.1:${s.address().port}/chrome/${route}`, { method: "POST", headers: { authorization: "Bearer x" }, body: JSON.stringify(corps) })).json();
+    const page = (h, b) => ({ page: { url: "https://acme.example/offre", titre: "Offre", cadres: [{ url: "https://acme.example/offre", titres: ["Chef de projet"], texte: h, elements: b ? [{ ref: "e1", tag: "button", texte: "Envoyer ma candidature" }] : [] }] }, signaux: {} });
+    const a = await appel("prendre"); dec = 16 * 60e3; const b = await appel("prendre", { client: "telephone" }); assert.ok(a.envoiId && b.envoiId);
+    let r = await appel("pas", { envoiId: b.envoiId, ...page("Chef de projet chez Acme", true) });
+    for (let i = 0; i < 8 && !r.fin; i++) r = await appel("pas", { envoiId: b.envoiId, resultats: ["fait"], ...page(i ? "Traitement en cours" : "Chef de projet chez Acme", !i) });
+    const fini = structuredClone(f().envoi); assert.equal(fini.etat, "pas_sur");
+    await appel("pas", { envoiId: a.envoiId, abandon: true, resultats: [] });
+    assert.deepEqual(f().envoi, fini); assert.ok(!(await appel("prendre")).envoiId, "reprise : 2e envoi"); s.close(); s.closeAllConnections();
+  } finally { Date.now = vrai; }
 });
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
