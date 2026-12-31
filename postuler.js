@@ -1041,7 +1041,8 @@
       // 30/12/2026 (Tullio, Safran) : la page ouverte était une autre offre : l'agent repart de l'annonce, ou la personne dit que c'est la bonne
       const autreOffre = e.statut === "bloquee" && !!e.offreRefusee && !window.jobelloPasSur(e), pasSurE = window.jobelloPasSur(e);
       const chezEmployeur = e.statut === "bloquee" && !!e.parToi && cpCand(e) && !pasSurE;
-      const bloque = autreOffre ? `${raison}. Touche « Réessayer » : ton agent repart de l'annonce d'origine. Si c'était bien la bonne offre, touche « C'est la bonne offre », dans « Autres choix ».`
+      const proche = window.jobelloEstProche?.(e);
+      const bloque = proche ? `${raison}. Rien n'est parti. Si c'est bien une autre offre, touche « Envoyer celle-ci aussi ».` : autreOffre ? `${raison}. Touche « Réessayer » : ton agent repart de l'annonce d'origine. Si c'était bien la bonne offre, touche « C'est la bonne offre », dans « Autres choix ».`
         : e.action === "inscription" ? `Le site ${site} crée ton compte avec ton CV et ta lettre. Touche « ${laMain ? "Prendre la main" : "Réessayer"} » : ton agent les joint, remplit le reste, puis te montre la page. Tu appuies toi-même sur le bouton du site (ou tu te connectes si tu as déjà un compte), puis il continue.`
         : laMain && e.statut === "bloquee" && !protege && !["mail", "navigateur", "compte", "connexion"].includes(e.action) ? `Ton agent s'est arrêté : ${raison}. Touche « Prendre la main » : tu débloques l'étape et il termine, ou tu finis tout toi-même.`
         : cpCand(e) && (e.action === "compte" || e.action === "connexion") ? bloqueCp
@@ -1080,6 +1081,7 @@
         const re = retry("Réessayer ⚡").replace(" primary", ""), aLaMain = e.parToi || e.action === "main", ouvre = e.parToi ? ouvrir.replace("à finir", "de l'offre") : ouvrir;
         const q = window.jobelloBloqueQuestion && window.jobelloBloqueQuestion(e); // la réponse se donne sur la fiche (reponses.js)
         if (e.action === "claude") autres = faite + pj; // attend ton Claude : « Annuler l'envoi » reste devant
+        else if (proche) { B = retry("Envoyer celle-ci aussi").replace('class="small"', 'class="small primary"'); autres = ouvre.replace(" primary", "") + faite + pj; }
         else if (autreOffre) { B = retry("Réessayer").replace('class="small"', 'class="small primary"'); autres = `<a class="btn small" href="${esc(safeUrl(e.offreRefusee))}" target="_blank" rel="noopener">Voir la page refusée ↗</a><button type="button" class="small ghost" data-ag="bonne-offre" data-id="${cid}">C'est la bonne offre</button>` + faite + pj; }
         else if (chezEmployeur) {
           B = `<label style="display:block;width:100%;font-size:.875rem;font-weight:600">Page de l'offre chez l'employeur (facultatif)<input type="url" inputmode="url" autocapitalize="off" autocorrect="off" data-ag-adr="${cid}" value="${esc(ici[c.id] || "")}" placeholder="https://…" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;font-size:16px"></label>`
@@ -1129,10 +1131,11 @@
   async function agAction0(a, id, lance, btn, adresse, repondu) {
     const c = cand(id); if (!c) return;
     if (a === "confier") {
-      const partie = window.jobelloDejaSupprimee?.(c); // envoyée puis supprimée du carnet
-      if (!confirm(`${partie ? "Attention : tu as déjà postulé à cette offre" + (partie.le ? " le " + fmt(partie.le) : "") + ", puis supprimé la candidature. L'employeur la recevrait une 2e fois. " : ""}Confier cette candidature à ton agent Coach+ ? ${cfg.valider ? "Il attendra ton OK avant de l'envoyer" : "Il l'enverra"}${c.entreprise ? " à " + c.entreprise : ""}, avec ton CV et ta lettre.`)) return;
+      const proche = window.jobelloProche?.(c) || "", meme = window.jobelloJumelle?.(c, false, true);
+      if (meme) { toast(`Pas confiée : cette offre est déjà dans tes candidatures (« ${meme.poste || "Offre"}${meme.entreprise ? " · " + meme.entreprise : ""} »).`); return; }
+      if (!confirm(`${proche ? proche + ". Est-ce bien une autre offre ? Sinon, l'employeur recevrait deux fois ta candidature. " : ""}Confier cette candidature à ton agent Coach+ ? ${cfg.valider ? "Il attendra ton OK avant de l'envoyer" : "Il l'enverra"}${c.entreprise ? " à " + c.entreprise : ""}, avec ton CV et ta lettre.`)) return;
       if (btn) btn.disabled = true;
-      if (await window.jobelloConfierAgent(id)) { closeSheet(); render(); preparer(); }
+      if (await window.jobelloConfierAgent(id, !!proche)) { closeSheet(); render(); preparer(); }
       else { if (btn) btn.disabled = false; if (!window.jobelloAgentArrete()) toast("Pas confiée : un envoi existe déjà pour cette offre, ou elle est en pause."); }
       return;
     }
@@ -1153,6 +1156,9 @@
     const relance = a === "retry" || a === "reprendre";
     if (relance && window.jobelloConfirmee?.(c) && !confirm("On dirait que ta candidature est déjà partie (page de confirmation). Relancer quand même l'agent ? Seulement si elle n'est PAS partie.")) return;
     if (relance && c.envoi.priseLe && !repondu && !confirm("Tu avais ouvert le site pour finir toi-même. Tu ne l'as PAS envoyée ? OK : ton agent la reprend. Sinon, touche Annuler : rien ne part.")) return;
+    const proche = (relance || a === "ok") && window.jobelloProche?.(c);
+    if (proche && !confirm(proche + ". Est-ce bien une autre offre ? OK : ton agent envoie celle-ci aussi.")) return;
+    if (proche) c.envoi = { ...c.envoi, autreOffre: true };
     const propre = (u) => (u && !window.jobelloPageConfirmation?.(u) ? u : "");
     if (a === "suppr") {
       if (btn && btn.dataset.confirm !== "1") { btn.dataset.confirm = "1"; btn.textContent = "Confirmer la suppression"; return; }
@@ -1200,8 +1206,8 @@
         if (!(await enregistrer())) return remettre();
         if (change) { remettre(); toast(CHANGE); return; }
         window.jobelloRetenirConfirmee?.(c.id, "");
-        const confiee = await window.jobelloConfierAgent(c.id);
-        const double = !!window.jobelloJumelle?.(c);
+        const confiee = await window.jobelloConfierAgent(c.id, !!proche);
+        const double = !!window.jobelloJumelle?.(c, false, true);
         if (!confiee) toast(double ? "Pas confiée : un envoi existe déjà pour cette offre." : retenu() ? "Envoi repris, mais pas encore confié : quand le dossier est prêt, touche « Confier à mon agent » sur cette fiche." : "Envoi repris : ton agent l'enverra quand le dossier sera prêt.");
         else if (cfg.valider) toast("Envoi repris : il attend ton OK (bouton « Envoyer » sur la fiche)");
         closeSheet(); render(); preparer(); return;

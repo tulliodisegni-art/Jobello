@@ -170,7 +170,7 @@ async function traiterUne() {
     const chercherEmployeur = chercheurDe(owner, c);
     const dejaEnvoyee = async (url) => {
       const d = await dejaPartie(sb, owner, candId, [url], { ...c, lienPostuler: url });
-      return d === "offre" || d === "route" ? raisonDoublon(d) : d !== false;
+      return typeof d === "string" ? raisonDoublon(d) : d !== false;
     };
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
     const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, lienOrigine: c.lienOrigine || "", offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, source: c.source, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),

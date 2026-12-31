@@ -37,12 +37,14 @@ export const liensDe = (x) => [x?.url, x?.lien, x?.lienPostuler, x?.lienOrigine,
 const refsDe = (x) => liensDe(x).flatMap((l) => (l.match(/(JR|REQ|R)[-_]?\d{6,}/g) || []).map((r) => r.replace(/[-_]/g, "")));
 const cleDe = (x) => cleOffre(x?.entreprise, x?.poste || x?.titre, x?.ville);
 /** Une candidature ou une offre désigne-t-elle la même offre qu'une autre ? Même adresse, même société et référence, ou même clé. */
-export function memeOffre(a, b) {
+export function memeOffre(a, b) { return memeAnnonce(a, b) || memeCle(cleDe(a), cleDe(b)); }
+/** À coup sûr la même annonce : même adresse, ou même société et même référence. */
+export function memeAnnonce(a, b) {
   const liens = new Set(liensDe(a));
   if (liensDe(b).some((l) => liens.has(l))) return true;
   const refs = new Set(refsDe(a));
   if (refsDe(b).some((r) => refs.has(r)) && memeSociete(a?.entreprise, b?.entreprise)) return true;
-  return memeCle(cleDe(a), cleDe(b));
+  return false;
 }
 
 const DEJA = ["envoyee", "relancee", "entretien", "offre", "refus"];
@@ -54,7 +56,7 @@ const recente = (c, maintenant) => {
 };
 /**
  * Une AUTRE candidature du compte, déjà partie (quel que soit son statut depuis : refus, entretien…), vise-t-elle cette offre ?
- * true = à la même adresse ; "offre" = même société et même intitulé ou référence, depuis moins de 6 mois ; false ;
+ * true = à la même adresse ; "offre" = même société et même référence, "proche" = même société et même intitulé, depuis moins de 6 mois ; false ;
  * "route" = une autre fiche de la même offre est en cours d'envoi, ou « pas sûr » ; null = la base ne répond pas.
  */
 export async function dejaPartie(sb, owner, candId, liens, fiche = null, maintenant = Date.now()) {
@@ -62,9 +64,11 @@ export async function dejaPartie(sb, owner, candId, liens, fiche = null, mainten
   if (!vises.size && !cleDe(fiche)) return false;
   const { data, error } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures");
   if (error) return null;
+  const meme = fiche?.envoi?.autreOffre ? memeAnnonce : memeOffre; // la personne a dit que c'est une autre offre
   const parties = (data || []).filter((d) => d.path !== "candidatures/" + candId && d.data && (DEJA.includes(d.data.statut) || d.data.dateEnvoi)).map((d) => d.data);
   if (parties.some((c) => liensDe(c).some((l) => vises.has(l)))) return true;
-  if (fiche && parties.some((c) => recente(c, maintenant) && memeOffre(c, fiche))) return "offre";
+  const memes = fiche ? parties.filter((c) => recente(c, maintenant) && meme(c, fiche)) : [];
+  if (memes.length) return memes.some((c) => memeAnnonce(c, fiche)) ? "offre" : "proche";
   /* 30/12/2026 (tour 2) : deux fiches de la même offre (alerte et partage) confiées ensemble partaient toutes les deux. Celle qui
      travaille déjà passe, l'autre s'arrête ; et une jumelle « peut-être déjà partie » bloque jusqu'à la réponse de la personne. */
   const moi = (data || []).find((d) => d.path === "candidatures/" + candId), rang = (d) => (d?.data?.envoi?.debut || "") + "|" + (d?.path || "");
@@ -72,13 +76,15 @@ export async function dejaPartie(sb, owner, candId, liens, fiche = null, mainten
     const c = d.data, e = c?.envoi; if (!e || d === moi || d.path === "candidatures/" + candId || ["refus", "abandon"].includes(c.statut)) continue;
     const agit = !!candId && e.statut === "en_cours" && (!moi || moi.data?.envoi?.statut !== "en_cours" || rang(d) < rang(moi));
     const doute = e.etat === "pas_sur" && e.statut !== "envoyee" && recente(c, maintenant);
-    if ((agit || doute) && (liensDe(c).some((l) => vises.has(l)) || (fiche && memeOffre(c, fiche)))) return "route";
+    if ((agit || doute) && (liensDe(c).some((l) => vises.has(l)) || (fiche && meme(c, fiche)))) return "route";
   }
   return false;
 }
 /** Envoyée puis supprimée du carnet (demandes/envois.parties, écrit par l'appli) : jamais une 2e fois sans que la personne le demande. */
 export const dejaSupprimee = (parties, fiche, maintenant = Date.now()) => (parties || []).some((x) => recente({ dateEnvoi: x.le }, maintenant) && memeOffre(x, fiche));
 export const RAISON_ROUTE = "À vérifier par toi : une autre de tes fiches vise la même offre, et elle est en cours d'envoi ou peut-être déjà partie. Rien n'est parti d'ici.";
-export const raisonDoublon = (d) => (d === "offre" ? RAISON_DEJA : d === "route" ? RAISON_ROUTE : RAISON_DOUBLON);
+/** Même poste, même entreprise, autre lien : peut-être une autre offre. La personne tranche (« Envoyer celle-ci aussi » : envoi.autreOffre). */
+export const RAISON_PROCHE = "Tu as déjà une candidature pour le même poste chez cette entreprise : rien n'est parti.";
+export const raisonDoublon = (d) => (d === "offre" ? RAISON_DEJA : d === "proche" ? RAISON_PROCHE : d === "route" ? RAISON_ROUTE : RAISON_DOUBLON);
 export const RAISON_DOUBLON = "À vérifier par toi : tu as déjà une candidature envoyée à cette même adresse, je ne l'envoie pas une 2e fois.";
 export const RAISON_DEJA = "Tu avais déjà postulé à cette offre : rien de nouveau n'est parti.";

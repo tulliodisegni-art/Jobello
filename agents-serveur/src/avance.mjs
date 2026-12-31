@@ -88,7 +88,7 @@ export function creerAvances({ sb, cp, places, lienDe, chercheurDe, actif = () =
       };
       a.tache = { avance: a, consigne: consigne + NOTE_AVANCE, lien: vu, offre: offreDe(c, vu, c.profil), entreprise: c.entreprise, poste: c.poste, source: c.source, lienOrigine: c.lienOrigine, fichiers: {}, suivi: a.suivi, annule,
         chercherEmployeur: chercheurDe(owner, c), exclue: (societe) => societeExclue(c.profil, { entreprise: societe }),
-        dejaEnvoyee: async (u) => { const d = await dejaPartie(sb, owner, "", [u], { ...c, lienPostuler: u }); return d === "offre" || d === "route" ? raisonDoublon(d) : d !== false; },
+        dejaEnvoyee: async (u) => { const d = await dejaPartie(sb, owner, "", [u], { ...c, lienPostuler: u }); return typeof d === "string" ? raisonDoublon(d) : d !== false; },
         adresse: (u) => { a.adresseVue = u; return a.dir?.adresse(u); }, main: async () => ({ ok: false }) };
       const ligne = async (t, n) => { if (a.dir) return a.dir.ligne(t, n); a.journal.push({ le: new Date().toISOString(), qui: "postuleur", n: Number.isInteger(n) ? n : a.journal.at(-1)?.n || 0, t: texte(t, 120) }); };
       A.set(k, a); actif();

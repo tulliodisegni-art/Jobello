@@ -3533,9 +3533,18 @@ const memeOffreDe = (x, c) => memeLien(x.lien, c.lien) || (() => {
   const a = norm(x.entreprise || ""), b = norm(c.entreprise || "");
   return !!a && !!b && !!(x.poste || x.titre) && (a === b || a.startsWith(b + " ") || b.startsWith(a + " ")) && offerKey(x) === offerKey(c) && memeVille(x.ville, c.ville) && !(Date.now() - Date.parse(x.dateEnvoi || x.createdAt || x.le || 0) > 183 * 864e5 && (x.dateEnvoi || x.createdAt || x.le));
 })();
-window.jobelloJumelle = (c, rang) => state.cands.find((x) => x.id !== c.id && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || (rang && String(x.id) < String(c.id) && !x.sansEnvoi && x.decision !== "pause" && x.decision !== "stop")) && memeOffreDe(x, c));
+window.jobelloJumelle = (c, rang, autreLien) => state.cands.find((x) => x.id !== c.id && !(autreLien && !memeLien(x.lien, c.lien)) && ((x.envoi && x.envoi.statut) || x.statut !== "a_envoyer" || (rang && String(x.id) < String(c.id) && !x.sansEnvoi && x.decision !== "pause" && x.decision !== "stop")) && memeOffreDe(x, c));
 /* Candidature partie (ou peut-être) puis supprimée du carnet : l'offre est retenue, l'agent n'y repostule jamais tout seul */
 window.jobelloDejaSupprimee = (c) => (state.envoisDoc?.parties || []).find((x) => memeOffreDe(x, c));
+/* Même poste chez la même entreprise, mais un autre lien : c'est peut-être une autre offre. L'agent ne l'envoie pas tout seul ; la
+   personne tranche. Rend la phrase à montrer, ou "" si rien ne gêne. */
+window.jobelloProche = (c) => {
+  if (c.envoi?.autreOffre || window.jobelloJumelle(c, false, true)) return "";
+  const j = window.jobelloJumelle(c), p = !j && window.jobelloDejaSupprimee(c); if (!j && !p) return "";
+  const nom = [(j || p).poste || c.poste, (j || p).entreprise || c.entreprise].filter(Boolean).join(" · "), le = j ? j.dateEnvoi : p.le;
+  return j ? `Tu as déjà une candidature pour le même poste chez cette entreprise : « ${nom} »${le ? ", envoyée le " + fmt(le) : ""}` : `Tu as déjà envoyé une candidature à cette offre${le ? " le " + fmt(le) : ""}, puis tu l'as supprimée de ton carnet`;
+};
+window.jobelloEstProche = (e) => !!e && e.statut === "bloquee" && /même poste chez cette entreprise|supprimée de ton carnet/.test(e.raison || "");
 const estPartie = (d) => !!d && ((d.statut && !["a_envoyer", "abandon"].includes(d.statut)) || !!d.dateEnvoi || !!window.jobelloPasSur?.(d.envoi));
 const noterPartie = (d, retirer) => enFile("parties", async () => {
   const L = ((await relireListe("demandes/envois"))?.parties || []).filter((x) => !(x.lien === (d.lien || "") && x.poste === (d.poste || "") && x.entreprise === (d.entreprise || "")));
@@ -3582,7 +3591,7 @@ async function ecrireCand(c, o) {
 /* 25/12/2026 (audit externe) : un mail déjà parti, ou en train de partir, ne se revalide pas depuis une fiche restée ouverte
    (l'autre appareil ou le serveur l'a envoyé entre-temps) : sinon il repartait une 2e fois. */
 // remerciement et candidature par mail : leur statut le dit ; réponse au recruteur : envoye / enCours
-const dejaParti = (m) => !!m && ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours));
+const dejaParti = (m) => !!m && (!!m.reponseEnvoyeeLe || ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours)));
 // enregistrement refusé (coupure) : la fiche ouverte reprend le champ et l'historique d'avant, sinon un autre bouton l'enregistrerait plus tard
 const garderAvant = (c, champ) => { const v = structuredClone(c[champ]), n = (c.historique || []).length; return () => { if (dejaParti(c[champ]) && !dejaParti(v)) return; /* relue : déjà partie */ if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
 const douteMail = (m) => !!m && (/^À vérifier/.test(m.raison || "") || /^À vérifier/.test(m.erreur || "")) && !dejaParti(m);
@@ -6385,7 +6394,10 @@ function suivreFiche() {
   if (String(lue.updatedAt || "") < String(base.updatedAt || "")) return; // version d'avant notre dernier enregistrement
   const cur = structuredClone(lue);
   if (!memeJ({ ...cur, updatedAt: 0 }, { ...base, updatedAt: 0 })) { fusionner(editing, base, cur); ficheEnRetard = true; }
-  if (!ficheEnRetard || enFrappe()) return;
+  // formulaire commencé (« J'ai eu un contact », case ou liste changée) : le nouveau dessin attend, sinon il l'effacerait
+  const entame = [...document.querySelectorAll("#overlay input, #overlay textarea, #overlay select")].some((x) => x.type === "file" ? x.files.length : /^(checkbox|radio)$/.test(x.type) ? x.checked !== x.defaultChecked
+    : x.tagName === "SELECT" ? [...x.options].some((o) => o.defaultSelected) && !x.selectedOptions[0]?.defaultSelected : !x.id && x.value !== x.defaultValue);
+  if (!ficheEnRetard || enFrappe() || entame || saisieAppel()) return;
   ficheEnRetard = false;
   const saisi = [...document.querySelectorAll("#overlay input[id], #overlay textarea[id]")].filter((x) => !/^(checkbox|radio|file)$/.test(x.type) && x.value !== x.defaultValue).map((x) => [x.id, x.value]);
   redessinerFiche();
@@ -8585,7 +8597,7 @@ $("#overlay").addEventListener("change", (e) => {
    et Échap y touche « Plus tard » ou « Fermer ». */
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Tab" && e.key !== "Escape") return;
-  const la = [...document.querySelectorAll(".fi-ov, #dv-ov, #ts-fond, #overlay, .cp-ov, dialog[open]")].filter((x) => !x.hidden && x.getClientRects().length); if (!la.length) return;
+  const la = [...document.querySelectorAll(".overlay, .jb-ov, .gt-ov, .nt-ov, .cp-ov, .sw-ov, .pj-ov, .en-ov, .co-ov, .dv-ov, .rp-ov, .ev-ov, .cpt-ov, .ts-fond, #jb-ia, #jr, #jb-win, dialog[open]")].filter((x) => !x.hidden && x.getClientRects().length); if (!la.length) return;
   const z = (x) => +getComputedStyle(x).zIndex || 0, ov = la.reduce((a, b) => (b.matches("dialog") || z(b) >= z(a) ? b : a));
   if (e.key === "Escape") { if (ov.matches(".fi-ov")) { const b = ov.querySelector(".sheet-head button.ghost, [data-g=tard]"); if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); } } return; }
   if (ov.matches("dialog, .lm-ov")) return;
