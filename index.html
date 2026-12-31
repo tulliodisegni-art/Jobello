@@ -3577,6 +3577,10 @@ const TEXTES_MAIL = ["a", "objet", "texte", "texteVoulu", "draft", "reponse", "m
 function defaireGeste(c) {
   if (!((c === editing && sheetKind === "candsum") || state.cands.includes(c))) return;
   const b = baseDe("candidatures", c); if (!b) return;
+  // un entretien rangé ou un nouveau rendez-vous pas enregistré : ses notes tapées reviennent, le lien et l'interlocuteur du nouveau partent
+  const range = (c.entretiens || []).length > (b.entretiens || []).length ? c.entretiens.at(-1) : null, rdv = !!range || (c.dateEntretien || "") !== (b.dateEntretien || "");
+  if (range) c.notesEntretien = range.notes;
+  if (rdv) for (const k of ["lienVisio", "lieuEntretien", "avecQui"]) { if (b[k] === undefined) delete c[k]; else c[k] = b[k]; }
   for (const k of CHAMPS_GESTE) if (!memeJ(c[k], b[k])) { if (b[k] === undefined) delete c[k]; else c[k] = structuredClone(b[k]); }
   for (const k of ["mailCandidature", "mailAuto", "reponseMail", "dossierCompetences", "relanceMail"]) {
     if (memeJ(c[k], b[k])) continue;
@@ -6109,7 +6113,7 @@ function drawCandSum() {
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
   else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + hFr(c.heureEntretien) : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
     : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
-  else if (c.statut === "offre") ouTitre = "Offre reçue : à toi de répondre";
+  else if (c.statut === "offre") ouTitre = c.issue === "acceptee" ? "Offre acceptée" : "Offre reçue : à toi de répondre";
   else if (c.statut === "refus") ouTitre = c.refusAuto ? "Sans réponse" : `Refus reçu${c.dateReponse ? " le " + fmt(c.dateReponse) : ""}`;
   else if (c.statut === "abandon") ouTitre = "Candidature abandonnée";
   if (c.decision === "pause" && !arch) ouTitre = "En pause · " + ouTitre;

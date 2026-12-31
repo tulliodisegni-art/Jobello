@@ -315,7 +315,8 @@ async function acces(cp, g) {
 }
 
 async function lireCands(sb, owner) {
-  const { data } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures");
+  const { data, error } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures");
+  if (error) throw new Error("candidatures illisibles : " + error.message);   // sinon le mail créait une 2e fiche de la même société
   return (data || []).map((d) => ({ ...d.data, id: d.path.split("/")[1] }));
 }
 async function ecrireCand(sb, owner, c) {
@@ -371,6 +372,7 @@ export async function lireBoite(sb, cp, g, client, gm, opts) {
   const r = await traiterMails(sb, cp, g, client, mails, opts);
   // pas encore lu (panne) : relu au prochain passage, 4 fois au plus, et la date de lecture n'avance pas
   const encore = new Set([...ratés, ...(r.aReprendre || [])].filter((id) => { const n = (ESSAIS.get(id) || 0) + 1; ESSAIS.set(id, n); return n < 4; }));
+  for (const id of ESSAIS.keys()) if (ids.includes(id) && !encore.has(id)) ESSAIS.delete(id);
   const traites = [...ids.filter((id) => !encore.has(id)), ...(g.traites || [])].slice(0, 400);
   await cp.from("gmail").update({ lu_jusqua: encore.size ? g.lu_jusqua : debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
   return r;
@@ -386,13 +388,17 @@ async function coutMailsMois(cp, owner) {
 }
 const RECRUTEMENT = /candidature|recrutement|entretien|poste|application|interview|position|recruit/i;
 // Au-delà du plafond : tri sans IA. Le mail est rangé sur LA candidature qu'il concerne, sans statut changé ni réponse.
-async function rangerSansIA(sb, g, cands, mail, pourquoi = "limite du mois atteinte") {
+function candsDuMail(cands, mail) {
   const ouvertes = cands.filter((c) => !candidatureFermee(c));
   let L = ouvertes.filter((c) => expediteurConnu(mail.adresse, c));
   if (!L.length && RECRUTEMENT.test(mail.objet + " " + mail.texte.slice(0, 2000))) {
     const t = " " + normTxt(mail.objet + " " + mail.texte.slice(0, 2000)) + " ";
     L = ouvertes.filter((c) => { const e = normTxt(c.entreprise); return e.length > 2 && t.includes(" " + e + " "); });
   }
+  return L;
+}
+async function rangerSansIA(sb, g, cands, mail, pourquoi = "limite du mois atteinte") {
+  const L = candsDuMail(cands, mail);
   if (L.length !== 1) return false;
   const c = structuredClone(L[0]);
   if ((c.mails || []).some((x) => x.mailId === mail.id || (mail.messageId && x.messageId === mail.messageId))) return false;
@@ -402,6 +408,15 @@ async function rangerSansIA(sb, g, cands, mail, pourquoi = "limite du mois attei
   await ecrireCand(sb, g.owner, c);
   await pousser(sb, g.owner, "gmail:" + mail.id, `Un mail de ${c.entreprise || "un recruteur"} à lire`, mail.objet, "./?ouvrir=" + c.id);
   return true;
+}
+/* Mail pas encore lu et plusieurs candidatures possibles : aucune n'est relancée en attendant (un de ces recruteurs vient d'écrire) */
+async function repousserRelances(sb, g, cands, mail) {
+  const dans = plusJours(today(), 7);
+  for (const c of candsDuMail(cands, mail)) if (c.prochaineRelance && c.prochaineRelance < dans) await ecrireCand(sb, g.owner, { ...structuredClone(c), prochaineRelance: dans });
+}
+/** Mail abandonné après toutes les reprises : la personne est prévenue, si c'est bien un mail de recrutement. */
+export async function prevenirPasLu(sb, owner, mail) {
+  if (RECRUTEMENT.test(mail.objet + " " + mail.texte.slice(0, 2000))) await pousser(sb, owner, "gmail:" + mail.id, `Un mail de ${mail.nom || mail.adresse} à lire`, "Je n'ai pas réussi à le lire : " + mail.objet, "./");
 }
 // l'appli le dit à la personne (transfert.plafond = le mois où la limite a été atteinte)
 async function noterPlafond(cp, owner) {
@@ -424,7 +439,11 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
      si on ne sait pas laquelle, il est rendu dans aReprendre et sera relu. */
   const aReprendre = [];
   const secours = async (mail) => {
-    try { if (await rangerSansIA(sb, g, await lireCands(sb, g.owner), mail, "je n'ai pas réussi à le lire")) { rangés++; return; } } catch (e) { console.error("gmail secours :", e.message); }
+    try {
+      const cands = await lireCands(sb, g.owner);
+      if (await rangerSansIA(sb, g, cands, mail, "je n'ai pas réussi à le lire")) { rangés++; mail.fait = true; return; }
+      await repousserRelances(sb, g, cands, mail);
+    } catch (e) { console.error("gmail secours :", e.message); }
     aReprendre.push(mail.id);
   };
   if (mails.length) {
@@ -466,6 +485,7 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
         // lecture générique sans aucune offre lue : le mail repart avec ceux des recruteurs, rien n'est perdu
         if (!L.length && al.site.generique) { recruteurs.push(mail); continue; }
         offres += await ranger(sb, g.owner, profil, await lireCands(sb, g.owner), al.site.nom, L, today(), noterAlerte, !!al.site.inconnu);
+        mail.fait = true;
       } catch (e) { console.error("alerte :", e.message); aReprendre.push(mail.id); }
     }
 
@@ -489,6 +509,7 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
     compter(TRIEUR, r1.usage);
     garder = new Set((r1.content.find((b) => b.type === "tool_use")?.input?.recrutement) || []);
     } catch (e) { console.error("gmail tri :", e.message); garder = new Set(); for (const mail of aLire) await secours(mail); }
+    for (const mail of aLire) if (!garder.has(mail.id) && !aReprendre.includes(mail.id)) mail.fait = true;   // pas un mail de recruteur
     for (const mail of aLire.filter((m) => garder.has(m.id))) {
       try {
         if (!sousPlafond()) { if (await rangerSansIA(sb, g, await lireCands(sb, g.owner), mail)) rangés++; continue; }
@@ -512,7 +533,7 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
         const seul = !!g.jeton && c.reponseMail && c.reponseMail.gmailId === mail.id && validerSeul(c, profil, toutes, avant);   // sans Gmail branché, rien ne peut partir seul
         if (seul) auto++;
         await ecrireCand(sb, g.owner, c);
-        rangés++;
+        rangés++; mail.fait = true;
         const tit = { entretien: `Entretien avec ${r.entreprise || "une entreprise"}`, refus: `Réponse de ${r.entreprise || "une entreprise"}`, offre: `Proposition d'embauche de ${r.entreprise || "une entreprise"} 🎉`, demande: `${r.entreprise || "Un recruteur"} te demande quelque chose` }[r.type];
         if (tit) await pousser(sb, g.owner, "gmail:" + mail.id, tit, (r.resume || "") + (seul ? " Je réponds pour toi (réponse automatique activée)." : c.reponseMail && c.reponseMail.gmailId === mail.id ? " Ta réponse est prête : relis-la et valide-la." : ""), "./?ouvrir=" + c.id);
       } catch (e) { console.error("gmail mail :", e.message); await secours(mail); }

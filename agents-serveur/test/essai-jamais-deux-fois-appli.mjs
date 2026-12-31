@@ -433,6 +433,26 @@ essai("Tri : « oui » puis « ↶ » hors ligne : aucun dossier créé au retou
   assert.deepEqual((DB.get("demandes/gardees")?.liste || []).map((x) => x.url), []); assert.equal(fiches().length, 0);
 });
 
+/* ---------- Tour 10 (31/12/2026) ---------- */
+essai("Tri : « oui » en ligne puis coupure : l'écran dit que cette offre partira, et « Ne rien envoyer » l'arrête", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/t/" + i, titre: "Vendeuse " + i, entreprise: "Celio" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await sw("yes"); const url = DB.get("demandes/gardees").liste[0].url; await A.evaluate(() => { window.__off = true; }); await sw("yes"); await sw("no"); await dors(600);
+  const t = await A.evaluate(() => document.querySelector("#sw-ov .sw-end").innerText); assert.match(t, /1 offre est déjà gardée : elle partira quand le réseau revient. L'autre reviendra/); assert.doesNotMatch(t, /rien ne part/);
+  await sw("rien"); await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(1500);
+  const g = (DB.get("demandes/gardees").liste || []).find((x) => x.url === url); assert.ok(!g || g.sansEnvoi || g.abandon, "elle part quand même"); assert.ok(!fiches().some((c) => enMarche(c.envoi)));
+});
+essai("Offre acceptée : la fiche ne dit plus « à toi de répondre »", async () => {
+  await scene({ c1: fiche({ statut: "offre", dateEnvoi: jour(-20), offre: { date: jour(-1) }, issue: "acceptee" }) }); await ouvrir("c1");
+  const t = await A.evaluate(() => document.querySelector("#overlay").innerText); assert.match(t, /Offre acceptée/); assert.doesNotMatch(t, /à toi de répondre/);
+});
+essai("« Un autre entretien » pas enregistré : le lien et le nom du nouveau ne restent pas, les notes tapées oui", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1");
+  await A.evaluate(async () => { window.__off = true; const c = editing; c.notesEntretien = "TAPÉ"; archiveRound(c); Object.assign(c, { dateEntretien: "2027-02-01", lienVisio: "https://meet.google.com/abc", avecQui: "M. Bernard", lieuEntretien: "" }); await saveCand(c); window.__off = false; c.notes = "autre geste"; await saveCand(c); });
+  const c = lire("c1"); assert.deepEqual([c.dateEntretien, c.lienVisio || "", c.avecQui || "", c.lieuEntretien, c.notesEntretien, (c.entretiens || []).length, c.notes], [ENTRETIEN.dateEntretien, "", "", "3 rue des Lilas", "TAPÉ", 0, "autre geste"]);
+});
+
 /* ---------- Déroulement ---------- */
 let trous = 0;
 try {

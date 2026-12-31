@@ -298,7 +298,7 @@
   window.jobelloTriGardees = (liste) => { const L = fraiches(liste), urls = (f) => L.filter(f).map((g) => g.url); return { oui: urls((g) => !g.abandon && !g.sansEnvoi), non: urls((g) => g.abandon || g.sansEnvoi), sansEnvoi: urls((g) => g.sansEnvoi) }; };
   const ecrireGardees = (f) => queue(async () => {
     const cur = (await relireListe(GK)) || {}, L = fraiches(cur.liste); f(L);
-    gardDoc = { ...cur, liste: L }; await state.db.doc(GK).set(gardDoc);
+    const avant = gardDoc; gardDoc = { ...cur, liste: L }; try { await state.db.doc(GK).set(gardDoc); } catch (e) { gardDoc = avant; throw e; } // pas écrit = pas gardé
     setTimeout(majAttente, 0);
     if (window.jobelloCoachPlusOublie) window.jobelloCoachPlusOublie(window.jobelloTriGardees(L).non);
     L.forEach((g) => { if (aFaire(g)) enPrep.add(g.url); });
@@ -638,7 +638,10 @@
     const head = `<div class="sw-top"><div><h2>${sansAgents() ? "Fais glisser tes offres" : retenu() ? "Fais glisser" : "Fais glisser, ça part"}</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} gardée${deck.oui > 1 ? "s" : ""}` : ""}</span></div><button type="button" class="ghost" data-sw="close">${deck.list[deck.i] === undefined && deck.garde && deck.garde.length && parRelais() && !deck.rate ? "Plus tard (ils seront prêts)" : "Fermer"}</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
     if (!o && deck.rate) { // 31/12/2026 (tour 6) : hors ligne, rien n'est gardé : l'écran ne dit pas « la préparation est lancée »
-      ov.innerHTML = head + `<div class="sw-end" role="alert"><b>Pas de connexion</b><span class="muted">Rien n'est préparé et rien ne part pour l'instant. Réessaie quand le réseau revient, sinon ces offres reviendront dans ton tri.</span><button type="button" class="primary" data-sw="rejouer">Réessayer</button><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+      // tour 10 : un « oui » donné avant la coupure est déjà gardé : il partira tout seul, l'écran le dit et permet de l'arrêter
+      const L = fraiches(gardDoc && gardDoc.liste), n = deck.garde.filter((o) => !window.jobelloRefusee(o.url) && L.some((g) => g.url === o.url && !g.sansEnvoi && !g.abandon)).length, autres = deck.garde.length - n, s = n > 1;
+      const part = !sansAgents() && !retenu();
+      ov.innerHTML = head + `<div class="sw-end" role="alert"><b>Pas de connexion</b><span class="muted">${n ? `${n} offre${s ? "s sont déjà gardées" : " est déjà gardée"} : ${part ? (s ? "elles partiront" : "elle partira") : s ? "leurs dossiers seront préparés" : "son dossier sera préparé"} quand le réseau revient.${autres ? ` ${autres > 1 ? "Les autres reviendront" : "L'autre reviendra"} dans ton tri si tu ne réessaies pas.` : ""}` : "Rien n'est préparé et rien ne part pour l'instant. Réessaie quand le réseau revient, sinon ces offres reviendront dans ton tri."}</span><button type="button" class="primary" data-sw="rejouer">Réessayer</button>${n && part ? `<button type="button" class="ghost" data-sw="rien">Ne rien envoyer</button>` : ""}<button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
       return;
     }
     if (!o && parRelais()) {

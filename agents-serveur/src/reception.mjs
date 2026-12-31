@@ -11,11 +11,11 @@ import { simpleParser } from "mailparser";
 import Anthropic from "@anthropic-ai/sdk";
 import { accesMails } from "./proprio.mjs";
 import { estDemo } from "./demo.mjs";
-import { DOMAINE_RECEPTION, traiterMails, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
+import { DOMAINE_RECEPTION, traiterMails, prevenirPasLu, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
 
 const { sansHtml } = _pourEssais;
 const TAILLE_MAX = 15e6;
-const REPRISES = [2, 10, 30].map((m) => m * 60e3);   // mail pas lu (Claude ou base en panne) : relu un peu plus tard
+const REPRISES = [2, 10, 30, 60, 120, 240].map((m) => m * 60e3);   // mail pas lu (Claude ou base en panne) : relu un peu plus tard
 const ATTENTE_MS = +(process.env.RECEPTION_ATTENTE_MS || 15000);   // on regroupe les mails qui arrivent ensemble
 
 /** Le mail de confirmation de Gmail : code et lien. */
@@ -66,12 +66,19 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
     const { data } = await cp.from("gmail").select("*").eq("adresse", a).maybeSingle();
     return data || null;
   };
-  const remettre = (owner, mails) => {
-    const L = mails.filter((m) => (m.essais = (m.essais || 0) + 1) <= REPRISES.length); if (!L.length) return;
-    const lot = enAttente.get(owner) || { mails: [] }, dans = REPRISES[Math.max(...L.map((m) => m.essais)) - 1];
-    lot.mails.push(...L);
-    if (!lot.minuterie) { lot.minuterie = setTimeout(() => vider(owner), dans); occupe(true); setTimeout(() => occupe(false), dans + 1000); }
-    enAttente.set(owner, lot);
+  /* Chaque mail pas lu a SA propre échéance : les autres mails qui arrivent entre-temps ne consomment pas ses reprises. */
+  const aRevoir = new Map();   // mail → { owner, minuterie }
+  const reprendre = (mail) => {
+    const x = aRevoir.get(mail); if (!x) return; aRevoir.delete(mail); clearTimeout(x.minuterie); occupe(false);
+    const lot = enAttente.get(x.owner) || { mails: [] }; lot.mails.push(mail); enAttente.set(x.owner, lot);
+    return vider(x.owner);
+  };
+  const remettre = async (owner, mails) => {
+    for (const m of mails) {
+      m.essais = (m.essais || 0) + 1;
+      if (m.essais > REPRISES.length) { await prevenirPasLu(sb, owner, m).catch((e) => console.error("transfert, mail pas lu :", e.message)); continue; }
+      occupe(true); aRevoir.set(m, { owner, minuterie: setTimeout(() => reprendre(m), REPRISES[m.essais - 1]) });
+    }
   };
   const vider = async (owner) => {
     const lot = enAttente.get(owner); enAttente.delete(owner);
@@ -80,7 +87,8 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
     let aRelire = lot.mails;   // tant que rien n'est lu, une erreur les remet tous en attente
     occupe(true);
     try {
-      const { data: g } = await cp.from("gmail").select("*").eq("owner", owner).maybeSingle();
+      const { data: g, error } = await cp.from("gmail").select("*").eq("owner", owner).maybeSingle();
+      if (error) throw error;   // base muette : les mails sont gardés
       if (!g) { aRelire = []; return; }
       const deja = new Set(g.traites || []);
       const mails = lot.mails.filter((m) => !deja.has(m.id));
@@ -100,8 +108,8 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
       }
       if (r.auto && g.jeton && !g.erreur && (await estDemo(sb, owner)) === false) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm, qui); }
       console.log("transfert", owner.slice(0, 8), ":", JSON.stringify(r));
-    } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); }
-    finally { remettre(owner, aRelire); occupe(false); }
+    } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); aRelire = aRelire.filter((m) => !m.fait); }
+    finally { await remettre(owner, aRelire); occupe(false); }
   };
 
   const serveur = new SMTPServer({
@@ -145,5 +153,5 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
   });
   serveur.on("error", (e) => console.error("smtp :", e.message));
   serveur.listen(port, () => console.log("Réception des mails transférés sur le port", port));
-  return { serveur, enAttente, vider };
+  return { serveur, enAttente, vider, aRevoir, reprendre };
 }

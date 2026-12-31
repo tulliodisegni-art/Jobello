@@ -323,7 +323,8 @@ async function mener(t, nav, direct, client, suivi) {
     const doute = suivi.clicEnvoi ? null : (suivi.postule = { ...await avantPostuler(page), main: true, compte: !rempli && (["compte", "valider", "connexion", "inscription"].includes(action) || (action === "demande" && !!t.compteAttendu)) });
     const r = await t.main({ action, raison, page });
     debutTravail += Date.now() - pause; // le temps passé par la personne ne compte pas dans la limite de l'agent
-    if (!r || !r.ok) return false;
+    if (r?.page && !r.page.isClosed()) suivi.onglet = r.page; // le site a pu ouvrir un autre onglet : c'est lui qui est relu
+    if (!r || !r.ok) { if (r?.page && !r.page.isClosed()) page = r.page; return false; }
     if (suivi.postule === doute) suivi.postule = null;
     if (r.page) page = r.page;
     if (r.envoyee) { await direct("Candidature envoyée par toi ✓"); parPersonne = { ...fin("envoyee", "aucune", "Envoyée par toi."), parPersonne: true }; return true; }

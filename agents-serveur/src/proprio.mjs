@@ -33,7 +33,9 @@ export async function accesMails(cp, owner, { recu = false } = {}) {
   // base muette : un passage régulier réessaiera ; un mail reçu (recu) ne reviendra pas, on le range (comme avant)
   if (g === true || (g === null && !recu)) return null;
   const { data: actif, error } = await cp.rpc("abonne_actif", { p_owner: owner });
-  if (error) return null;
+  if (error) { if (recu) throw new Error("abonnement illisible"); return null; }   // on ne sait pas : le mail reçu est gardé et relu
   if (actif) return { abonne: true };
-  return (await reglagesMails(cp))?.pourTous ? { abonne: false } : null;
+  const r = await reglagesMails(cp);
+  if (!r && recu) throw new Error("réglages illisibles");
+  return r?.pourTous ? { abonne: false } : null;
 }

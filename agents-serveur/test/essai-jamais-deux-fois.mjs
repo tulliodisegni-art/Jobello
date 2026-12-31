@@ -355,11 +355,11 @@ for (const panne of ["tri", "lecture", "base"]) await essai("36. Réponse d'un r
   await B.cp.from("gmail").insert({ owner: O, email: "marie@ex.fr", traites: [], transfert: {} });
   let n = 0; const client = { messages: { create: async () => { if (panne === "tri" || n++) throw new Error("529"); return { content: [{ type: "tool_use", input: { recrutement: ["m1"] } }], usage: {} }; } } };
   let muette = panne === "base"; const sb = { ...B.sb, from: (t) => { if (muette) throw new Error("base muette"); return B.sb.from(t); } };
-  const { serveur, enAttente, vider } = demarrerReception({ sb, cp: B.cp, port: 0, client });
+  const { serveur, enAttente, vider, aRevoir, reprendre } = demarrerReception({ sb, cp: B.cp, port: 0, client });
   const lot = { mails: [{ id: "m1", thread: "", boite: "marie@ex.fr", de: "RH <rh@acme.fr>", adresse: "rh@acme.fr", nom: "RH", objet: "Votre candidature : entretien", date: new Date().toUTCString(), messageId: "<1@acme>", texte: "Nous souhaitons vous rencontrer mardi.", html: "" }] };
   enAttente.set(O, lot); await vider(O);
   const traites = async () => (await B.cp.from("gmail").select("*").eq("owner", O).maybeSingle()).data.traites;
-  if (panne === "base") { assert.deepEqual(await traites(), []); assert.equal(enAttente.get(O)?.mails.length, 1, "remis en attente"); muette = false; await vider(O); }
+  if (panne === "base") { assert.deepEqual(await traites(), []); assert.equal(aRevoir.size, 1, "remis en attente"); muette = false; await reprendre([...aRevoir.keys()][0]); }
   serveur.close(); assert.equal(B.fiche("c1").mails?.length, 1, "le mail n'est pas sur la fiche"); assert.deepEqual(await traites(), ["m1"]); assert.ok(!enAttente.get(O));
   const g = gmail(), lire = async () => [{ ...structuredClone(B.fiche("c1")), id: "c1" }];
   await R.relancer({ sb: B.sb, owner: O, mime: G._pourEssais.mime, profil: { nom: "Marie" }, lireCands: lire, relire: async () => (await lire())[0], ecrire: async () => {}, pousser: async () => {}, gm: { ...g.gm, chercher: async () => ({ messages: [] }) } });
@@ -392,6 +392,43 @@ await essai("37. Vieil onglet Chrome fermé après que le téléphone a repris e
     await appel("pas", { envoiId: a.envoiId, abandon: true, resultats: [] });
     assert.deepEqual(f().envoi, fini); assert.ok(!(await appel("prendre")).envoiId, "reprise : 2e envoi"); s.close(); s.closeAllConnections();
   } finally { Date.now = vrai; }
+});
+
+/* ---------- Tour 10 (31/12/2026) ---------- */
+const mailDe = (id, adresse, objet, texte) => ({ id, thread: "", boite: "marie@ex.fr", de: adresse, adresse, nom: "", objet, date: new Date().toUTCString(), messageId: "<" + id + "@x>", texte, html: "" });
+await essai("38. Panne, deux candidatures chez Acme et des pubs qui arrivent : le mail du recruteur attend sa reprise, personne n'est relancé", async () => {
+  const { demarrerReception } = await import("../src/reception.mjs");
+  const c = (poste) => ({ statut: "envoyee", entreprise: "Acme", poste, dateEnvoi: "2026-01-02", prochaineRelance: "2026-01-09", contact: "rh@acme.fr", historique: [], envoi: {} });
+  const B = base([profil(), doc("c1", c("Chef de projet")), doc("c2", c("Ingénieur"))]);
+  await B.cp.from("gmail").insert({ owner: O, email: "marie@ex.fr", traites: [], transfert: {} });
+  let panne = true; const client = { messages: { create: async () => { if (panne) throw new Error("529"); return { content: [{ type: "tool_use", input: { recrutement: ["m1"], type: "entretien", match: "c2", entreprise: "Acme", resume: "Entretien mardi" } }], usage: {} }; } } };
+  const { serveur, enAttente, vider, aRevoir, reprendre } = demarrerReception({ sb: B.sb, cp: B.cp, port: 0, client });
+  enAttente.set(O, { mails: [mailDe("m1", "rh@acme.fr", "Votre candidature", "Nous souhaitons vous rencontrer mardi.")] }); await vider(O);
+  for (let i = 0; i < 6; i++) { enAttente.set(O, { mails: [mailDe("p" + i, "promo@boutique.fr", "Soldes", "Tout à -50 %")] }); await vider(O); }
+  const m1 = [...aRevoir.keys()].find((m) => m.id === "m1"); assert.equal(m1?.essais, 1, "ses reprises ont été consommées par les pubs");
+  for (const id of ["c1", "c2"]) assert.ok(B.fiche(id).prochaineRelance > R.today(), "relancée alors qu'Acme vient d'écrire");
+  panne = false; await reprendre(m1); assert.equal(B.fiche("c2").mails?.length, 1); assert.equal(B.fiche("c2").statut, "entretien"); assert.ok(!B.fiche("c1").mails);
+  for (const m of [...aRevoir.keys()]) await reprendre(m); assert.equal(aRevoir.size, 0); serveur.close();
+});
+await essai("39. Base muette au moment où le mail arrive (boîte, abonnement ou candidatures) : le mail est gardé, jamais de 2e fiche", async () => {
+  const { demarrerReception } = await import("../src/reception.mjs");
+  for (const quoi of ["gmail", "abonne", "candidatures"]) {
+    const B = base([profil(), doc("c1", { statut: "envoyee", entreprise: "Acme", poste: "Chef de projet", contact: "rh@acme.fr", historique: [], envoi: {} })]);
+    await B.cp.from("gmail").insert({ owner: O, email: "marie@ex.fr", traites: [], transfert: {} });
+    let muet = true; const non = { data: null, error: new Error("base muette") }, sourd = { select: () => sourd, eq: () => sourd, maybeSingle: async () => non, then: (ok) => Promise.resolve(non).then(ok) };
+    const cp = { ...B.cp, from: (t) => (muet && quoi === "gmail" && t === "gmail" ? sourd : B.cp.from(t)), rpc: async (n, a) => (muet && quoi === "abonne" && n === "abonne_actif" ? non : B.cp.rpc(n, a)) };
+    const sb = { ...B.sb, from: (t) => { const b = B.sb.from(t); if (!(muet && quoi === "candidatures" && t === "docs")) return b; const eq = b.eq; b.eq = (k, v) => (v === "candidatures" ? sourd : (eq(k, v), b)); return b; } };
+    const client = { messages: { create: async () => ({ content: [{ type: "tool_use", input: { recrutement: ["m1"], type: "demande", match: "", entreprise: "Acme", resume: "Une question" } }], usage: {} }) } };
+    const { serveur, enAttente, vider, aRevoir, reprendre } = demarrerReception({ sb, cp, port: 0, client });
+    enAttente.set(O, { mails: [mailDe("m1", "rh@acme.fr", "Votre candidature", "Une question ?")] }); await vider(O); assert.equal(aRevoir.size, 1, quoi + " : mail perdu");
+    muet = false; await reprendre([...aRevoir.keys()][0]); serveur.close();
+    assert.equal(B.docs.filter((d) => d.col === "candidatures").length, 1, quoi); assert.equal(B.fiche("c1").mails?.length, 1, quoi);
+  }
+});
+await essai("40. « Prendre la main » : envoyée dans l'onglet ouvert par le site, puis fermée sans « J'ai fini » : c'est parti", async () => {
+  const claude = fauxClaude(() => tu("terminer", { resultat: "bloquee", action: "captcha", raison: "Robot ?" }));
+  const x = await agent("a40", { claude, main: async (page) => { const [pop] = await Promise.all([page.context().waitForEvent("page"), page.evaluate((u) => { window.open(u); }, SITE + "/offre?c=a40")]); await pop.waitForLoadState(); await pop.click("button"); await pop.waitForLoadState(); return { ok: false, page: pop }; } });
+  assert.equal(x.recu, 1); assert.equal(x.res.etat, "parti", x.res.raison); assert.match(src("main.mjs"), /\{ ok: false, page: p \}/);
 });
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
