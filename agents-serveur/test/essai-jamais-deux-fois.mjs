@@ -462,7 +462,10 @@ await essai("42. Formulaire vidé par le site après le clic : jamais renvoyé, 
   assert.equal(joue(f2("06 1", ["a.pdf"]), f2("06 1", []), [ch("Tel", "")], "Veuillez saisir un numéro de téléphone valide"), false, "fichiers et case perdus au rechargement : pas un formulaire vidé");
   const tel = ch("Téléphone *", ""), garde = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), tel);
   for (const t of ["Téléphone doit être rempli(e)", "Téléphone : dix chiffres", "Phone can't be blank", "Message est trop long"]) assert.equal(joue(garde, garde, [tel], t), false, t);
-  assert.equal(joue(garde, garde, [tel], ""), true, "aucun mot du site"); assert.equal(joue(garde, garde, [], "Bonne journée"), true);
+  assert.equal(joue(garde, garde, [tel], ""), true, "aucun mot du site");
+  const gcv = L(ch("Nom", "Roy"), ch("CV", "", { type: "file", fichiers: ["a.pdf"] }));
+  for (const t of ["Votre CV dépasse la taille autorisée.", "Ce type de fichier n'est pas pris en charge.", "La taille du fichier dépasse la limite autorisée.", "Fichier refusé par notre antivirus", "Oups, 2 Mo maximum"]) assert.equal(joue(gcv, gcv, [ch("CV", "", { type: "file" })], t), false, t);
+  for (const t of ["C'est envoyé !", "Votre dossier nous est parvenu, nous reviendrons vers vous", "Merci"]) assert.equal(joue(gcv, gcv, [ch("Nom", "")], t), true, t); assert.equal(joue(garde, garde, [], "Bonne journée"), true);
   // Chrome : champs remplis dans la même série que le clic, la page lue avant les montre vides
   const s = { clicEnvoi: true }, ob = { obligatoire: true }, neuve = L(ch("Nom", "", ob), ch("Mail", "", ob)); A.noterSaisies(s, [{ nom: "remplir", element: ch("Nom", "") }, { nom: "remplir", element: ch("Mail", "") }]); A.noterEnvoi(s, neuve, "b", u, avant);
   for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, "")); A.noterFait(s, "cliquer", {}, {}); A.suivreEnvois(s, neuve); for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, ""));

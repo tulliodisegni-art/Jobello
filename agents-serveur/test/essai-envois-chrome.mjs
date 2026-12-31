@@ -131,5 +131,11 @@ for (const [mention, titre] of [["<p>Seules les candidatures complètes seront p
 }
 await jouer("C. brouillon enregistré, envoi définitif jamais fait", form("", `b.textContent="Valider";b.onclick=()=>{f.outerHTML='<p>Votre candidature a bien été enregistrée en brouillon.</p><p>Dernière étape : relisez puis envoyez-la.</p><button id=fin>Envoyer définitivement</button>';document.getElementById("fin").onclick=()=>fetch("/envoi",{method:"POST",body:"final"})}`),
   (t) => ligne(t, /^Prénom/) ? rep(...rempl(t, true), clic(t, /^Valider$/)) : ligne(t, /Envoyer définitivement/) ? rep(clic(t, /Envoyer définitivement/)) : stop());
+// tour 15 : offre longue, la réponse du site est au-delà de l'extrait (l'ancienne extension ne la voit pas)
+if (!uneLigne) {
+  const LONG = Array.from({ length: 30 }, (_, i) => `<p>Mission ${i + 1} : vous pilotez les projets de l'équipe, animez les réunions de suivi et rendez compte à la direction des opérations.</p>`).join("");
+  await jouer("B2. offre longue, numéro refusé en bas de page, puis corrigé, succès dans un simple texte", form(LONG, `b.onclick=()=>{if(!t.value){r.innerText="Le numéro n'est pas reconnu.";return}fetch("/envoi",{method:"POST",body:t.value});f.outerHTML="<div>Votre candidature a bien été envoyée.</div>";r.innerText=""}`),
+    (x) => { if (/a bien été envoyée/.test(x)) return rep(tu("terminer", { resultat: "envoyee", action: "aucune", raison: "ok" })); const tel = ligne(x, /^Téléphone/); if (!ligne(x, /^Prénom/).valeur) return rep(...rempl(x, false), clic(x)); return /pas reconnu/.test(x) && !tel.valeur ? rep(tu("remplir", { ref: tel.ref, texte: "0600000000" }), clic(x)) : stop(); });
+}
 }
 await br.close(); console.log(faux ? faux + " faux" : "Tous les envois par Chrome : juste"); process.exit(faux ? 1 : 0);

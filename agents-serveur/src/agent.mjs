@@ -400,7 +400,8 @@ async function mener(t, nav, direct, client, suivi) {
     }
     lecture = await lirePage(page);
     suivreEnvois(suivi, lecture);
-    const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
+    const neuf = suivi.clicEnvoi ? depuisClic(await texteDe(page), suivi.avant) : "";
+    const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${neuf}${decrirePage(lecture)}`;
     let r;
     try {
       r = await appelAgent(client, { modele, systeme: t.systeme || SYSTEME, tache, texte });
@@ -577,7 +578,9 @@ const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|somet
 // mots entiers : « informations » n'est pas « format », « candidature validée » n'est pas « e-mail valide »
 // formulaire vidé : « obligatoire », « requis » sous des champs que le site vient de vider ne disent pas que l'envoi a raté
 const VIDE = /obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|necessaire|doi(t|vent) etre (rempli|renseigne)/;
-const ERREUR = /reessay|try again|\berreurs?\b|\berrors?\b|corrig|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|invalid|incorrect|necessaire|\bdoi(t|vent) (etre|contenir|comporter)\b|\bmust (be|contain|have)\b|\btrop (long|court|lourd|volumineu|grand|gros)|\btoo (long|short|large|big)\b/;
+const ERREUR = /reessay|try again|\berreurs?\b|\berrors?\b|corrig|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|invalid|incorrect|necessaire|\bdoi(t|vent) (etre|contenir|comporter)\b|\bmust (be|contain|have)\b|\btrop (long|court|lourd|volumineu|grand|gros)|\btoo (long|short|large|big)\b|depasse|exceed|unsupported|\b(pas|non) (etre )?(pris en charge|accepte|autorise|reconnu|supporte|conforme)|\bnot (supported|allowed|accepted|recognized|recognised)\b/;
+// formulaire gardé, champ corrigé, texte nouveau du site : ce sont ces mots-là qui feraient douter, pas la façon de dire l'erreur
+const POSITIF = /\b(envoye|transmis|recu|soumis|depose|enregistre|sent|submitted|received|saved)(e?s?)\b|\bparvenue?s?\b|\b(boite|inbox|vos e?-?mails?|messagerie)\b|patient|en cours|chargement|loading|\bwait\b|c'est (fait|bon|tout)|\b(ok|done|super|genial|great|perfect|parfait)\b|contacter|revien|reviendr|get back|be in touch/;
 const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\b(verifie[rz]|verify|confirme[rz]|confirm)\b(?![^.!?]{0,30}\b(boite|mails?|messagerie|e-?mails?|inbox|spams?)\b)|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet|necessaire|\b(indique|ajoute|joigne|fournisse|precise|choisisse)z\b|\b(merci|veuillez)( de| d'| bien vouloir)? ?(indiquer|ajouter|joindre|fournir|preciser|choisir|entrer|deposer)\b|\bplease (enter|fill|provide|select|choose|add|upload|attach|tick|check the|specify)\b/;
 const REMERCIE = /merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bpris(e|es)? en compte\b|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
 const memePage = (m, lecture, ref, url) => {
@@ -598,12 +601,18 @@ function motsAjoutes(vu, avant) {
   for (let i = 0, j = 0; i < b.length;) { if (j < a.length && b[i] === a[j]) { if (suite.length) L.push(suite.join(" ")); suite = []; i++; j++; } else if (j < a.length && T[i * w + j + 1] > T[(i + 1) * w + j]) j++; else suite.push(b[i++]); }
   if (suite.length) L.push(suite.join(" ")); return L.join("\n");
 }
-const nouveau = (vu, avant) => {
-  if (aPlat(vu) || aPlat(avant)) return motsAjoutes(vu, avant);
-  const lignes = (t) => String(t || "").split(/\n/).map(plat).filter(Boolean), n = {};
-  for (const l of lignes(avant)) n[l] = (n[l] || 0) + 1;
-  return lignes(vu).filter((l) => !(n[l]-- > 0)).join("\n");
+const lignesNeuves = (vu, avant) => {
+  if (aPlat(vu) || aPlat(avant)) return motsAjoutes(vu, avant).split("\n").filter(Boolean);
+  const lignes = (t) => String(t || "").split(/\n/).filter((l) => l.trim()), n = {};
+  for (const l of lignes(avant)) n[plat(l)] = (n[plat(l)] || 0) + 1;
+  return lignes(vu).filter((l) => !(n[plat(l)]-- > 0));
 };
+const nouveau = (vu, avant) => lignesNeuves(vu, avant).map(plat).join("\n");
+/** Ce que le site a affiché depuis le clic d'envoi, montré à Claude : sur une offre longue, la réponse est plus bas que l'extrait. */
+export function depuisClic(vu, avant) {
+  const t = lignesNeuves(vu, avant).map((l) => l.trim().slice(0, 200)).join(" / ").slice(0, 700);
+  return t ? `Apparu sur la page depuis le clic d'envoi : ${t}\n` : "";
+}
 const corrigeEnvois = (suivi, cle) => { for (const m of suivi.envois || []) { m.corrige = true; if (cle) m.corriges.push(cle); } };
 const champs = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || ""));
 const cleDe = (x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || "");
@@ -650,10 +659,10 @@ export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const neuf = nouveau(vu, m.avant);
   if (REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true; // le site remercie : remplir à nouveau n'est pas corriger
   const rempli = (k) => m.corriges.includes(k) || champs(lecture).some((x) => cleDe(x) === k && !vide(x));
-  const cite = () => m.corriges.some((k) => mots(k.split("|")[1]).trim().length > 2 && mots(neuf).includes(mots(k.split("|")[1])));
+  const cite = () => m.corriges.some((k) => mots(k.split("|")[1]).trim().length > 1 && mots(neuf).includes(mots(k.split("|")[1])));
   // vidé : une vraie erreur, ou un champ réclamé qui n'était pas rempli au moment du clic
   const vraie = () => neuf.split("\n").some((l) => ERREUR.test(l) && (!VIDE.test(l) || m.champs.some((k) => !m.remplis.includes(k) && mots(k.split("|")[1]).trim().length > 1 && mots(l).includes(mots(k.split("|")[1])))));
-  if (!(m.videe ? vraie() : ERREUR.test(neuf) || DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite()))) return true;
+  if (!(m.videe ? vraie() : ERREUR.test(neuf) || DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite() || (neuf && !POSITIF.test(neuf))))) return true;
   return m.n >= (m.corrige && !RATE.test(neuf) ? 2 : 1);
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
