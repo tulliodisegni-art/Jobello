@@ -120,7 +120,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object('key', f.key, 'kind', f.kind, 'title', f.r->>'title', 'body', f.r->>'body', 'url', f.r->>'url',
     'subs', (select coalesce(jsonb_agg(jsonb_build_object('endpoint', s.endpoint, 'sub', s.sub)), '[]'::jsonb) from push_subs s
-             where s.user_id = f.user_id and s.app = f.app and (f.kind = 'test' or coalesce((s.prefs->>f.kind)::boolean, true)))
+             where s.user_id = f.user_id and s.app = f.app and (f.kind = 'test' or coalesce(s.prefs->>f.kind, '') <> 'false'))
   )), '[]'::jsonb) into out
   from frais f where f.r is not null;
   return out;
