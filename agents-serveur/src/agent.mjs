@@ -653,7 +653,7 @@ export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const M = suivi.envois || []; if (!M.length || !suivi.clicEnvoi) return false;
   if (suivi.confirme || M.some((m) => m.erreur)) return true;
   // formulaire vidé, ou site qui remercie, puis un champ de plus en dessous (« Comment nous avez-vous connu ? ») : c'est toujours le même
-  const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.champs.length && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)) && (x.videe || (REMERCIE.test(nouveau(vu, x.avant)) && !/\b(etape|step|section)\b/.test(nouveau(vu, x.avant)))));
+  const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.champs.length && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)) && (x.videe || (REMERCIE.test(nouveau(vu, x.avant)) && !/\b(etape|step|section)\b/.test(nouveau(vu, x.avant)) && !DEMANDE.test(nouveau(vu, x.avant)))));
   if (!m || m.requete === false) return false;
   if (boutonsDe(lecture, m.signe) > m.nombre) return false; // fenêtre « Confirmer » par-dessus, avec le même bouton
   const neuf = nouveau(vu, m.avant);

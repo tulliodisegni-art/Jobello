@@ -33,9 +33,14 @@ const REFUSEE = new RegExp([
   "\\b(is|was|has|could|can|will)( not|n't|not) (be |been )?(submitted|sent|accepted|processed|considered|transmitted|recorded|completed)\\b",
   "no longer (accepting|open|available)|(is|are) not accepting",
   "\\b(offre|annonce|poste|recrutement|job|position|vacancy|posting)\\b[^.!?]{0,30}\\b(a expire|n'est plus|has expired|(est|a ete|is|has been|was)( [a-z]+)? (expiree?|pourvue?|cloturee?|close?|fermee?|desactivee?|expired|filled|closed))\\b",
+  "\\b(offre|poste|candidatures?|periode)\\b[^.!?]{0,40}\\b(n'est [a-z]+ plus|(sont|est)( [a-z]+)? (closes?|cloturees?|terminee?))\\b|\\bapplications?\\b[^.!?]{0,40}\\b(are|is|have|has)( now| been)? closed\\b",
+  "\\bnous n'avons pas pu\\b|\\b(unable|failed) to (submit|send|process)\\b|\\b(envoi|transmission|depot) a echoue|\\b(did not|didn't|have not|haven't) receive(d)? your application",
+  "\\b(cv|fichier|candidature|dossier) a ete (refusee?|rejetee?)\\b|\\bdeja atteint\\b[^.!?]{0,20}\\bnombre maxim(al|um)\\b",
   "\\b(quota|limite|limit|maximum)\\b[^.!?]{0,40}\\b(atteinte?|depassee?|reached|exceeded)\\b|\\b(atteint|depasse|reached|exceeded)\\b[^.!?]{0,20}\\b(quota|limite|limit|maximum)\\b",
 ].join("|"));
-const refus = (s) => { const t = plat(s), m = REFUSEE.exec(t); return !!m && !/(^|[^a-z])(si|if|sans|without|unless|considere[rz]?|consider) [^.!?]*$/.test(t.slice(0, m.index + 1)); };
+// règles générales du site, pas la réponse à cette candidature : « tout dossier incomplet ne sera pas pris en compte »
+const REGLE = /\bincompl[a-z]+|\bpar (courrier|e-?mail|mail)\b|\bby (e-?mail|post)\b|\brepl(y|ies)\b|\b(votre|une|toute) reponse\b|\bfrom agencies\b/;
+const refus = (s) => { const t = plat(s), m = REFUSEE.exec(t); return !!m && !REGLE.test(t) && !/(^|[^a-z])(si|if|sans|without|unless|considere[rz]?|consider) [^.!?]*$/.test(t.slice(0, m.index + 1)); };
 const refusePres = (bouts, i) => { const L = bouts.slice(i).filter((x) => x.trim()).slice(0, 5), A = bouts.slice(0, i).filter((x) => x.trim()).slice(-2); return [...A, ...L].some(refus); };
 const inachevee = (bouts, i, trouve) => { if (refusePres(bouts, i)) return true; const t = plat(bouts.slice(i).filter((x) => x.trim()).slice(0, 3).join(" ")); return BROUILLON.test(t) || (RESTE.test(t) && !/envoye|transmis|sent|submitted/.test(plat(trouve))); };
 const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s, i, bouts) => {
