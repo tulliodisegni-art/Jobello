@@ -18,7 +18,7 @@ import { contactsPour, purgerContacts, opposer, compteurOpposition } from "./con
 import { reglagesMails } from "./proprio.mjs";
 import { demarrerReception } from "./reception.mjs";
 import { createClient } from "@supabase/supabase-js";
-import { ouvrirNavigateur, lancerChromium } from "./navigateur.mjs";
+import { ouvrirNavigateur, lancerChromium, borne } from "./navigateur.mjs";
 import Anthropic from "@anthropic-ai/sdk";
 import { envoyerCandidature, MODELE } from "./agent.mjs";
 import { phraseArret, ficheArret } from "./preuve.mjs";
@@ -175,7 +175,8 @@ async function traiterUne() {
     const noterClic = () => noterClicEnvoi(sb, owner, path, envoi_id);
     const tache = { dejaCompte: !!c.envoi.dejaCompte, compteAttendu: ["inscription", "compte", "connexion"].includes(c.envoi.action), suivi: etatAgent, chercherEmployeur, dejaEnvoyee, noterClic, consigne, lien: lienVu, lienOrigine: c.lienOrigine || "", offre: offreDe(c, lienVu, reglages.profil), diag: dir.diag, adresse: dir.adresse, capture: capture.prendre, demandeMain: () => { const le = c.envoi.mainLe; c.envoi.mainLe = ""; return demandeMain(owner, candId, le); }, entreprise: c.entreprise, poste: c.poste, source: c.source, fichiers, main, annule: async (frais) => (frais && !!societeExclue((await lireProfil(sb, owner)) || reglages.profil, { entreprise: c.entreprise, groupe: c.groupe })) || annuleeParLaPersonne(owner, path, frais, c.envoi.debut),
       exclue: (societe) => societeExclue(reglages.profil, { entreprise: societe }) };
-    res = avance ? await avance.continuer(tache, dir) : await envoyerCandidature(tache, nav, dir.ligne);
+    // 31/12/2026 (tour 6) : au-delà d'1 h 15 (travail, dossier et « Prendre la main » compris), l'agent est bloqué : la place est rendue
+    res = await borne(avance ? avance.continuer(tache, dir) : envoyerCandidature(tache, nav, dir.ligne), 75 * 60e3);
     await garderSession(cp, owner, nav.context);
   } catch (e) {
     console.error(`[${envoi_id}]`, e);
@@ -202,8 +203,10 @@ async function traiterUne() {
   if (!ok && (res.resultat === "annulee" || await annuleeParLaPersonne(owner, path, true, c.envoi.debut))) {
     const { data: f } = await lireEnvoi(sb, owner, path);   // pause mise sur la fiche pendant le travail : l'envoi passe en pause
     const dec = decisionBloque(f?.decision) ? f.decision : "", close = plusAEnvoyer(f);
+    // 31/12/2026 (tour 6) : recherche en pause ou agent arrêté pendant le travail : la fiche passe en pause elle aussi (sinon « en cours » sans fin)
+    const arrete = !dec && !close && f?.statut === "en_cours" && (!f.debut || f.debut === c.envoi.debut);
     // un envoi déjà noté « envoyée » ou en pause par la personne reste tel quel
-    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: (dec || close) && f.statut === "en_cours" ? { envoi: { ...misEnPause(maintenant, "valide").envoi, ...arretFiche } } : etatAgent.clicEnvoi ? { envoi: arretFiche } : {}, p_histo: [{ date: d, texte: close ? "Ton agent Coach+ s'est arrêté : cette candidature n'est plus « à envoyer »" : dec ? texteDecision(dec) : "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
+    const { error: e4 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: arrete || ((dec || close) && f.statut === "en_cours") ? { envoi: { ...misEnPause(maintenant, "valide").envoi, ...(arrete ? { parArret: true } : {}), ...arretFiche } } : etatAgent.clicEnvoi ? { envoi: arretFiche } : {}, p_histo: [{ date: d, texte: close ? "Ton agent Coach+ s'est arrêté : cette candidature n'est plus « à envoyer »" : dec ? texteDecision(dec) : arrete ? "Ton agent Coach+ s'est arrêté : ta recherche est en pause ou ton agent est arrêté. Reprends l'envoi sur la fiche quand tu veux" : "Ton agent Coach+ s'est arrêté : tu as annulé l'envoi" }], p_suivi: { resultat: "annulee", action: "", raison: "annulée par la personne", etapes: res.etapes || 0, modele: res.modele || MODELE, jetons: res.jetons || {}, cout_usd: res.coutUsd || 0 } });
     if (e4) console.error(`[${envoi_id}] finir (annulée) :`, e4.message);
     await dir.fin(); dernierTravail = Date.now();
     console.log(`[${envoi_id}] annulée par la personne`);

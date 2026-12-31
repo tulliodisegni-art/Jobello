@@ -261,7 +261,12 @@ export function appliquer(c, r, mail, moi = []) {
     if (r.type === "refus") c.refusAuto = null;
     else { if (!["entretien", "offre"].includes(r.type)) c.statut = c.refusAuto.avant || "relancee"; c.refusAuto = null; c.refusAutoRepris = r.dateMail || today(); }
   }
-  if (r.type === "refus") set("statut", "refus");
+  if (r.type === "refus") {
+    set("statut", "refus");
+    // 31/12/2026 (tour 6) : un remerciement ou un dossier validé avant le refus ne part plus tout seul
+    if (c.mailAuto?.statut === "a_envoyer") { c.mailAuto = { ...c.mailAuto, statut: "a_valider", valide: false }; histo("Mail de remerciement retenu : l'entreprise a répondu non. Valide-le à nouveau si tu veux l'envoyer"); }
+    if (c.dossierCompetences?.statut === "reponse_validee") { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false }; histo("Réponse « dossier de compétences » retenue : l'entreprise a répondu non"); }
+  }
   if (r.type === "offre") {
     set("statut", "offre");
     const o = c.offre || {}, salaire = String(r.salaire || "").trim().slice(0, 80), limite = /^\d{4}-\d{2}-\d{2}$/.test(r.dateLimite || "") ? r.dateLimite : "";
@@ -684,6 +689,8 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         continue;
       }
       if (candidatureFermee(c)) { c.relanceMail = { ...L, statut: "annule" }; await ecrireCand(sb, g.owner, c); continue; }
+      const arr = await lireArret(sb, g.owner); if (arr === null) continue;
+      if (arr) { c.relanceMail = { ...L, statut: "annule" }; histo("Relance pas envoyée : ton agent est arrêté"); await ecrireCand(sb, g.owner, c); continue; }
       // demande restée sans suite (Gmail pas encore branché) : trop vieille, elle ne part pas en retard
       if (!L.demandeLe || Date.now() - Date.parse(L.demandeLe) > 3 * 864e5) { await rater("Demande trop ancienne : relis ta relance et redemande-la"); continue; }
       // adresse réelle seulement : jamais un relais de plateforme, ni une adresse devinée
@@ -711,6 +718,11 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       c = await relire(); if (!c) continue;
     }
     // 4. Candidature par e-mail validée (CV et lettre en PDF joints)
+    // 31/12/2026 (tour 6) : pass terminé depuis la validation : on le dit, le mail n'attend pas pour rien
+    if (abonne === false && c.mailCandidature?.statut === "valide" && !c.mailCandidature.envoyeLe) {
+      c.mailCandidature = { ...c.mailCandidature, statut: "erreur", valide: false, raison: "ton pass Coach+ est terminé. Envoie ce mail toi-même, avec ton CV et ta lettre" };
+      histo("Candidature par e-mail pas envoyée : ton pass Coach+ est terminé"); await ecrireCand(sb, g.owner, c); continue;
+    }
     const C = abonne ? c.mailCandidature : null;   // l'envoi de candidatures reste aux abonnés Coach+
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
       // partie autrement (formulaire, ou par la personne) : le mail n'est pas envoyé, et on ne dit pas qu'il l'est

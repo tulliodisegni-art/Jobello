@@ -28,6 +28,8 @@ const srv = http.createServer((q, r) => {
   if (u.pathname === "/envoi") {
     recu[c] = (recu[c] || 0) + 1;
     if (m === "voisines") return html('<h1>C\'est fait ! Le recruteur a votre profil.</h1><h2>Offres similaires</h2><p>Data analyst, Lyon <a href="/autre">Postuler</a></p>');
+    if (m === "500") return html("<h1>Erreur</h1><p>Un problème est survenu.</p><form method=post action='/envoi?c=" + c + "&m=500'><button>Réessayer</button></form>", 500);
+    if (m === "500form") return html("<h1>Chef de projet</h1><form method=post action='/envoi?c=" + c + "&m=500form'><button>Envoyer ma candidature</button></form>", 500);
     if (m === "403") return html("<h1>Sorry, you have been blocked</h1>", 403);
     return html("<h1>Votre candidature a bien été envoyée</h1><p>Merci pour votre candidature.</p>");
   }
@@ -300,6 +302,35 @@ await essai("29. « Votre profil a été transmis », suivi de préférences : �
 await essai("30. « Votre candidature n'a pas été envoyée » : pas une preuve d'envoi", async () => {
   for (const t of ["Votre candidature n'a pas été envoyée.", "Votre candidature n’a pas pu être envoyée", "Your application was not submitted.", "Candidature non envoyée"]) assert.equal(preuveEnvoi(SITE + "/offre", t), false, t);
   for (const t of ["Votre candidature a bien été envoyée.", "Your application has been submitted."]) assert.equal(preuveEnvoi(SITE + "/offre", t), true, t);
+});
+
+await essai("31. Le site répond mal après « Envoyer » et l'agent insiste : un seul envoi, « pas sûr »", async () => {
+  const insiste = () => { let n = 0; return fauxClaude((E) => { const x = E.find((e) => e.tag === "button"); return x && n++ < 4 ? tu("cliquer", { ref: x.ref, etape: 7 }) : fin(); }); };
+  for (const m of ["500", "500form"]) { const x = await agent("b" + m, { m, claude: insiste() }); assert.equal(x.recu, 1, m + " : " + x.recu + " envois"); assert.equal(x.res.etat, "pas_sur"); }
+});
+await essai("32. Reclic permis après une correction, une nouvelle étape ou « Confirmer » ; refusé sur la même page", async () => {
+  const { marqueEnvoi, envoiRepete, noterFait } = await import("../src/agent.mjs");
+  const L = (els) => ({ cadres: [{ url: "https://acme.fr/x", titres: [], texte: "", elements: els }] }), b = (ref, texte) => ({ ref, tag: "button", type: "submit", texte }), nom = { ref: "9", tag: "input", type: "text", label: "Nom" };
+  const p = L([nom, b("1", "Valider")]), u = "https://acme.fr/x", neuf = () => ({ clicEnvoi: true, dernierEnvoi: marqueEnvoi(p, "1", u) });
+  assert.equal(envoiRepete({ clicEnvoi: false }, p, "1", u), false); assert.equal(envoiRepete(neuf(), p, "1", u), true);
+  let s = neuf(); noterFait(s, "cocher", { coche: true }, { label: "RGPD" }); assert.equal(envoiRepete(s, p, "1", u), false, "corrigé");
+  assert.equal(envoiRepete(neuf(), p, "1", u + "/2"), false, "autre page");
+  assert.equal(envoiRepete(neuf(), L([{ ...nom, label: "Salaire" }, b("1", "Valider")]), "1", u), false, "étape suivante");
+  assert.equal(envoiRepete(neuf(), L([nom, b("1", "Valider"), b("2", "Valider")]), "2", u), false, "fenêtre de confirmation");
+  s = neuf(); s.dernierEnvoi.requete = false; assert.equal(envoiRepete(s, p, "1", u), false, "rien n'est parti");
+  s = neuf(); s.dernierEnvoi.erreur = s.dernierEnvoi.corrige = true; assert.equal(envoiRepete(s, L([b("3", "Réessayer")]), "3", u + "/2"), true, "erreur du site");
+});
+await essai("33. Refus reçu après la validation d'un remerciement : il est retenu. Pass terminé : le mail de candidature le dit", async () => {
+  const c = G.appliquer({ statut: "envoyee", mailAuto: { statut: "a_envoyer", valide: true, a: "rh@acme.fr", texteVoulu: "Merci" }, dossierCompetences: { statut: "reponse_validee", valide: true } }, { type: "refus", dateMail: R.today(), resume: "", expediteur: "RH", emailExpediteur: "", reponse: "" }, { id: "m", adresse: "rh@acme.fr", nom: "RH", objet: "Refus", texte: "non" });
+  assert.deepEqual([c.statut, c.mailAuto.statut, c.mailAuto.valide, c.dossierCompetences.statut], ["refus", "a_valider", false, "reponse_a_valider"]);
+  const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", mailCandidature: mail({ valideLe: vieux() }) })]), g = gmail();
+  await G.envoyerValides(B.sb, B.cp, { owner: O }, g.gm, { abonne: false });
+  assert.equal(g.envois.length, 0); assert.equal(B.fiche("c1").mailCandidature.statut, "erreur"); assert.match(B.fiche("c1").mailCandidature.raison, /pass Coach\+ est terminé/);
+});
+
+await essai("34. Page muette (script sans fin) : la lecture rend la main au lieu de bloquer l'agent", async () => {
+  const { borne } = await import("../src/navigateur.mjs");
+  await assert.rejects(borne(new Promise(() => {}), 50), /muette/); assert.equal(await borne(Promise.resolve(3), 50), 3);
 });
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();

@@ -3588,7 +3588,13 @@ function reprendreDeLaBase(id, data) {
   }, 60);
 }
 /* 31/12/2026 (tour 5) : abandonnée, en pause ou plus « à envoyer » : la candidature par mail validée ne part plus (le serveur vérifie aussi) */
-function retenirMail(c) {
+function retenirMail(c, base) {
+  // 31/12/2026 (tour 6) : fermée À L'INSTANT : un remerciement ou un dossier validé avant revient « à valider » (le valider ensuite marche)
+  const close = (x) => ["pause", "stop"].includes(x.decision) || ["abandon", "refus"].includes(x.statut);
+  if (base && close(c) && !close(base)) {
+    if (c.mailAuto?.statut === "a_envoyer" && base.mailAuto?.statut === "a_envoyer") { c.mailAuto = { ...c.mailAuto, statut: "a_valider", valide: false }; c.historique = [...(c.historique || []), { date: todayISO(), texte: "Mail de remerciement retenu : valide-le à nouveau si tu veux l'envoyer" }]; }
+    if (c.dossierCompetences?.statut === "reponse_validee" && base.dossierCompetences?.statut === "reponse_validee") { c.dossierCompetences = { ...c.dossierCompetences, statut: "reponse_a_valider", valide: false }; c.historique = [...(c.historique || []), { date: todayISO(), texte: "Réponse « dossier de compétences » retenue : valide-la à nouveau si tu veux l'envoyer" }]; }
+  }
   const m = c.mailCandidature; if (!m || m.statut !== "valide" || m.envoyeLe) return;
   if (c.statut === "a_envoyer" && !["pause", "stop"].includes(c.decision)) return;
   c.mailCandidature = { ...m, statut: c.statut === "a_envoyer" ? "a_valider" : "annule", valide: false };
@@ -3608,7 +3614,7 @@ async function ecrireCand(c, o) {
         if (parti) { reprendreDeLaBase(c.id, s.data()); if (!o.silencieux) toast(parti); return null; }
         fusionner(c, baseDe("candidatures", c), cur);
       }
-      retenirMail(c);
+      retenirMail(c, baseDe("candidatures", c));
     } else if (c.statut === "a_envoyer" && c.dateEnvoi && c.dateEnvoi <= todayISO()) { // nouvelle candidature déjà envoyée
       c.statut = "envoyee";
       if (!c.prochaineRelance && !viaContact(c)) c.prochaineRelance = addDays(c.dateEnvoi, 7);
@@ -3629,7 +3635,8 @@ async function ecrireCand(c, o) {
 // remerciement et candidature par mail : leur statut le dit ; réponse au recruteur : envoye / enCours
 const dejaParti = (m) => !!m && (!!m.reponseEnvoyeeLe || ("statut" in m ? ["envoye", "envoi_en_cours"].includes(m.statut) : !!(m.envoye || m.enCours)));
 // enregistrement refusé (coupure) : la fiche ouverte reprend le champ et l'historique d'avant, sinon un autre bouton l'enregistrerait plus tard
-const garderAvant = (c, champ) => { const v = structuredClone(c[champ]), n = (c.historique || []).length; return () => { if (dejaParti(c[champ]) && !dejaParti(v)) return; /* relue : déjà partie */ if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
+// (autres : champs changés par le même geste, statut d'une fiche déclinée…)
+const garderAvant = (c, champ, autres = []) => { const v = structuredClone(c[champ]), w = autres.map((k) => [k, structuredClone(c[k])]), n = (c.historique || []).length; return () => { if ((dejaParti(c[champ]) && !dejaParti(v)) || (douteMail(c[champ]) && !douteMail(v))) return; /* relue : déjà partie, ou peut-être */ w.forEach(([k, x]) => { if (x === undefined) delete c[k]; else c[k] = x; }); if (v === undefined) delete c[champ]; else c[champ] = v; if (c.historique) c.historique.length = Math.min(c.historique.length, n); }; };
 const douteMail = (m) => !!m && (/^À vérifier/.test(m.raison || "") || /^À vérifier/.test(m.erreur || "")) && !dejaParti(m);
 const pasPartiSur = (m) => !douteMail(m) || confirm("Ce mail est peut-être déjà parti : regarde d'abord tes mails envoyés. Tu es sûr qu'il n'est PAS parti ? OK : je l'envoie.");
 async function saveSiPasParti(c, champ) {
@@ -5616,7 +5623,7 @@ async function replyValider(btn) {
   if (!dest || isRelay(dest) || !txt) return toast("Il manque l'adresse ou le texte.");
   if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
   if (!pasPartiSur(R)) return;
-  btn.disabled = true; const remettre = garderAvant(c, "reponseMail");
+  btn.disabled = true; const remettre = garderAvant(c, "reponseMail", ["statut"]);
   const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, a: dest, draft: txt, valide: true, valideLe: new Date().toISOString(), auto: true, creneauxProposes: slots };
   delete c.reponseMail.erreur;
@@ -5628,7 +5635,7 @@ async function replyValider(btn) {
 async function replySent(btn) {
   const c = editing, R = c?.reponseMail; if (!R) return;
   clearTimeout(rpGardeT);
-  btn.disabled = true;
+  btn.disabled = true; const remettre = garderAvant(c, "reponseMail", ["statut", "dateEntretien", "heureEntretien", "entretienAConfirmer"]); // hors ligne : rien ne reste à moitié noté
   const slots = (rpNeedsSlots(R) && R.creneaux || []).filter((x) => x.on).map((x) => rpSlotLabel(x, false).replace(/^le /, ""));
   c.reponseMail = { ...R, draft: $("#rp-msg")?.value || R.draft || "", envoye: todayISO() };
   delete c.reponseMail.erreur;
@@ -5643,7 +5650,7 @@ async function replySent(btn) {
     c.entretienAConfirmer = true;
   } else if (rpNeedsSlots(R)) { c.historique.push({ date: todayISO(), texte: `Réponse envoyée : disponibilités proposées${slots.length ? " (" + slots.join(", ") + ")" : ""}` }); c.entretienAConfirmer = true; }
   else c.historique.push({ date: todayISO(), texte: R.type === "entretien" ? `Réponse envoyée : entretien confirmé le ${fmt(R.dateProp)}${R.heureProp ? " à " + R.heureProp : ""}` : "Réponse envoyée" });
-  if (await saveCand(c)) { toast("Réponse notée"); drawCandSum(); } else btn.disabled = false;
+  if (await saveCand(c)) { toast("Réponse notée"); drawCandSum(); } else { remettre(); btn.disabled = false; }
 }
 
 /* 26/12/2026 : tant qu'un [ … ] reste dans le texte, le mail ne s'ouvre pas et ne part pas */
@@ -8268,8 +8275,8 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "rp-mode") { const R = editing.reponseMail; R.mode = t.dataset.m; R.draft = ""; if (R.mode === "autre" && R.creneaux && !R.creneaux.some((x) => x.on)) R.creneaux = rpCreneaux(editing); return drawCandSum(); }
     if (act === "rp-sent") return replySent(t);
     if (act === "rp-valider") return replyValider(t);
-    if (act === "rp-annuler") { const R = { ...editing.reponseMail }; if (R.statutAvant) { editing.statut = R.statutAvant; delete R.statutAvant; } delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(editing)) { toast("Envoi annulé"); drawCandSum(); } return; }
-    if (act === "rp-manual") { editing.reponseMail = { ...editing.reponseMail, auto: false }; if (await saveCand(editing)) drawCandSum(); return; }
+    if (act === "rp-annuler") { const c = editing, remettre = garderAvant(c, "reponseMail", ["statut"]), R = { ...editing.reponseMail }; if (R.statutAvant) { editing.statut = R.statutAvant; delete R.statutAvant; } delete R.valide; delete R.valideLe; delete R.enCours; editing.reponseMail = R; editing.historique.push({ date: todayISO(), texte: "Envoi de la réponse annulé" }); if (await saveCand(c)) { toast("Envoi annulé"); drawCandSum(); } else remettre(); return; }
+    if (act === "rp-manual") { const c = editing, remettre = garderAvant(c, "reponseMail"); c.reponseMail = { ...c.reponseMail, auto: false }; if (await saveCand(c)) drawCandSum(); else remettre(); return; }
   }
   if (sheetKind === "mail") {
     if (act === "m-paste") { try { $("#m-text").value = await navigator.clipboard.readText(); brouillon("mail", $("#m-text").value); toast("Mail collé"); } catch { $("#m-text").focus(); toast("Appuie longuement dans le champ puis « Coller »"); } return; }
@@ -8309,15 +8316,15 @@ $("#overlay").addEventListener("click", async (e) => {
     if (act === "q-ai") return qPosteAI(t);
     if (act === "hc-open" || act === "hc-cancel") { hadCallOpen = act === "hc-open"; drawCandSum(); if (hadCallOpen) $("#hc-box")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (act === "rm-auto" || act === "rm-cancel") {
-      const c = editing, rt = relanceRoutes(c).find((x) => x.k === "mail");
+      const c = editing, rt = relanceRoutes(c).find((x) => x.k === "mail"), remettre = garderAvant(c, "relanceMail");
       if (act === "rm-cancel") { if (!c.relanceMail) return; c.relanceMail = { ...c.relanceMail, statut: "annule" }; c.historique.push({ date: todayISO(), texte: "Relance par e-mail automatique annulée" }); }
       else {
-        const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message"); if (!rt) return;
+        const msg = ($("#rl-msg")?.value || "").trim(); if (msg.length < 20) return toast("Écris d'abord le message"); if (!rt || !pasPartiSur(c.relanceMail)) return;
         const p = viaContact(c);
         c.relanceMail = { statut: "a_envoyer", a: rt.to, objet: rt.subj, texte: msg, demandeLe: new Date().toISOString(), contact: p && pMail0(p) && p.email === rt.to ? p.id : "", qui: p && p.email === rt.to ? p.nom : (recruiterOf(c).nom || ""), nonSure: !!(p && p.email === rt.to && p.emailFiable === false) };
         c.historique.push({ date: todayISO(), texte: `Relance par e-mail demandée : Jobolino l'envoie à ${rt.to}` });
       }
-      if (await saveCand(c)) { toast(act === "rm-cancel" ? "D'accord, rien ne partira" : `C'est noté : le mail part tout seul ${liNextRun()}`); drawCandSum(); }
+      if (await saveCand(c)) { toast(act === "rm-cancel" ? "D'accord, rien ne partira" : `C'est noté : le mail part tout seul ${liNextRun()}`); drawCandSum(); } else remettre();
       return;
     }
     // « Ouvrir le mail prêt » : le lien reprend ce qui vient d'être relu et corrigé (pas de return avant l'ouverture)
@@ -8374,23 +8381,23 @@ $("#overlay").addEventListener("click", async (e) => {
       return;
     }
     if (act === "dc-ask" || act === "dc-stop") {
-      const c = editing, d = c.dossierCompetences || {};
+      const c = editing, d = c.dossierCompetences || {}, remettre = garderAvant(c, "dossierCompetences");
       if (act === "dc-ask") {
         c.dossierCompetences = d.statut === "bloque" || d.statut === "cv_a_deposer" ? { ...d, statut: d.lien ? "a_remplir" : "a_chercher", reprendreLe: new Date().toISOString() }
           : { statut: "a_chercher", demandeLe: new Date().toISOString(), parBouton: true, ...(d.statut === "fait" && d.gmailInvitation ? { ancienneInvitation: d.gmailInvitation } : {}) };
         const colle = ($("#dc-colle")?.value || "").trim().slice(0, 8000); if (colle) c.dossierCompetences.colle = colle;
         c.historique.push({ date: todayISO(), texte: `Dossier de compétences demandé : Claude cherche le mail ${deSoc(c.entreprise || "la société")} et le remplit` });
       } else { c.dossierCompetences = { ...d, statut: "annule", annuleLe: new Date().toISOString() }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences annulé par toi" }); }
-      if (await saveCand(c)) { if (act === "dc-ask" && dcServeur() && window.jobelloDossierServeur) window.jobelloDossierServeur(); toast(act === "dc-ask" ? `C'est parti : je cherche le mail et je remplis le dossier ${dcNextRun()}` : "D'accord, j'arrête"); drawCandSum(); }
+      if (await saveCand(c)) { if (act === "dc-ask" && dcServeur() && window.jobelloDossierServeur) window.jobelloDossierServeur(); toast(act === "dc-ask" ? `C'est parti : je cherche le mail et je remplis le dossier ${dcNextRun()}` : "D'accord, j'arrête"); drawCandSum(); } else remettre();
       return;
     }
     if (act === "dc-ok" || act === "dc-no" || act === "dc-cancel") {
-      const c = editing, d = c.dossierCompetences; if (!d) return;
+      const c = editing, d = c.dossierCompetences; if (!d) return; const remettre = garderAvant(c, "dossierCompetences");
       if (act === "dc-ok" && exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
       if (act === "dc-ok") { const txt = ($("#dc-txt")?.value || "").trim(); if (txt.length < 20) return toast("Le mail est vide"); if (!pasPartiSur(d)) return; c.dossierCompetences = { ...d, reponse: txt, statut: "reponse_validee", valide: true, valideLe: new Date().toISOString(), raison: "" }; c.historique.push({ date: todayISO(), texte: "Réponse au dossier de compétences validée par toi" }); }
       else if (act === "dc-cancel") c.dossierCompetences = { ...d, statut: "reponse_a_valider", valide: false };
       else { c.dossierCompetences = { ...d, statut: "fait", valide: false, reponseParToi: true }; c.historique.push({ date: todayISO(), texte: "Dossier de compétences : tu réponds toi-même" }); }
-      if (await (act === "dc-ok" ? saveSiPasParti(c, "dossierCompetences") : saveCand(c))) { toast(act === "dc-ok" ? "Validé : la réponse part dans l'heure" : act === "dc-cancel" ? "Envoi annulé, elle t'attend" : "D'accord, rien ne part"); drawCandSum(); }
+      if (await (act === "dc-ok" ? saveSiPasParti(c, "dossierCompetences") : saveCand(c))) { toast(act === "dc-ok" ? "Validé : la réponse part dans l'heure" : act === "dc-cancel" ? "Envoi annulé, elle t'attend" : "D'accord, rien ne part"); drawCandSum(); } else remettre();
       return;
     }
     if (act === "hc-save") {
