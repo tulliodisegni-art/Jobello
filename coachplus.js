@@ -183,7 +183,7 @@
       return unCV() || null;
     } catch { return null; }
   };
-  async function confier(aLaMain) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
+  async function confier(aLaMain, autre) { // aLaMain : id demandé par la personne (« Confier à mon agent »)
     if (enCours || !window.jobelloCoachPlus() || !(state && state.loaded && state.db)) return;
     // profil relu : la pause a pu être mise sur un autre appareil ; illisible = on ne confie rien cette fois
     let profil; try { const s = await state.db.doc("profil/main").get(); profil = s.exists ? s.data() : {}; } catch { return; }
@@ -205,10 +205,19 @@
     // Jamais deux envois pour une offre : si deux dossiers existent pour le même lien, un seul part (le plus petit id, le même sur
     // tous les appareils), et aucun si l'un d'eux est déjà confié ou envoyé
     // 30/12/2026 (tour 2) : même société et même poste sous deux liens (alerte et partage) compte aussi, comme une offre déjà envoyée puis supprimée
-    const unique = (c) => !window.jobelloJumelle?.(c, true) && (c.id === aLaMain || !window.jobelloDejaSupprimee?.(c));
+    // (autre : la personne vient de dire que c'est bien une autre offre)
+    const unique = (c) => c.id === aLaMain && autre ? !window.jobelloJumelle?.(c, true, true) : !window.jobelloJumelle?.(c, true) && !window.jobelloDejaSupprimee?.(c);
     // dossier préparé quand il n'y avait pas encore de CV : le CV enregistré depuis lui est rattaché, et la suite reprend
     const cvBase = unCV();
-    const L = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && unique(c) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && ((!discrete(profil) && profil.coachplus?.envoisAuto !== false) || c.id === aLaMain));
+    const pretes = state.cands.filter((c) => c.statut === "a_envoyer" && (garde(c.lien) || (c.coachplus && c.coachplus.auto)) && !tri.sansEnvoi.includes(c.lien) && !c.sansEnvoi && c.decision !== "pause" && c.decision !== "stop" && !(c.envoi && c.envoi.statut) && (c.cvAdapte || c.cv || cvBase) && !(window.jobelloEnPause && window.jobelloEnPause(c.lien)) && !refusee(c.lien) && !window.jobelloExclue?.(c) && ((!discrete(profil) && profil.coachplus?.envoisAuto !== false) || c.id === aLaMain));
+    const L = pretes.filter(unique);
+    // même poste, même entreprise, autre lien : elle ne reste pas « en préparation » sans rien dire, la personne tranche sur la fiche
+    if (!aLaMain) for (const c of pretes) {
+      const proche = window.jobelloProche?.(c); if (!proche) continue;
+      let consigne = ""; try { consigne = chromePrompt(c, false); } catch {}
+      await window.jobelloSurFiche(c, (cur) => (cur.statut !== "a_envoyer" || cur.sansEnvoi || cur.decision === "pause" || cur.decision === "stop" || (cur.envoi && cur.envoi.statut) ? null
+        : { envoi: { statut: "bloquee", auto: true, agent: "coachplus", action: "main", parToi: false, etat: "pas_parti", raison: proche, fin: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" }, ...(cur.cv || cur.cvAdapte ? {} : { cv: c.cv || cvBase.id }) })).catch(() => {});
+    }
     if (!L.length) return;
     enCours = true;
     try {
@@ -222,7 +231,7 @@
         const ok = !!(reglages.valider || (window.jobelloAgentsValider && window.jobelloAgentsValider()));
         const base = { statut: ok ? "a_valider" : "valide", auto: true, agent: "coachplus", valideLe: new Date().toISOString(), consigne, lienOffre: c.lienPostuler || c.lien || "" };
         const envoi = profil.coachplus?.monClaude === true ? window.jobelloVersClaude(base) : base;
-        if (c.id === aLaMain) envoi.parMain = true; // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
+        if (c.id === aLaMain) { envoi.parMain = true; if (autre) envoi.autreOffre = true; } // 25/12/2026 4e passe : demandé à la main, le serveur l'envoie même en veille
         // 25/12/2026 4e passe : fiche relue juste avant d'écrire : pause, « J'arrête » ou statut changé entre-temps = pas confiée
         // « Ne rien envoyer » touché entre-temps : revérifié au moment même d'écrire
         const ecrit = await window.jobelloSurFiche(c, (cur) => (refusee(cur.lien) || cur.statut !== "a_envoyer" || cur.sansEnvoi || cur.decision === "pause" || cur.decision === "stop" || (cur.envoi && cur.envoi.statut) || (window.jobelloEnPause && window.jobelloEnPause(cur.lien)) ? null
@@ -239,7 +248,7 @@
     } finally { enCours = false; }
   }
   // Confier à la main une candidature « À envoyer » (bouton de la fiche, si on veut l'ajouter)
-  window.jobelloConfierAgent = async (id) => {
+  window.jobelloConfierAgent = async (id, autre) => {
     const c = state.cands.find((x) => x.id === id); if (!c || !window.jobelloCoachPlus()) return false;
     if (window.jobelloRefusArret(c.envoi)) return false;
     if (window.jobelloExclue?.(c)) { toast("C'est une entreprise que tu as exclue : ton agent ne lui enverra rien."); return false; }
@@ -248,7 +257,7 @@
     if (c.sansEnvoi) { try { c.sansEnvoi = false; await saveCand(c); } catch (e) { toast(refusEcriture(e)); return false; } }   // marque posée par le serveur (veille)
     garder([c.lien]);
     for (let k = 0; k < 25 && enCours; k++) await new Promise((ok) => setTimeout(ok, 200));
-    await confier(id);
+    await confier(id, autre);
     const x = state.cands.find((y) => y.id === id); return !!(x && x.envoi && x.envoi.statut);
   };
   /* Agent arrêté : on ne remet rien en « valide » (et on ne dit pas qu'il s'en occupe). Le propriétaire garde ses tâches Claude. */

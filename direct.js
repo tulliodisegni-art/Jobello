@@ -547,7 +547,7 @@
   // seulement les envois de l'agent Coach+ (serveur) : la pause l'arrête avant son prochain clic, rien ne part deux fois
   // jamais quand son propre Claude s'en occupe (notre serveur partirait en double), ni sur une mauvaise offre (« Réessayer » ou « C'est la bonne offre », sur la fiche)
   const monClaude = (x) => x.e.action === "claude" || x.e.par === "claude";
-  const autreOffre = (x) => x.e.statut === "bloquee" && !!x.e.offreRefusee;
+  const proche = (x) => !!window.jobelloEstProche?.(x.e), autreOffre = (x) => x.e.statut === "bloquee" && (!!x.e.offreRefusee || proche(x));
   const prenable = (x) => !monClaude(x) && !autreOffre(x) && !pasSur(x) && !x.file && !x.prep && !x.dc && x.e.agent === "coachplus" && x.c.statut === "a_envoyer" && ["en_cours", "valide", "a_valider", "bloquee", "pause"].includes(x.e.statut)
     && x.e.action !== "mail" && x.c.canal !== "email" && !exclueX(x) && (!!mainOf(x) || !!urlSite(x));
   // l'adresse atteinte dans la vue intégrée remplit le champ toute seule (sauf si la personne y a écrit elle-même)
@@ -588,7 +588,7 @@
   function stopHTML(x, nom) {
     if (x.file) return `<div class="tl-stop"><div class="t">Arrêté : il a besoin de toi</div><p>${E(raisonOf(x))}</p></div>`;
     const m = mainOf(x);
-    if (autreOffre(x)) return `<div class="tl-stop" data-dv="fiche" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">Ce n'est pas la bonne offre</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p><button type="button" data-dv="fiche" data-id="${E(x.id)}">Choisir quoi faire</button></div>`;
+    if (autreOffre(x)) return `<div class="tl-stop" data-dv="fiche" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${proche(x) ? "Même poste, même entreprise" : "Ce n'est pas la bonne offre"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p><button type="button" data-dv="fiche" data-id="${E(x.id)}">Choisir quoi faire</button></div>`;
     // toute la carte s'ouvre en grand (fenêtre « À toi ») ; le bouton fait la même chose
     return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${m ? "À toi de jouer" : "Arrêté : il a besoin de toi"}</div><p>${nom ? `<b>${E(x.c.entreprise || "Offre")}</b> : ` : ""}${E(raisonOf(x))}</p>${m ? `<span class="tap">La page t'attend jusqu'à ${hm(m.jusqua)}</span>` : ""}<button type="button" data-dv="atoi" data-id="${E(x.id)}">${enFenetre(x) ? "Prendre la main" : aFaireIci(x) && !doublon(x) && !partie(x) ? "Faire l'étape moi-même" : "Voir quoi faire"}</button></div>`;
   }

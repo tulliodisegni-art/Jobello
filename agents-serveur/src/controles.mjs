@@ -151,7 +151,7 @@ export async function controlerAvantEnvoi({ sb, cp, envoi_id, owner, path, c, di
   // 30/12/2026 (tour 2) : la candidature part (ou est partie) par e-mail : pas de formulaire en plus
   const parMail = !demo && ["envoi_en_cours", "envoye"].includes(c.mailCandidature?.statut);
   const doublon = demo ? false : parMail || await dejaPartie(sb, owner, candId, [lienVise, ...liensDe(c)], c)
-    .then((d) => (d === false && !aLaMain && dejaSupprimee(reglages.parties, c) ? "offre" : d));
+    .then((d) => (d === false && !aLaMain && dejaSupprimee(reglages.parties, c) ? "proche" : d));
   if (doublon !== false) {
     const raison = parMail ? RAISON_PAR_MAIL : doublon ? raisonDoublon(doublon) : "Problème technique passager : relance l'envoi dans quelques minutes.";
     const { error: e9 } = await cp.rpc("finir", { p_envoi_id: envoi_id, p_patch: { envoi: { statut: "bloquee", fin: new Date().toISOString(), action: "main", parToi: false, raison, etat: "pas_parti", reponses: [], extrait: "", capture: "" } }, p_histo: doublon ? [{ date: today(), texte: raison }] : [], p_suivi: { resultat: doublon ? "annulee" : "erreur", action: "", raison: doublon ? "doublon" : "doublon inconnu", etapes: 0, modele: MODELE, jetons: {}, cout_usd: 0 } });

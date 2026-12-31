@@ -240,6 +240,30 @@ await essai("22. Envoyée puis supprimée du carnet : l'agent n'y repostule pas 
   const B1 = base([profil(), regl, doc("c1", c())]); assert.equal(await controle(B1, "c1"), null); assert.equal(B1.fiche("c1").envoi.etat, "pas_parti");
   const B2 = base([profil(), regl, doc("c1", c({ parMain: true }))]); assert.ok(await controle(B2, "c1"), "« Confier » après l'avertissement : c'est son choix");
 });
+await essai("23. Même poste chez la même entreprise, autre lien : bloquée une fois, puis envoyée si la personne dit que c'est une autre offre", async () => {
+  const deja = doc("c0", { statut: "envoyee", entreprise: "Acme", poste: "Chef de projet", ville: "Lyon", lien: "https://a.fr/1", dateEnvoi: R.today() });
+  const c = (plus, lien = "https://a.fr/2") => ({ statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", ville: "Lyon", lien, envoi: { ...enCours("7"), relanceLe: R.today(), ...plus } });
+  const B1 = base([profil(), deja, doc("c1", c())]); assert.equal(await controle(B1, "c1"), null); assert.match(B1.fiche("c1").envoi.raison, /même poste chez cette entreprise/);
+  assert.ok(await controle(base([profil(), deja, doc("c1", c({ autreOffre: true }))]), "c1"));
+  assert.equal(await controle(base([profil(), deja, doc("c1", c({ autreOffre: true }, "https://a.fr/1"))]), "c1"), null, "même adresse : jamais, quoi qu'on dise");
+});
+{
+  const { jugerPostuler, reperes } = await import("../src/agent.mjs");
+  const L = (els) => ({ cadres: [{ url: "https://acme.fr/x", titres: [], texte: "", elements: els }] }), b = (texte) => ({ ref: "1", tag: "button", type: "button", texte });
+  const juge = (avant, els, apres, els2, plus) => { const s = { postule: { ...reperes(L(els), avant), ...plus } }; jugerPostuler(s, "https://acme.fr/x", apres, L(els2)); return !!s.clicEnvoi; };
+  await essai("24. « Postuler » ouvre une 1re étape à choix (« Suivant ») : pas « peut-être partie »", async () => {
+    const els = [{ ref: "2", tag: "select", label: "Niveau d'études" }, { ref: "3", tag: "input", type: "radio", label: "Oui" }, b("Suivant")];
+    for (const plus of [{ poste: true }, {}]) assert.equal(juge("Offre", [b("Postuler")], "Étape 1 sur 4", els, plus), false);
+    // offres voisines avec leurs filtres : toujours « pas sûr »
+    assert.equal(juge("Offre", [b("Postuler")], "Offres similaires", [{ ref: "2", tag: "select", label: "Filtrer par contrat" }, b("Suivant")], { poste: true }), true);
+  });
+  await essai("25. Compte créé ou connexion faite par la personne, puis fenêtre fermée : pas « peut-être partie »", async () => {
+    const mdp = [{ ref: "2", tag: "input", type: "password", label: "Mot de passe" }], main = { poste: true, main: true, compte: true };
+    assert.equal(juge("Créer un compte", mdp, "Un e-mail d'activation de votre compte vient de vous être envoyé.", [], main), false);
+    assert.equal(juge("Connectez-vous", mdp, "Offre comptable", [b("Postuler")], main), false);
+    assert.equal(juge("Connectez-vous", mdp, "Bienvenue", [b("Mes alertes")], main), true, "rien ne le dit : on ne sait pas, elle a pu l'envoyer elle-même");
+  });
+}
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");

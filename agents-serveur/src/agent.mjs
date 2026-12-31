@@ -320,7 +320,7 @@ async function mener(t, nav, direct, client, suivi) {
     await direct("À toi : " + raison);
     const pause = Date.now();
     // 30/12/2026 (tour 2) : elle a pu envoyer elle-même, puis fermer la fenêtre ou dépasser le temps : la page est relue (envoyerCandidature)
-    const doute = suivi.clicEnvoi ? null : (suivi.postule = { ...await avantPostuler(page), main: true });
+    const doute = suivi.clicEnvoi ? null : (suivi.postule = { ...await avantPostuler(page), main: true, compte: !rempli && (["compte", "valider", "connexion", "inscription"].includes(action) || (action === "demande" && !!t.compteAttendu)) });
     const r = await t.main({ action, raison, page });
     debutTravail += Date.now() - pause; // le temps passé par la personne ne compte pas dans la limite de l'agent
     if (!r || !r.ok) return false;
@@ -512,7 +512,13 @@ export function jugerPostuler(suivi, url, vu, lecture) {
   const clique = (x) => x.tag === "button" || x.lien || /submit|button/.test(x.type || "");
   const bouton = E.some((x) => clique(x) && /\b(postuler|candidater|apply) (avec|sans|via|en|manuellement|rapidement|with|without|manually|now)\b/.test(nomDe(x)))
     || (p.poste !== true && E.some((x) => clique(x) && /\b(continuer|continue|suivant|next|commencer|start|se connecter|connexion|log ?in|sign ?in)\b/.test(nomDe(x))));
-  const suite = champ || bouton || (p.poste === undefined && vu === p.avant); // Chrome : la page n'a pas bougé du tout
+  // 30/12/2026 (tour 3) : première étape sans nom ni fichier (listes, choix, « Suivant ») : c'est un formulaire, rien n'est parti
+  const etape = E.some((x) => clique(x) && /^(suivant|next|continuer|continue|etape suivante|next step|valider et continuer|save and continue)\b/.test(nomDe(x)))
+    && E.some((x) => (x.tag === "select" || /^(radio|checkbox|text|number|date)$/.test(x.type || "") || (x.tag === "input" && !x.type)) && !/recherch|search|mot.?cle|keyword|alerte|newsletter|cookie|filtr/.test(nomDe(x)));
+  // connexion ou compte fait par la personne : « activez votre compte », ou le bouton « Postuler » de l'annonce : rien n'est parti
+  const compte = p.compte && (/activ(er|ez|ation)[^.]{0,40}(compte|account)|(compte|account)[^.]{0,30}(active|cree|created)|(verifi|confirm)[^.]{0,30}(adresse|e-?mail|address)/.test(plat(vu))
+    || lecture.cadres.some((c) => c.elements.some((x) => clique(x) && /\b(postuler|candidater|apply)\b/.test(nomDe(x)) && !(x.lien && MENTIONS.test(nomDe(x))))));
+  const suite = champ || bouton || etape || compte || (p.poste === undefined && vu === p.avant); // Chrome : la page n'a pas bougé du tout
   if (suite || p.poste === false) { if (p.doute) { suivi.clicEnvoi = false; p.doute = false; } if (suite) suivi.postule = null; }
   else { oui(); p.doute = true; }
   if (p.tours >= 3) suivi.postule = null; // la page a eu le temps de s'afficher : on garde cet avis

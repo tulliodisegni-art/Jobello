@@ -32,7 +32,7 @@ export const doublon = (c, toutes) => toutes.find((x) => x.id !== c.id
   && (x.statut !== "a_envoyer" ? !!x.dateEnvoi || x.statut === "envoyee" : !!x.envoi && (x.envoi.statut === "envoyee" || x.envoi.statut === "en_cours" || x.envoi.statut === "valide" || pasSur(x.envoi)))
   && ((lienDe(c) && [x.lien, x.lienPostuler].some((u) => u && u.split("#")[0] === lienDe(c).split("#")[0]))
     || (propre(c.lien) && propre(c.lien) === propre(x.lien) && !/[?]/.test(String(c.lien) + x.lien))
-    || (!!net(c.entreprise) && !!net(c.poste) && net(c.entreprise) === net(x.entreprise) && net(c.poste) === net(x.poste)))) || null;
+    || (!c.envoi?.autreOffre && !!net(c.entreprise) && !!net(c.poste) && net(c.entreprise) === net(x.entreprise) && net(c.poste) === net(x.poste)))) || null;
 
 const ATTEND = ["claude", "navigateur", "connexion", "compte", "inscription"];
 /** "prete" (Claude la prend), "retour" (il a déjà bloqué : c'est la personne qui relance), "encours", "" (pas pour lui). */

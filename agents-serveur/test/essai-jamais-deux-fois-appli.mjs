@@ -115,6 +115,11 @@ essai("Même société et même poste, deux liens différents (alerte mail + par
   await confier();
   const n = fiches().filter((c) => c.envoi?.statut === "valide").length;
   assert.equal(n, 1, n + " envois en route pour la même offre Fnac · Vendeuse · Lyon");
+  await confier(); const x = lire("c2"); assert.match(x.envoi?.raison || "", /même poste chez cette entreprise/, "l'autre dit pourquoi elle ne part pas");
+  // c'est vraiment une autre offre : la personne le dit, elle part
+  await actualiser(); A.accepte = false; await ouvrir("c2");
+  A.accepte = true; assert.ok(await toucher('[data-ag="retry"]')); await dors(400);
+  assert.match(A.demandes.join(" "), /bien une autre offre/); assert.deepEqual([lire("c2").envoi.statut, lire("c2").envoi.autreOffre], ["valide", true]);
 });
 essai("Candidature envoyée, supprimée, puis la même offre remise : pas confiée sans le dire", async () => {
   await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), envoi: envoi("envoyee") }) });
@@ -274,7 +279,29 @@ essai("Offre envoyée puis supprimée : « Confier à mon agent » prévient ava
   await A.evaluate(() => supprimerCand("c1")); await dors(400);
   poser("c2", fiche({ cv: "cv1", dossierPret: true })); await actualiser(); A.accepte = false; A.demandes = [];
   await ouvrir("c2"); assert.ok(await toucher('[data-ag="confier"]')); await dors(300);
-  assert.match(A.demandes.join(" "), /déjà postulé/); assert.ok(!enMarche(lire("c2").envoi));
+  assert.match(A.demandes.join(" "), /déjà envoyé une candidature à cette offre/); assert.ok(!enMarche(lire("c2").envoi));
+});
+
+essai("« Confier » une autre offre de la même entreprise : la question, puis elle part", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-1), envoi: envoi("envoyee") }), c2: fiche({ cv: "cv1", dossierPret: true, lien: "https://emploi.exemple.fr/offre/2" }) });
+  await ouvrir("c2"); assert.ok(await toucher('[data-ag="confier"]')); await dors(1500);
+  assert.match(A.demandes.join(" "), /même poste chez cette entreprise[^]*autre offre/); assert.deepEqual([lire("c2").envoi?.statut, lire("c2").envoi?.autreOffre], ["valide", true]);
+});
+essai("Réponse « dossier de compétences » déjà partie, fiche périmée : « Valider » ne la renvoie pas", async () => {
+  const dc = { statut: "reponse_a_valider", a: "rh@fnac.fr", reponse: "Bonjour, voici le dossier." };
+  await scene({ c1: fiche({ statut: "envoyee", dossierCompetences: dc }) }); await ouvrir("c1");
+  poser("c1", fiche({ statut: "envoyee", dossierCompetences: { ...dc, statut: "fait", valide: true, reponseEnvoyeeLe: il_y_a(1) } }));
+  assert.ok(await toucher('[data-act="dc-ok"]')); await dors(300);
+  assert.equal(lire("c1").dossierCompetences.statut, "fait"); assert.ok(lire("c1").dossierCompetences.reponseEnvoyeeLe);
+});
+essai("« J'ai eu un contact » en cours de saisie : une écriture de l'agent ne l'efface pas", async () => {
+  await scene({ c1: fiche({ statut: "envoyee", dateEnvoi: jour(-3) }) }); await ouvrir("c1");
+  const lu = () => A.evaluate(() => [...document.querySelectorAll("#hc-box select, #hc-box input[type=checkbox]")].map((x) => (x.type === "checkbox" ? x.checked : x.value)));
+  assert.ok(await toucher('[data-act="hc-open"]')); await dors(300);
+  const change = await A.evaluate(() => { const s = document.querySelector("#hc-box select"), k = document.querySelector("#hc-box input[type=checkbox]"); if (!s) return false; s.selectedIndex = s.options.length - 1; s.dispatchEvent(new Event("change", { bubbles: true })); if (k) { k.checked = !k.checked; k.dispatchEvent(new Event("change", { bubbles: true })); } return true; });
+  assert.ok(change, "formulaire introuvable"); const avant = await lu();
+  poser("c1", { ...lire("c1"), notes: "écrit ailleurs", updatedAt: new Date(Date.now() + 2000).toISOString() }); await actualiser(); await dors(300);
+  assert.deepEqual(await lu(), avant);
 });
 
 /* ---------- Déroulement ---------- */

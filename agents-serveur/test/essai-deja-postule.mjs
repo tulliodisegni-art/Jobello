@@ -41,7 +41,7 @@ const sb = (fiches) => ({ from: () => { const b = { select: () => b, eq: () => b
 const nouvelle = { entreprise: "THALES", poste: "Ingénieur conception mécanique (F/H)", statut: "a_envoyer", lien: "https://careers.thalesgroup.com/fr/fr/job/R0299999/x" };
 const le = Date.parse("2026-12-26");
 const deja = (fiches, c = nouvelle) => D.dejaPartie(sb(fiches), "u", "neuve", D.liensDe(c), c, le);
-assert.equal(await deja([octobre]), "offre");
+assert.equal(await deja([octobre]), "proche", "même intitulé : bloquée, la personne peut dire que c'est une autre offre");
 assert.equal(await deja([{ ...octobre, poste: "Autre intitulé", lien: "https://thales.wd3.myworkdayjobs.com/x/job/Velizy/y_R0299999-1" }]), "offre", "même référence");
 assert.equal(await deja([{ ...octobre, dateEnvoi: "2026-03-01" }]), false, "plus de 6 mois");
 assert.equal(await deja([{ ...octobre, statut: "a_envoyer", dateEnvoi: "" }]), false, "jamais partie");
@@ -61,6 +61,6 @@ console.log("✓ C. la candidature d'octobre bloque l'envoi et la proposition");
   base.schema = () => cp;
   const res = await controlerAvantEnvoi({ sb: base, cp, envoi_id: 1, owner: "u", path: "candidatures/neuve", c: { ...nouvelle, envoi: {} }, dir: { fin: async () => {} } });
   assert.equal(res, null);
-  assert.equal(finis.at(-1).p_patch.envoi.raison, D.RAISON_DEJA); assert.equal(finis.at(-1).p_suivi.raison, "doublon");
+  assert.equal(finis.at(-1).p_patch.envoi.raison, D.RAISON_PROCHE); assert.equal(finis.at(-1).p_suivi.raison, "doublon");
   console.log("✓ D. doublon d'octobre : rien ne part");
 }
