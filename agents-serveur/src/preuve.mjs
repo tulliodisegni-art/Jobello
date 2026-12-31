@@ -66,10 +66,10 @@ const NETTES = [
   /(votre|ta) candidature (a|a bien) ete (bien )?(envoyee|recue|transmise|enregistree|soumise|deposee|prise en compte)/,
   /(votre|ta) candidature est (bien )?(envoyee|partie|enregistree|transmise)/,
   /(nous avons )?bien recue? (votre|ta) candidature|nous avons recu (votre|ta) candidature/,
-  /^candidature (bien )?(envoyee|transmise|recue|enregistree|soumise)( avec succes)?\W*$/,
+  /^candidature (bien )?(envoyee|transmise|recue|enregistree|soumise)( avec succes)?(\W+merci.{0,60})?\W*$/,
   /thank(s| you) for (applying|your application|submitting your application)/,
   /your application (has been|was) (successfully )?(submitted|received|sent)/,
-  /^application (successfully )?(submitted|received|sent)( successfully)?\W*$/,
+  /^application (successfully )?(submitted|received|sent)( successfully)?(\W+thank.{0,60})?\W*$/,
   /successfully (applied|submitted your application)|we('ve| have)? received your application/,
 ];
 // « Une fois votre candidature envoyée… », « once your application has been submitted… » : pas encore parti

@@ -208,7 +208,7 @@ export async function envoyerCandidature(t, nav, direct, client = new Anthropic(
   if (suivi.clicEnvoi && res.resultat !== "envoyee" && res.action !== "doublon") {
     const page = suivi.onglet || nav.page;
     const vu = await texteDe(page);
-    if (suivi.confirme || confirmationApresClic(page.url(), vu, suivi.avant)) {
+    if (suivi.confirme || confirmationApresClic(page.url(), vu + "\n" + await vusDe(page), suivi.avant)) {
       await direct("Candidature envoyée ✓");
       return { ...res, resultat: "envoyee", action: "aucune", raison: suivi.parPersonne ? "Envoyée par toi." : "La page confirme l'envoi.", etat: "parti", ...(suivi.parPersonne ? { parPersonne: true } : {}) };
     }
@@ -395,7 +395,9 @@ async function mener(t, nav, direct, client, suivi) {
     if (s.carte) return fin("bloquee", "site", "Le site demande un moyen de paiement : l'agent ne paie jamais.");
 
     // la confirmation peut disparaître (message passager) : retenue dès qu'on la voit après le clic d'envoi
-    if (suivi.clicEnvoi && confirmationApresClic(page.url(), await texteDe(page), suivi.avant)) suivi.confirme = true;
+    if (suivi.clicEnvoi && !suivi.confirme && confirmationApresClic(page.url(), await texteDe(page) + "\n" + await vusDe(page), suivi.avant)) {
+      suivi.confirme = true; fait.push("(après le clic, le site a affiché que la candidature est envoyée : n'envoie plus rien, termine « envoyee »)");
+    }
     lecture = await lirePage(page);
     suivreEnvois(suivi, lecture);
     const texte = `Actions déjà faites :\n${fait.length ? fait.slice(-40).join("\n") : "aucune"}\n${s.motDePasse ? "\nATTENTION : un champ mot de passe est visible (connexion ou création de compte).\n" : ""}\nPage actuelle (étape ${etapes}/${maxEtapes}) :\n${decrirePage(lecture)}`;
@@ -468,6 +470,7 @@ async function mener(t, nav, direct, client, suivi) {
         }
         noterEnvoi(suivi, lecture, a.input.ref, page.url(), vuAvant, true);
         suivi.avant = vuAvant; suivi.clicEnvoi = true; suivi.postule = null;
+        await guetter(page);
       }
       else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = { ...await avantPostuler(page, lecture), etape: boutonEtape(lecture, a.input.ref) };
       const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
@@ -491,6 +494,15 @@ async function texteDe(page) {
   const textes = await Promise.all(page.frames().map((f) => borne(f.evaluate(() => document.body?.innerText || "")).catch(() => "")));
   return textes.join("\n").slice(0, 100000);
 }
+
+/* 31/12/2026 (tour 13) : « Candidature envoyée ! » ne reste parfois que 3 secondes, pendant que l'agent réfléchit. Après le clic d'envoi,
+   la page note les lignes affichées, même brièvement (texte visible seulement, 90 s au plus). */
+const guetter = (page) => Promise.all(page.frames().map((f) => borne(f.evaluate(() => {
+  const lignes = () => (document.body?.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean), deja = new Set(lignes()), fin = Date.now() + 90e3;
+  clearInterval(window.__jbGuet); window.__jbVus = [];
+  window.__jbGuet = setInterval(() => { if (Date.now() > fin || window.__jbVus.length > 200) return clearInterval(window.__jbGuet); for (const x of lignes()) if (!deja.has(x)) { deja.add(x); window.__jbVus.push(x.slice(0, 300)); } }, 300);
+}), 5000).catch(() => {})));
+const vusDe = async (page) => (await Promise.all(page.frames().map((f) => borne(f.evaluate(() => (window.__jbVus || []).join("\n")), 5000).catch(() => "")))).join("\n");
 
 /** Ce clic a-t-il pu envoyer la candidature ? Un bouton d'envoi, l'étape 7, ou tout clic après saisie qui n'est pas de la navigation. */
 const ETAPE = /^\W*((passer a l'|aller a l')?etape suivante|poursuivre|(enregistrer|valider|sauvegarder) (et|&) (continuer|poursuivre|passer)|save (and|&) (continue|next)|next step|proceed)\b/;
@@ -563,6 +575,8 @@ const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((
 const elementDe = (lecture, ref) => lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
 const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|something went wrong|(n'a|a) pas (pu|abouti)|echec/;
 // mots entiers : « informations » n'est pas « format », « candidature validée » n'est pas « e-mail valide »
+// formulaire vidé : « obligatoire », « requis » sous des champs que le site vient de vider ne disent pas que l'envoi a raté
+const VIDE = /obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|necessaire|doi(t|vent) etre (rempli|renseigne)/;
 const ERREUR = /reessay|try again|\berreurs?\b|\berrors?\b|corrig|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|\bblank\b|invalid|incorrect|necessaire|\bdoi(t|vent) (etre|contenir|comporter)\b|\bmust (be|contain|have)\b|\btrop (long|court|lourd|volumineu|grand|gros)|\btoo (long|short|large|big)\b/;
 const DEMANDE = /reessay|try again|\berreurs?\b|\berrors?\b|\b(verifie[rz]|verify|confirme[rz]|confirm)\b(?![^.!?]{0,30}\b(boite|mails?|messagerie|e-?mails?|inbox|spams?)\b)|relisez|relire|corrig|renseign|\bsaisi(r|ssez)\b|\brempli(r|ssez)\b|selectionn|\bcoche[rz]\b|obligatoire|requis|required|manqu|missing|\bvides?\b|\bempty\b|invalid|\bvalid(e|es)?\b|\bvalide[rz]\b|incorrect|\bformats?\b|au moins|at least|accepte[rz]\b|\baccept\b|robot|captcha|etape \d|step \d|\bsection\b|\bcomplete[rz]\b|incomplet|necessaire|\b(indique|ajoute|joigne|fournisse|precise|choisisse)z\b|\b(merci|veuillez)( de| d'| bien vouloir)? ?(indiquer|ajouter|joindre|fournir|preciser|choisir|entrer|deposer)\b|\bplease (enter|fill|provide|select|choose|add|upload|attach|tick|check the|specify)\b/;
 const REMERCIE = /merci(?! (de |d'(indiquer|ajouter|accepter|entrer|inscrire|utiliser|en |y )|bien vouloir))|thank|bravo|felicit|a bientot|\bpris(e|es)? en compte\b|\bbien (ete )?(recu|enregistre|envoye|transmis|soumis|valide|pris|depose)|avec succes|successful|(candidature|dossier|application) (est |a ete |has been |was )?(validee?|enregistree?|confirmee?|complete|completed|saved|confirmed)\b/; // le site remercie : jamais un autre envoi
@@ -574,7 +588,12 @@ const memePage = (m, lecture, ref, url) => {
   const la2 = m.champs.filter((x) => la.has(x)).length;
   return la2 === m.champs.length || (court(url) === court(m.url) && la2 * 2 >= m.champs.length); // les mêmes champs, même à une autre adresse : le même formulaire
 };
-const nouveau = (vu, avant) => { const deja = plat(avant); return String(vu || "").split(/\n/).map(plat).filter((s) => s && !deja.includes(s)).join("\n"); };
+// lignes entières, avec leur nombre : « Champ obligatoire » sous un champ est nouveau, même si la légende « * Champ obligatoire » était déjà là
+const nouveau = (vu, avant) => {
+  const lignes = (t) => String(t || "").split(/\n/).map(plat).filter(Boolean), n = {};
+  for (const l of lignes(avant)) n[l] = (n[l] || 0) + 1;
+  return lignes(vu).filter((l) => !(n[l]-- > 0)).join("\n");
+};
 const corrigeEnvois = (suivi, cle) => { for (const m of suivi.envois || []) { m.corrige = true; if (cle) m.corriges.push(cle); } };
 const champs = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || ""));
 const cleDe = (x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || "");
@@ -589,6 +608,8 @@ export function noterEnvoi(suivi, lecture, ref, url, vu, serveur = false) {
   m.frais = true; m.nombre = boutonsDe(lecture, m.signe); m.corrige = m.videe = false; m.corriges = [];
   m.manque = C.filter((x) => x.obligatoire && !x.desactive && vide(x)).map(cleDe).filter((k) => !saisis.includes(k)); // obligatoires encore vides
   m.remplis = [...new Set(C.filter((x) => x.tag !== "select" && x.type !== "radio" && !vide(x)).map(cleDe).concat(saisis.filter((k) => m.champs.includes(k))))];
+  // fichiers et cases : le navigateur les perd à chaque rechargement, même refusé : seuls les textes disent si le site a vidé le formulaire
+  m.textes = m.remplis.filter((k) => C.some((x) => cleDe(x) === k && x.type !== "file" && x.type !== "checkbox"));
   if (serveur) m.requete = false;
   suivi.dernierEnvoi = m;
 }
@@ -599,7 +620,7 @@ export function suivreEnvois(suivi, lecture) {
   if (!suivi.envois?.length) return;
   const C = champs(lecture);
   for (const m of suivi.envois) {
-    const la = m.remplis.map((k) => C.filter((x) => cleDe(x) === k)).filter((L) => L.length);
+    const la = m.textes.map((k) => C.filter((x) => cleDe(x) === k)).filter((L) => L.length);
     if (la.filter((L) => L.every(vide)).length * 2 > la.length) { if (!m.videe) suivi.saisis = []; m.videe = true; }
   }
 }
@@ -611,7 +632,7 @@ export function oublierEnvoi(suivi) {
 }
 export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const M = suivi.envois || []; if (!M.length || !suivi.clicEnvoi) return false;
-  if (M.some((m) => m.erreur)) return true;
+  if (suivi.confirme || M.some((m) => m.erreur)) return true;
   // formulaire vidé, puis un champ de plus en dessous (« Comment nous avez-vous connu ? ») : c'est toujours le même
   const cles = champsDe(lecture), m = M.find((x) => memePage(x, lecture, ref, url)) || M.find((x) => x.videe && x.signe === signe(elementDe(lecture, ref)) && x.champs.every((k) => cles.includes(k)));
   if (!m || m.requete === false) return false;
@@ -620,7 +641,9 @@ export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   if (REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true; // le site remercie : remplir à nouveau n'est pas corriger
   const rempli = (k) => m.corriges.includes(k) || champs(lecture).some((x) => cleDe(x) === k && !vide(x));
   const cite = () => m.corriges.some((k) => mots(k.split("|")[1]).trim().length > 2 && mots(neuf).includes(mots(k.split("|")[1])));
-  if (!ERREUR.test(neuf) && !(!m.videe && DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite()))) return true;
+  // vidé : une vraie erreur, ou un champ réclamé qui n'était pas rempli au moment du clic
+  const vraie = () => neuf.split("\n").some((l) => ERREUR.test(l) && (!VIDE.test(l) || m.champs.some((k) => !m.remplis.includes(k) && mots(k.split("|")[1]).trim().length > 1 && mots(l).includes(mots(k.split("|")[1])))));
+  if (!(m.videe ? vraie() : ERREUR.test(neuf) || DEMANDE.test(neuf)) && !(m.corrige && !m.videe && (m.manque.some(rempli) || cite()))) return true;
   return m.n >= (m.corrige && !RATE.test(neuf) ? 2 : 1);
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";

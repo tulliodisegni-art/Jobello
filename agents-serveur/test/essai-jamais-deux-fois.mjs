@@ -455,7 +455,11 @@ await essai("42. Formulaire vidé par le site après le clic : jamais renvoyé, 
   assert.equal(joue(plein, videe, re, ""), true, "inscription aux offres en pied de page");
   assert.equal(joue(plein, videe, re, "Vérifiez votre boîte mail."), true); assert.equal(joue(plein, videe, re, "Candidature prise en compte. Vérifiez vos informations"), true);
   assert.equal(joue(plein, L(ch("Nom", ""), ch("Mail", ""), lettre, ch("Comment nous avez-vous connu ?", "")), re, "Comment nous avez-vous connu ?"), true, "champ apparu après le succès");
-  assert.equal(joue(plein, videe, re, "Le CV est obligatoire"), false, "le site vide tout mais dit pourquoi");
+  assert.equal(joue(plein, videe, re, "Ce champ est obligatoire"), true, "« obligatoire » sous les champs que le site vient de vider");
+  const cv = ch("CV", "", { type: "file" }); assert.equal(joue(L(...plein.cadres[0].elements.slice(0, 3), cv), L(...videe.cadres[0].elements.slice(0, 3), cv), [...re, cv], "Le CV est obligatoire"), false, "le site vide tout mais dit pourquoi");
+  assert.equal(joue(plein, videe, re, "Mail incorrect"), false);
+  const f2 = (v, f) => L(ch("Nom", "Roy"), ch("Tel", v), ch("CV", "", { type: "file", fichiers: f }), ch("Lettre", "", { type: "file", fichiers: f }), ch("RGPD", undefined, { type: "checkbox", coche: !!f.length }));
+  assert.equal(joue(f2("06 1", ["a.pdf"]), f2("06 1", []), [ch("Tel", "")], "Veuillez saisir un numéro de téléphone valide"), false, "fichiers et case perdus au rechargement : pas un formulaire vidé");
   const tel = ch("Téléphone *", ""), garde = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), tel);
   for (const t of ["Téléphone doit être rempli(e)", "Téléphone : dix chiffres", "Phone can't be blank", "Message est trop long"]) assert.equal(joue(garde, garde, [tel], t), false, t);
   assert.equal(joue(garde, garde, [tel], ""), true, "aucun mot du site"); assert.equal(joue(garde, garde, [], "Bonne journée"), true);

@@ -35,6 +35,10 @@ const srv = http.createServer(async (q, r) => {
   const h = S[courant](q, p, r);
   r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(h === "ok" ? h : "<!doctype html><meta charset=utf-8>" + h);
 });
+// tour 13 : succès affiché 3 s pendant que l'agent réfléchit, puis tout est vidé et chaque champ est dit obligatoire ; légende « * Champ obligatoire »
+S.resetErreurs = spa(champs.replaceAll(" required", ""), "m.textContent='Candidature envoyée, merci !';setTimeout(()=>{m.textContent='Ce champ est obligatoire'},3000)");
+S.muetErreurs = spa(champs.replaceAll(" required", ""), "m.innerHTML='<p>Ce champ est obligatoire</p><p>Ce champ est obligatoire</p>'");
+S.railsLegende = (q, p) => { if (p?.get("tel")) { recu++; return OK; } return F(`<p>* Champ obligatoire</p><label>Nom * <input name=nom value="${p?.get("nom") || ""}"></label><label>Téléphone * <input name=tel></label>${p ? "<div>Champ obligatoire</div>" : ""}` + BTN); };
 let courant, faux = 0;
 await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
 const SITE = "http://127.0.0.1:" + srv.address().port;
@@ -45,11 +49,11 @@ for (const nom of (process.env.SEUL ? process.env.SEUL.split(",") : Object.keys(
   const claude = { beta: { messages: { create: async (req) => {
     const t = req.messages[0].content.at(-1).text, E = t.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e?.ref);
     const page = t.split("Page actuelle")[1];
-    const vide = E.find((e) => /input|textarea/.test(e.tag) && !e.valeur && !/file|checkbox|hidden/.test(e.type || "") && !/abonn|offres par|connu/i.test(e.label || "") && !/alerte|source/.test(e.nom || "") && (!/Phone|Téléphone/.test(e.label || "") || /role|rempli|blank/.test(page)) );
+    const vide = E.find((e) => /input|textarea/.test(e.tag) && !e.valeur && !/file|checkbox|hidden/.test(e.type || "") && !/abonn|offres par|connu/i.test(e.label || "") && !/alerte|source/.test(e.nom || "") && (!/Phone|Téléphone/.test(e.label || "") || /role|rempli|blank/.test(page) || page.split("Champ obligatoire").length > 2) );
     const nc = E.find((e) => e.type === "checkbox" && !e.coche);
     const long = E.find((e) => e.tag === "textarea" && (e.valeur || "").length > 5);
     let a;
-    if (/a bien été envoyée/.test(page)) a = tu("terminer", { resultat: "envoyee", action: "aucune", raison: "ok" });
+    if (/a bien été envoyée|la candidature est envoyée/.test(t)) a = tu("terminer", { resultat: "envoyee", action: "aucune", raison: "ok" });
     else if (++tours > 12 || /REFUSÉ : ce bouton/.test(t)) a = tu("terminer", { resultat: "bloquee", action: "site", raison: "Refusé." });
     else if (vide) a = tu("remplir", { ref: vide.ref, texte: /mail/i.test(vide.label || "") ? "marie@x.fr" : "Bonjour Marie" });
     else if (nc && /doit être accepté/.test(page)) a = tu("cocher", { ref: nc.ref, coche: true });
@@ -61,7 +65,7 @@ for (const nom of (process.env.SEUL ? process.env.SEUL.split(",") : Object.keys(
   try { res = await envoyerCandidature({ suivi, consigne: "Marie", lien: SITE + "/f", entreprise: "Acme", poste: "Chef de projet", fichiers: {}, noterClic: async () => true }, { page, context: nav.context }, async () => {}, claude); }
   catch (e) { res = { erreur: e.message }; }
   await page.close().catch(() => {});
-  const attendu = /^(rails|tropLong|blank)/.test(nom) ? "parti" : "pas_sur", ok = recu === 1 && res.etat === attendu; if (!ok) faux++;
+  const attendu = /^(rails|tropLong|blank|resetErreurs)/.test(nom) ? "parti" : "pas_sur", ok = recu === 1 && res.etat === attendu; if (!ok) faux++;
   console.log((ok ? "✓ " : "✗ ") + nom.padEnd(14), "envois reçus=" + recu, res.etat, (res.raison || res.erreur || "").slice(0, 90));
 }
 await nav.browser.close(); srv.close(); srv.closeAllConnections();
