@@ -273,8 +273,8 @@
     else if (A <= 1) conseil = "Garde ton énergie pour les offres mieux notées, sauf si cette société t'attire vraiment.";
     else if (lien >= 3) conseil = `Préviens ${pre} quand tu postules et demande-lui de transmettre ton CV.`;
     else if (lien === 2) conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"}, et dès que ${pre} accepte ton invitation, demande-lui de transmettre ton CV.`;
-    else if (lien === 1 && mode !== "prestataire") conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et invite ${pre} sur LinkedIn : c'est ce qui fait le plus monter tes chances.`;
-    else if (mode !== "prestataire" && F >= 2) conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et envoie un message à une personne de chez ${ent || "eux"} : c'est ce qui fait le plus monter tes chances.`;
+    else if (lien === 1 && mode !== "prestataire") conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et invite ${pre} sur LinkedIn : un contact sur place peut aider.`;
+    else if (mode !== "prestataire" && F >= 2) conseil = `Postule ${F >= 3 ? "dans les 48 heures" : "vite"} et envoie un message à une personne de chez ${ent || "eux"} : un contact sur place peut aider.`;
     else if (mode !== "prestataire") conseil = `L'annonce n'est plus toute neuve : un message à une personne de chez ${ent || "eux"} est ta meilleure carte.`;
     else conseil = "Postule tant que l'annonce est fraîche, puis relance au bout d'une semaine.";
     if (plein) { At = "Annonce à temps plein, alors que tu cherches un temps partiel. " + At; if (!sent) conseil = "Avant de postuler, demande si le poste est possible à temps partiel."; }
@@ -546,8 +546,8 @@
     else if (S.envois) P.push(`${pl(S.envois, "envoi")} pour l'instant. Mieux vaut quelques dossiers soignés que beaucoup d'envois à la chaîne.`);
     else if (jour <= 1) P.push("La semaine commence : deux ou trois candidatures soignées suffisent pour avancer.");
     else P.push("Pas encore d'envoi cette semaine. Une seule candidature bien ciblée aujourd'hui, et la semaine est lancée.");
-    if (S.refus) P.push(`${pl(S.refus, "refus")} : ${S.refus > 1 ? "ils veulent" : "il veut"} dire que ton dossier a été lu. Ce n'est pas un jugement sur toi.`);
-    if (totEnt && totEnv >= 5) { const k = Math.max(1, Math.round(totEnv / totEnt)); P.push(`Chez toi, il faut en moyenne ${k} candidatures pour décrocher un entretien : chaque envoi te rapproche du suivant.`); }
+    if (S.refus) P.push(`${pl(S.refus, "refus")} : ça fait partie d'une recherche d'emploi. Ce n'est pas un jugement sur toi.`);
+    if (totEnt && totEnv >= 5) { const k = Math.max(1, Math.round(totEnv / totEnt)); P.push(`Jusqu'ici, tu as eu en moyenne un entretien pour ${k} candidature${k > 1 ? "s" : ""}. C'est ton rythme passé, pas une promesse pour la suite.`); }
     else if (enLecture) P.push(`${pl(enLecture, "candidature")} ${enLecture > 1 ? "sont" : "est"} encore en lecture : les réponses arrivent souvent en une à trois semaines.`);
     return { S, passees, moy, P, lun };
   }

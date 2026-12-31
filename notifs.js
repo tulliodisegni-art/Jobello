@@ -100,7 +100,7 @@
       if (!deja) add("apres", "apres:" + id, h ? at(d, h, 120) : at(d, "18:30"), `Alors, ${ty.nom} chez ${e} ?`,
         "Note comment ça s'est passé et ce qui suit, tant que c'est frais.", link(c, "suite"), "Comment s'est passé ton entretien ?");
       if (!exc(c) && !c.remerciement && !(c.mailAuto && ["a_envoyer", "envoye"].includes(c.mailAuto.statut))) add("merci", "merci:" + id, at(addDays(d, 1), H, 3), `Remercie ${e} pour l'entretien`,
-        "Un mail de remerciement court fait la différence. Il est prêt dans Jobolino.", link(c), "Un remerciement à envoyer");
+        "Un mail de remerciement court suffit. Il est prêt dans Jobolino.", link(c), "Un remerciement à envoyer");
     });
     // Offre reçue avec une date limite : rappel la veille
     cands.forEach((c) => {
