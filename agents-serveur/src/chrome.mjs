@@ -225,7 +225,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
       if (s.suivi.confirme) { if (/^https?:/i.test(p.url)) { s.page = p.url; s.dir.adresse(p.url); } return finir(s, "envoyee", "aucune", "La page confirme l'envoi."); }
     }
     const { data, error } = await lireEnvoi(sb, s.owner, s.path);
-    if ((await lireArret(sb, s.owner)) || (!error && travailCoupe(data, s.c.envoi.debut))) { s.encoreEnCours = data?.statut === "en_cours"; return finir(s, "annulee", "aucune", "Envoi annulé par la personne."); }
+    if ((await lireArret(sb, s.owner)) || (!error && travailCoupe(data, s.c.envoi.debut))) { s.encoreEnCours = data?.statut === "en_cours" && (!data.debut || !s.c.envoi.debut || data.debut === s.c.envoi.debut); return finir(s, "annulee", "aucune", "Envoi annulé par la personne."); }
 
     const page = nettoyerPage(corps.page), signaux = corps.signaux || {};
     if (/^https?:/i.test(page.url)) { s.page = page.url; s.dir.adresse(page.url); }

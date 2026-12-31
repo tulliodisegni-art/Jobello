@@ -386,6 +386,29 @@ essai("Mail devenu « peut-être parti » : « Valider » deux fois de suite sur
   assert.notEqual(lire("c1").mailCandidature.statut, "valide"); assert.ok(A.demandes.length, "aucune question");
 });
 
+/* ---------- Tour 8 (31/12/2026) : tout geste pas enregistré est défait ---------- */
+for (const [nom, geste, plus] of [
+  ["Pause", "rel-pause", DEPART], ["Abandonner", "rel-stop", DEPART], ["Refus reçu", "rel-refus", DEPART], ["Plus tard", "rel-later", { ...DEPART, prochaineRelance: jour(-1) }],
+  ["J'accepte le poste", "offre-ok", { ...DEPART, statut: "offre", offre: { date: jour(-1) } }],
+]) essai("Hors ligne, « " + nom + " » (deux fois) : rien ne s'écrit avec le geste suivant", async () => {
+  await scene({ c1: fiche(plus) }); await ouvrir("c1"); const avant = lire("c1");
+  await A.evaluate((g) => { window.__off = true; const b = document.createElement("button"); b.dataset.act = g; b.dataset.confirm = "1"; b.className = "essai-clic"; document.querySelector("#overlay .sheet, #overlay").appendChild(b); }, geste);
+  assert.ok(await toucher(".essai-clic")); await dors(300); await toucher(".essai-clic"); await dors(300); await A.evaluate(() => { window.__off = false; });
+  await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300);
+  const lu = (c) => [c.statut, c.decision || "", c.prochaineRelance || "", c.issue || "", c.dateReponse || "", c.historique.map((h) => h.texte)];
+  assert.deepEqual(lu(lire("c1")), lu(avant)); assert.equal(lire("c1").notes, "autre geste");
+});
+essai("Tri : « oui » en ligne, « ↶ » hors ligne, puis « non » : l'offre n'est plus gardée et rien ne part", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/o/" + i, titre: "Vendeuse " + i, entreprise: "Zara" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await sw("yes"); const url = DB.get("demandes/gardees").liste[0].url;
+  await A.evaluate(() => { window.__off = true; }); await sw("undo"); assert.ok(await A.evaluate((u) => window.jobelloRefusee(u), url), "retenu sur l'appareil");
+  await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(900); await sw("no"); await sw("close"); await dors(700);
+  const g = (DB.get("demandes/gardees").liste || []).find((x) => x.url === url); assert.ok(!g || g.sansEnvoi || g.abandon, "toujours gardée « oui »");
+  assert.ok(!(await A.evaluate(() => window.jobelloEnPreparation().map((x) => x.url))).includes(url)); assert.ok(!fiches().some((c) => c.lien === url && enMarche(c.envoi)));
+});
+
 /* ---------- Déroulement ---------- */
 let trous = 0;
 try {

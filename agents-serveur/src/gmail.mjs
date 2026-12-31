@@ -723,6 +723,10 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
       c.mailCandidature = { ...c.mailCandidature, statut: "erreur", valide: false, raison: "ton pass Coach+ est terminé. Envoie ce mail toi-même, avec ton CV et ta lettre" };
       histo("Candidature par e-mail pas envoyée : ton pass Coach+ est terminé"); await ecrireCand(sb, g.owner, c); continue;
     }
+    if (c.mailCandidature?.statut === "valide" && !c.mailCandidature.envoyeLe && !okMail(c.mailCandidature.a)) { // 31/12/2026 (tour 8) : « rh@acme.fr. »
+      c.mailCandidature = { ...c.mailCandidature, statut: "erreur", valide: false, raison: "l'adresse du recruteur n'est pas valable. Vérifie-la, puis valide à nouveau" };
+      histo("Candidature par e-mail pas envoyée : adresse à vérifier"); await ecrireCand(sb, g.owner, c); continue;
+    }
     const C = abonne ? c.mailCandidature : null;   // l'envoi de candidatures reste aux abonnés Coach+
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
       // partie autrement (formulaire, ou par la personne) : le mail n'est pas envoyé, et on ne dit pas qu'il l'est

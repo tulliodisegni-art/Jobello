@@ -551,20 +551,21 @@ export function jugerPostuler(suivi, url, vu, lecture) {
 /* 31/12/2026 (tours 6 et 7) : après un clic d'envoi, pas de 2e clic « pour réessayer » sur le même bouton du même formulaire : le site a
    pu recevoir la candidature. suivi.envois garde CHAQUE clic d'envoi (bouton, champs, adresse). On ne reclique que si :
    - le navigateur n'a rien envoyé (m.requete === false, serveur seulement) ;
-   - quelque chose a été corrigé, ou la personne a pris la main (2 fois au plus, 1 seule si le site dit « réessayez ») ;
-   - la page demande NOUVELLEMENT de confirmer, vérifier, accepter, réessayer… (1 fois).
+   - la page demande NOUVELLEMENT de confirmer, corriger, accepter, réessayer… : 1 fois, 2 si quelque chose a été corrigé depuis.
    Page d'erreur du site (5xx) après l'envoi : plus aucun clic d'envoi. */
 const boutonsDe = (lecture, s) => lecture.cadres.flatMap((c) => c.elements).filter((x) => signe(x) === s).length;
 const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || "")).map((x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || ""));
 const elementDe = (lecture, ref) => lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
 const RATE = /reessay|try again|erreur (est survenue|technique|inattendue)|something went wrong|(n'a|a) pas (pu|abouti)|echec/;
-const DEMANDE = /reessay|try again|verifi|confirm|relis|relire|corrig|obligatoire|requis|required|manqu|missing|invalid|incorrect|accept|robot|captcha|etape \d|step \d|section|complet/;
+const DEMANDE = /reessay|try again|erreur|error|verifi|confirm|relis|relire|corrig|renseign|saisi|rempli|selectionn|coche|obligatoire|requis|required|manqu|missing|vide|empty|invalid|valide|incorrect|format|au moins|at least|accept|robot|captcha|etape \d|step \d|section|complet/;
+const REMERCIE = /merci(?! de )|thank|bravo|felicit|a bientot|bien recu/; // le site remercie : jamais un autre envoi
 const memePage = (m, lecture, ref, url) => {
   if (signe(elementDe(lecture, ref)) !== m.signe) return false;
   const la = new Set(champsDe(lecture)), sans = (u) => String(u || "").split("#")[0], court = (u) => sans(u).split("?")[0];
   if (!m.champs.length) return !la.size && sans(url) === m.url;
   if ([...la].some((x) => !m.champs.includes(x))) return false; // un champ de plus : section suivante du même formulaire
-  return court(url) === court(m.url) && m.champs.filter((x) => la.has(x)).length * 2 >= m.champs.length;
+  const la2 = m.champs.filter((x) => la.has(x)).length;
+  return la2 === m.champs.length || (court(url) === court(m.url) && la2 * 2 >= m.champs.length); // les mêmes champs, même à une autre adresse : le même formulaire
 };
 const nouveau = (vu, avant) => { const deja = plat(avant); return String(vu || "").split(/\n/).map(plat).filter((s) => s && !deja.includes(s)).join("\n"); };
 const corrigeEnvois = (suivi) => { for (const m of suivi.envois || []) m.corrige = true; };
@@ -588,8 +589,9 @@ export function envoiRepete(suivi, lecture, ref, url, vu = "") {
   const m = M.find((x) => memePage(x, lecture, ref, url)); if (!m || m.requete === false) return false;
   if (boutonsDe(lecture, m.signe) > m.nombre) return false; // fenêtre « Confirmer » par-dessus, avec le même bouton
   const neuf = nouveau(vu, m.avant);
-  if (m.corrige) return m.n >= (RATE.test(neuf) ? 1 : 2);
-  return !(m.n < 1 && DEMANDE.test(neuf) && !ditTransmis(vu, m.avant));
+  // le site n'a rien demandé de nouveau (formulaire vidé après un envoi réussi…), ou il remercie : remplir à nouveau n'est pas corriger
+  if (!DEMANDE.test(neuf) || REMERCIE.test(neuf) || ditTransmis(vu, m.avant)) return true;
+  return m.n >= (m.corrige && !RATE.test(neuf) ? 2 : 1);
 }
 export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */

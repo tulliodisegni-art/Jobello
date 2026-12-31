@@ -314,13 +314,15 @@ await essai("32. Reclic permis après une correction, une nouvelle étape ou une
   const p = L([nom, b("1", "Valider"), b("5", "Transmettre")]), u = "https://acme.fr/x", neuf = (serveur) => { const s = { clicEnvoi: true }; noterEnvoi(s, p, "1", u, "Formulaire", serveur); return s; };
   const non = (s, l = p, ref = "1", url = u, vu = "Formulaire") => envoiRepete(s, l, ref, url, vu);
   assert.equal(envoiRepete({ clicEnvoi: false }, p, "1", u), false); assert.equal(non(neuf()), true); assert.equal(non(neuf(), p, "1", u + "?ok=1"), true, "même formulaire, paramètre en plus");
-  let s = neuf(); noterFait(s, "cocher", { coche: true }, { label: "RGPD" }); assert.equal(non(s), false, "corrigé");
-  noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s), false, "corrigé 2 fois"); noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s), true, "pas 3");
-  s = neuf(); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s, p, "1", u, "Une erreur est survenue, réessayez"), false); noterEnvoi(s, p, "1", u, ""); noterFait(s, "remplir", { texte: "x" }, { label: "Nom" }); assert.equal(non(s, p, "1", u, "Une erreur est survenue, réessayez"), true, "« réessayez » : une fois");
+  const ERR = "Ce champ est obligatoire", RE = "Une erreur est survenue, réessayez", remplit = (s) => noterFait(s, "remplir", { texte: "x" }, { label: "Nom" });
+  let s = neuf(); remplit(s); assert.equal(non(s), true, "champs vidés par le site sans rien dire : pas une correction"); assert.equal(non(s, p, "1", u + "/9"), true, "ni à une autre adresse");
+  assert.equal(non(s, p, "1", u, "Merci ! Veuillez vérifier vos mails"), true, "le site remercie");
+  assert.equal(non(s, p, "1", u, ERR), false, "corrigé"); noterEnvoi(s, p, "1", u, ""); remplit(s); assert.equal(non(s, p, "1", u, ERR), false, "corrigé 2 fois"); noterEnvoi(s, p, "1", u, ""); remplit(s); assert.equal(non(s, p, "1", u, ERR), true, "pas 3");
+  s = neuf(); remplit(s); assert.equal(non(s, p, "1", u, RE), false); noterEnvoi(s, p, "1", u, ""); remplit(s); assert.equal(non(s, p, "1", u, RE), true, "« réessayez » : une fois");
   s = neuf(); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), false); noterEnvoi(s, p, "1", u, ""); assert.equal(non(s, p, "1", u, "Vérifiez puis confirmez"), true, "la demande ne vaut qu'une fois");
   assert.equal(non(neuf(), p, "1", u, "C'est dans la boîte !"), true); assert.equal(non(neuf(), p, "1", u, "Votre candidature a été transmise. Vérifiez vos mails"), true);
   s = neuf(); noterEnvoi(s, p, "5", u, ""); assert.equal(non(s), true, "un autre clic d'envoi n'efface pas le premier");
-  assert.equal(non(neuf(), p, "1", u + "/2"), false, "autre page");
+  assert.equal(non(neuf(), L([b("1", "Valider")]), "1", u + "/2"), false, "autre page");
   assert.equal(non(neuf(), L([{ ...nom, label: "Salaire" }, b("1", "Valider")])), false, "étape suivante"); assert.equal(non(neuf(), L([nom, { ...nom, ref: "8", label: "Parcours" }, b("1", "Valider")])), false, "section de plus");
   assert.equal(non(neuf(), L([nom, b("1", "Valider"), b("2", "Valider")]), "2"), false, "fenêtre de confirmation");
   s = neuf(true); assert.equal(non(s), false, "rien n'est parti"); s.dernierEnvoi.requete = true; assert.equal(non(s), true); oublierEnvoi(s); assert.equal(non(s), false, "clic pas fait");
@@ -337,6 +339,11 @@ await essai("33. Refus reçu après la validation d'un remerciement : il est ret
 await essai("34. Page muette (script sans fin) : la lecture rend la main au lieu de bloquer l'agent", async () => {
   const { borne } = await import("../src/navigateur.mjs");
   await assert.rejects(borne(new Promise(() => {}), 50), /muette/); assert.equal(await borne(Promise.resolve(3), 50), 3);
+});
+
+await essai("35. Mail de candidature validé vers « rh@acme.fr. » : la fiche le dit", async () => {
+  const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", envoi: { statut: "bloquee", action: "mail", fichiers: pieces }, mailCandidature: mail({ a: "rh@acme.fr.", valideLe: vieux() }) })]), g = gmail();
+  await envoyer(B, g); assert.equal(g.envois.length, 0); assert.equal(B.fiche("c1").mailCandidature.statut, "erreur"); assert.match(B.fiche("c1").mailCandidature.raison, /adresse/);
 });
 
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();

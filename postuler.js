@@ -722,11 +722,14 @@
   function undo() {
     if (!deck || deck.part || !deck.hist.length) return; const h = deck.hist.pop();
     if (h.tard) deck.tard = deck.tard.filter((x) => x !== h.o);
-    else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o); rendreAuTri([h.o]).then((a) => {
-      if (!a.length) return; direLong(direAilleurs(a, 1));
+    else if (h.oui && parRelais()) { deck.oui--; deck.garde = deck.garde.filter((x) => x !== h.o);
+      // 31/12/2026 (tour 8) : retenu sur l'appareil AVANT tout réseau (comme « Ne rien envoyer ») : sans réseau, l'offre restait un « oui » dans la base
+      const u = h.o.url; annulees.add(u); dater([u]); garderRien([...rienEnAttente(), u]);
+      rendreAuTri([h.o]).then((a) => {
+      if (!a.length) { if (!deck || !deck.garde.includes(h.o)) garderRien(rienEnAttente().filter((x) => x !== u)); return; } direLong(direAilleurs(a, 1));
       const k = a[0].etat !== "dossier" && deck ? deck.list.indexOf(h.o) : -1; // déjà partie chez l'agent : on ne la repropose pas
       if (k >= 0) { deck.list.splice(k, 1); if (k < deck.i) deck.i--; drawDeck(); }
-    }).catch(() => toast("Pas enregistré : vérifie ta connexion")); }
+    }).catch(() => toast("Annulé sur ce téléphone. Ce sera enregistré dès que le réseau revient.")); }
     else if (h.oui) { deck.oui--; annulerDemande(h.o).catch(() => {}); } else marquerVu(h.o, true).catch(() => {});
     deck.i = Math.max(0, deck.i - 1); drawDeck();
   }
