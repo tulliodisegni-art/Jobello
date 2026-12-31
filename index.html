@@ -3560,7 +3560,36 @@ const refusEcriture = (e) => (e.code === "quota_exceeded" ? "Le carnet est plein
 /* o.silencieux : écriture faite par l'appli toute seule (aucun message) ; o.si : ne l'écrire que si la version relue le demande encore */
 function saveCand(c, o = {}) {
   if (!state.db) { if (!o.silencieux) toast("Connecte-toi à Jobolino pour enregistrer"); return Promise.resolve(null); }
-  return c.id ? enFile("candidatures/" + c.id, () => ecrireCand(c, o)) : ecrireCand(c, o);
+  if (!c.id) return ecrireCand(c, o);
+  /* 31/12/2026 (tour 9) : réseau lent, un autre geste attend derrière celui-ci : il écrira la fiche entière. On ne défait rien tant
+     qu'il n'a pas répondu, sinon il s'écrivait sans ce que la personne venait de choisir, avec un « Bravo ! ». */
+  GESTES.set(c, (GESTES.get(c) || 0) + 1);
+  return enFile("candidatures/" + c.id, () => ecrireCand(c, o)).finally(() => GESTES.set(c, GESTES.get(c) - 1)).then((r) => { if (r === null && !GESTES.get(c)) defaireGeste(c); return r; });
+}
+const GESTES = new WeakMap();   // fiche → écritures en attente
+/* 31/12/2026 (tour 8) : une seule règle, pour TOUS les boutons : un geste pas enregistré (réseau coupé) est défait dans la fiche ouverte et
+   dans la liste. Sinon il s'écrivait plus tard, avec un autre geste, sans que la personne le voie. Les textes tapés restent. Le dossier
+   en cours de modification (formulaire) n'est pas touché : on y touche « Enregistrer » à nouveau. */
+// un nouveau champ écrit par un bouton de la fiche se rajoute ici
+const CHAMPS_GESTE = ["statut", "decision", "dateEnvoi", "dateReponse", "prochaineRelance", "sansRelance", "recruteurApres", "envoi", "sansEnvoi", "issue", "accepte", "offre", "refusAuto", "refusAutoRepris", "raisonRefus", "finRecherche",
+  "entretiens", "entretienAuto", "entretienNote", "entretienAConfirmer", "dateEntretien", "heureEntretien", "typeEntretien", "attente", "etapeSuivante", "jamaisEnvoyee", "remerciement", "recruteurSkip", "contact", "historique"];
+const TEXTES_MAIL = ["a", "objet", "texte", "texteVoulu", "draft", "reponse", "mode", "creneaux", "dispos"];
+function defaireGeste(c) {
+  if (!((c === editing && sheetKind === "candsum") || state.cands.includes(c))) return;
+  const b = baseDe("candidatures", c); if (!b) return;
+  // un entretien rangé ou un nouveau rendez-vous pas enregistré : ses notes tapées reviennent, le lien et l'interlocuteur du nouveau partent
+  const range = (c.entretiens || []).length > (b.entretiens || []).length ? c.entretiens.at(-1) : null, rdv = !!range || (c.dateEntretien || "") !== (b.dateEntretien || "");
+  if (range) c.notesEntretien = range.notes;
+  if (rdv) for (const k of ["lienVisio", "lieuEntretien", "avecQui"]) { if (b[k] === undefined) delete c[k]; else c[k] = b[k]; }
+  for (const k of CHAMPS_GESTE) if (!memeJ(c[k], b[k])) { if (b[k] === undefined) delete c[k]; else c[k] = structuredClone(b[k]); }
+  for (const k of ["mailCandidature", "mailAuto", "reponseMail", "dossierCompetences", "relanceMail"]) {
+    if (memeJ(c[k], b[k])) continue;
+    if (!b[k]) { delete c[k]; continue; }
+    const v = structuredClone(b[k]); for (const t of TEXTES_MAIL) if (c[k] && t in c[k]) v[t] = c[k][t]; c[k] = v;
+  }
+  // rangés ou vidés par le geste (entretien suivant, offre, refus) : la valeur enregistrée revient ; un texte tapé depuis reste
+  for (const k of ["notesEntretien", "lieuEntretien", "messageMerci", "prepa", "lienVisio"]) if (!c[k] && b[k]) c[k] = structuredClone(b[k]);
+  c.historique ||= [];
 }
 /* 31/12/2026 (tour 4) : une seule règle, pour TOUS les boutons : ce qui est parti reste noté parti. Si le serveur ou l'autre appareil a
    envoyé (ou « peut-être ») la candidature ou un de ses mails depuis que la fiche est ouverte, un geste sur cet envoi (annuler, valider,
@@ -6084,7 +6113,7 @@ function drawCandSum() {
   else if (c.statut === "envoyee" || c.statut === "relancee") { const n = jours(c.dateEnvoi); ouTitre = !c.dateEnvoi ? "Envoyée, pas encore de réponse" : n ? `Envoyée le ${fmt(c.dateEnvoi)} · ${n} jour${n > 1 ? "s" : ""} sans réponse` : "Envoyée aujourd'hui"; }
   else if (c.statut === "entretien") ouTitre = entAVenir ? `Entretien${nEnt > 1 ? " n° " + nEnt : ""} ${c.dateEntretien === today ? "aujourd'hui" + (c.heureEntretien ? " à " + hFr(c.heureEntretien) : "") : "le " + quand(c.dateEntretien, c.heureEntretien)}`
     : !c.dateEntretien ? `Entretien n° ${nEnt + 1} à venir, date à fixer` : c.attente ? `Tu attends leur réponse depuis le ${fmt(c.attente)}` : `Entretien passé le ${fmt(c.dateEntretien)} : dis-moi la suite`;
-  else if (c.statut === "offre") ouTitre = "Offre reçue : à toi de répondre";
+  else if (c.statut === "offre") ouTitre = c.issue === "acceptee" ? "Offre acceptée" : "Offre reçue : à toi de répondre";
   else if (c.statut === "refus") ouTitre = c.refusAuto ? "Sans réponse" : `Refus reçu${c.dateReponse ? " le " + fmt(c.dateReponse) : ""}`;
   else if (c.statut === "abandon") ouTitre = "Candidature abandonnée";
   if (c.decision === "pause" && !arch) ouTitre = "En pause · " + ouTitre;
@@ -6796,6 +6825,7 @@ function mailCandHTML(c) {
   const m = c.mailCandidature; if (!m || m.statut === "annule") return "";
   if (m.statut === "envoye") return `<div class="tip ok-tip">✉️ <b>Candidature envoyée par e-mail</b> à ${esc(m.a || "")}${m.envoyeLe ? " le " + esc(fmt(m.envoyeLe.slice(0, 10))) : ""}${m.parToi ? "" : ", depuis ton Gmail"}.</div>`;
   if (m.statut === "envoi_en_cours") return enCoursBox("mc", m.a);
+  if (m.statut === "valide" && exclu(c)) return `<div class="tip">✉️ <b>Ce mail ne partira pas</b> : c'est une entreprise que tu as exclue.</div>`;
   if (gmailSans() && m.statut === "valide") return valideSansGmail("mc", "mc-cancel");
   if (gmailSans() && ["a_valider", "erreur"].includes(m.statut)) {
     const txt = msgPf(m.texte || c.messageCandidature || "");
@@ -8370,8 +8400,8 @@ $("#overlay").addEventListener("click", async (e) => {
       else {
         if (window.jobelloRefusArret && window.jobelloRefusArret()) return;
         if (exclu(c)) return toast(`C'est une entreprise que tu as exclue (${exclu(c)}) : rien ne part.`);
-        const a = ($("#mc-a")?.value || "").trim(), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a)) return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
+        const a = ($("#mc-a")?.value || "").trim().replace(/[.,;:\s]+$/, ""), objet = ($("#mc-obj")?.value || "").trim(), texte = ($("#mc-txt")?.value || "").trim();
+        if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i.test(a)) /* même règle que le serveur (okMail) */ return toast("Vérifie l'adresse"); if (!objet || texte.length < 20) return toast("Il manque l'objet ou le texte");
         if (!pasPartiSur(m)) return;
         if (c.statut !== "a_envoyer") return toast("Cette candidature n'est plus « À envoyer » : rien ne part.");
         if (["pause", "stop"].includes(c.decision)) c.decision = "continuer"; // valider ce mail, c'est la reprendre

@@ -11,10 +11,11 @@ import { simpleParser } from "mailparser";
 import Anthropic from "@anthropic-ai/sdk";
 import { accesMails } from "./proprio.mjs";
 import { estDemo } from "./demo.mjs";
-import { DOMAINE_RECEPTION, traiterMails, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
+import { DOMAINE_RECEPTION, traiterMails, prevenirPasLu, envoyerValides, boite, acces, _pourEssais } from "./gmail.mjs";
 
 const { sansHtml } = _pourEssais;
 const TAILLE_MAX = 15e6;
+const REPRISES = [2, 10, 30, 60, 120, 240].map((m) => m * 60e3);   // mail pas lu (Claude ou base en panne) : relu un peu plus tard
 const ATTENTE_MS = +(process.env.RECEPTION_ATTENTE_MS || 15000);   // on regroupe les mails qui arrivent ensemble
 
 /** Le mail de confirmation de Gmail : code et lien. */
@@ -65,25 +66,50 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
     const { data } = await cp.from("gmail").select("*").eq("adresse", a).maybeSingle();
     return data || null;
   };
+  /* Chaque mail pas lu a SA propre échéance : les autres mails qui arrivent entre-temps ne consomment pas ses reprises. */
+  const aRevoir = new Map();   // mail → { owner, minuterie }
+  const reprendre = (mail) => {
+    const x = aRevoir.get(mail); if (!x) return; aRevoir.delete(mail); clearTimeout(x.minuterie); occupe(false);
+    const lot = enAttente.get(x.owner) || { mails: [] }; lot.mails.push(mail); enAttente.set(x.owner, lot);
+    return vider(x.owner);
+  };
+  const remettre = async (owner, mails) => {
+    for (const m of mails) {
+      m.essais = (m.essais || 0) + 1;
+      if (m.essais > REPRISES.length) { await prevenirPasLu(sb, owner, m).catch((e) => console.error("transfert, mail pas lu :", e.message)); continue; }
+      occupe(true); aRevoir.set(m, { owner, minuterie: setTimeout(() => reprendre(m), REPRISES[m.essais - 1]) });
+    }
+  };
   const vider = async (owner) => {
     const lot = enAttente.get(owner); enAttente.delete(owner);
     if (!lot || !lot.mails.length) return;
+    clearTimeout(lot.minuterie);
+    let aRelire = lot.mails;   // tant que rien n'est lu, une erreur les remet tous en attente
     occupe(true);
     try {
-      const { data: g } = await cp.from("gmail").select("*").eq("owner", owner).maybeSingle();
-      if (!g) return;
+      const { data: g, error } = await cp.from("gmail").select("*").eq("owner", owner).maybeSingle();
+      if (error) throw error;   // base muette : les mails sont gardés
+      if (!g) { aRelire = []; return; }
       const deja = new Set(g.traites || []);
       const mails = lot.mails.filter((m) => !deja.has(m.id));
       const t = { ...(g.transfert || {}), confirme: true, dernier: new Date().toISOString(), recus: ((g.transfert || {}).recus || 0) + mails.length };
-      await cp.from("gmail").update({ transfert: t, traites: [...mails.map((m) => m.id), ...(g.traites || [])].slice(0, 400), maj: new Date().toISOString() }).eq("owner", owner);
+      aRelire = mails;
+      await cp.from("gmail").update({ transfert: t, maj: new Date().toISOString() }).eq("owner", owner);
       if (!mails.length) return;
       const qui = await accesMails(cp, owner, { recu: true });   // abonné, ou mails ouverts à tous ; jamais Tullio sans proprio_par_appli
-      if (!qui) return;
+      if (!qui) { aRelire = []; return; }
       const r = await traiterMails(sb, cp, g, client, mails, qui);
+      // 31/12/2026 (tour 9) : « traité » une fois lu, pas avant : une panne perdait la réponse du recruteur
+      aRelire = mails.filter((m) => (r.aReprendre || []).includes(m.id));
+      const lus = mails.filter((m) => !aRelire.includes(m)).map((m) => m.id);
+      if (lus.length) {
+        const { data: apres } = await cp.from("gmail").select("traites").eq("owner", owner).maybeSingle();
+        await cp.from("gmail").update({ traites: [...lus, ...(apres?.traites || g.traites || [])].slice(0, 400) }).eq("owner", owner);
+      }
       if (r.auto && g.jeton && !g.erreur && (await estDemo(sb, owner)) === false) { const gm = boite(await acces(cp, g), false); await envoyerValides(sb, cp, g, gm, qui); }
       console.log("transfert", owner.slice(0, 8), ":", JSON.stringify(r));
-    } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); }
-    finally { occupe(false); }
+    } catch (e) { console.error("transfert", owner.slice(0, 8), ":", e.message); aRelire = aRelire.filter((m) => !m.fait); }
+    finally { await remettre(owner, aRelire); occupe(false); }
   };
 
   const serveur = new SMTPServer({
@@ -127,5 +153,5 @@ export function demarrerReception({ sb, cp, port = +(process.env.SMTP_PORT || 25
   });
   serveur.on("error", (e) => console.error("smtp :", e.message));
   serveur.listen(port, () => console.log("Réception des mails transférés sur le port", port));
-  return { serveur, enAttente, vider };
+  return { serveur, enAttente, vider, aRevoir, reprendre };
 }

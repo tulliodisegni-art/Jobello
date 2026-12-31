@@ -44,7 +44,7 @@ export function ouvrirMain({ owner, action, raison, candId = "", page, prevenir,
       const p = pageActive(m);
       try { if (m.vueAvant) await p.setViewportSize(m.vueAvant); } catch {}
       p0.off("request", soumis); m.context.off("page", brancher); m.context.pages().forEach((x) => x.off("filechooser", choisir));
-      resolve(ok ? { ok: true, envoyee, page: p } : { ok: false });
+      resolve(ok ? { ok: true, envoyee, page: p } : { ok: false, page: p }); // fermée sans finir : c'est cette page-là qui dit si c'est parti
     };
     m.fermer = fermer;
     // formulaire validé par la personne (« Suivant », « Se connecter ») : voir passe()

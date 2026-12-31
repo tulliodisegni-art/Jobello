@@ -19,7 +19,7 @@ await new Promise((ok) => srv.once("listening", ok));
 const DB = new Map();
 const FAUX = `window.supabase={createClient:()=>{const user={id:'u1',email:'a@ex.fr'};
 const q=(t)=>{const f={};let op='select',rows=null,un=false;const p=new Proxy({},{get:(_,k)=>{
- if(k==='then')return(ok,ko)=>(async()=>{if(window.__off)return{data:null,error:{message:'Failed to fetch'}};if(t!=='docs')return{data:un?null:[],error:null};
+ if(k==='then')return(ok,ko)=>(async()=>{if(window.__lent&&t==='docs'){const n=window.__lent;window.__lent=0;await new Promise(o=>setTimeout(o,n));return{data:null,error:{message:'Failed to fetch'}}}if(window.__off)return{data:null,error:{message:'Failed to fetch'}};if(t!=='docs')return{data:un?null:[],error:null};
    const r=await window.__base(op,f,rows);if(window.__perdue&&op!=='select'){window.__perdue=false;return{data:null,error:{message:'Failed to fetch'}}}return{data:op==='select'?(un?r[0]||null:r):r,error:null}})().then(ok,ko);
  return(...a)=>{if(k==='eq')f[a[0]]=a[1];else if(k==='maybeSingle'||k==='single')un=true;else if(['upsert','insert','update','delete'].includes(k)){op=k;rows=a[0]}return p}}});return p};
 const rpc=async(n)=>({data:n==='coachplus_etat'?{actif:true,palier:'mois',jusqu_au:'2030-01-01',passes:0}:null,error:null});
@@ -384,6 +384,73 @@ essai("Mail devenu « peut-être parti » : « Valider » deux fois de suite sur
   poser("c1", fiche({ sansEnvoi: true, mailCandidature: mail("erreur", { raison: A_VERIFIER }) }));
   await toucher('[data-act="mc-ok"]'); await dors(400); await toucher('[data-act="mc-ok"]'); await dors(400);
   assert.notEqual(lire("c1").mailCandidature.statut, "valide"); assert.ok(A.demandes.length, "aucune question");
+});
+
+/* ---------- Tour 8 (31/12/2026) : tout geste pas enregistré est défait ---------- */
+for (const [nom, geste, plus] of [
+  ["Pause", "rel-pause", DEPART], ["Abandonner", "rel-stop", DEPART], ["Refus reçu", "rel-refus", DEPART], ["Plus tard", "rel-later", { ...DEPART, prochaineRelance: jour(-1) }],
+  ["J'accepte le poste", "offre-ok", { ...DEPART, statut: "offre", offre: { date: jour(-1) } }],
+]) essai("Hors ligne, « " + nom + " » (deux fois) : rien ne s'écrit avec le geste suivant", async () => {
+  await scene({ c1: fiche(plus) }); await ouvrir("c1"); const avant = lire("c1");
+  await A.evaluate((g) => { window.__off = true; const b = document.createElement("button"); b.dataset.act = g; b.dataset.confirm = "1"; b.className = "essai-clic"; document.querySelector("#overlay .sheet, #overlay").appendChild(b); }, geste);
+  assert.ok(await toucher(".essai-clic")); await dors(300); await toucher(".essai-clic"); await dors(300); await A.evaluate(() => { window.__off = false; });
+  await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300);
+  const lu = (c) => [c.statut, c.decision || "", c.prochaineRelance || "", c.issue || "", c.dateReponse || "", c.historique.map((h) => h.texte)];
+  assert.deepEqual(lu(lire("c1")), lu(avant)); assert.equal(lire("c1").notes, "autre geste");
+});
+essai("Tri : « oui » en ligne, « ↶ » hors ligne, puis « non » : l'offre n'est plus gardée et rien ne part", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/o/" + i, titre: "Vendeuse " + i, entreprise: "Zara" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await sw("yes"); const url = DB.get("demandes/gardees").liste[0].url;
+  await A.evaluate(() => { window.__off = true; }); await sw("undo"); assert.ok(await A.evaluate((u) => window.jobelloRefusee(u), url), "retenu sur l'appareil");
+  await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(900); await sw("no"); await sw("close"); await dors(700);
+  const g = (DB.get("demandes/gardees").liste || []).find((x) => x.url === url); assert.ok(!g || g.sansEnvoi || g.abandon, "toujours gardée « oui »");
+  assert.ok(!(await A.evaluate(() => window.jobelloEnPreparation().map((x) => x.url))).includes(url)); assert.ok(!fiches().some((c) => c.lien === url && enMarche(c.envoi)));
+});
+
+/* ---------- Tour 9 (31/12/2026) : ce que la règle du tour 8 défait, et quand ---------- */
+const ENTRETIEN = { statut: "entretien", dateEnvoi: jour(-20), dateEntretien: jour(-1), heureEntretien: "10:00", typeEntretien: "Sur place", lieuEntretien: "3 rue des Lilas", notesEntretien: "NOTES", contact: "Mme Roy", prepa: { questions: ["Q1"] } };
+const suite = async (m) => { await A.evaluate((m) => document.querySelector(`#overlay [data-act="suite-mode"][data-mode="${m}"]`).click(), m); await dors(300); };
+for (const [m, sel] of [["offre", "suite-offre"], ["refus", "suite-refus"]]) essai("Entretien, « " + m + " » hors ligne puis un autre geste : notes, lieu et préparation restent", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1"); await suite(m);
+  await A.evaluate(() => { window.__off = true; }); assert.ok(await toucher(`[data-act="${sel}"]`)); await A.evaluate(() => { window.__off = false; });
+  await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300); const c = lire("c1");
+  assert.deepEqual([c.statut, c.notesEntretien, c.lieuEntretien, c.prepa?.questions, (c.entretiens || []).length, c.notes], ["entretien", "NOTES", "3 rue des Lilas", ["Q1"], 0, "autre geste"]);
+});
+essai("Réseau lent : un premier geste échoue après que l'offre a été notée : l'offre est bien enregistrée", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1");
+  await A.evaluate(() => { window.__lent = 2500; }); assert.ok(await toucher('[data-act="ni-sent"]')); await suite("offre");
+  await A.evaluate(() => { document.querySelector("#su-sal").value = "2100 €"; }); assert.ok(await toucher('[data-act="suite-offre"]')); await dors(2500); const c = lire("c1");
+  assert.equal(c.statut, "offre"); assert.match(JSON.stringify(c.offre), /2100/); assert.equal(c.entretiens?.[0]?.notes, "NOTES");
+});
+essai("Tri : « oui » puis « ↶ » hors ligne : aucun dossier créé au retour du réseau", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/n/" + i, titre: "Vendeuse " + i, entreprise: "Kiabi" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await A.evaluate(() => { window.__off = true; }); await sw("yes"); await sw("undo");
+  await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(1500); await sw("close"); await dors(700);
+  assert.deepEqual((DB.get("demandes/gardees")?.liste || []).map((x) => x.url), []); assert.equal(fiches().length, 0);
+});
+
+/* ---------- Tour 10 (31/12/2026) ---------- */
+essai("Tri : « oui » en ligne puis coupure : l'écran dit que cette offre partira, et « Ne rien envoyer » l'arrête", async () => {
+  const offres = [1, 2, 3].map((i) => ({ url: "https://emploi.exemple.fr/t/" + i, titre: "Vendeuse " + i, entreprise: "Celio" + i, lieu: "Lyon", score: 85, texte: "Vente en magasin" }));
+  const sw = async (x) => { assert.ok(await A.evaluate((x) => { const b = [...document.querySelectorAll(`[data-sw="${x}"]`)].find((e) => e.offsetParent); b?.click(); return !!b; }, x), x); await dors(900); };
+  await scene({}, { "alertes/jour": { offres, date: jour() } }); await A.evaluate(() => { state.sample = { json: async () => ({}) }; render(); }); await dors(700);
+  await sw("open"); await sw("yes"); const url = DB.get("demandes/gardees").liste[0].url; await A.evaluate(() => { window.__off = true; }); await sw("yes"); await sw("no"); await dors(600);
+  const t = await A.evaluate(() => document.querySelector("#sw-ov .sw-end").innerText); assert.match(t, /1 offre est déjà gardée : elle partira quand le réseau revient. L'autre reviendra/); assert.doesNotMatch(t, /rien ne part/);
+  await sw("rien"); await A.evaluate(() => { window.__off = false; dispatchEvent(new Event("online")); }); await dors(1500);
+  const g = (DB.get("demandes/gardees").liste || []).find((x) => x.url === url); assert.ok(!g || g.sansEnvoi || g.abandon, "elle part quand même"); assert.ok(!fiches().some((c) => enMarche(c.envoi)));
+});
+essai("Offre acceptée : la fiche ne dit plus « à toi de répondre »", async () => {
+  await scene({ c1: fiche({ statut: "offre", dateEnvoi: jour(-20), offre: { date: jour(-1) }, issue: "acceptee" }) }); await ouvrir("c1");
+  const t = await A.evaluate(() => document.querySelector("#overlay").innerText); assert.match(t, /Offre acceptée/); assert.doesNotMatch(t, /à toi de répondre/);
+});
+essai("« Un autre entretien » pas enregistré : le lien et le nom du nouveau ne restent pas, les notes tapées oui", async () => {
+  await scene({ c1: fiche(ENTRETIEN) }); await ouvrir("c1");
+  await A.evaluate(async () => { window.__off = true; const c = editing; c.notesEntretien = "TAPÉ"; archiveRound(c); Object.assign(c, { dateEntretien: "2027-02-01", lienVisio: "https://meet.google.com/abc", avecQui: "M. Bernard", lieuEntretien: "" }); await saveCand(c); window.__off = false; c.notes = "autre geste"; await saveCand(c); });
+  const c = lire("c1"); assert.deepEqual([c.dateEntretien, c.lienVisio || "", c.avecQui || "", c.lieuEntretien, c.notesEntretien, (c.entretiens || []).length, c.notes], [ENTRETIEN.dateEntretien, "", "", "3 rue des Lilas", "TAPÉ", 0, "autre geste"]);
 });
 
 /* ---------- Déroulement ---------- */
