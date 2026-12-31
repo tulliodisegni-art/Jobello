@@ -445,6 +445,50 @@ await essai("41. Champ oublié puis corrigé : l'agent peut renvoyer, une seule 
   const [, s] = refuse("", o); A.noterEnvoi(s, L("06", o.plus), "b", u, avant); A.noterFait(s, "remplir", { ref: "t", texte: "07" }, L("").cadres[0].elements[0]); assert.equal(A.envoiRepete(s, L("07", o.plus), "b", u, avant), true, "3e clic");
 });
 
+/* ---------- Tour 12 (31/12/2026) : ce que fait le formulaire compte plus que les mots ---------- */
+await essai("42. Formulaire vidé par le site après le clic : jamais renvoyé, quoi qu'il y ait d'autre dans la page ; gardé et corrigé : une fois de plus", async () => {
+  const A = await import("../src/agent.mjs"), u = "https://ex.fr/postuler", avant = "Postuler";
+  const ch = (label, valeur, plus = {}) => ({ ref: label, tag: "input", type: "text", label, valeur, ...plus }), L = (...c) => ({ cadres: [{ elements: [...c, { ref: "b", tag: "button", type: "submit", texte: "Envoyer ma candidature" }] }] });
+  const lettre = ch("Recevoir les offres", "", { obligatoire: true });
+  const joue = (avantClic, apres, corrige, vu) => { const s = { clicEnvoi: true }; A.noterEnvoi(s, avantClic, "b", u, avant); A.noterFait(s, "cliquer", {}, { texte: "Envoyer ma candidature" }); A.suivreEnvois(s, apres); for (const c of corrige) A.noterFait(s, "remplir", { texte: "x" }, c); return A.envoiRepete(s, L(...apres.cadres[0].elements.slice(0, -1).map((e) => (corrige.some((c) => c.label === e.label) ? { ...e, valeur: "x" } : e))), "b", u, avant + "\n" + vu); };
+  const plein = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), lettre), videe = L(ch("Nom", ""), ch("Mail", ""), lettre), re = [ch("Nom", ""), ch("Mail", "")];
+  assert.equal(joue(plein, videe, re, ""), true, "inscription aux offres en pied de page");
+  assert.equal(joue(plein, videe, re, "Vérifiez votre boîte mail."), true); assert.equal(joue(plein, videe, re, "Candidature prise en compte. Vérifiez vos informations"), true);
+  assert.equal(joue(plein, L(ch("Nom", ""), ch("Mail", ""), lettre, ch("Comment nous avez-vous connu ?", "")), re, "Comment nous avez-vous connu ?"), true, "champ apparu après le succès");
+  assert.equal(joue(plein, videe, re, "Ce champ est obligatoire"), true, "« obligatoire » sous les champs que le site vient de vider");
+  const cv = ch("CV", "", { type: "file" }); assert.equal(joue(L(...plein.cadres[0].elements.slice(0, 3), cv), L(...videe.cadres[0].elements.slice(0, 3), cv), [...re, cv], "Le CV est obligatoire"), false, "le site vide tout mais dit pourquoi");
+  assert.equal(joue(plein, videe, re, "Mail incorrect"), false);
+  const f2 = (v, f) => L(ch("Nom", "Roy"), ch("Tel", v), ch("CV", "", { type: "file", fichiers: f }), ch("Lettre", "", { type: "file", fichiers: f }), ch("RGPD", undefined, { type: "checkbox", coche: !!f.length }));
+  assert.equal(joue(f2("06 1", ["a.pdf"]), f2("06 1", []), [ch("Tel", "")], "Veuillez saisir un numéro de téléphone valide"), false, "fichiers et case perdus au rechargement : pas un formulaire vidé");
+  const tel = ch("Téléphone *", ""), garde = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), tel);
+  // tour 16 : champ facultatif resté vide, succès dans des mots inconnus : le remplir n'est pas corriger
+  const fac = L(ch("Nom", "Roy"), ch("Mail", "a@b.fr"), ch("Numéro de téléphone", ""));
+  for (const t of ["Your profile is on its way. A numéro de téléphone helps recruiters", "Et voilà ! À très vite. Un numéro de téléphone aide les recruteurs à vous joindre.", "Votre profil part chez nos équipes. Un numéro de téléphone aide les recruteurs à vous joindre."]) assert.equal(joue(fac, fac, [ch("Numéro de téléphone", "")], t), true, t);
+  // tour 16 : question ajoutée sous le même formulaire après « merci », même bouton
+  assert.equal(joue(fac, L(...fac.cadres[0].elements.slice(0, 3), ch("Comment nous avez-vous connu ?", "", { obligatoire: true })), [ch("Comment nous avez-vous connu ?", "")], "C'est noté, merci ! Une dernière question avant de partir."), true, "question après le succès");
+  assert.equal(joue(fac, L(...fac.cadres[0].elements.slice(0, 3), ch("Téléphone *", "", { obligatoire: true })), [ch("Téléphone *", "")], "Merci Marie ! Il nous manque votre numéro de téléphone."), false, "champ réclamé en remerciant");
+  for (const t of ["Téléphone doit être rempli(e)", "Téléphone : dix chiffres", "Phone can't be blank", "Message est trop long"]) assert.equal(joue(garde, garde, [tel], t), false, t);
+  assert.equal(joue(garde, garde, [tel], ""), true, "aucun mot du site");
+  const gcv = L(ch("Nom", "Roy"), ch("CV", "", { type: "file", fichiers: ["a.pdf"] }));
+  for (const t of ["Votre CV dépasse la taille autorisée.", "Ce type de fichier n'est pas pris en charge.", "La taille du fichier dépasse la limite autorisée.", "Fichier refusé par notre antivirus", "Oups, 2 Mo maximum"]) assert.equal(joue(gcv, gcv, [ch("CV", "", { type: "file" })], t), false, t);
+  for (const t of ["C'est envoyé !", "Votre dossier nous est parvenu, nous reviendrons vers vous", "Merci"]) assert.equal(joue(gcv, gcv, [ch("Nom", "")], t), true, t); assert.equal(joue(garde, garde, [], "Bonne journée"), true);
+  // Chrome : champs remplis dans la même série que le clic, la page lue avant les montre vides
+  const s = { clicEnvoi: true }, ob = { obligatoire: true }, neuve = L(ch("Nom", "", ob), ch("Mail", "", ob)); A.noterSaisies(s, [{ nom: "remplir", element: ch("Nom", "") }, { nom: "remplir", element: ch("Mail", "") }]); A.noterEnvoi(s, neuve, "b", u, avant);
+  for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, "")); A.noterFait(s, "cliquer", {}, {}); A.suivreEnvois(s, neuve); for (const c of ["Nom", "Mail"]) A.noterFait(s, "remplir", { texte: "x" }, ch(c, ""));
+  assert.equal(A.envoiRepete(s, L(ch("Nom", "x", ob), ch("Mail", "x", ob)), "b", u, avant), true, "Chrome : formulaire vidé");
+});
+
+await essai("44. Refus poli (« Merci pour votre candidature. Malheureusement… ») : jamais « envoyée » ; un vrai merci : si", async () => {
+  const { confirmationApresClic: c, preuveEnvoi: p } = await import("../src/preuve.mjs"), u = "https://ex.fr/postuler";
+  for (const t of ["Merci pour votre candidature. Malheureusement, cette offre est expirée : elle n'a pas été transmise à l'employeur.", "Thank you for your application. Unfortunately, this position is no longer accepting applications.", "Merci de votre candidature ! Vous avez atteint le quota de 5 candidatures par jour : celle-ci n'est pas prise en compte.", "Merci pour votre candidature. Ce poste est déjà pourvu.", "Thank you for applying.\nYour application could not be submitted.", "Merci pour votre candidature. Elle n'a pas pu être enregistrée.", "Merci pour votre candidature. Cette offre n'est malheureusement plus disponible.", "Merci pour votre candidature. La période de candidature est terminée.", "Merci pour votre candidature. Les candidatures pour ce poste sont closes.", "Thank you for applying. Applications for this role are now closed.", "Merci pour votre candidature. L'envoi a échoué.", "Thank you for applying. We were unable to submit it.", "Thank you for applying. Your application hasn’t been submitted yet.", "Merci pour votre candidature. Votre CV a été refusé.", "Merci pour votre candidature. Vous avez déjà atteint le nombre maximal de candidatures."]) { assert.equal(c(u, t, ""), false, t); assert.equal(p(u, t), false, t); }
+  for (const t of ["Merci pour votre candidature. Malheureusement, nous ne pouvons pas répondre à toutes les candidatures.", "Votre candidature a bien été envoyée. Sans réponse sous 3 semaines, considérez que votre candidature n'est pas acceptée.", "Thank you for applying. If your application is not accepted, we will keep it.", "Votre candidature a bien été transmise. Si le poste est pourvu, nous vous préviendrons.", "Thank you for applying. Incomplete applications will not be considered.", "Thank you for applying. Replies to this email will not be processed.", "Votre candidature a bien été envoyée. Tout dossier incomplet ne sera pas pris en compte.", "Votre candidature a bien été envoyée. Ceci est un message automatique, votre réponse ne sera pas prise en compte.", "Your application has been submitted. This position is no longer accepting applications from agencies."]) { assert.equal(c(u, t, ""), true, t); assert.equal(p(u, t), true, t); }
+});
+await essai("43. Brouillon ou dernière étape : jamais « envoyée » ; un message bref et chaleureux : si", async () => {
+  const { confirmationApresClic: ok } = await import("../src/preuve.mjs"), u = "https://ex.fr/f";
+  for (const t of ["Votre candidature a bien été enregistrée en brouillon.\nDernière étape : relisez puis envoyez-la.", "Votre candidature a été enregistrée. Il reste une dernière étape pour l'envoyer.", "Votre candidature a bien été enregistrée. Finalisez votre dossier", "Your application has been received as a draft"]) { assert.equal(ok(u, t, "Offre"), false, t); assert.equal(preuveEnvoi(u, t), false, t); }
+  for (const t of ["Candidature envoyée, merci !", "Votre candidature a bien été enregistrée.\nOffres similaires\nIl reste 3 jours pour postuler", "Votre candidature a été envoyée. Il vous reste à confirmer votre e-mail", "Votre candidature a bien été reçue. Nous vous répondrons"]) assert.equal(ok(u, t, "Offre"), true, t);
+});
+
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
 process.exit(trous.length ? 1 : 0);

@@ -52,8 +52,10 @@ export function jbLire(prefixe) {
     if (out.length >= 220) break;
   }
   const titres = [...document.querySelectorAll("h1, h2, h3, [role=alert], .error, .errors, [aria-invalid=true]")].filter(vis).slice(0, 30).map((h) => txt(h.innerText || h.getAttribute("aria-label"), 120)).filter(Boolean);
-  const texte = txt(document.body ? document.body.innerText : "", 2500);
-  return { elements: out, titres, texte };
+  // lignes gardées (31/12/2026) : le serveur compare la page ligne par ligne avant et après le clic d'envoi
+  const tout = String(document.body ? document.body.innerText : "").replace(/[^\S\n]+/g, " ").replace(/ ?\n\s*/g, "\n").trim().slice(0, 40000);
+  // offre longue, formulaire tout en bas : la réponse du site est au-delà de l'extrait donné à Claude
+  return { elements: out, titres, texte: tout.slice(0, 2500), ...(tout.length > 2500 ? { complet: tout } : {}) };
 }
 
 // Défi « je ne suis pas un robot » visible, mot de passe, code, paiement : l'agent s'arrête, il ne les remplit jamais.

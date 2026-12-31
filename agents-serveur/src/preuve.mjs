@@ -23,13 +23,34 @@ export function dejaPostule(url, texte) {
 /** Preuve positive d'envoi : un message ou une adresse de confirmation reconnus, sans « déjà postulé ». Phrase par phrase :
     « Toute candidature envoyée sera étudiée », « Une fois votre candidature envoyée… » n'en sont pas (30/12/2026). */
 const GENERALE = /(^|[^a-z])(toute|chaque|aucune|les candidatures|any|all|every|each|no) /;
-const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s) => {
+/* « Votre candidature a bien été enregistrée en brouillon. Dernière étape : envoyez-la » : rien n'est parti (31/12/2026, tour 14) */
+const BROUILLON = /brouillon|\bdraft\b|pas encore (ete )?(envoye|transmis|depose)|not (yet )?(been )?(submitted|sent)/;
+const RESTE = /derniere etape|(last|final) step|il (ne )?(te |vous )?reste (plus )?(qu'a|a|une|encore)\b|pour (l'envoyer|la finaliser|finaliser|terminer|la transmettre)|\bfinalisez\b|to (complete|finish|finalize) (it|your application)/;
+/* « Merci pour votre candidature. Malheureusement, cette offre est expirée : elle n'a pas été transmise » : un refus poli n'est pas un
+   envoi (31/12/2026, tour 16). « Si vous n'avez pas de réponse… », « nous ne pouvons pas répondre à tous » n'en sont pas. */
+const REFUSEE = new RegExp([
+  "\\b(n'a|n'est|ne sera|ne peut|n'a pu|ne pourra)( [a-z]+){0,3} (transmise?|prise? en compte|enregistree?|envoyee?|acceptee?|deposee?|validee?|aboutie?|soumise?)\\b(?! dans| au)",
+  "\\b(is|was|has|could|can|will)( not|n't|not) (be |been )?(submitted|sent|accepted|processed|considered|transmitted|recorded|completed)\\b",
+  "no longer (accepting|open|available)|(is|are) not accepting",
+  "\\b(offre|annonce|poste|recrutement|job|position|vacancy|posting)\\b[^.!?]{0,30}\\b(a expire|n'est plus|has expired|(est|a ete|is|has been|was)( [a-z]+)? (expiree?|pourvue?|cloturee?|close?|fermee?|desactivee?|expired|filled|closed))\\b",
+  "\\b(offre|poste|candidatures?|periode)\\b[^.!?]{0,40}\\b(n'est [a-z]+ plus|(sont|est)( [a-z]+)? (closes?|cloturees?|terminee?))\\b|\\bapplications?\\b[^.!?]{0,40}\\b(are|is|have|has)( now| been)? closed\\b",
+  "\\bnous n'avons pas pu\\b|\\b(unable|failed) to (submit|send|process)\\b|\\b(envoi|transmission|depot) a echoue|\\b(did not|didn't|have not|haven't) receive(d)? your application",
+  "\\b(cv|fichier|candidature|dossier) a ete (refusee?|rejetee?)\\b|\\bdeja atteint\\b[^.!?]{0,20}\\bnombre maxim(al|um)\\b",
+  "\\b(quota|limite|limit|maximum)\\b[^.!?]{0,40}\\b(atteinte?|depassee?|reached|exceeded)\\b|\\b(atteint|depasse|reached|exceeded)\\b[^.!?]{0,20}\\b(quota|limite|limit|maximum)\\b",
+].join("|"));
+// règles générales du site, pas la réponse à cette candidature : « tout dossier incomplet ne sera pas pris en compte »
+const REGLE = /\bincompl[a-z]+|\bpar (courrier|e-?mail|mail)\b|\bby (e-?mail|post)\b|\brepl(y|ies)\b|\b(votre|une|toute) reponse\b|\bfrom agencies\b/;
+const refus = (s) => { const t = plat(s), m = REFUSEE.exec(t); return !!m && !REGLE.test(t) && !/(^|[^a-z])(si|if|sans|without|unless|considere[rz]?|consider) [^.!?]*$/.test(t.slice(0, m.index + 1)); };
+const refusePres = (bouts, i) => { const L = bouts.slice(i).filter((x) => x.trim()).slice(0, 5), A = bouts.slice(0, i).filter((x) => x.trim()).slice(-2); return [...A, ...L].some(refus); };
+const inachevee = (bouts, i, trouve) => { if (refusePres(bouts, i)) return true; const t = plat(bouts.slice(i).filter((x) => x.trim()).slice(0, 3).join(" ")); return BROUILLON.test(t) || (RESTE.test(t) && !/envoye|transmis|sent|submitted/.test(plat(trouve))); };
+const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s, i, bouts) => {
   const m = CONFIRMATION.exec(s); if (!m || s.trim().endsWith("?")) return false;
   if (/(^|[^a-z])(pas|non|not|never|jamais)([^a-z]|$)|n't /.test(plat(m[0]))) return false; // « n'a pas été envoyée », « was not submitted » (31/12/2026)
+  if (inachevee(bouts, i, m[0])) return false;
   const avant = plat(s.slice(0, m.index + 1));
   return !PAS_ENCORE.test(avant.slice(0, -1)) && !GENERALE.test(avant.slice(0, -1));
 });
-export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (affirme(texte) || ADRESSE_CONFIRMATION.test(String(url || "")));
+export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (affirme(texte) || (ADRESSE_CONFIRMATION.test(String(url || "")) && !String(texte || "").split(/\n|(?<=[.!?])\s/).some(refus)));
 
 /* 26/12/2026 (Sodern) : l'adresse est-elle une page « candidature envoyée » ? Même règle que direct.js (l'appli). Elle ne
    PROUVE pas un envoi de l'agent (preuveEnvoi) : elle sert à ne pas relancer l'agent sur une candidature partie à la main. */
@@ -66,25 +87,28 @@ const NETTES = [
   /(votre|ta) candidature (a|a bien) ete (bien )?(envoyee|recue|transmise|enregistree|soumise|deposee|prise en compte)/,
   /(votre|ta) candidature est (bien )?(envoyee|partie|enregistree|transmise)/,
   /(nous avons )?bien recue? (votre|ta) candidature|nous avons recu (votre|ta) candidature/,
-  /^candidature (bien )?(envoyee|transmise|recue|enregistree|soumise)( avec succes)?\W*$/,
+  /^candidature (bien )?(envoyee|transmise|recue|enregistree|soumise)( avec succes)?(\W+merci.{0,60})?\W*$/,
   /thank(s| you) for (applying|your application|submitting your application)/,
   /your application (has been|was) (successfully )?(submitted|received|sent)/,
-  /^application (successfully )?(submitted|received|sent)( successfully)?\W*$/,
+  /^application (successfully )?(submitted|received|sent)( successfully)?(\W+thank.{0,60})?\W*$/,
   /successfully (applied|submitted your application)|we('ve| have)? received your application/,
 ];
 // « Une fois votre candidature envoyée… », « once your application has been submitted… » : pas encore parti
 const PAS_ENCORE = /(^|[^a-z])(une fois|apres|des que|lorsque|quand|si|avant que|once|after|when|if|before) [^,]*$/;
 function phrases(texte) {
   const L = [];
-  for (const bout of String(texte || "").split(/\n|(?<=[.!?])\s/)) {
+  const bouts = String(texte || "").split(/\n|(?<=[.!?])\s/);
+  for (const [i, bout] of bouts.entries()) {
     const s = plat(bout).trim();
     if (!s || s.endsWith("?")) continue;
-    for (const r of NETTES) { const m = r.exec(s); if (m && !PAS_ENCORE.test(s.slice(0, m.index))) L.push(m[0]); }
+    for (const r of NETTES) { const m = r.exec(s); if (m && !PAS_ENCORE.test(s.slice(0, m.index)) && !inachevee(bouts, i, m[0])) L.push(m[0]); }
   }
   return L;
 }
 export function confirmationApresClic(url, texte, avant = "") {
   if (dejaPostule(url, texte)) return false;
+  const bouts = (t) => String(t || "").split(/\n|(?<=[.!?])\s/).map((x) => plat(x).trim()), la = new Set(bouts(avant));
+  if (bouts(texte).some((x) => !la.has(x) && refus(x))) return false; // un refus affiché depuis le clic, où qu'il soit
   const deja = new Set(phrases(avant));
   return phrases(texte).some((p) => !deja.has(p));
 }

@@ -10,7 +10,7 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, noterEnvoi, oublierEnvoi, envoiRepete, REFUS_REPETE } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, boutonEtape, jugerPostuler, reperes, noterFait, noterEnvoi, oublierEnvoi, envoiRepete, depuisClic, suivreEnvois, noterSaisies, REFUS_REPETE } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
@@ -78,10 +78,11 @@ function element(e) {
   if (o.type === "password") delete o.valeur;
   return o;
 }
+const texteLu = (p) => p.cadres.map((c) => [...c.titres, c.complet || c.texte].join("\n")).join("\n");
 export function nettoyerPage(p) {
   return {
     url: texte(p?.url, 2000), titre: texte(p?.titre, 200),
-    cadres: liste(p?.cadres, 12).map((c) => ({ url: texte(c?.url, 500), titres: liste(c?.titres, 30).map((t) => texte(t, 120)), texte: texte(c?.texte, 2500), elements: liste(c?.elements, 220).map(element) })),
+    cadres: liste(p?.cadres, 12).map((c) => ({ url: texte(c?.url, 500), titres: liste(c?.titres, 30).map((t) => texte(t, 120)), texte: texte(c?.texte, 2500), ...(c?.complet ? { complet: texte(c.complet, 40000) } : {}), elements: liste(c?.elements, 220).map(element) })),
   };
 }
 
@@ -229,7 +230,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
     if (corps.page) {
       const p = nettoyerPage(corps.page); p.cadres = p.cadres.filter((c, i) => !i || (autorise(c.url) && !siteSansRobot(c.url)));
-      const lu = p.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n"); s.vu_texte = lu;
+      const lu = texteLu(p); s.vu_texte = lu;
+      suivreEnvois(s.suivi, p);
       if (s.suivi.postule) { const avant = s.suivi.clicEnvoi; jugerPostuler(s.suivi, p.url, lu, p); if (s.suivi.clicEnvoi) s.risque = true; else if (avant) s.risque = false; }
       if (s.suivi.clicEnvoi && confirmationApresClic(p.url, lu, s.suivi.avant)) s.suivi.confirme = true;
       if (s.suivi.confirme) { if (/^https?:/i.test(p.url)) { s.page = p.url; s.dir.adresse(p.url); } return finir(s, "envoyee", "aucune", "La page confirme l'envoi."); }
@@ -260,13 +262,13 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (champs.code) return finir(s, "bloquee", "connexion", "Le site demande un code reçu par e-mail ou SMS : à toi de finir.");
     if (Date.now() - s.debut > MAX_MINUTES * 60e3) return finir(s, "bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
 
-    const vu = page.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n");
+    const vu = texteLu(page), neuf = s.suivi.clicEnvoi ? depuisClic(vu, s.suivi.avant) : "";
     for (let essai = 0; essai < 3; essai++) {
       if (s.etapes >= MAX_ETAPES + (s.monte ? 10 : 0)) return finir(s, "bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
       s.etapes++;
       let r;
       try {
-        r = await appelAgent(claude(), { modele: s.modele, systeme: SYSTEME_CHROME, tache: s.tache, texte: `Actions déjà faites :\n${s.fait.length ? s.fait.slice(-40).join("\n") : "aucune"}\n\nPage actuelle (étape ${s.etapes}/${MAX_ETAPES}) :\n${decrirePage(page.cadres.length ? page : { ...page, cadres: [{ url: page.url, titres: [], texte: "", elements: [] }] })}` });
+        r = await appelAgent(claude(), { modele: s.modele, systeme: SYSTEME_CHROME, tache: s.tache, texte: `Actions déjà faites :\n${s.fait.length ? s.fait.slice(-40).join("\n") : "aucune"}\n\nPage actuelle (étape ${s.etapes}/${MAX_ETAPES}) :\n${neuf}${decrirePage(page.cadres.length ? page : { ...page, cadres: [{ url: page.url, titres: [], texte: "", elements: [] }] })}` });
       } catch (e) { s.fait.push(`(erreur passagère de Claude : ${String(e.message || e).slice(0, 80)})`); return { actions: [] }; }
       compter(s.parModele, s.modele, r.usage);
       // arrêt arrivé pendant que Claude réfléchissait : plus aucune action, aucun clic noté
@@ -330,7 +332,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           s.note = true;
           if (!postule) s.risque = true;
         }
-        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { noterEnvoi(s.suivi, page, entree.ref, page.url, vu); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { noterSaisies(s.suivi, actions); noterEnvoi(s.suivi, page, entree.ref, page.url, vu); s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
         if (postule) s.suivi.postule = { ...reperes(page, vu), etape: boutonEtape(page, entree.ref) }; // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
         actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });

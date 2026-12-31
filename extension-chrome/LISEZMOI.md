@@ -1,4 +1,4 @@
-# Extension Chrome « Jobolino » (1.4.0)
+# Extension Chrome « Jobolino » (1.4.1)
 
 Deux choses, pour les gens qui ont un ordinateur :
 
