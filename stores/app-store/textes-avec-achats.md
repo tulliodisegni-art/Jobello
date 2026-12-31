@@ -30,7 +30,7 @@ DES DOSSIERS PRÊTS
 LES OFFRES ET LES ENTRETIENS
 • Des offres récentes chaque matin, que tu gardes ou passes d'un geste.
 • L'entraînement technique par métier (mécanique, industrie, aéronautique), du niveau 1 au niveau 3, avec la correction.
-• L'entretien blanc, avec les questions propres à la société.
+• Pour ces mêmes métiers, l'entretien blanc, avec les questions propres à la société.
 
 COACH+ (ESSAI OFFERT, PLACES LIMITÉES)
 • Si tu l'actives, Coach+ cherche des offres où ton CV correspond au poste à 50 % ou plus, prépare chaque dossier et l'envoie pour toi sur le site de l'employeur, comme les offres que tu gardes d'un geste.
@@ -38,6 +38,8 @@ COACH+ (ESSAI OFFERT, PLACES LIMITÉES)
 
 L'INTELLIGENCE ARTIFICIELLE, AVEC TON ACCORD
 Pour lire ton CV et préparer lettres et CV, Jobolino utilise Claude, l'IA d'Anthropic, et Google Gemini en secours. Avant le premier envoi, l'appli te demande ton accord, et tu peux le retirer dans les Réglages.
+
+Jobolino t'aide à postuler et à te préparer. Il ne garantit ni entretien ni embauche : c'est l'employeur qui décide.
 
 Gratuit, avec Coach+ en option (achat intégré) : pass de 30 jours à 49,99 €, jusqu'à 200 candidatures, sans renouvellement ; recharge de 50 candidatures à 14,99 € pendant le pass. Sans publicité, 100 % en français. Une appli d'Officina Disegni, faite en France.
 ```

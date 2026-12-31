@@ -373,7 +373,7 @@
       function main(msg) {
         const up = mode === "up";
         const nbSoc = (() => { try { const n = localStorage.getItem("compte.soc"); return n == null ? (window.JB_NATIVE && window.Capacitor.getPlatform() === "ios" && window.Capacitor.Plugins.AppleConnexion ? 2 : 1) : +n; } catch (e) { return 1; } })(); // nombre de boutons vu la dernière fois
-        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Trouve ton prochain job.</b> Fais glisser les offres, Claude écrit ton CV et ta lettre.</p>
+        card.innerHTML = `<img src="icons/icon-192.png" alt=""><h1>Jobolino</h1><p style="font-size:1rem;line-height:1.35;margin:4px 0 10px"><b>Mène ta recherche d'emploi.</b> Fais glisser les offres, Claude écrit ton CV et ta lettre.</p>
         <div class="jb-ex" aria-label="Exemple" style="text-align:left;border:1px solid rgba(14,122,90,.25);background:rgba(14,122,90,.06);border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:.875rem;line-height:1.35">
           <div style="display:flex;justify-content:space-between;gap:8px"><b>Vendeur·se en magasin</b><span class="jb-pct" style="font-weight:700;white-space:nowrap">92 %</span></div>
           <div style="opacity:.75">Groupe Lumen · Lyon · CDI</div>
