@@ -431,6 +431,20 @@ await essai("40. « Prendre la main » : envoyée dans l'onglet ouvert par le si
   assert.equal(x.recu, 1); assert.equal(x.res.etat, "parti", x.res.raison); assert.match(src("main.mjs"), /\{ ok: false, page: p \}/);
 });
 
+/* ---------- Tour 11 (31/12/2026) ---------- */
+await essai("41. Champ oublié puis corrigé : l'agent peut renvoyer, une seule fois ; jamais après un remerciement", async () => {
+  const A = await import("../src/agent.mjs"), u = "https://ex.fr/postuler", avant = "Postuler\nTéléphone";
+  const L = (valeur, plus = {}) => ({ cadres: [{ elements: [{ ref: "t", tag: "input", type: "tel", label: "Téléphone", valeur, ...plus }, { ref: "b", tag: "button", type: "submit", label: "Envoyer ma candidature", texte: "Envoyer ma candidature" }] }] });
+  const refuse = (vu, { plus = {}, corrige = true, serveur = false, rempli = "" } = {}) => { const s = { clicEnvoi: true }; A.noterEnvoi(s, L(rempli, plus), "b", u, avant, serveur); if (serveur) s.dernierEnvoi.requete = true; if (corrige) A.noterFait(s, "remplir", { ref: "t", texte: "06" }, L("").cadres[0].elements[0]); return [A.envoiRepete(s, L("06", plus), "b", u, avant + "\n" + vu), s]; };
+  for (const serveur of [true, false]) {
+    for (const t of ["Merci d'indiquer votre téléphone", "Merci d’ajouter votre CV", "Merci d'accepter les conditions", "Veuillez indiquer votre numéro", "Veuillez joindre votre CV", "Please fill out this field", "Please enter your phone number", "Ce champ est nécessaire"]) assert.equal(refuse(t, { serveur })[0], false, t);
+    for (const t of ["Merci d'avoir postulé, indiquez-nous vos amis", "Merci pour votre candidature", "Merci ! Veuillez consulter vos mails", "Please check your inbox", "Veuillez patienter", ""]) assert.equal(refuse(t, { serveur })[0], true, "2e envoi après « " + t + " »");
+  }
+  const o = { plus: { obligatoire: true } }; assert.equal(refuse("", o)[0], false, "bulle du navigateur"); assert.equal(refuse("", { ...o, corrige: false })[0], true); assert.equal(refuse("", { ...o, rempli: "06" })[0], true, "formulaire complet, vidé par le site");
+  assert.equal(refuse("Votre candidature a été transmise", o)[0], true);
+  const [, s] = refuse("", o); A.noterEnvoi(s, L("06", o.plus), "b", u, avant); A.noterFait(s, "remplir", { ref: "t", texte: "07" }, L("").cadres[0].elements[0]); assert.equal(A.envoiRepete(s, L("07", o.plus), "b", u, avant), true, "3e clic");
+});
+
 await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
 console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
 process.exit(trous.length ? 1 : 0);

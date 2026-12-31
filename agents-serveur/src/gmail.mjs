@@ -372,6 +372,7 @@ export async function lireBoite(sb, cp, g, client, gm, opts) {
   const r = await traiterMails(sb, cp, g, client, mails, opts);
   // pas encore lu (panne) : relu au prochain passage, 4 fois au plus, et la date de lecture n'avance pas
   const encore = new Set([...ratés, ...(r.aReprendre || [])].filter((id) => { const n = (ESSAIS.get(id) || 0) + 1; ESSAIS.set(id, n); return n < 4; }));
+  for (const m of mails) if ((r.aReprendre || []).includes(m.id) && !encore.has(m.id)) await prevenirPasLu(sb, g.owner, m).catch(() => {});
   for (const id of ESSAIS.keys()) if (ids.includes(id) && !encore.has(id)) ESSAIS.delete(id);
   const traites = [...ids.filter((id) => !encore.has(id)), ...(g.traites || [])].slice(0, 400);
   await cp.from("gmail").update({ lu_jusqua: encore.size ? g.lu_jusqua : debut.toISOString(), traites, erreur: null, maj: new Date().toISOString() }).eq("owner", g.owner);
