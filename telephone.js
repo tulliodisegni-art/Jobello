@@ -140,7 +140,7 @@
       else if (course.sansPage) dire("La page n'a pas pu s'ouvrir. La candidature attend toujours.");
       else if (course.quoi) dire("Arrêté. La candidature reste dans « Mes agents ».");
       else if (fin) dire(fin.resultat === "envoyee" ? "Candidature envoyée ✓" : fin.resultat === "annulee" ? "Envoi annulé." : "L'agent s'est arrêté : regarde « Mes agents ».");
-      else dire(course.pris ? "Connexion coupée. La candidature attend toujours." : "Rien à faire pour l'instant (ton ordinateur s'en occupe peut-être).");
+      else dire(course.pris ? "Connexion coupée. Regarde sa fiche dans un moment : elle dira où ça en est." : "Rien à faire pour l'instant (ton ordinateur s'en occupe peut-être).");
     } catch { dire("Impossible pour le moment. Vérifie ta connexion et réessaie."); }
     finally { course = null; redessiner(); }
   }

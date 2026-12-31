@@ -445,6 +445,8 @@ const LIRE = (prefixe) => {
 };
 
 // Lit la page principale et ses cadres (beaucoup de formulaires sont dans un iframe : Greenhouse, Lever…)
+/** 31/12/2026 (tour 6) : une page muette (script qui tourne sans fin, page fermée au mauvais moment) ne bloque pas l'agent pour toujours. */
+export const borne = (p, ms = 20000) => { let t; return Promise.race([p, new Promise((_, ko) => { t = setTimeout(() => ko(new Error("page muette")), ms); })]).finally(() => clearTimeout(t)); };
 export async function lirePage(page) {
   const cadres = [];
   const frames = page.frames();
@@ -453,12 +455,12 @@ export async function lirePage(page) {
     const url = f.url();
     if (!url || url === "about:blank" || CAPTCHA.test(url) || /recaptcha|hcaptcha|googletagmanager|doubleclick|facebook\.com\/tr/i.test(url)) continue;
     try {
-      const r = await f.evaluate(LIRE, f === page.mainFrame() ? "e" : `c${i}-`);
+      const r = await borne(f.evaluate(LIRE, f === page.mainFrame() ? "e" : `c${i}-`));
       if (f === page.mainFrame() || r.elements.length || r.titres.length || r.texte.length > 20) cadres.push({ url, ...r });
     } catch {}
     i++;
   }
-  return { url: page.url(), titre: await page.title().catch(() => ""), cadres };
+  return { url: page.url(), titre: await borne(page.title()).catch(() => ""), cadres };
 }
 
 // Le site refuse le serveur (centre de données) : réponse 403 / 429 / 451 sur la page elle-même, ou page de défi / de blocage
@@ -490,8 +492,8 @@ export function suivreStatuts(context) {
 // Rien à lire ni à toucher, dans la page comme dans ses cadres. Une lecture qui échoue ne compte pas comme blanche.
 async function pageBlanche(page) {
   for (const f of page.frames()) {
-    const vide = await f.evaluate(() => !!document.body && document.body.innerText.trim().length < 20
-      && ![...document.querySelectorAll("a, button, input, select, textarea, [role=button]")].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })).catch(() => false);
+    const vide = await borne(f.evaluate(() => !!document.body && document.body.innerText.trim().length < 20
+      && ![...document.querySelectorAll("a, button, input, select, textarea, [role=button]")].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }))).catch(() => false);
     if (!vide) return false;
   }
   return true;
@@ -500,7 +502,7 @@ export async function siteRefuse(page) {
   if ([403, 429, 451].includes(statuts.get(page))) return true;
   if (/^(just a moment|attention required! \| cloudflare|un instant(…|\.\.\.)$|access denied \|.*used cloudflare)/i.test(await page.title().catch(() => ""))) return true;
   // page courte seulement : une vraie offre qui cite ces mots n'est pas un blocage
-  const t = await page.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
+  const t = await borne(page.evaluate(() => (document.body ? document.body.innerText : ""))).catch(() => "");
   if (donneesRefusees.has(page) && await pageBlanche(page)) return true;
   return t.length < 1500 && /sorry, you have been blocked|pardon our interruption|incapsula incident id|verifying you are human/i.test(t);
 }
@@ -517,13 +519,13 @@ export async function captchaVisible(page) {
 export async function champsSensibles(page) {
   for (const f of page.frames()) {
     try {
-      const r = await f.evaluate(() => {
+      const r = await borne(f.evaluate(() => {
         const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         return {
           motDePasse: [...document.querySelectorAll('input[type="password"]')].some(vis),
           carte: [...document.querySelectorAll('input[autocomplete^="cc-"], input[name*="card" i], input[name*="cvv" i], input[name*="iban" i]')].some(vis),
         };
-      });
+      }));
       if (r.motDePasse || r.carte) return r;
     } catch {}
   }

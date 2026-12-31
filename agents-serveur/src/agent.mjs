@@ -3,7 +3,7 @@
 // des actions déjà faites + la page telle qu'elle est maintenant. Claude répond par une ou plusieurs actions.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, siteInconnu, nomSiteDAnnonces, renvoiSansRobot } from "./navigateur.mjs";
+import { lirePage, agir, captchaVisible, champsSensibles, siteRefuse, echecsDe, suivreStatuts, siteACompte, siteSansRobot, siteDAnnonces, siteInconnu, nomSiteDAnnonces, renvoiSansRobot, borne } from "./navigateur.mjs";
 import { pageVide } from "./capture.mjs";
 import { RAISON_DOUBLON, RAISON_DEJA } from "./doublon.mjs";
 import { sansCasier } from "./casier.mjs";
@@ -342,7 +342,9 @@ async function mener(t, nav, direct, client, suivi) {
   await direct("J'ouvre l'offre", 1);
   suivreStatuts(nav.context);
   // des données partent vers le site juste après « Postuler » (formulaire caché, appel de la page) : voir jugerPostuler
+  nav.context.on?.("response", (r) => { const m = suivi.dernierEnvoi; if (m && m.requete && r.status() >= 500 && r.request().resourceType() === "document") m.erreur = true; });
   nav.context.on?.("request", (r) => {
+    if (suivi.dernierEnvoi && !/^(GET|HEAD|OPTIONS)$/.test(r.method())) suivi.dernierEnvoi.requete = true;
     const p = suivi.postule; if (!p || p.poste === true || !/^(POST|PUT|PATCH)$/.test(r.method())) return;
     const site = (u) => { try { return new URL(u).hostname.split(".").slice(-2).join("."); } catch { return ""; } };
     if (r.resourceType() === "document") p.poste = true;
@@ -455,7 +457,14 @@ async function mener(t, nav, direct, client, suivi) {
       if (a.name === "cliquer" && (peutEnvoyer(lecture, a.input.ref) || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) && !(await noter())) return fin("bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
       if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) rempli = true;
       if (a.name === "cliquer" && (rempli || clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape))) risque = true;
-      if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) { suivi.avant = await texteDe(page); suivi.clicEnvoi = true; suivi.postule = null; }
+      if (a.name === "cliquer" && clicPeutEnvoyer(lecture, a.input.ref, rempli, a.input.etape)) {
+        if (envoiRepete(suivi, lecture, a.input.ref, page.url())) {
+          if ((suivi.refusRepete = (suivi.refusRepete || 0) + 1) >= 3) return fin("bloquee", "site", RAISON_SANS_PREUVE);
+          fait.push(REFUS_REPETE); await page.waitForTimeout(8000); break;
+        }
+        suivi.dernierEnvoi = marqueEnvoi(lecture, a.input.ref, page.url()); suivi.dernierEnvoi.requete = false;
+        suivi.avant = await texteDe(page); suivi.clicEnvoi = true; suivi.postule = null;
+      }
       else if (a.name === "cliquer" && !suivi.clicEnvoi && boutonPostuler(lecture, a.input.ref)) suivi.postule = { ...await avantPostuler(page, lecture), etape: boutonEtape(lecture, a.input.ref) };
       const cible = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === a.input.ref);
       let res;
@@ -464,6 +473,7 @@ async function mener(t, nav, direct, client, suivi) {
       if (res && typeof res === "object") { page = suivi.onglet = res.nouvellePage; await page.waitForLoadState("domcontentloaded").catch(() => {}); await page.waitForTimeout(2000); res = res.message; }
       const resume = a.name === "remplir" ? `${a.input.ref} = « ${String(a.input.texte).slice(0, 60)} »` : JSON.stringify({ ...a.input, journal: undefined, etape: undefined });
       fait.push(`- ${a.name} ${resume} → ${res}`);
+      if (a.name === "cliquer" && /^(ÉCHEC|REFUS)/.test(String(res)) && suivi.dernierEnvoi && !suivi.dernierEnvoi.requete) suivi.dernierEnvoi = null; // le clic n'a pas eu lieu
       if (!/^(ÉCHEC|REFUS)/.test(String(res))) noterFait(suivi, a.name, a.input, cible);
       await cliche();
       if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore
@@ -474,7 +484,7 @@ async function mener(t, nav, direct, client, suivi) {
 
 /** Tout le texte affiché, cadres compris (l'extrait donné à Claude est coupé). */
 async function texteDe(page) {
-  const textes = await Promise.all(page.frames().map((f) => f.evaluate(() => document.body?.innerText || "").catch(() => "")));
+  const textes = await Promise.all(page.frames().map((f) => borne(f.evaluate(() => document.body?.innerText || "")).catch(() => "")));
   return textes.join("\n").slice(0, 100000);
 }
 
@@ -536,8 +546,28 @@ export function jugerPostuler(suivi, url, vu, lecture) {
   else { oui(); p.doute = true; }
   if (p.tours >= 3) suivi.postule = null; // la page a eu le temps de s'afficher : on garde cet avis
 }
+/* 31/12/2026 (tour 6) : après un clic d'envoi, jamais un 2e clic « pour réessayer » : le site a pu recevoir la candidature. On ne
+   reclique que si quelque chose a été corrigé (case oubliée…), ou si la page a vraiment changé (étape suivante, « Confirmer » en plus).
+   Page d'erreur du site (5xx) après l'envoi : plus aucun clic d'envoi. m.requete (serveur seulement) : des données sont parties. */
+const boutonsDe = (lecture, s) => lecture.cadres.flatMap((c) => c.elements).filter((x) => signe(x) === s).length;
+const champsDe = (lecture) => lecture.cadres.flatMap((c) => c.elements).filter((x) => /^(input|select|textarea)$/.test(x.tag || "") && !/submit|button|hidden/.test(x.type || "")).map((x) => (x.tag || "") + "|" + plat(x.label || x.nom || x.type || ""));
+const sansAncre = (u) => String(u || "").split("#")[0];
+export function marqueEnvoi(lecture, ref, url) {
+  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {}, s = signe(e);
+  return { signe: s, nombre: boutonsDe(lecture, s), champs: champsDe(lecture), url: sansAncre(url), corrige: false };
+}
+export function envoiRepete(suivi, lecture, ref, url) {
+  const m = suivi.dernierEnvoi; if (!m || !suivi.clicEnvoi) return false;
+  if (m.erreur) return true;
+  const e = lecture.cadres.flatMap((c) => c.elements).find((x) => x.ref === ref) || {};
+  if (m.corrige || m.requete === false || signe(e) !== m.signe || sansAncre(url) !== m.url || boutonsDe(lecture, m.signe) > m.nombre) return false;
+  const la = new Set(champsDe(lecture));
+  return !m.champs.length || m.champs.filter((x) => la.has(x)).length * 2 >= m.champs.length;
+}
+export const REFUS_REPETE = "- cliquer → REFUSÉ : ce bouton d'envoi a déjà été touché et le site a peut-être reçu la candidature. Ne le touche plus : attends et relis la page. Si un champ est signalé en erreur, corrige-le d'abord. Sinon termine (« bloquee », « site »).";
 /** Après une action réussie : les réponses et les fichiers à montrer à la personne si l'agent s'arrête. */
 export function noterFait(suivi, nom, entree, element) {
+  if (nom !== "cliquer" && suivi.dernierEnvoi && ["remplir", "choisir", "cocher", "joindre"].includes(nom)) suivi.dernierEnvoi.corrige = true;
   if (nom === "joindre") (suivi.fichiers ||= []).push(entree.fichier);
   if (nom === "remplir") noterReponse(suivi, element, entree.texte);
   if (nom === "choisir") noterReponse(suivi, element, entree.valeur);

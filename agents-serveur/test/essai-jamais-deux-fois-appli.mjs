@@ -348,6 +348,33 @@ essai("Même poste mis en pause ou abandonné : la question dit vrai (pas « dé
   }
 });
 
+/* ---------- Tour 6 (31/12/2026) : hors ligne, rien ne reste à moitié noté ---------- */
+for (const [nom, geste, plus, champ] of [
+  ["Annuler la réponse au recruteur", '[data-act="rp-annuler"]', { ...DEPART, reponseMail: { a: "rh@fnac.fr", draft: "Merci pour votre message.", valide: true, valideLe: il_y_a(5), auto: true } }, "reponseMail"],
+  ["Annuler la réponse « dossier »", '[data-act="dc-cancel"]', { ...DEPART, dossierCompetences: { a: "rh@fnac.fr", reponse: "Voici le dossier.", statut: "reponse_validee", valide: true } }, "dossierCompetences"],
+  ["Valider la réponse « dossier »", '[data-act="dc-ok"]', { ...DEPART, dossierCompetences: { a: "rh@fnac.fr", reponse: "Bonjour, voici le dossier rempli.", statut: "reponse_a_valider" } }, "dossierCompetences"],
+]) essai("Hors ligne, « " + nom + " » : rien n'est enregistré plus tard avec un autre geste", async () => {
+  await scene({ c1: fiche(plus) }); await ouvrir("c1"); const avant = lire("c1")[champ];
+  await A.evaluate(() => (window.__off = true)); assert.ok(await toucher(geste), "bouton absent"); await dors(300);
+  await A.evaluate(() => { window.__off = false; });
+  assert.deepEqual(await A.evaluate((k) => structuredClone(editing[k]), champ), avant, "la fiche ouverte ment");
+  await A.evaluate(() => { editing.notes = "autre geste"; return saveCand(editing); }); await dors(300);
+  assert.deepEqual(lire("c1")[champ], avant); assert.equal(lire("c1").notes, "autre geste");
+});
+essai("Remerciement et dossier validés, puis candidature abandonnée : retenus ; les valider ensuite marche", async () => {
+  await scene({ c1: fiche({ ...DEPART, mailAuto: { type: "merci", statut: "a_envoyer", valide: true, a: "rh@fnac.fr", texteVoulu: "Merci pour notre échange." }, dossierCompetences: { a: "rh@fnac.fr", reponse: "Voici le dossier.", statut: "reponse_validee", valide: true } }) }); await ouvrir("c1");
+  await A.evaluate(() => saveCand(Object.assign(editing, { statut: "abandon", decision: "stop" }))); await dors(300);
+  assert.deepEqual([lire("c1").mailAuto.statut, lire("c1").dossierCompetences.statut], ["a_valider", "reponse_a_valider"]);
+  await A.evaluate(() => { editing.dossierCompetences = { ...editing.dossierCompetences, statut: "reponse_validee", valide: true }; return saveCand(editing); }); await dors(300);
+  assert.equal(lire("c1").dossierCompetences.statut, "reponse_validee");
+});
+essai("Mail devenu « peut-être parti » : « Valider » deux fois de suite sur la fiche périmée demande avant", async () => {
+  await scene({ c1: fiche({ sansEnvoi: true, mailCandidature: mail("a_valider") }) }); await ouvrir("c1"); A.accepte = false; A.demandes = [];
+  poser("c1", fiche({ sansEnvoi: true, mailCandidature: mail("erreur", { raison: A_VERIFIER }) }));
+  await toucher('[data-act="mc-ok"]'); await dors(400); await toucher('[data-act="mc-ok"]'); await dors(400);
+  assert.notEqual(lire("c1").mailCandidature.statut, "valide"); assert.ok(A.demandes.length, "aucune question");
+});
+
 /* ---------- Déroulement ---------- */
 let trous = 0;
 try {

@@ -275,7 +275,7 @@
       return;
     }
     liste.forEach((o) => enPrep.add(o.url));
-    try { await noterGardees(liste, seulement); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); return; }
+    try { await noterGardees(liste, seulement); } catch { liste.forEach((o) => enPrep.delete(o.url)); toast("Pas de connexion : ces offres restent dans ton tri."); if (rester && deck) { deck.rate = true; drawDeck(); } return; }
     await reprendreGardees(true);
   }
   /* 24/12/2026 (1er essai Coach+ de Tullio) : la préparation se fait dans l'appli. Quand l'iPhone met l'appli en veille,
@@ -596,7 +596,7 @@
     const ov = document.getElementById("sw-ov"); if (ov) { ov.hidden = true; ov.innerHTML = ""; }
     try { unlockScroll(); } catch {}
     document.documentElement.classList.remove("sw-lance");
-    if (deck && deck.oui) toast(confiees(deck.oui));
+    if (deck && deck.oui && !deck.rate) toast(confiees(deck.oui));
     deck = null; render();
   }
   // offre d'un site d'annonces, introuvable chez l'employeur (veille) : sa page carrière, sinon une recherche
@@ -637,6 +637,10 @@
     const o = deck.list[deck.i], nx = deck.list[deck.i + 1], reste = deck.list.length - deck.i;
     const head = `<div class="sw-top"><div><h2>${sansAgents() ? "Fais glisser tes offres" : retenu() ? "Fais glisser" : "Fais glisser, ça part"}</h2><span class="n">${o ? `${reste} offre${reste > 1 ? "s" : ""} · ${deck.oui} gardée${deck.oui > 1 ? "s" : ""}` : ""}</span></div><button type="button" class="ghost" data-sw="close">${deck.list[deck.i] === undefined && deck.garde && deck.garde.length && parRelais() ? "Plus tard (ils seront prêts)" : "Fermer"}</button></div>`;
     const nt = deck.tard.length, revoir = !o && nt ? `<button type="button" class="ghost" data-sw="revoir">Revoir ${nt > 1 ? `les ${nt} offres mises` : "l'offre mise"} à plus tard</button>` : "";
+    if (!o && deck.rate) { // 31/12/2026 (tour 6) : hors ligne, rien n'est gardé : l'écran ne dit pas « la préparation est lancée »
+      ov.innerHTML = head + `<div class="sw-end" role="alert"><b>Pas de connexion</b><span class="muted">Rien n'est préparé et rien ne part pour l'instant. Réessaie quand le réseau revient, sinon ces offres reviendront dans ton tri.</span><button type="button" class="primary" data-sw="rejouer">Réessayer</button><button type="button" class="ghost" data-sw="close">Fermer</button></div>`;
+      return;
+    }
     if (!o && parRelais()) {
       const n = deck.garde.length, part = !!n && !sansAgents() && !retenu(); // « ça part » : rien d'autre à toucher
       const sansOk = part && sansAccord() && !(typeof sansCle === "function" && sansCle()); // Claude pas accepté : rien ne se prépare
@@ -1371,6 +1375,7 @@
     if (a === "close" && deck && deck.garde && deck.garde.length && parRelais()) return preparerGardees();
     if (a === "close") { const vers = deck && deck.oui; closeDeck(); if (vers) document.getElementById("ag-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (a === "accepter") return window.jobelloIA?.demander().then((oui) => { if (!oui) return; if (deck) drawDeck(); return reprendreGardees(true); });
+    if (a === "rejouer") { if (deck) { deck.rate = false; return preparerGardees(true).then(() => { if (deck && !deck.rate) drawDeck(); }); } return; }
     if (a === "preparer") return preparerGardees();
     if (a === "gardees") return reprendreGardees(true);
     if (a === "confier-file") { // ancienne file Claude → agent Coach+ : gardée d'abord, retirée ensuite (rien ne se perd si le réseau coupe)
@@ -1407,7 +1412,7 @@
   document.addEventListener("change", async (e) => {
     const s = e.target.closest && e.target.closest('[data-sw="valider"]'); if (!s) return;
     cfg = { ...cfg, valider: s.checked };
-    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { return toast("Réglage non enregistré"); }
+    try { await state.db.doc("demandes/envois").set(cfg, { merge: true }); toast(s.checked ? "Je te demanderai ton OK avant chaque envoi" : "Glisser à droite = envoi direct"); } catch { cfg = { ...cfg, valider: !s.checked }; s.checked = !s.checked; return toast("Pas enregistré : vérifie ta connexion"); }
     if (s.checked) await window.jobelloOublierMain?.(); // 25/12/2026 4e passe : les envois en file attendent aussi ton OK
   });
   document.addEventListener("keydown", (e) => { if (!deck) return; if (e.key === "ArrowRight") decide(true); else if (e.key === "ArrowLeft") decide(false); else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); later(e.key === "ArrowUp" ? -1 : 1); } else if (e.key === "Escape") { if (!deck.lance && deck.garde && deck.garde.length && parRelais()) preparerGardees(); else closeDeck(); } });
