@@ -10,13 +10,13 @@
 // nombre d'étapes, durée, confirmation d'envoi) sont vérifiés ici, à chaque pas.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, noterFait } from "./agent.mjs";
+import { MODELE, MODELE_RAPIDE, MAX_ETAPES, MAX_MINUTES, SYSTEME_CHROME, decrirePage, tacheDe, appelAgent, compter, cout, RAISON_INSCRIPTION, RAISON_COMPTE, boutonInscription, pdfManquants, rappelPdf, pasSurAnnonces, boutonEnvoi, clicPeutEnvoyer, boutonPostuler, jugerPostuler, reperes, noterFait } from "./agent.mjs";
 import { siteDAnnonces, nomSiteDAnnonces, siteSansRobot, adresseInterne, lancerChromium } from "./navigateur.mjs";
 import { fichiersAJour } from "./pdf.mjs";
 import { controlerAvantEnvoi, offreDe, patchAutreOffre, telecharger as telechargerPdf, directeur, today, plusJours, misEnPause } from "./controles.mjs";
 import { proprietaire, lireCorps } from "./main.mjs";
 import { lireArret, lireProfil, lireEnvoi, travailCoupe } from "./arret.mjs";
-import { noterClicEnvoi } from "./clic.mjs";
+import { noterClicEnvoi, finirSur } from "./clic.mjs";
 import { RAISON_DEJA } from "./doublon.mjs";
 import { dejaPostule, preuveEnvoi, confirmationApresClic, phraseArret, ficheArret, RAISON_SANS_PREUVE } from "./preuve.mjs";
 import { consignesPerso } from "./chercheur.mjs";
@@ -52,7 +52,7 @@ const HEBERGEURS = new Set(("myworkdayjobs.com workday.com greenhouse.io lever.c
 
 /** Le serveur a été refusé et rien n'a pu partir : la candidature peut attendre le Chrome de la personne. Sinon null. */
 export function attenteNavigateur(res, lien) {
-  if (!res || res.resultat !== "bloquee" || res.action !== "site" || !res.refuse || res.risque) return null;
+  if (!res || res.resultat !== "bloquee" || res.action !== "site" || !res.refuse || res.risque || (res.etat && res.etat !== "pas_parti")) return null;
   if (!urlSure(lien) || siteDAnnonces(lien)) return null;
   return { statut: "bloquee", action: "navigateur", parToi: false, raison: "Ce site refuse notre serveur.", par: "" };
 }
@@ -94,6 +94,8 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
 
   /** Fin : la fiche, l'écran « En direct » et le coût (coachplus.envois), comme le serveur. */
   async function finir(s, resultat, action, raison, { page } = {}) {
+    // arrêtée alors que la page n'a pas encore été relue après « Postuler » : elle a pu partir
+    if (s.suivi.postule) { s.risque = s.suivi.clicEnvoi = true; s.suivi.avant ??= s.suivi.postule.avant; s.suivi.postule = null; }
     // clic d'envoi puis confirmation vue : c'est parti, quoi qu'il arrive ensuite
     if (resultat !== "envoyee" && action !== "doublon" && s.suivi.confirme) [resultat, action, raison] = ["envoyee", "aucune", "La page confirme l'envoi."];
     sessions.delete(s.id);
@@ -123,10 +125,11 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     }
     // elle n'est ici que parce que le site a refusé le serveur : c'est retenu (sauf si le serveur prend le relais ailleurs)
     if (patch.envoi && !ok && resultat !== "relais" && s.c.envoi.action === "navigateur") patch.envoi = { ...patch.envoi, ...(s.c.envoi.refusServeur ? {} : noterRefus(s.lien)) };
+    if (patch.envoi && s.note && !s.risque) patch.envoi = { ...patch.envoi, clic: "" }; // « Postuler » noté avant le clic, mais rien n'est parti
     if (patch.envoi || s.suivi.clicEnvoi) patch = { ...patch, envoi: { ...patch.envoi, ...ficheArret(s.suivi, etat, s.vu_texte) } };
     const jetons = Object.values(s.parModele).reduce((t, j) => ({ e: t.e + j.e, s: t.s + j.s, cl: t.cl + j.cl, ce: t.ce + j.ce }), { e: 0, s: 0, cl: 0, ce: 0 });
     const usd = +Object.entries(s.parModele).reduce((n, [m, j]) => n + cout(j, m), 0).toFixed(4);
-    const { error } = await cp.rpc("finir", { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
+    const { error } = await finirSur(cp, { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
     if (error) console.error(`[${s.id}] chrome finir :`, error.message);
     if (!["envoyee", "annulee", "attente", "relais"].includes(resultat)) await s.dir.ligne("Arrêt : " + raison);
     if (ok) await s.dir.ligne("Candidature envoyée ✓");
@@ -193,11 +196,15 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
 
   // La personne a pris la main, ou a fermé l'onglet (la page sur téléphone, ou quitté l'appli). Sinon null.
   function fermeture(s, corps) {
+    if (corps.clic === false) s.suivi.postule = null; // le navigateur dit que ce clic n'a pas été fait
     // prise en main : jamais remise à un autre navigateur, c'est la personne qui finit (ou relance)
     if (corps.main) return finir(s, "bloquee", "site", "Tu as pris la main sur le site : finis toi-même, ou relance l'agent.");
     // fermé : la candidature retourne attendre (sauf si un clic a pu l'envoyer)
     const quoi = s.tel ? "La page" : "L'onglet";
-    if (corps.abandon) return finir(s, s.risque ? "bloquee" : "attente", s.risque ? "site" : "navigateur", s.risque ? quoi + " a été fermé" + (s.tel ? "e." : ".") : "Fermé.");
+    if (corps.abandon) {
+      const doute = s.risque || !!s.suivi.postule || !!s.suivi.clicEnvoi;
+      return finir(s, doute ? "bloquee" : "attente", doute ? "site" : "navigateur", doute ? quoi + " a été fermé" + (s.tel ? "e." : ".") : "Fermé.");
+    }
     return null;
   }
 
@@ -206,6 +213,16 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     const arret = fermeture(s, corps);
     if (arret) return arret;
     if (corps.erreur) return finir(s, "bloquee", "site", "La page ne s'ouvre pas " + (s.tel ? "sur ton téléphone." : "dans ton Chrome."));
+    // 30/12/2026 (tour 2) : d'abord « est-elle partie ? », avant tous les arrêts. Une confirmation qui propose de créer un compte
+    // (mot de passe, autre domaine…) devenait « connexion » et « pas partie ».
+    const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
+    if (corps.page) {
+      const p = nettoyerPage(corps.page); p.cadres = p.cadres.filter((c, i) => !i || (autorise(c.url) && !siteSansRobot(c.url)));
+      const lu = p.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n"); s.vu_texte = lu;
+      if (s.suivi.postule) { const avant = s.suivi.clicEnvoi; jugerPostuler(s.suivi, p.url, lu, p); if (s.suivi.clicEnvoi) s.risque = true; else if (avant) s.risque = false; }
+      if (s.suivi.clicEnvoi && confirmationApresClic(p.url, lu, s.suivi.avant)) s.suivi.confirme = true;
+      if (s.suivi.confirme) { if (/^https?:/i.test(p.url)) { s.page = p.url; s.dir.adresse(p.url); } return finir(s, "envoyee", "aucune", "La page confirme l'envoi."); }
+    }
     const { data, error } = await lireEnvoi(sb, s.owner, s.path);
     if ((await lireArret(sb, s.owner)) || (!error && travailCoupe(data, s.c.envoi.debut))) { s.encoreEnCours = data?.statut === "en_cours"; return finir(s, "annulee", "aucune", "Envoi annulé par la personne."); }
 
@@ -217,7 +234,6 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (annonce) return finir(s, "bloquee", "toi", pasSurAnnonces(s.c, nomSiteDAnnonces(annonce), "La candidature renvoie vers " + nomSiteDAnnonces(annonce) + "."), { page: s.lien });
     if (!urlSure(page.url)) return finir(s, "bloquee", "site", "La page n'est pas une adresse sûre.", { page: s.lien });
     if (SITES_PERSONNELS.test(hote(page.url))) return finir(s, "bloquee", "site", "La page mène à un de tes comptes personnels : l'agent n'y touche pas.", { page: s.lien });
-    const autorise = (u) => { const d = domaine(u); return s.domaines.has(d) || HEBERGEURS.has(d); };
     if (!autorise(page.url)) return finir(s, "bloquee", "toi", "La candidature mène à un autre site (" + hote(page.url) + ") : l'agent n'y va pas, à toi de finir.", { page: s.lien });
     // un cadre venu d'un autre domaine n'est ni lu par Claude ni rempli
     page.cadres = page.cadres.filter((c, i) => !i || (autorise(c.url) && !siteSansRobot(c.url)));
@@ -234,8 +250,6 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     if (Date.now() - s.debut > MAX_MINUTES * 60e3) return finir(s, "bloquee", "site", "Le site est trop lent : l'agent s'est arrêté.");
 
     const vu = page.cadres.map((c) => [...c.titres, c.texte].join("\n")).join("\n");
-    s.vu_texte = vu;
-    if (s.suivi.clicEnvoi && confirmationApresClic(page.url, vu, s.suivi.avant)) s.suivi.confirme = true;
     for (let essai = 0; essai < 3; essai++) {
       if (s.etapes >= MAX_ETAPES + (s.monte ? 10 : 0)) return finir(s, "bloquee", "site", "L'agent a atteint son nombre maximum d'étapes sans finir.");
       s.etapes++;
@@ -293,12 +307,15 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
           if (manque.length && (s.rappels = (s.rappels || 0) + 1) <= 2) { s.fait.push(rappelPdf(manque)); return { actions: [] }; }
           return inscrire(s, page.url, "inscription", RAISON_INSCRIPTION);
         }
-        if (a.name === "cliquer" && (s.rempli || boutonEnvoi(page, entree.ref))) {
+        const postule = a.name === "cliquer" && !s.suivi.clicEnvoi && !clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape) && boutonPostuler(page, entree.ref);
+        if (a.name === "cliquer" && (s.rempli || postule || clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape))) {
           // noté dans la fiche AVANT le clic : si Chrome se ferme, elle n'est jamais renvoyée d'office
           if (!(await noterClicEnvoi(sb, s.owner, s.path, s.id).catch(() => false))) return finir(s, "bloquee", "site", "Problème technique passager : relance l'envoi dans quelques minutes.");
-          s.risque = true;
+          s.note = true;
+          if (!postule) s.risque = true;
         }
-        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { s.suivi.clicEnvoi = true; s.suivi.avant = vu; }
+        if (a.name === "cliquer" && clicPeutEnvoyer(page, entree.ref, s.rempli, entree.etape)) { s.suivi.clicEnvoi = true; s.suivi.avant = vu; s.suivi.postule = null; }
+        if (postule) s.suivi.postule = reperes(page, vu); // l'étape suivante dit s'il a ouvert un formulaire ou envoyé (jugerPostuler)
         if (["remplir", "choisir", "cocher", "joindre"].includes(a.name)) s.rempli = true;
         actions.push({ nom: a.name, entree, element: page.cadres.flatMap((c) => c.elements).find((e) => e.ref === entree.ref) });
         if (a.name === "cliquer") break; // la page a pu changer : on relit avant d'agir encore

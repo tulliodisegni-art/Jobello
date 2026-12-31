@@ -596,7 +596,10 @@
      Un seul gros bouton : la fenêtre avec les deux choix. */
   const attendCompte = (x) => ["inscription", "compte", "connexion"].includes(x.e.action);
   function pauseHTML(x) {
-    if (x.file || !enPause(x) || !enFenetre(x)) return "";
+    if (x.file || !enPause(x)) return "";
+    // entreprise que la personne avait exclue, puis remise : le même choix que sur la fiche
+    if (x.e.exclue && !exclueX(x)) return `<div class="tl-stop" data-dv="fiche" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">En pause</div><p>Tu avais exclu cette entreprise. Rien ne part sans toi.</p><button type="button" data-dv="fiche" data-id="${E(x.id)}">Choisir quoi faire</button></div>`;
+    if (!enFenetre(x)) return "";
     return `<div class="tl-stop" data-dv="atoi" data-id="${E(x.id)}" role="button" tabindex="0"><div class="t">${attendCompte(x) ? "À toi : connecte-toi" : "En pause"}</div><p>${attendCompte(x) ? "Le site demande un compte. Tu te connectes ici (ou tu crées ton compte), puis ton agent termine." : "Rien ne part. Ouvre la page du site pour débloquer ton agent, ou finis toi-même."}</p><button type="button" data-dv="atoi" data-id="${E(x.id)}">Prendre la main</button></div>`;
   }
   // lien du site où finir soi-même (quand l'agent n'a pas de page gardée sur le serveur)

@@ -1,7 +1,7 @@
 // « Envoyée » se prouve sur la page (26/12/2026). Une page « Thank you for applying » avec le statut « déjà postulé » n'est pas
 // un envoi : on regarde d'abord « déjà postulé », puis la confirmation. Les deux chemins (serveur et Chrome) passent ici.
 
-const CONFIRMATION = /merci (pour|de) (votre|ta) (candidature|int[eé]r[eê]t)|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank(s| you) for (your )?(application|applying)|successfully (applied|submitted)|(bien )?re[cç]ue? (votre|ta) (candidature|dossier)/i;
+const CONFIRMATION = /merci (pour|de) (votre|ta) candidature|merci,? (votre|ta) candidature|(candidature|application)[^.!?]{0,60}(re[cç]ue?|envoy[eé]e|transmise|enregistr[eé]e|prise en compte|received|submitted|sent)|thank(s| you) for (your )?(application|applying)|successfully (applied|submitted)|(bien )?re[cç]ue? (votre|ta) (candidature|dossier)/i;
 const ADRESSE_CONFIRMATION = /(apply|application|candidature|postuler)[-_\/]?(thank[-_]?you|thanks|success|confirmation|confirmed|submitted|complete|envoyee|merci)|thank[-_]?you[-_]?(for[-_]?)?(apply|applying|application)/i;
 
 const plat = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019]/g, "'").replace(/\s+/g, " ");
@@ -20,8 +20,15 @@ export function dejaPostule(url, texte) {
   return false;
 }
 
-/** Preuve positive d'envoi : un message ou une adresse de confirmation reconnus, sans « déjà postulé ». */
-export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (CONFIRMATION.test(String(texte || "")) || ADRESSE_CONFIRMATION.test(String(url || "")));
+/** Preuve positive d'envoi : un message ou une adresse de confirmation reconnus, sans « déjà postulé ». Phrase par phrase :
+    « Toute candidature envoyée sera étudiée », « Une fois votre candidature envoyée… » n'en sont pas (30/12/2026). */
+const GENERALE = /(^|[^a-z])(toute|chaque|aucune|les candidatures|any|all|every|each|no) /;
+const affirme = (texte) => String(texte || "").split(/\n|(?<=[.!?])\s/).some((s) => {
+  const m = CONFIRMATION.exec(s); if (!m || s.trim().endsWith("?")) return false;
+  const avant = plat(s.slice(0, m.index + 1));
+  return !PAS_ENCORE.test(avant.slice(0, -1)) && !GENERALE.test(avant.slice(0, -1));
+});
+export const preuveEnvoi = (url, texte) => !dejaPostule(url, texte) && (affirme(texte) || ADRESSE_CONFIRMATION.test(String(url || "")));
 
 /* 26/12/2026 (Sodern) : l'adresse est-elle une page « candidature envoyée » ? Même règle que direct.js (l'appli). Elle ne
    PROUVE pas un envoi de l'agent (preuveEnvoi) : elle sert à ne pas relancer l'agent sur une candidature partie à la main. */

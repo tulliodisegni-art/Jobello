@@ -1,0 +1,246 @@
+// « Jamais deux fois, jamais un faux statut » (passe du 30/12/2026). Hors réseau : faux sites, faux Claude, fausse base, faux Gmail.
+// Chaque essai dit ce que le code DOIT faire. Un ✗ est un trou du code. Tous les essais tournent, puis code 1 s'il y en a.
+process.env.AGENTS_ESSAI_LOCAL = "1"; process.env.AGENT_BLANCHE_MS = "3000";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { readFileSync } from "node:fs";
+const { envoyerCandidature } = await import("../src/agent.mjs");
+const { ouvrirNavigateur } = await import("../src/navigateur.mjs");
+const { routesChrome, attenteNavigateur } = await import("../src/chrome.mjs");
+const { controlerAvantEnvoi } = await import("../src/controles.mjs");
+const { preuveEnvoi } = await import("../src/preuve.mjs");
+const G = await import("../src/gmail.mjs");
+const R = await import("../src/reponses.mjs");
+
+const trous = [];
+async function essai(titre, f) {
+  try { await f(); console.log("✓ " + titre); }
+  catch (e) { trous.push(titre); console.log("✗ TROU : " + titre + "\n    " + String(e.message).split("\n").slice(0, 4).join(" | ").slice(0, 300)); }
+}
+const src = (f) => readFileSync(new URL("../src/" + f, import.meta.url), "utf8");
+const sql = (f) => readFileSync(new URL("../../supabase/" + f, import.meta.url), "utf8");
+
+// ---------- faux site ----------
+const recu = {};
+const srv = http.createServer((q, r) => {
+  const u = new URL(q.url, "http://x"), c = u.searchParams.get("c"), m = u.searchParams.get("m") || "", b = u.searchParams.get("b") || "Envoyer ma candidature";
+  const html = (h, code = 200) => { r.writeHead(code, { "content-type": "text/html; charset=utf-8" }); r.end("<!doctype html><meta charset=utf-8>" + h); };
+  if (u.pathname === "/envoi") {
+    recu[c] = (recu[c] || 0) + 1;
+    if (m === "voisines") return html('<h1>C\'est fait ! Le recruteur a votre profil.</h1><h2>Offres similaires</h2><p>Data analyst, Lyon <a href="/autre">Postuler</a></p>');
+    if (m === "403") return html("<h1>Sorry, you have been blocked</h1>", 403);
+    return html("<h1>Votre candidature a bien été envoyée</h1><p>Merci pour votre candidature.</p>");
+  }
+  html(`<h1>Chef de projet</h1><p>Acme, Lyon, CDI. Votre profil est prêt.</p><form method=post action="/envoi?c=${c}&m=${m}"><button>${b}</button></form>`);
+});
+await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+const SITE = "http://127.0.0.1:" + srv.address().port;
+const elements = (t) => t.split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e?.ref);
+const tu = (name, input) => ({ type: "tool_use", id: "t" + Math.random(), name, input: { journal: name, etape: 2, ...input } });
+const fauxClaude = (f) => ({ beta: { messages: { create: async (req) => ({ content: [f(elements(req.messages[0].content.at(-1).text))], usage: {}, stop_reason: "tool_use" }) } } });
+const fin = () => tu("terminer", { resultat: "bloquee", action: "site", raison: "Je ne sais pas." });
+const nav = await ouvrirNavigateur(null);
+async function agent(c, { b, m = "", etape = 2, claude, apres, main } = {}) {
+  let notes = 0, clics = 0; const page = await nav.context.newPage(), suivi = {};
+  apres?.(page);
+  claude ||= fauxClaude((E) => { const x = E.find((e) => e.tag === "button"); return x && !clics++ ? tu("cliquer", { ref: x.ref, etape }) : fin(); });
+  let res, erreur;
+  try { res = await envoyerCandidature({ suivi, main: main && (() => main(page)), consigne: "Marie", lien: `${SITE}/offre?c=${c}&m=${m}&b=${encodeURIComponent(b || "")}`, entreprise: "Acme", poste: "Chef de projet", fichiers: {}, noterClic: async () => (notes++, true) }, { page, context: nav.context }, async () => {}, claude); }
+  catch (e) { erreur = e; }
+  await page.close().catch(() => {});
+  return { res, erreur, notes, suivi, recu: recu[c] || 0 };
+}
+
+await essai("1. Serveur arrêté après le clic : tout clic jugé « peut envoyer » est d'abord noté en base (bouton « Je confirme », étape 7)", async () => {
+  const x = await agent("a1", { b: "Je confirme", etape: 7 });
+  assert.equal(x.recu, 1); assert.equal(x.suivi.clicEnvoi, true);
+  assert.equal(x.notes, 1, "envoi parti sans envoi.clic : coachplus.prendre la remet « valide » après 45 min");
+});
+await essai("2. Site qui répond « bloqué » juste après le clic d'envoi : jamais confiée au Chrome de la personne", async () => {
+  const x = await agent("a2", { b: "Je confirme", m: "403", etape: 7 });
+  assert.equal(x.recu, 1);
+  assert.equal(attenteNavigateur(x.res, "https://employeur.fr/offre"), null, "action=" + x.res.action + " etat=" + x.res.etat + " : le 2e navigateur la renverrait");
+});
+await essai("3. « Prendre la main » : la personne envoie elle-même puis ferme (ou dépasse les 25 min) : jamais « pas partie »", async () => {
+  const claude = fauxClaude(() => tu("terminer", { resultat: "bloquee", action: "captcha", raison: "Robot ?" }));
+  const x = await agent("a3", { claude, main: async (page) => { await page.click("button"); await page.waitForLoadState(); return { ok: false }; } });
+  assert.equal(x.recu, 1);
+  assert.notEqual(x.res.etat, "pas_parti", "la page affiche « candidature envoyée » et la fiche dit « pas partie »");
+});
+await essai("4. La page se ferme juste après un « Postuler » en un clic : jamais « pas partie »", async () => {
+  const x = await agent("a4", { b: "Postuler", apres: (p) => p.on("framenavigated", () => { if (p.url().includes("/envoi")) p.close().catch(() => {}); }) });
+  assert.equal(x.recu, 1); assert.ok(x.suivi.clicEnvoi || x.res?.etat !== "pas_parti");
+});
+await essai("4 bis. « Postuler » en un clic, page suivante sans phrase connue mais avec « Postuler » sur une offre voisine : jamais « pas partie »", async () => {
+  const x = await agent("a5", { b: "Postuler", m: "voisines" });
+  assert.equal(x.recu, 1);
+  assert.notEqual(x.res.etat, "pas_parti", "le bouton d'une AUTRE offre est pris pour « la suite du formulaire »");
+});
+await essai("5. Page qui dit « Merci de votre intérêt » ou « toute candidature envoyée… » sans aucun clic : pas une preuve", async () => {
+  for (const t of ["Merci de votre intérêt pour Acme. Cette offre n'est plus ouverte.", "Toute candidature envoyée sera étudiée sous trois semaines.", "Once your application has been submitted, we will review it."])
+    assert.equal(preuveEnvoi(SITE + "/offre", t), false, t);
+});
+
+// ---------- fausse base ----------
+const O = "11111111-1111-1111-1111-111111111111";
+function base(docs) {
+  const tables = { docs, push_queue: [], envois: [], gmail: [], abonnes: [], config: [{ id: 1 }] };
+  const champ = (r, k) => k.split(/->>?/).reduce((o, x) => o?.[x], r);
+  let refuse = () => false;
+  const from = (nom) => {
+    const t = (tables[nom] ||= []), f = []; let action = "select", val = null;
+    const garde = (r) => f.every((x) => x(r));
+    const b = {
+      select: () => b, or: () => b, gte: () => b, in: () => b,
+      eq: (k, v) => { f.push((r) => { const x = champ(r, k); return (k.includes("->>") && x != null ? String(x) : x) === v; }); return b; }, is: (k, v) => { f.push((r) => (champ(r, k) ?? null) === v); return b; },
+      insert: (v) => { action = "insert"; val = v; return b; }, update: (v) => { action = "update"; val = v; return b; }, upsert: (v) => { action = "upsert"; val = v; return b; },
+      maybeSingle: async () => { const r = t.filter(garde)[0]; return { data: r ? structuredClone({ ...r, statut: r.data?.envoi?.statut, debut: r.data?.envoi?.debut, decision: r.data?.decision, fiche: r.data?.statut }) : null, error: null }; },
+      then: (ok, ko) => {
+        let data = null, error = null;
+        if (action === "select") data = structuredClone(t.filter(garde));
+        else if (refuse(action, val)) error = new Error("base refusée");
+        else if (action === "insert") t.push(...structuredClone([val].flat()));
+        else if (action === "update") { const L = t.filter(garde); L.forEach((r) => Object.assign(r, structuredClone(val))); data = L.map((r) => ({ path: r.path })); }
+        else for (const v of [val].flat()) { const i = t.findIndex((r) => r.owner === v.owner && r.path === v.path); if (i < 0) t.push(structuredClone(v)); else t[i] = structuredClone(v); }
+        return Promise.resolve({ data, error }).then(ok, ko);
+      },
+    };
+    return b;
+  };
+  const finis = [];
+  const cp = { from, rpc: async (n, a) => {
+    if (n === "finir") { finis.push(a); const d = docs.find((x) => x.data.envoi?.n === a.p_envoi_id); if (d) { const { envoi, ...reste } = a.p_patch; Object.assign(d.data, reste); Object.assign(d.data.envoi, envoi || {}); } return { error: null }; }
+    if (n === "prendre_chrome") { const d = docs.find((x) => x.data.envoi?.action === "navigateur" && x.data.envoi.statut === "bloquee"); if (!d) return { data: null }; Object.assign(d.data.envoi, { statut: "en_cours", par: "chrome", n: 1, debut: new Date().toISOString() }); return { data: { envoi_id: 1, owner: O, path: d.path, data: structuredClone(d.data) } }; }
+    return { data: true, error: null };
+  } };
+  return { sb: { from, auth: { getUser: async () => ({ data: { user: { id: O } } }) } }, cp, docs, finis, fiche: (id) => docs.find((d) => d.path === "candidatures/" + id).data, refuser: (f) => (refuse = f) };
+}
+const doc = (id, data) => ({ owner: O, path: "candidatures/" + id, col: "candidatures", data });
+const profil = () => ({ owner: O, path: "profil/main", col: "profil", data: { nom: "Marie", accordIA: { ok: true } } });
+const envoi = (x = {}) => ({ statut: "bloquee", action: "navigateur", agent: "coachplus", consigne: "Marie", fichiers: [], ...x });
+
+// ---------- Chrome de la personne ----------
+async function chrome(repondre, pages) {
+  const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", lien: "https://employeur.fr/offre", envoi: envoi() })]);
+  const OFFRE = tu("verifier_offre", { meme_offre: "oui", titre: "Chef de projet", lieu: "", contrat: "", experience_min: 0, ouverte: "oui", difference: "" });
+  let vu = false;
+  const client = { beta: { messages: { create: async (req) => { const x = repondre(elements(req.messages[0].content.at(-1).text)); const c = vu ? [x] : [OFFRE, x]; vu = true; return { content: c, usage: {}, stop_reason: "tool_use" }; } } } };
+  const R2 = routesChrome({ sb: B.sb, cp: B.cp, client, telecharger: async () => ({ nom: "CV.pdf", buffer: Buffer.from("%PDF") }) });
+  const s = http.createServer((q, r) => R2.route(q, r).catch((e) => { console.error(e.message); r.writeHead(500).end(); }));
+  await new Promise((ok) => s.listen(0, "127.0.0.1", ok));
+  const appel = async (route, corps) => (await fetch(`http://127.0.0.1:${s.address().port}/chrome/${route}`, { method: "POST", headers: { authorization: "Bearer x" + Math.random(), "content-type": "application/json" }, body: JSON.stringify(corps) })).json();
+  const p = await appel("prendre", {}); assert.ok(p.envoiId, "pas prise : " + JSON.stringify(B.fiche("c1").envoi));
+  for (const corps of pages) await appel("pas", { envoiId: p.envoiId, signaux: {}, ...corps });
+  s.close(); return B.fiche("c1");
+}
+const page = (texte, elements = [], url = "https://employeur.fr/offre") => ({ url, titre: "Offre", cadres: [{ url, titres: [], texte, elements }] });
+const bouton = (t) => [{ ref: "e1", tag: "button", texte: t }];
+const clic = (etape = 2) => (E) => (E.length ? tu("cliquer", { ref: "e1", etape }) : fin());
+const MERCI = "Votre candidature a bien été envoyée. Créez un mot de passe pour la suivre.";
+const mdp = [{ ref: "m", tag: "input", type: "password", label: "Mot de passe" }];
+
+await essai("6. Chrome : « Postuler » en un clic, la confirmation propose de créer un compte : jamais « pas partie »", async () => {
+  const f = await chrome(clic(), [{ page: page("Votre profil est prêt", bouton("Postuler")) }, { resultats: ["ok"], page: page(MERCI, mdp) }]);
+  assert.ok(f.statut === "envoyee" || f.envoi.etat !== "pas_parti", `${f.envoi.statut}/${f.envoi.action}/${f.envoi.etat}`);
+});
+await essai("7. Chrome : « Envoyer » puis confirmation avec « créez un compte » : notée envoyée", async () => {
+  const f = await chrome(clic(7), [{ page: page("Votre profil est prêt", bouton("Envoyer ma candidature")) }, { resultats: ["ok"], page: page(MERCI, mdp) }]);
+  assert.equal(f.statut, "envoyee", `${f.envoi.statut}/${f.envoi.action}/${f.envoi.etat}`);
+});
+await essai("8. Chrome fermé après un clic « Je confirme » (étape 7) : la fiche ne retourne pas attendre un navigateur", async () => {
+  const f = await chrome(clic(7), [{ page: page("Votre profil est prêt", bouton("Je confirme")) }, { abandon: true }]);
+  assert.notEqual(f.envoi.action, "navigateur", "prendre_chrome la reprendrait et recliquerait (etat=" + f.envoi.etat + ")");
+});
+await essai("9. Chrome : « Prendre la main » juste après un « Postuler » en un clic : jamais « pas partie »", async () => {
+  const f = await chrome(clic(), [{ page: page("Votre profil est prêt", bouton("Postuler")) }, { resultats: ["ok"], main: true }]);
+  assert.notEqual(f.envoi.etat, "pas_parti");
+});
+
+// ---------- deux fiches, deux chemins ----------
+const dir = { fin: async () => {} };
+const enCours = (n) => ({ statut: "en_cours", agent: "coachplus", consigne: "Marie", n, fichiers: [] });
+const controle = (B, id) => controlerAvantEnvoi({ sb: B.sb, cp: B.cp, envoi_id: B.fiche(id).envoi.n, owner: O, path: "candidatures/" + id, c: structuredClone(B.fiche(id)), dir });
+const jumelle = (lien, e) => ({ statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", lien, envoi: e });
+
+await essai("10. Deux fiches de la même offre prises en même temps (2 places par machine) : une seule part", async () => {
+  const B = base([profil(), doc("c1", jumelle("https://a.fr/1", enCours(1))), doc("c2", jumelle("https://b.fr/2", enCours(2)))]);
+  const L = await Promise.all([controle(B, "c1"), controle(B, "c2")]);
+  assert.equal(L.filter(Boolean).length, 1, L.filter(Boolean).length + " envois autorisés");
+});
+await essai("11. Jumelle « pas sûr qu'elle soit partie » : l'autre fiche de la même offre ne part pas seule", async () => {
+  const B = base([profil(), doc("c1", jumelle("https://a.fr/1", { statut: "bloquee", etat: "pas_sur" })), doc("c2", jumelle("https://b.fr/2", enCours(2)))]);
+  assert.equal(await controle(B, "c2"), null);
+});
+
+const gmail = (vus = []) => { const envois = []; return { envois, gm: { envoyer: async (b) => envois.push(b), chercher: async (q) => ({ messages: vus.filter((m) => (!/subject:"([^"]*)"/.test(q) || m.objet === /subject:"([^"]*)"/.exec(q)[1]) && (!/after:(\d+)/.test(q) || Date.parse(m.le) / 1000 >= +/after:(\d+)/.exec(q)[1])) }) } }; };
+const mail = (x = {}) => ({ statut: "valide", valide: true, a: "rh@acme.fr", texte: "Bonjour", objet: "Candidature", ...x });
+const pieces = [{ type: "cv", url: "https://x/cv.pdf" }, { type: "lettre", url: "https://x/l.pdf" }];
+const vieux = () => new Date(Date.now() - 3600e3).toISOString();
+const envoyer = (B, g) => G.envoyerValides(B.sb, B.cp, { owner: O }, g.gm, { abonne: true });
+
+await essai("12. Agent sur le formulaire (envoi en cours ou « pas sûr ») : l'e-mail de candidature ne part pas en plus", async () => {
+  const vrai = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (String(u).includes("127.0.0.1") ? vrai(u, o) : new Response("%PDF-1.4"));
+  process.env.SUPABASE_URL ||= "https://x";
+  try {
+    for (const e of [{ statut: "en_cours", clic: "7", agent: "coachplus" }, { statut: "bloquee", etat: "pas_sur" }]) {
+      const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", envoi: { ...e, fichiers: pieces }, mailCandidature: mail() })]), g = gmail();
+      // le code s'arrête au téléchargement des PDF (adresse fausse) : il suffit qu'il ait réservé l'envoi
+      await envoyer(B, g);
+      assert.ok(["valide", "erreur"].includes(B.fiche("c1").mailCandidature.statut) && !B.fiche("c1").mailCandidature.enCoursLe, "envoi « " + e.statut + " » : le mail a quand même été pris (" + B.fiche("c1").mailCandidature.statut + ")");
+    }
+  } finally { globalThis.fetch = vrai; }
+});
+await essai("13. E-mail de candidature en route (ou déjà au statut « envoyé ») : l'agent ne prend pas aussi le formulaire", async () => {
+  for (const s of ["envoi_en_cours", "envoye"]) {
+    const B = base([profil(), doc("c1", { ...jumelle("https://a.fr/1", enCours(1)), mailCandidature: mail({ statut: s, enCoursLe: new Date().toISOString() }) })]);
+    assert.equal(await controle(B, "c1"), null, "mailCandidature « " + s + " » ignoré avant l'envoi");
+  }
+});
+await essai("14. Coupure après l'envoi du mail, retrouvé dans les envoyés : la fiche passe « envoyée »", async () => {
+  const B = base([profil(), doc("c1", { statut: "a_envoyer", entreprise: "Acme", mailCandidature: mail({ statut: "envoi_en_cours", enCoursLe: vieux() }) })]);
+  await envoyer(B, gmail([{ id: "1", objet: "Candidature", le: new Date().toISOString() }]));
+  assert.equal(B.fiche("c1").statut, "envoyee", "mail noté « envoye » mais fiche « " + B.fiche("c1").statut + " » : l'agent peut encore postuler par le formulaire");
+});
+await essai("15. Deux offres d'une même société à la même adresse : un vieux mail ne prouve pas l'envoi de la 2e", async () => {
+  const B = base([profil(), doc("c0", { statut: "envoyee", entreprise: "Acme", mailCandidature: mail({ statut: "envoye", envoyeLe: vieux() }) }), doc("c1", { statut: "a_envoyer", entreprise: "Acme", mailCandidature: mail({ statut: "envoi_en_cours", enCoursLe: vieux(), objet: "Candidature Data" }) })]);
+  await envoyer(B, gmail([{ id: "le mail de c0", objet: "Candidature Dev", le: vieux() }]));
+  assert.notEqual(B.fiche("c1").mailCandidature.statut, "envoye", "notée envoyée alors que rien n'est parti pour cette offre");
+});
+await essai("16. Deux machines relèvent le courrier en même temps : une seule relance", async () => {
+  const B = base([doc("c1", { statut: "envoyee", entreprise: "Acme", poste: "Chef", dateEnvoi: R.plusJours(R.today(), -8), prochaineRelance: R.today(), recruteur: { email: "rh@acme.fr" }, historique: [] })]);
+  const g = gmail();
+  const lire = () => structuredClone({ ...B.fiche("c1"), id: "c1" });
+  const un = () => R.relancer({ sb: B.sb, owner: O, gm: g.gm, mime: (x) => x, profil: { nom: "Marie" }, lireCands: async () => [lire()], relire: async () => lire(), ecrire: async (c) => { const { id, ...d } = c; B.docs[0].data = d; }, reserver: (c) => G.reserverRelance(B.sb, O, c), pousser: async () => {} });
+  await Promise.all([un(), un()]);
+  assert.equal(g.envois.length, 1, g.envois.length + " relances parties");
+});
+
+// ---------- protections lues dans le SQL et le code (lecture du texte, pas d'exécution) ----------
+await essai("17. [lu, SQL] Deux passages en même temps : une fiche n'est prise qu'une fois (verrou de ligne, verrou par personne pour Chrome)", async () => {
+  assert.match(sql("correctifs-tour-11-2026-12-25.sql"), /for update skip locked/);
+  assert.match(sql("agent-chrome.sql"), /pg_advisory_xact_lock[\s\S]*for update skip locked/);
+});
+await essai("18. [lu, SQL] Arrêt net après un clic noté : « à vérifier », jamais remise en file (serveur 45 min, Chrome 15 min)", async () => {
+  const s = sql("correctifs-tour-11-2026-12-25.sql");
+  assert.ok(s.indexOf("->>'clic' = e.id::text") > 0 && s.indexOf("->>'clic' = e.id::text") < s.indexOf("'\"valide\"'"));
+  assert.match(sql("agent-chrome.sql"), /'clic' = e\.id::text then jsonb_build_object\('statut', 'bloquee', 'action', 'main'/);
+});
+await essai("19. Accusé de réception reçu alors que la fiche dit « pas partie » : elle passe « envoyée », plus rien ne la reprend", async () => {
+  const c = G.appliquer({ statut: "a_envoyer", envoi: { statut: "bloquee", action: "navigateur", etat: "pas_parti" } }, { type: "accuse", dateMail: R.today(), resume: "", expediteur: "RH", emailExpediteur: "", reponse: "" }, { id: "m", adresse: "rh@acme.fr", nom: "RH", objet: "Accusé", texte: "bien reçu" });
+  assert.equal(c.statut, "envoyee");
+  assert.match(sql("agent-chrome.sql"), /x\.data->>'statut' = 'a_envoyer'/);
+});
+await essai("20. La base refuse le résultat après le clic : nouvel essai d'écriture (sinon « à vérifier » alors qu'on a vu la confirmation)", async () => {
+  assert.doesNotMatch(src("index.mjs"), /if \(e2\) console\.error\(`\[\$\{envoi_id\}\] finir :`, e2\.message\);/, "index.mjs : finir raté = simple ligne de journal [lu]");
+});
+await essai("22. Envoyée puis supprimée du carnet : l'agent n'y repostule pas tout seul, seulement si la personne le demande", async () => {
+  const c = (plus) => ({ statut: "a_envoyer", entreprise: "Acme", poste: "Chef de projet", ville: "Lyon", lien: "https://autre.fr/9", envoi: { ...enCours("7"), ...plus } });
+  const regl = doc("x", {}); regl.path = "demandes/envois"; regl.col = "demandes"; regl.data = { parties: [{ entreprise: "Acme", poste: "Chef de projet", ville: "Lyon", lien: "https://acme.fr/1", le: R.today() }] };
+  const B1 = base([profil(), regl, doc("c1", c())]); assert.equal(await controle(B1, "c1"), null); assert.equal(B1.fiche("c1").envoi.etat, "pas_parti");
+  const B2 = base([profil(), regl, doc("c1", c({ parMain: true }))]); assert.ok(await controle(B2, "c1"), "« Confier » après l'avertissement : c'est son choix");
+});
+
+await nav.browser.close(); srv.close(); srv.closeAllConnections?.();
+console.log(trous.length ? `\n${trous.length} trou(s)` : "\nAucun trou");
+process.exit(trous.length ? 1 : 0);

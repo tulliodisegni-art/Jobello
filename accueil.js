@@ -417,7 +417,8 @@ ${text.slice(0, 12000)}`, { cache: false });
   const toggles = (key, list) => `<div class="fi-chips" role="group">${list.map((x) => `<button type="button" data-fi-tog="${key}" data-v="${esc(x)}" aria-pressed="${F[key].includes(x)}">${esc(x)}</button>`).join("")}</div>`;
   // 25/12/2026 4e passe : numéro français à 10 chiffres ; sinon on le dit, sans bloquer (un +indicatif passe)
   const telDouteux = (v) => { const t = String(v || "").trim(), n = t.replace(/\D/g, ""); return !!t && !/^(\+|00)/.test(t) && !(n.length === 10 && n[0] === "0"); };
-  const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}>${k === "telephone" ? `<p class="fi-note" id="fi-tel-note" role="status"${telDouteux(F[k]) ? "" : " hidden"}>Vérifie ce numéro : un numéro français a 10 chiffres.</p>` : ""}${k === "ville" ? propZone(1) : ""}</div>`;
+  const mailDouteux = (v) => { const t = String(v || "").trim(); return !!t && !/^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(t); };
+  const champ = (k, label, ph, type) => `<div class="field"><label for="fi-${k}">${label}</label><input id="fi-${k}" data-fi="${k}" value="${esc(F[k])}"${ph ? ` placeholder="${esc(ph)}"` : ""}${type ? ` type="${type}"` : ""}>${k === "telephone" ? `<p class="fi-note" id="fi-tel-note" role="status"${telDouteux(F[k]) ? "" : " hidden"}>Vérifie ce numéro : un numéro français a 10 chiffres.</p>` : k === "email" ? `<p class="fi-note" id="fi-mail-note" role="status"${mailDouteux(F[k]) ? "" : " hidden"}>Vérifie cette adresse e-mail : il manque quelque chose.</p>` : ""}${k === "ville" ? propZone(1) : ""}</div>`;
   const choix = (k, label, list) => `<div class="field"><label for="fi-${k}">${label}</label><select id="fi-${k}" data-fi="${k}">${opts(list, F[k])}</select></div>`;
   /* 25/12/2026 4e passe : expériences, jobs, bénévolat (quoi, où, quand), recopiés tels quels par « Refaire mon CV » */
   const lignesJobs = (l) => (l || []).filter((j) => j && (String(j.quoi || "").trim() || String(j.ou || "").trim())).map((j) => [j.quoi, j.ou, j.quand].map((x) => String(x || "").trim()).filter(Boolean).join(" · "));
@@ -534,6 +535,7 @@ ${text.slice(0, 12000)}`, { cache: false });
     if (t.dataset?.fi === "email" && e.type === "change") t.value = t.value.trim().toLowerCase();
     if (t.dataset?.fi) { F[t.dataset.fi] = t.dataset.fi === "voiture" ? (t.value === "oui" ? true : t.value === "non" ? false : null) : t.value; if (e.type === "change") { garder(); if (["titre", "metierActuel"].includes(t.dataset.fi)) verifierMetier(t.value); majProps(); } }
     if (t.dataset?.fi === "salaire") { const n = ovEl.querySelector("#fi-salaire-dit"); if (n) n.textContent = window.jbSalaireDit?.(t.value) || ""; }
+    if (t.dataset?.fi === "email") { const n = ovEl.querySelector("#fi-mail-note"); if (n && (e.type === "change" || !mailDouteux(t.value))) n.hidden = !mailDouteux(t.value); }
     if (t.dataset?.fi === "telephone") { const n = ovEl.querySelector("#fi-tel-note"); if (n && (e.type === "change" || !telDouteux(t.value))) n.hidden = !telDouteux(t.value); }
     if (t.dataset?.fiCoche) { F[t.dataset.fiCoche] = t.checked; garder(); if (t.dataset.fiCoche === "reconversion" && e.type === "change") { reconvertir(t.checked); garder(); draw(); } if (t.dataset.fiCoche === "tempsPartiel" && e.type === "change") draw(); }
     if (e.type === "input" && (t.dataset?.fi || t.dataset?.fiJob)) garderBientot();

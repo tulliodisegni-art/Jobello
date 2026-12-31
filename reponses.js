@@ -184,9 +184,13 @@
     let consigne = c.envoi.consigne; try { if (consigne) consigne = chromePrompt(c, false); } catch {}
     // une étape de formulaire (Indeed Smart Apply…) ne se rouvre pas hors de l'onglet de l'agent : on repart de l'offre
     const pg = (u) => { try { return pageEphemere(new URL(u)) ? "" : u; } catch { return ""; } };
-    const { etape, raison, action, ...reste } = c.envoi; // l'ancien blocage ne s'affiche plus
+    const avantEnvoi = c.envoi, { etape, raison, action, ...reste } = c.envoi; // l'ancien blocage ne s'affiche plus
     c.envoi = { ...reste, statut: "valide", consigne, reprise: [c.envoi.page, c.envoi.reprise].map((u) => pg(u || "")).find((u) => u && !window.jobelloPageConfirmation?.(u)) || "", relanceLe: new Date().toISOString(), essais: (c.envoi.essais || 0) + 1 };
-    if (!(await saveCand(c))) { if (boite.dataset.lance === "1") toast("La candidature n'a pas pu repartir : sur la page Claude, n'exécute pas tout de suite, réessaie ici d'abord"); return; }
+    const vu = avantEnvoi.statut; let change = false;
+    const ecrite = await saveCand(c, { si: (cur) => !(change = !window.jobelloPeutRepartir(cur, vu)) });
+    if (change) { c.envoi = avantEnvoi; toast("Tes réponses sont gardées, mais cette candidature a changé entre-temps : regarde sa fiche."); closeSheet(); render(); return; }
+    if (!ecrite) c.envoi = avantEnvoi;
+    if (!ecrite) { if (boite.dataset.lance === "1") toast("La candidature n'a pas pu repartir : sur la page Claude, n'exécute pas tout de suite, réessaie ici d'abord"); return; }
     const cp = A.coachplus && A.coachplus(c.envoi), lance = boite.dataset.lance === "1";
     toast(cp ? "Réponses gardées : ton agent Coach+ la reprend tout de suite, depuis le serveur"
       : lance ? "Réponses gardées. Sur la page Claude qui s'ouvre, touche « Exécuter maintenant » : ton ordinateur doit être allumé, Chrome ouvert"

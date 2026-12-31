@@ -73,6 +73,7 @@
         await charger(); await dormir(2500); verifier();
       },
       async lire() {
+        course.clic = false;
         const e = await etat(), url = e.url || "", p = { url, titre: e.titre || "", cadres: [] };
         const signaux = { captcha: false, champsSensibles: { motDePasse: false, carte: false, code: false } };
         cadres = new Map();
@@ -103,6 +104,7 @@
         const cadre = cadres.get(prefixe);
         await appel(cadre, "voir", [a.entree.ref]).catch(() => {}); // la personne voit ce que fait l'agent
         verifier();
+        if (a.nom === "cliquer") course.clic = true;
         const res = await appel(cadre, "agir", [a.nom, a.entree, fichiers[a.entree.fichier] || null, SANS_ROBOT.source]);
         if (a.nom === "cliquer") { await dormir(1000); await charger(); await dormir(1500); }
         return res;
@@ -118,7 +120,7 @@
     if (!course || course.arret) return;
     course.arret = true; course.prise = quoi === "prise"; course.quoi = quoi;
     if (quoi === "fond") P.close().catch(() => {});
-    if (course.envoiId) api("pas", { envoiId: course.envoiId, resultats: [], ...(course.prise ? { main: true } : { abandon: true }) }).catch(() => {});
+    if (course.envoiId) api("pas", { envoiId: course.envoiId, resultats: [], ...(course.prise ? { main: true } : { abandon: true }), clic: !!course.clic }).catch(() => {});
   }
   P.addListener("fermee", () => arreter("fermee"));
   P.addListener("prise", () => arreter("prise"));

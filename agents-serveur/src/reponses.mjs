@@ -156,6 +156,8 @@ function langue(c) {
   const en = (t.match(/ (?:the|and|your|you|we|our|interview|thank|regards|would|with)(?= )/g) || []).length, fr = (t.match(/ (?:le|la|les|vous|nous|votre|entretien|merci|cordialement|avec|pour)(?= )/g) || []).length;
   return en > fr + 2 ? "en" : "fr";
 }
+// Boîte grand public (Gmail, Orange…) : rien ne dit que c'est l'employeur (un proche peut écrire « ta candidature chez Acme ? »)
+const grandPublic = (a) => { const p = String(a || "").trim().toLowerCase().split("@")[1]?.split(".") || []; return p.slice(0, -1).some((x) => GRAND_PUBLIC.test(x)); };
 /** La vraie adresse du recruteur (jamais une adresse relais de plateforme). */
 export function adresseRecruteur(c, moi = []) {
   const miennes = new Set(moi.map((a) => String(a || "").trim().toLowerCase()).filter(Boolean));
@@ -163,9 +165,14 @@ export function adresseRecruteur(c, moi = []) {
   if (ok(c.recruteur?.email)) return c.recruteur.email.trim();
   // Une adresse lue dans le texte d'un mail (« écrivez à x@… ») ne reçoit jamais d'envoi tout seul. Seul l'expéditeur réel
   // compte (x.reel, posé par le serveur) : un mail collé dans l'appli ne l'est jamais.
-  const lues = new Set((c.mails || []).flatMap((x) => (x.reel ? [x.emailLu] : [x.email, x.emailLu])).filter(Boolean).map((a) => String(a).trim().toLowerCase()));
-  const m = [...(c.mails || [])].reverse().find((x) => ok(x.email) && x.reel); if (m) return m.email.trim();
+  // 30/12/2026 (tour 2) : d'abord l'employeur reconnu, puis l'adresse à qui la candidature est partie, puis un autre expéditeur
+  // professionnel (cabinet) ; jamais une boîte grand public que la personne n'a pas notée elle-même.
+  const douteux = (x) => x.reel && grandPublic(x.email) && !expediteurConnu(x.email, c);
+  const lues = new Set((c.mails || []).flatMap((x) => (x.reel && !douteux(x) ? [x.emailLu] : [x.email, x.emailLu])).filter(Boolean).map((a) => String(a).trim().toLowerCase()));
+  const recus = [...(c.mails || [])].reverse().filter((x) => x.reel && ok(x.email) && !douteux(x));
+  const m = recus.find((x) => expediteurConnu(x.email, c)); if (m) return m.email.trim();
   if (c.mailCandidature && c.mailCandidature.envoyeLe && ok(c.mailCandidature.a)) return c.mailCandidature.a.trim();
+  if (recus[0]) return recus[0].email.trim();
   const t = [c.email, c.contact].join(" ").match(/[^\s@<>,;:()"']+@[^\s@<>,;:()"']+\.[a-z]{2,}/gi) || [];
   return t.find((a) => ok(a) && !lues.has(a.trim().toLowerCase())) || "";
 }
@@ -220,9 +227,23 @@ export function aRelancer(cands, profil, moi = []) {
 }
 
 /** Envoie les relances du jour depuis le Gmail de la personne. */
-export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, pousser, max = 8, moi = [] }) {
+export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire, ecrire, reserver = async (c) => { await ecrire(c); return true; }, pousser, max = 8, moi = [] }) {
   const faits = [];
-  const depart = await lireCands();
+  // elle a pu partir : comptée comme faite (jamais refaite le lendemain), à vérifier par la personne
+  const interrompue = async (c, a, texte) => {
+    const dit = "À vérifier par toi : la relance a été interrompue, elle est peut-être déjà partie. Regarde tes mails envoyés.", dernier = nbRelances(c) >= 1;
+    if (c.statut !== "entretien") c.statut = "relancee";
+    c.prochaineRelance = dernier ? "" : plusJours(today(), 7);
+    c.relanceAuto = { le: new Date().toISOString(), a, texte, aVerifier: true };
+    c.historique = [...(c.historique || []), { date: today(), texte: `Relance${a ? " à " + a : ""} : ${dit}` }];
+    await ecrire(c);
+    await pousser(sb, owner, "a-verifier:" + c.id + ":" + today(), `À vérifier : ${c.entreprise || "une relance"}`, dit, "./?ouvrir=" + c.id);
+  };
+  let depart = await lireCands();
+  // serveur arrêté pendant l'envoi : la marque « en cours » ne se levait jamais et la fiche n'était plus relancée, sans un mot
+  const restees = depart.filter((c) => c.relanceAuto?.enCours && !(Date.now() - Date.parse(c.relanceAuto.enCours) < 15 * 60e3) && ["envoyee", "relancee", "entretien"].includes(c.statut));
+  for (const c0 of restees) { const c = await relire(c0.id); if (c?.relanceAuto?.enCours === c0.relanceAuto.enCours) await interrompue(c, c.relanceAuto.a || "", c.relanceAuto.texte || ""); }
+  if (restees.length) depart = await lireCands();
   const duJour = depart.filter((c) => c.relanceAuto?.le && !c.relanceAuto.erreur && jourParis(c.relanceAuto.le) === today()).length;
   for (const c0 of aRelancer(depart, profil, moi)) {
     if (faits.length >= max || duJour + faits.length >= MAX_PAR_JOUR) break;
@@ -235,7 +256,7 @@ export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire,
       const deja = await gm.chercher(`in:sent to:${a} newer_than:6d`);
       if ((deja.messages || []).length) { c.prochaineRelance = plusJours(today(), 7); await ecrire(c); continue; }
       texte = avecMention(texteRelance(c, profil), profil);
-      c.relanceAuto = { enCours: new Date().toISOString() }; await ecrire(c);
+      c.relanceAuto = { enCours: new Date().toISOString(), a, texte }; if (!(await reserver(c))) continue; // une autre machine s'en occupe
       const fil = [...(c.mails || [])].reverse().find((m) => m.gmailThread && (m.email || "").toLowerCase() === a.toLowerCase());
       const brut = mime({ a, objet: en ? `My application for the ${posteNet(c) || c.poste || ""} position`.replace(/\s+/g, " ") : `Ma candidature au poste ${dePoste(c.poste || "")}`.trim(), texte });
       tente = true; await gm.envoyer(brut, fil ? fil.gmailThread : undefined);
@@ -249,15 +270,8 @@ export async function relancer({ sb, owner, gm, mime, profil, lireCands, relire,
     } catch (e) {
       console.error("relance :", e.message);
       c = await relire(c.id);
-      // tour 12 : elle a pu partir : comptée comme faite (jamais refaite le lendemain), à vérifier par la personne
       if (c && tente && !pasParti(e)) {
-        const dit = "À vérifier par toi : la relance a été interrompue, elle est peut-être déjà partie. Regarde tes mails envoyés.";
-        if (c.statut !== "entretien") c.statut = "relancee";
-        c.prochaineRelance = dernier ? "" : plusJours(today(), 7);
-        c.relanceAuto = { le: new Date().toISOString(), a, texte, aVerifier: true };
-        c.historique = [...(c.historique || []), { date: today(), texte: `Relance à ${a} : ${dit}` }];
-        await ecrire(c);
-        await pousser(sb, owner, "a-verifier:" + c.id + ":" + today(), `À vérifier : ${c.entreprise || "une relance"}`, dit, "./?ouvrir=" + c.id);
+        await interrompue(c, a, texte);
       } else if (c) { c.relanceAuto = { erreur: String(e.message).slice(0, 120), le: new Date().toISOString() }; c.prochaineRelance = plusJours(today(), 1); await ecrire(c); }
     }
   }

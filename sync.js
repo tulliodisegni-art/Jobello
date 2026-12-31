@@ -376,7 +376,7 @@
         const envoyer = async (up) => {
           const email = $(d, "#jb-mail").value.trim(), password = $(d, "#jb-pass").value; lastMail = email; say("");
           // 8 à la création, comme partout ailleurs ; à la connexion on laisse passer les anciens mots de passe de 6
-          if (!email || password.length < (up ? 8 : 6)) { say(up ? "E-mail et mot de passe (8 caractères minimum)" : "E-mail et mot de passe"); return; }
+          if (!email || password.length < (up ? 8 : 6)) { say(up ? "E-mail et mot de passe (8 caractères minimum)" : email && password ? "Mot de passe trop court (6 caractères minimum)" : "E-mail et mot de passe"); return; }
           const r = up ? await sb.auth.signUp({ email, password, options: { emailRedirectTo: lien(), data: meta() } }) : await sb.auth.signInWithPassword({ email, password });
           if (r.error) {
             if (!up && /not confirmed/i.test(r.error.message)) { // compte jamais confirmé : on renvoie un code
@@ -845,7 +845,7 @@
   }
   // À la déconnexion : rien de la session ne reste sur l'appareil (copie locale, clé IA, réglages du compte, widget, partages en attente)
   async function nettoyerAppareil() {
-    try { Object.keys(localStorage).filter((k) => /^(jobello|jb)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    try { Object.keys(localStorage).filter((k) => /^(jobello|jb|cp-)/i.test(k) && !/theme$/i.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
     try { localStorage.removeItem(MARQUE); } catch (e) {}
     // partages iPhone pas encore traités : le compte suivant ne doit pas les recevoir
     try { if (window.jbPartagesVider) await Promise.race([window.jbPartagesVider(), new Promise((ok) => setTimeout(ok, 1500))]); } catch (e) {}

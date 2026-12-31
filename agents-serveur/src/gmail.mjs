@@ -321,11 +321,20 @@ async function ecrireCand(sb, owner, c) {
 }
 // Réserve un envoi : écrit la marque « en cours » SEULEMENT si la validation est toujours là dans la base.
 // Une annulation arrivée entre la lecture et cette écriture n'est jamais écrasée, et rien ne part.
+/** Relance automatique : une seule machine pose « en cours » (la base refuse la 2e). */
+export async function reserverRelance(sb, owner, c) {
+  const { id, ...data } = c; data.updatedAt = new Date().toISOString();
+  const { data: lignes, error } = await sb.from("docs").update({ data, updated_at: data.updatedAt }).eq("owner", owner).eq("path", "candidatures/" + id)
+    .is("data->relanceAuto->>enCours", null).eq("data->>statut", c.statut).eq("data->>prochaineRelance", c.prochaineRelance).select("path");
+  if (error) throw error;
+  return !!(lignes || []).length;
+}
 async function reserver(sb, owner, c, champ, attendu) {
   const { id, ...data } = c;
   data.updatedAt = new Date().toISOString();
   let q = sb.from("docs").update({ data, updated_at: data.updatedAt }).eq("owner", owner).eq("path", "candidatures/" + id);
   if (champ !== "relanceMail") q = q.eq(`data->${champ}->>valide`, "true");   // « Envoie-le pour moi » : le bouton vaut accord, statut seul
+  if (champ === "mailCandidature") q = q.or("data->envoi->>statut.is.null,data->envoi->>statut.neq.en_cours"); // l'agent vient de prendre le formulaire
   // la réponse au recruteur n'a pas de statut : « en cours » s'y lit dans enCours (encore vide = attendu null)
   q = attendu === null ? q.is(`data->${champ}->>enCours`, null).is(`data->${champ}->>envoye`, null) : q.eq(`data->${champ}->>statut`, attendu);
   const { data: lignes, error } = await q.select("path");
@@ -509,6 +518,13 @@ async function telechargerPdf(f, owner) {
 // tour 11 : un envoi marqué « en cours » ne repart jamais : il est peut-être déjà parti
 const recent = (le) => Date.now() - Date.parse(le || 0) < 15 * 60e3;   // un autre passage s'en occupe peut-être
 const A_VERIFIER = "À vérifier par toi : l'envoi a été interrompu, il est peut-être déjà parti. Regarde tes mails envoyés avant de le revalider.";
+const objetDe = (c, C) => C.objet || `Candidature, ${c.poste || ""}`;
+/* La candidature est partie par e-mail : toute la fiche le dit, sinon l'agent pourrait encore remplir le formulaire */
+function partieParMail(c, C) {
+  c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };
+  Object.assign(c, { statut: "envoyee", canal: "email", contact: C.a, dateEnvoi: today(), prochaineRelance: plusJours(today(), 7) });
+  const { action, raison, page, attente, ...env } = c.envoi || {}; c.envoi = { ...env, statut: "envoyee", etat: "parti", fin: new Date().toISOString(), via: `e-mail (Gmail) à ${C.a}, validé par toi` };
+}
 const FILES = new Map();   // un seul passage d'envoi à la fois par personne
 export function envoyerValides(sb, cp, g, gm, qui = {}) {
   const suite = (FILES.get(g.owner) || Promise.resolve()).catch(() => {}).then(() => envoyerUnParUn(sb, cp, g, gm, qui));
@@ -692,13 +708,21 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
     // 4. Candidature par e-mail validée (CV et lettre en PDF joints)
     const C = abonne ? c.mailCandidature : null;   // l'envoi de candidatures reste aux abonnés Coach+
     if (C && ["valide", "envoi_en_cours"].includes(C.statut) && C.valide === true && !C.envoyeLe && okMail(C.a)) {
-      if (c.statut === "envoyee") { c.mailCandidature = { ...C, statut: "envoye" }; await ecrireCand(sb, g.owner, c); continue; }
+      // partie autrement (formulaire, ou par la personne) : le mail n'est pas envoyé, et on ne dit pas qu'il l'est
+      if (c.statut === "envoyee" && C.statut === "valide") { c.mailCandidature = { ...C, statut: "annule", valide: false, raison: "Ta candidature est déjà partie : ce mail n'a pas été envoyé." }; await ecrireCand(sb, g.owner, c); continue; }
       if (C.statut === "envoi_en_cours") {
         if (recent(C.enCoursLe)) continue;
-        const vu = await gm.chercher(`in:sent to:${C.a} newer_than:30d`).catch(() => ({}));
-        if ((vu.messages || []).length) { c.mailCandidature = { ...C, statut: "envoye", envoyeLe: new Date().toISOString() }; await ecrireCand(sb, g.owner, c); }
+        // CE mail (même objet, depuis la tentative) : un mail plus ancien à la même adresse, pour une autre offre, ne prouve rien
+        const vu = await gm.chercher(`in:sent to:${C.a} subject:"${objetDe(c, C).replace(/["\\]/g, " ")}" after:${Math.floor(Date.parse(C.enCoursLe) / 1000) - 60}`).catch(() => ({}));
+        if ((vu.messages || []).length) { partieParMail(c, C); histo(`Candidature envoyée par e-mail à ${C.a} depuis ton Gmail, validée par toi`); await ecrireCand(sb, g.owner, c); }
         else await aVerifier("Candidature par e-mail", { mailCandidature: { ...C, statut: "erreur", valide: false, raison: A_VERIFIER } });
         continue;
+      }
+      // 30/12/2026 (tour 2) : l'agent est en train de remplir le formulaire : on attend. « Peut-être déjà partie » : la personne regarde d'abord
+      if (c.envoi?.statut === "en_cours") continue;
+      if (c.envoi?.etat === "pas_sur" && c.envoi.statut !== "envoyee" && !(C.valideLe && c.envoi.fin && C.valideLe > c.envoi.fin)) {
+        c.mailCandidature = { ...C, statut: "erreur", valide: false, raison: "À vérifier par toi : ton agent l'a peut-être déjà envoyée par le site de l'employeur. Regarde tes mails avant de valider celui-ci" };
+        await ecrireCand(sb, g.owner, c); continue;
       }
       const arret = await lireArret(sb, g.owner);
       if (arret === null) continue;
@@ -714,13 +738,11 @@ async function envoyerUnParUn(sb, cp, g, gm, { abonne = true } = {}) {
         c.mailCandidature = { ...C, statut: "envoi_en_cours", enCoursLe: new Date().toISOString() };
         if (!(await reserver(sb, g.owner, c, "mailCandidature", "valide"))) continue;
         const pj = []; for (const f of await fichiersAJour({ sb, owner: g.owner, candId: id, c: { ...c, envoi: { ...c.envoi, fichiers } }, lancer: lancerChromium })) pj.push(await telechargerPdf(f, g.owner));
-        const brut = mime({ a: C.a, objet: C.objet || `Candidature, ${c.poste || ""}`, texte: C.texte, pj });
+        const brut = mime({ a: C.a, objet: objetDe(c, C), texte: C.texte, pj });
         tente = true; await gm.envoyer(brut);
         parti = true;
         c = await relire();
-        c.mailCandidature = { ...c.mailCandidature, statut: "envoye", envoyeLe: new Date().toISOString() };
-        Object.assign(c, { statut: "envoyee", canal: "email", contact: C.a, dateEnvoi: today(), prochaineRelance: plusJours(today(), 7) });
-        const { action, raison, page, attente, ...env } = c.envoi || {}; c.envoi = { ...env, statut: "envoyee", fin: new Date().toISOString(), via: `e-mail (Gmail) à ${C.a}, validé par toi` };
+        partieParMail(c, C);
         histo(`Candidature envoyée par e-mail à ${C.a} depuis ton Gmail (CV et lettre joints), validée par toi`); await ecrireCand(sb, g.owner, c); n++; faits.push("candidature:" + id);
         await cp.from("envois").insert({ owner: g.owner, cand_id: id, fin: new Date().toISOString(), resultat: "envoyee", action: "email", raison: "Envoyée depuis Gmail", cout_usd: 0 });
         await pousser(sb, g.owner, "mail-cand:" + id + ":" + (C.valideLe || ""), `Ta candidature à ${c.entreprise || "l'entreprise"} est partie`, `Envoyée par e-mail à ${C.a}, comme tu l'as validée.`, "./?ouvrir=" + id);
@@ -746,7 +768,7 @@ async function relancesDe(sb, g, gm, abonne) {
   const { data: prof } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "profil/main").maybeSingle();
   if (!litSesMails(g) || (!abonne && prof?.data?.accordIA?.ok !== true)) return [];
   const relire = async (id) => { const { data: x } = await sb.from("docs").select("data").eq("owner", g.owner).eq("path", "candidatures/" + id).maybeSingle(); return x ? { ...x.data, id } : null; };
-  return relancer({ sb, owner: g.owner, gm, mime, profil: prof?.data || {}, moi: await mesAdresses(sb, g, prof?.data), lireCands: () => lireCands(sb, g.owner), relire, ecrire: (c) => ecrireCand(sb, g.owner, c), pousser, max: MAX_RELANCES });
+  return relancer({ sb, owner: g.owner, gm, mime, profil: prof?.data || {}, moi: await mesAdresses(sb, g, prof?.data), lireCands: () => lireCands(sb, g.owner), relire, ecrire: (c) => ecrireCand(sb, g.owner, c), reserver: (c) => reserverRelance(sb, g.owner, c), pousser, max: MAX_RELANCES });
 }
 
 // ---------- Toutes les boîtes connectées ----------
