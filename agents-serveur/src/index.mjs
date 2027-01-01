@@ -250,6 +250,7 @@ async function traiterUne() {
   await dir.fin();
   console.log(`[${envoi_id}] ${res.resultat} (${res.action}) en ${res.etapes} étapes, ${res.coutUsd} $`);
   dernierTravail = Date.now();
+  if (ok) contactApresEnvoi(owner);
   return true;
 }
 
@@ -325,7 +326,13 @@ async function voie() {
 }
 
 // Candidatures faites par le Chrome de la personne (site qui refuse le serveur)
-const chrome = routesChrome({ sb, cp, actif: () => { dernierTravail = Date.now(); } });
+const chrome = routesChrome({ sb, cp, actif: () => { dernierTravail = Date.now(); }, apresEnvoi: (owner) => contactApresEnvoi(owner) });
+// 01/01/2027 : candidature partie : on cherche tout de suite à qui écrire (contact.mjs) ; en cas d'échec, le passage de chaque heure reprend
+async function contactApresEnvoi(owner) {
+  dernierTravail = Date.now();
+  const { data: actif } = await cp.rpc("abonne_actif", { p_owner: owner }).then((r) => r, () => ({})); // Coach+ fini pendant l'envoi : rien
+  if (actif === true) await contactsPour(sb, cp, owner).catch((e) => console.error("contact :", e.message)).finally(() => { dernierTravail = Date.now(); });
+}
 
 http.createServer(async (req, res) => {
   if ((req.url || "").startsWith("/main/")) {

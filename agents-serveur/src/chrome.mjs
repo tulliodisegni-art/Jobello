@@ -86,7 +86,7 @@ export function nettoyerPage(p) {
   };
 }
 
-export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {}, ids = EXTENSION_IDS, outilsOffre }) {
+export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, actif = () => {}, apresEnvoi = () => {}, ids = EXTENSION_IDS, outilsOffre }) {
   const sessions = new Map(); // envoi_id → la candidature en cours dans le Chrome de la personne
   const claude = () => client || (client = new Anthropic());
   const origines = [...ids.map((id) => "chrome-extension://" + id), ...ORIGINES_APPLI];
@@ -143,7 +143,7 @@ export function routesChrome({ sb, cp, client, telecharger = telechargerPdf, act
     const { error } = await finirSur(cp, { p_envoi_id: s.id, p_patch: patch, p_histo: histo ? [{ date: d, texte: histo }] : [], p_suivi: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison, etapes: s.etapes, modele: s.monte ? MODELE_RAPIDE + "+" + MODELE : s.modele, jetons: { ...jetons, parModele: s.parModele, chrome: true, ...(s.tel ? { telephone: true } : {}) }, cout_usd: usd } });
     if (error) console.error(`[${s.id}] chrome finir :`, error.message);
     if (!["envoyee", "annulee", "attente", "relais"].includes(resultat)) await s.dir.ligne("Arrêt : " + raison);
-    if (ok) await s.dir.ligne("Candidature envoyée ✓");
+    if (ok) { await s.dir.ligne("Candidature envoyée ✓"); apresEnvoi(s.owner); }
     await s.dir.fin();
     console.log(`[${s.id}] chrome ${resultat} (${action}) en ${s.etapes} étapes, ${usd} $`);
     return { fin: { resultat: ["attente", "relais"].includes(resultat) ? "annulee" : resultat, action, raison } };

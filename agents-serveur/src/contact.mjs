@@ -1,5 +1,7 @@
 // « Trouver la bonne personne » (30/12/2026, oui de Tullio : « un contact avec preuve ») : à qui écrire pour une candidature.
-// L'appli range la demande dans demandes/ia (type « contact ») quand la personne touche le bouton ; jamais lancé tout seul.
+// L'appli range la demande dans demandes/ia (type « contact ») quand la personne touche le bouton. 01/01/2027 (Tullio : « quand tu
+// lances une candidature, en même temps, il va essayer de trouver des personnes ») : aussi tout seul, une fois, pour chaque
+// candidature qui vient de partir (interrupteur profil.coachplus.contactsAuto, allumé par défaut, plafond PLAFOND_AUTO_MOIS).
 // 1. la personne nommée dans l'annonce ; 2. sinon une recherche web courte (Claude Haiku, 3 recherches au plus), sans LinkedIn
 // ni les sites qui interdisent les robots, ni les revendeurs de données.
 // Règle : pas de preuve, pas de contact. Le serveur relit lui-même la page : le nom, la fonction et la société doivent y être.
@@ -16,13 +18,16 @@ import { creerLecteur, sansBalises } from "./veille-sources.mjs";
 import { MODELE_SITE, MAX_RECHERCHES, coutSite, verifier, motsSociete, annonceAnonyme, adresseDeLEmployeur } from "./site-employeur.mjs";
 import { okMail, relais } from "./reponses.mjs";
 import { gardeSesTaches } from "./proprio.mjs";
-import { agentArrete } from "./arret.mjs";
+import { agentArrete, candidatureFermee, lireProfil } from "./arret.mjs";
+import { societeExclue } from "./exclusions.mjs";
 import { sousPlafond } from "./demandes.mjs";
 
 const MAX_PAR_PASSAGE = 4;
 const enCours = new Set(); // le bouton et le passage de chaque heure ne cherchent jamais deux fois la même chose
 const DEPENSE_MAX = 0.06;                      // réservée avant de chercher (3 recherches et la lecture des résultats)
 export const GARDE_JOURS = 30, PAUSE_JOURS = 7; // proposition non gardée ; nouvelle recherche pour la même candidature
+export const AUTO_JOURS = 3, PLAFOND_AUTO_MOIS = 3; // tout seul : candidature partie depuis 3 jours au plus ; 3 $ par personne et par mois
+const ESSAIS_AUTO = 3;                         // une panne ne fait pas rechercher sans fin (compté sur la fiche : contactEssais)
 const ARTICLE_ANS = 3;
 const REVENDEURS = ["rocketreach.co", "zoominfo.com", "theorg.com", "contactout.com", "lusha.com", "signalhire.com", "apollo.io", "kaspr.io", "hunter.io", "email-format.com", "leadiq.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "viadeo.com", "viadeo.journaldunet.com", "copainsdavant.linternaute.com", "crunchbase.com", "intch.org"];
 const EXCLUS = [...new Set([...DOMAINES_SANS_ROBOT, ...REVENDEURS])];
@@ -144,6 +149,37 @@ export async function chercherContact(c, { client, lire = creerLecteur(), estOpp
 /* ---------- La file demandes/ia ---------- */
 const recente = (le, jours) => Date.now() - Date.parse(le || 0) < jours * 864e5;
 
+/** Ajoute des champs à une candidature, seulement si elle n'a pas bougé depuis la lecture (sinon on la relit) : une recherche ne
+    peut jamais remettre un vieux statut, ce qui ferait repartir une candidature. null : supprimée. */
+async function completer(sb, owner, path, champs) {
+  for (let i = 0; i < 6; i++) {
+    const { data: l, error } = await sb.from("docs").select("data, updated_at").eq("owner", owner).eq("path", path).maybeSingle();
+    if (error) throw new Error("fiche illisible");
+    if (!l?.data) return null;
+    const { data: ok, error: e } = await sb.from("docs").update({ data: { ...l.data, ...champs }, updated_at: maintenant() }).eq("owner", owner).eq("path", path).eq("updated_at", l.updated_at).select("path");
+    if (e) throw new Error("fiche non écrite");
+    if (ok?.length) return true;
+  }
+  throw new Error("fiche occupée");
+}
+
+/** Les candidatures qui viennent de partir et pour lesquelles personne n'a encore été cherché. */
+async function aChercherSeul(sb, cp, owner, place) {
+  if (place <= 0) return [];
+  const profil = await lireProfil(sb, owner);
+  if (!profil || agentArrete(profil) || profil.coachplus?.contactsAuto === false) return [];
+  const mois = new Date(); mois.setUTCDate(1); mois.setUTCHours(0, 0, 0, 0);
+  const { data: prix, error } = await cp.from("envois").select("cout_usd").eq("owner", owner).eq("cand_id", "contact").gte("fin", mois.toISOString());
+  if (error) return [];
+  const reste = Math.floor((PLAFOND_AUTO_MOIS - (prix || []).reduce((n, x) => n + Number(x.cout_usd || 0), 0)) / DEPENSE_MAX);
+  const depuis = new Date(Date.now() - AUTO_JOURS * 864e5).toISOString().slice(0, 10);
+  const { data, error: e } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures")
+    .eq("data->>statut", "envoyee").gte("data->>dateEnvoi", depuis).is("data->contactCherche", null).limit(50);
+  if (e) return [];
+  return (data || []).filter(({ data: c }) => c.entreprise && !c.contactTrouve && !c.relancePar && !c.envoi?.demo && !candidatureFermee(c) && !societeExclue(profil, { entreprise: c.entreprise, titre: c.poste, url: c.lien }) && (c.contactEssais || 0) < ESSAIS_AUTO)
+    .slice(0, Math.max(0, Math.min(place, reste))).map((d) => ({ cand: d.path.slice("candidatures/".length), auto: true }));
+}
+
 /** Traite les demandes « contact » d'une personne (l'abonnement est vérifié par l'appelant, comme pour iaPour). */
 export async function contactsPour(sb, cp, owner, client = new Anthropic(), outils = {}) {
   if (enCours.has(owner)) return { faites: 0 };
@@ -155,8 +191,10 @@ async function traiter(sb, cp, owner, client, outils) {
   const lireDoc = async (path) => (await sb.from("docs").select("data").eq("owner", owner).eq("path", path).maybeSingle())?.data?.data || null;
   const ecrire = (path, data) => sb.from("docs").upsert({ owner, path, col: path.split("/")[0], data, updated_at: maintenant() });
   const attente = ((await lireDoc("demandes/ia"))?.liste || []).filter((d) => d.type === "contact" && d.statut === "en_attente").slice(0, MAX_PAR_PASSAGE);
+  attente.push(...(await aChercherSeul(sb, cp, owner, MAX_PAR_PASSAGE - attente.length)).filter((a) => !attente.some((d) => d.cand === a.cand)));
   if (!attente.length || agentArrete((await lireDoc("profil/main")) || {}) === "accord") return { faites: 0 };
-  const marquer = async (id, champs) => { const cur = (await lireDoc("demandes/ia")) || {}; await ecrire("demandes/ia", { ...cur, liste: (cur.liste || []).map((d) => (d.id === id ? { ...d, ...champs } : d)) }); };
+  const marquer = async (id, champs) => { if (!id) return; // lancée toute seule : rien dans demandes/ia
+    const cur = (await lireDoc("demandes/ia")) || {}; await ecrire("demandes/ia", { ...cur, liste: (cur.liste || []).map((d) => (d.id === id ? { ...d, ...champs } : d)) }); };
   let faites = 0, total = 0;
   for (const d of attente) {
     const ok = await sousPlafond(cp, owner, DEPENSE_MAX);
@@ -169,13 +207,12 @@ async function traiter(sb, cp, owner, client, outils) {
       if (!c) { await finir({ statut: "erreur", raison: "candidature introuvable" }); continue; }
       if (c.contactTrouve || recente(c.contactCherche?.le, PAUSE_JOURS)) { await finir({ statut: "fait" }); continue; } // déjà cherché : pas repayé
       await marquer(d.id, { statut: "en_cours", prisLe: maintenant(), par: "serveur" });
+      if (d.auto && !(await completer(sb, owner, chemin, { contactEssais: (c.contactEssais || 0) + 1 }))) continue; // noté avant de payer
       const r = await chercherContact(c, { client, estOppose: (nom) => oppose(cp, nom), ...outils });
       const prix = coutSite(r, cout); total += prix;
       if (prix > 0) await cp.from("envois").insert({ owner, cand_id: "contact", fin: maintenant(), resultat: "ia", raison: r.trouve ? "contact trouvé (" + r.trouve.source + ")" : "aucun contact sûr", modele: MODELE_SITE, jetons: { [MODELE_SITE]: r.usage, recherchesWeb: r.recherches }, cout_usd: prix });
-      const cand = await lireDoc(chemin);                                          // relue : l'appli a pu écrire pendant la recherche
-      if (!cand) { await finir({ statut: "erreur", raison: "candidature supprimée" }); continue; }
       const le = maintenant();
-      await ecrire(chemin, { ...cand, contactCherche: { le, trouve: !!r.trouve }, ...(r.trouve ? { contactTrouve: { ...r.trouve, le } } : {}), updatedAt: le });
+      if (!(await completer(sb, owner, chemin, { contactCherche: { le, trouve: !!r.trouve, ...(d.auto ? { auto: true } : {}) }, ...(r.trouve ? { contactTrouve: { ...r.trouve, le } } : {}), updatedAt: le }))) { await finir({ statut: "erreur", raison: "candidature supprimée" }); continue; }
       await finir({ statut: "fait" }); faites++;
     } catch (e) {
       console.error("contact :", String(e?.message || e).slice(0, 120));

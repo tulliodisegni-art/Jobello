@@ -59,7 +59,7 @@ let depense = 0, panne = false, apresLecture = () => {};
 const champ = (x, k) => k.split("->").reduce((o, y) => (o == null ? o : o[y.replace(/^>/, "")]), x);
 function q(nom) {
   const f = []; let action = "select", val, de = 0, a = 1e9; const garde = (x) => f.every((g) => g(x)), t = tables[nom];
-  const b = { select: () => b, order: () => b, range: (x, y) => (de = x, a = y, b), eq: (k, v) => (f.push((x) => x[k] === v), b), not: (k) => (f.push((x) => champ(x, k) != null), b), lt: (k, v) => (f.push((x) => champ(x, k) < v), b),
+  const b = { select: () => b, order: () => b, range: (x, y) => (de = x, a = y, b), eq: (k, v) => (f.push((x) => champ(x, k) === v), b), not: (k) => (f.push((x) => champ(x, k) != null), b), lt: (k, v) => (f.push((x) => champ(x, k) < v), b), gte: (k, v) => (f.push((x) => champ(x, k) >= v), b), is: (k) => (f.push((x) => champ(x, k) == null), b), limit: () => b,
     upsert: (v) => (action = "upsert", val = v, b), update: (v) => (action = "update", val = v, b), insert: (v) => (action = "insert", val = v, b),
     maybeSingle: async () => (panne && nom === "contact_oppositions" ? { data: null, error: { message: "absente" } } : { data: structuredClone(t.find(garde) || null), error: null }),
     then(ok) { let data = null;
@@ -104,6 +104,22 @@ assert.equal(doc("candidatures/c1").notes, "tapé entre-temps", "saisie gardée"
 fois = 99; poser("candidatures/c1", PAUL); await assert.rejects(opposer(sb, cp, { nom: "Paul Petit" }), /occupée/, "jamais « c'est fait » à tort"); apresLecture = () => {};
 tables.docs = []; for (let i = 0; i < 450; i++) poser("candidatures/n" + i, PAUL); await opposer(sb, cp, { nom: "Paul Petit" });
 assert.ok(tables.docs.every((d) => !d.data.contactTrouve), "toutes les pages sont lues");
+/* ---------- Toute seule, quand une candidature vient de partir ---------- */
+{ const jour = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10), partie = (plus = {}) => ({ ...cand, description: "Acme recrute.", statut: "envoyee", dateEnvoi: jour(0), prochaineRelance: "x", ...plus });
+  const P2 = [{ nom: "Léa Girard", fonction: "Responsable recrutement", source: "https://www.acme.fr/lea" }]; PAGES["https://www.acme.fr/lea"] = "<p>Léa Girard, Responsable recrutement</p>";
+  const passage = async (fiches, { profil = { nom: "Marie" }, liste = P2, avant = () => {} } = {}) => { tables.docs = []; tables.envois = []; poser("profil/main", profil); Object.entries(fiches).forEach(([k, v]) => poser("candidatures/" + k, v)); avant(); const c = faux(liste, Object.keys(PAGES)); await contactsPour(sb, cp, O, c, { lire: lire() }); return c.n; };
+  assert.equal(await passage({ a1: partie() }), 1); let x = doc("candidatures/a1"); assert.equal(x.contactTrouve.nom, "Léa Girard"); assert.ok(x.contactCherche.auto); assert.equal(x.statut, "envoyee"); assert.equal(doc("demandes/ia"), undefined, "aucune demande inventée");
+  client = faux(P2); await contactsPour(sb, cp, O, client, { lire: lire() }); assert.equal(client.n, 0, "une seule fois par candidature");
+  for (const [dit, plus] of Object.entries({ "pas encore partie": { statut: "a_envoyer" }, "partie il y a longtemps": { dateEnvoi: jour(9) }, "déjà cherchée": { contactCherche: { le: "2020-01-01", trouve: false } }, "relancée par un contact": { relancePar: "p" }, "arrêtée": { decision: "stop" }, "sans société": { entreprise: "" }, "démonstration": { envoi: { demo: true } } })) assert.equal(await passage({ b1: partie(plus) }), 0, dit);
+  for (const profil of [{ coachplus: { contactsAuto: false } }, { recherche: { mode: "pause" } }, { accordIA: { ok: false } }]) assert.equal(await passage({ b2: partie() }, { profil }), 0, "éteinte : " + JSON.stringify(profil));
+  const six = Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => ["c" + i, partie()])); assert.equal(await passage(six), 4, "4 par passage");
+  const paye = (usd) => ({ avant: () => tables.envois.push({ owner: O, cand_id: "contact", fin: new Date().toISOString(), cout_usd: usd }) });
+  assert.equal(await passage({ d1: partie() }, paye(3)), 0, "plafond du mois atteint"); assert.equal(await passage(Object.fromEntries([1, 2, 3].map((i) => ["e" + i, partie()])), paye(2.87)), 2, "jamais au-delà du plafond");
+  // le statut change pendant la recherche : il n'est jamais remis en arrière
+  tables.docs = []; tables.envois = []; poser("profil/main", {}); poser("candidatures/f1", partie()); client = faux(P2, Object.keys(PAGES)); const creer = client.messages.create; client.messages.create = async (r) => { poser("candidatures/f1", partie({ statut: "entretien", notes: "appel lundi" })); return creer(r); };
+  await contactsPour(sb, cp, O, client, { lire: lire() }); x = doc("candidatures/f1"); assert.equal(x.statut, "entretien"); assert.equal(x.notes, "appel lundi"); assert.equal(x.contactTrouve.nom, "Léa Girard");
+  // panne de Claude : 3 essais, pas plus
+  tables.docs = []; poser("profil/main", {}); poser("candidatures/g1", partie()); client = { n: 0, messages: { create: async () => { client.n++; throw new Error("panne"); } } }; for (let i = 0; i < 6; i++) await contactsPour(sb, cp, O, client, { lire: lire() }); assert.equal(client.n, 3, "3 essais"); assert.equal(doc("candidatures/g1").contactEssais, 3, "compté sur la fiche, même après un redémarrage"); assert.equal(doc("candidatures/g1").contactCherche, undefined); }
 /* ---------- Limite de la page d'opposition ---------- */
 { const ok = compteurOpposition({ parIp: 3, total: 5 }), t = 36e5 * 1000, n = (ip, fois, q = t) => Array.from({ length: fois }, () => ok(ip, q)).filter(Boolean).length;
   assert.equal(n("1.2.3.4", 50), 3, "une seule connexion est arrêtée"); assert.ok(ok("5.6.7.8", t), "les autres passent toujours");

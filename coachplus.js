@@ -64,11 +64,12 @@
   // réglages de « Mes automatismes » (profil.coachplus.*) : allumés par défaut, sauf les réponses automatiques
   const reglage = (k) => profilLu()?.coachplus?.[k];
   const lectureOn = () => reglage("lectureMails") !== false;
+  const contactsOn = () => reglage("contactsAuto") !== false;
   const envoisOn = () => reglage("envoisAuto") !== false;
   const chromeOn = () => reglage("chrome") !== false;
   window.jobelloEnvoisOn = envoisOn;
   const claudeOn = () => reglage("monClaude") === true;
-  window.jobelloReglagesAgent = { lectureOn, envoisOn, chromeOn, claudeOn, chromeRelie: () => chromeRelie() };
+  window.jobelloReglagesAgent = { lectureOn, contactsOn, envoisOn, chromeOn, claudeOn, chromeRelie: () => chromeRelie() };
   const chromeRelie = () => { const p = profilLu(); return !!(p && p.coachplusChrome === true && Date.now() - Date.parse(p.coachplusChromeVu || "") < 3 * 864e5); };
   const chromeVu = () => chromeOn() && chromeRelie();
   // dans l'appli (telephone.js), le téléphone peut aussi la faire
@@ -378,7 +379,7 @@
   window.jobelloMagasin = () => { let p = ""; try { p = window.JB_NATIVE ? window.Capacitor.getPlatform() : ""; } catch {} return p === "ios" ? "Apple" : p === "android" ? "Google" : "Apple ou Google"; };
   const profilLu = () => (typeof state !== "undefined" && state ? state.profil : null);
   const reglage = (k) => profilLu()?.coachplus?.[k];
-  const { lectureOn, envoisOn, chromeOn, claudeOn, chromeRelie } = window.jobelloReglagesAgent;
+  const { lectureOn, contactsOn, envoisOn, chromeOn, claudeOn, chromeRelie } = window.jobelloReglagesAgent;
   const PAGE_CLAUDE = "https://tulliodisegni-art.github.io/Jobello/mon-claude.html";
   let etat = null, admin = null, adminEssaye = false, adminErr = "", gmail = null, retr = null;
   /* 25/12/2026 : les mails des recruteurs sont ouverts à tous (coachplus_mails), abonnés ou non. mails = { pour_tous,
@@ -789,6 +790,8 @@
         n: !coach ? "Avec Coach+." : !chromeOn() ? "" : chromeRelie() ? "Ton ordinateur est relié." : "Il faut l'extension Jobolino dans Chrome, sur ton ordinateur." },
       { k: "monclaude", t: "Postuler avec mon Claude", d: (window.JB_NATIVE ? "Ton" : "Si tu as un abonnement Claude payant, ton") + " propre Claude envoie tes candidatures dans Chrome, sur ton ordinateur.", on: coach && claudeOn(), off: !coach,
         n: !coach ? "Avec Coach+." : claudeOn() ? "Il envoie quand il passe, ordinateur allumé et Chrome ouvert." : "" },
+      { k: "contacts", t: "Recherche d'un contact", d: "Quand une candidature est partie, je cherche à qui écrire, sur des pages publiques. C'est toi qui écris, jamais moi.", on: coach && contactsOn(), off: !coach,
+        n: !coach ? "Avec Coach+." : contactsOn() && stop ? "Rien n'est cherché tant que ta recherche ou ton agent est arrêté." : "" },
       // appli des stores : ces deux réglages se font sur l'ordinateur ; ici, seulement s'ils servent déjà (pour pouvoir les couper)
     ].filter((x) => !window.JB_NATIVE || (x.k !== "chrome" && x.k !== "monclaude") || (x.k === "chrome" ? chromeRelie() : claudeOn()));
   }
@@ -825,7 +828,8 @@
     else if (k === "envois") {
       if (on) { await window.jobelloRetenirGardees?.().catch(() => {}); await ecrireReglage({ envoisAuto: true }, "Ton agent peut de nouveau envoyer"); }
       else if (await ecrireReglage({ envoisAuto: false }, "Ton agent n'envoie plus rien")) { await window.jobelloAnnulerEnvois("tu as coupé les envois de ton agent"); await window.jobelloRetenirGardees?.().catch(() => {}); }
-    } else if (k === "chrome") await ecrireReglage({ chrome: on }, on ? "L'agent dans Chrome est allumé" : "L'agent dans Chrome est éteint");
+    } else if (k === "contacts") await ecrireReglage({ contactsAuto: on }, on ? "Je cherche un contact pour chaque candidature partie" : "Je ne cherche plus de contact tout seul");
+    else if (k === "chrome") await ecrireReglage({ chrome: on }, on ? "L'agent dans Chrome est allumé" : "L'agent dans Chrome est éteint");
     else if (k === "monclaude") {
       if ((await ecrireReglage({ monClaude: on }, on ? "Ton Claude s'occupe de tes prochaines candidatures" : "Ton agent Jobolino reprend tes candidatures")) && !on && window.jobelloSurFiche) {
         // éteint : celles qui attendaient ton Claude retournent à l'agent du serveur (une prise en cours n'est pas touchée)

@@ -359,6 +359,10 @@
     const m = messages(x)[genre(t)].premier(page ? "" : "Votre nom est indiqué dans l'annonce.");
     return page ? `${m}\n\nJ'ai trouvé votre nom sur ${domaine(t.url)} avec l'appli Jobolino. Pour ne plus y être proposé : ${OPPOSITION}` : m;
   }
+  const chercheSeul = (c) => c.statut === "envoyee" && !c.contactCherche && !!c.dateEnvoi && age(c.dateEnvoi) < 3 * 864e5 && state.profil?.coachplus?.contactsAuto !== false
+    && !["pause", "stop"].includes(c.decision) && !["pause", "arret"].includes(state.profil?.recherche?.mode) && state.profil?.accordIA?.ok !== false && !(window.jobelloExclue && window.jobelloExclue(c));
+  // sous le titre du tiroir : on voit sans l'ouvrir si quelqu'un est trouvé
+  const sousTitre = (c) => { if (iaTache() !== "trig_coachplus") return "messages prêts"; const t = trouveRecent(c); return t ? `trouvé : ${t.nom}` : iaDemande(c.id, "contact") || chercheSeul(c) ? "recherche en cours, messages prêts" : "trouver la bonne personne, messages prêts"; };
   function contactHTML(x) {
     const c = x.id && x.statut && candDe(x.id);
     if (!c || iaTache() !== "trig_coachplus") return "";
@@ -383,6 +387,8 @@
       return bloc(`<p class="ch-note">La recherche n'a pas abouti : ${esc(rate.raison || "problème passager")}.</p>${bouton("Réessayer")}`);
     if (cherche.le && age(cherche.le) < 7 * 864e5)
       return cherche.trouve ? "" : bloc(`<p class="ch-note">Je n'ai trouvé personne de sûr. Cherche plutôt sur LinkedIn avec les boutons ci-dessous.</p>`);
+    // 01/01/2027 : candidature partie depuis 3 jours au plus : le serveur cherche tout seul (agents-serveur/src/contact.mjs)
+    if (chercheSeul(c)) return bloc(`<p class="ch-note">Ta candidature est partie : Jobolino cherche tout seul une personne à qui écrire, et l'affiche ici. Rien au bout d'une heure ? Touche « Chercher maintenant ».</p><div class="row"><button type="button" class="small" data-ct="chercher">Chercher maintenant</button></div>`);
     return bloc(`${bouton("Trouver la bonne personne")}<p class="ch-note">Jobolino cherche dans l'annonce et sur des pages publiques (pas LinkedIn) une personne à qui écrire. Sans preuve, il ne propose personne.</p>`);
   }
   async function actionContact(b) {
@@ -460,7 +466,7 @@
       }
       // 31/12 : son propre tiroir, visible dès l'ouverture (il était tout en bas de « Le poste et la société », personne ne le trouvait)
       if (!archivedCand(c) && !viaContact(c) && c.entreprise && !["offre"].includes(c.statut)) {
-        const html = `<details class="sec tir" id="sec-reseau"><summary><span class="tir-t">👤 Qui contacter chez ${esc(societe(c))}<small>${iaTache() === "trig_coachplus" ? "trouver la bonne personne, messages prêts" : "messages prêts"}</small></span><span class="tir-c" aria-hidden="true">›</span></summary><div class="body">${reseauHTML(c)}</div></details>`;
+        const html = `<details class="sec tir" id="sec-reseau"><summary><span class="tir-t">👤 Qui contacter chez ${esc(societe(c))}<small>${esc(sousTitre(c))}</small></span><span class="tir-c" aria-hidden="true">›</span></summary><div class="body">${reseauHTML(c)}</div></details>`;
         const tiroirs = sh.querySelector(".tiroirs"), avant = c.statut === "entretien" && tiroirs?.querySelector("#sec-poste");
         if (avant) avant.insertAdjacentHTML("beforebegin", html); else if (tiroirs) tiroirs.insertAdjacentHTML("afterbegin", html); else brief.insertAdjacentHTML("afterend", html);
       }
@@ -475,7 +481,7 @@
     if (!body || body.querySelector(".ct-bloc")) return;
     const h = contactHTML(editing); if (!h) return;
     body.insertAdjacentHTML("afterbegin", h);
-    const s = d.querySelector("summary small"); if (s) s.textContent = "trouver la bonne personne, messages prêts";
+    const s = d.querySelector("summary small"); if (s) s.textContent = sousTitre(candDe(editing.id) || editing);
   });
 
   document.addEventListener("click", (e) => {
