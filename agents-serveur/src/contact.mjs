@@ -153,7 +153,7 @@ export async function chercherContact(c, { client, lire = creerLecteur(), estOpp
       const texte = sansBalises(sansScript(page.texte)), societes = [c.entreprise, c.groupe].filter(Boolean);
       if (!fonction || !prouve(texte, { nom, fonction }, societes, chez)) {          // fonction coupée ou dite autrement : relue dans la page, puis prouvée comme avant
         const morceau = extrait(texte, nom); if (!morceau) { rejet("nom absent de la page"); continue; }
-        fonction = await relireFonction(client, morceau, nom, societes[0], ajouter);
+        fonction = await relireFonction(client, morceau, nom, societes[0], ajouter).catch(() => ""); // en panne : cette personne seulement est écartée
         if (!fonction || !prouve(texte, { nom, fonction }, societes, chez)) { rejet("fonction non prouvée"); continue; }
       }
       const pageLe = datePage(page.texte);
