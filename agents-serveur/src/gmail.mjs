@@ -401,7 +401,14 @@ function candsDuMail(cands, mail) {
 }
 /* 01/01/2027 : mot entier, comme fichesDe (index.html) : « EY » n'est pas dans « Disney », ni « Atos » dans « Stratos » */
 function dansMots(x, y) { const a = " " + normTxt(x) + " ", b = " " + normTxt(y) + " "; return !!a.trim() && !!b.trim() && (a.includes(b) || b.includes(a)); }
-const memeSociete = (cands, nom) => cands.filter((c) => dansMots(c.entreprise, nom) || dansMots(c.groupe, nom));
+/* « Essilor » et « EssilorLuxottica » : nom collé, 7 lettres au moins, seulement si rien d'autre ne va et qu'une seule société correspond */
+function nomColle(x, y) { const a = normTxt(x).replace(/ /g, ""), b = normTxt(y).replace(/ /g, ""); return Math.min(a.length, b.length) >= 7 && (a.startsWith(b) || b.startsWith(a)); }
+export function memeSociete(cands, nom) {
+  const L = cands.filter((c) => dansMots(c.entreprise, nom) || dansMots(c.groupe, nom));
+  if (L.length) return L;
+  const P = cands.filter((c) => nomColle(c.entreprise, nom) || nomColle(c.groupe, nom));
+  return new Set(P.map((c) => normTxt(c.entreprise))).size === 1 ? P : [];
+}
 /* Mail lu, mais plusieurs candidatures possibles : il est posé sur chacune (statut inchangé, relance repoussée) et la personne choisit. */
 async function rangerADeviner(sb, g, L, mail, r) {
   let fait = false;

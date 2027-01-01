@@ -51,3 +51,11 @@ const rx = page.match(/^const SITES_SANS_ROBOT = (.*);$/m)[1], rx2 = fs.readFile
 assert.equal(rx, rx2, "même liste partout");
 const d = fn("chromePrompt"); assert.ok(d.includes("N'ouvre pas LinkedIn, Indeed")); assert.ok(!/indeedFind/.test(d));
 console.log("✓ 6. Consigne pour Claude : jamais un site qui interdit les robots");
+
+{
+  const { memeSociete } = await import("../src/gmail.mjs"), c = (...n) => n.map((entreprise) => ({ entreprise })), n = (L, x) => memeSociete(L, x).length;
+  assert.equal(n(c("Essilor"), "EssilorLuxottica"), 1); assert.equal(n(c("La Poste"), "Groupe La Poste"), 1); assert.equal(n(c("Carrefour Market"), "Carrefour"), 1);
+  assert.equal(n(c("Essilor", "Essilor"), "EssilorLuxottica"), 2, "deux postes, même société"); assert.equal(n(c("Carrefour Market", "Carrefour City"), "CarrefourMarketing"), 1); assert.equal(n(c("Renault", "Renault Trucks"), "RenaultTrucksFrance"), 0, "deux possibles : on ne devine pas");
+  assert.equal(n(c("Disney"), "EY"), 0); assert.equal(n(c("Orange"), "Orangerie du Parc"), 0);
+  console.log("✓ 7. Nom collé reconnu, sans deviner");
+}

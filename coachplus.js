@@ -483,11 +483,15 @@
     if (window.jobelloRecherche && window.jobelloRecherche.reprendre) window.jobelloRecherche.reprendre();
   }
   // Accord coché à l'activation : il remplace un ancien retrait, et la question n'est pas reposée au premier tri
+  const ACCORD_V = "2027-01-01";
+  // Agent déjà allumé avec l'ancien texte : le mandat est demandé à part, une fois. Il pouvait déjà envoyer (accord de l'activation), donc rien n'est coupé.
+  const mandatAConfirmer = () => !!(state.profil && etat && etat.actif && (!owner() || window.jobelloCoachPlusMoi()) && state.profil.accordCoachplus?.texte !== ACCORD_V);
+  const carteMandat = () => (mandatAConfirmer() ? `<div class="cp-card"><h3>Un accord à confirmer</h3><p style="margin:0">Tu donnes mandat à Jobolino (Officina Disegni) d'envoyer des candidatures en ton nom, y compris pour des offres que tu n'as pas lues, selon les <a href="cgu.html" target="_blank" rel="noopener">conditions d'utilisation</a>. Tu peux l'arrêter à tout moment.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="mandat">Je confirme</button></div></div>` : "");
   async function noterAccord() {
     if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
     if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
     // 30/12/2026 : preuve de l'accord (texte et date), au changement de version seulement
-    if (typeof saveProfil === "function" && state.profil && state.profil.accordCoachplus?.texte !== "2027-01-01") await saveProfil({ accordCoachplus: { texte: "2027-01-01", le: new Date().toISOString() } }, false);
+    if (typeof saveProfil === "function" && state.profil && state.profil.accordCoachplus?.texte !== ACCORD_V) await saveProfil({ accordCoachplus: { texte: ACCORD_V, le: new Date().toISOString() } }, false);
   }
 
   /* 30/12/2026 (Tullio : « obligé d'appuyer deux fois ») : le navigateur réécrit un peu le HTML posé, donc comparer avec
@@ -514,6 +518,7 @@
       const P = pass();
       h = `<div class="cp-card"><h3>Coach+ : ton agent postule pour toi</h3><p style="margin:0">Jusqu'à ${P.envois} candidatures en ${P.jours} jours, seulement là où ton CV correspond au poste à 50 % ou plus. ${E(String(P.prix).replace(".", ","))} €, une seule fois.</p><div class="row" style="margin-top:8px"><button type="button" data-cpp="offre">Découvrir Coach+</button></div></div>`;
     }
+    h += carteMandat();
     h += lienRenoncer();
     h += mailsAccueil(); // seulement tant que ce n'est pas branché ; ensuite tout est dans Réglages › Mes mails
     // Propriétaire : Coach+ ne lui est jamais vendu, mais il doit pouvoir le trouver, voir l'offre comme un client
@@ -1355,6 +1360,7 @@
     if (b.dataset.cpp === "choix-arret") choisirArret();
     if (b.dataset.cpp === "relancer") relancerAgent();
     if (b.dataset.cpp === "couts") couts();
+    if (b.dataset.cpp === "mandat") { b.disabled = true; saveProfil({ accordCoachplus: { texte: ACCORD_V, le: new Date().toISOString() } }, "Accord enregistré").then((ok) => { if (ok) panneau(); else b.disabled = false; }); }
     if (b.dataset.cpp === "apercu" && owner()) apercu();
     if (b.dataset.cpp === "moi-on" && owner()) moiOn();
     if (b.dataset.cpp === "moi-off" && owner()) moiOff();
