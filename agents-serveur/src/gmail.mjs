@@ -276,6 +276,7 @@ export function appliquer(c, r, mail, moi = []) {
     set("statut", "entretien"); set("dateEntretien", r.dateEntretien); set("heureEntretien", r.heureEntretien); set("typeEntretien", r.typeEntretien);
     set("lienVisio", r.lienVisio); set("lieuEntretien", r.lieu);
     if (r.lienVisio) c.lieuEntretien = "";
+    else if (/sur place|t[ée]l[ée]phone/i.test(r.typeEntretien || "")) c.lienVisio = "";   // passé de la visio au bureau : l'ancienne réunion ne sert plus
     if (r.dateEntretien) c.entretienAConfirmer = false;
   }
   if (r.type === "accuse" && (!c.statut || c.statut === "a_envoyer")) c.statut = "envoyee";
@@ -397,6 +398,23 @@ function candsDuMail(cands, mail) {
     L = ouvertes.filter((c) => { const e = normTxt(c.entreprise); return e.length > 2 && t.includes(" " + e + " "); });
   }
   return L;
+}
+/* 01/01/2027 : mot entier, comme fichesDe (index.html) : « EY » n'est pas dans « Disney », ni « Atos » dans « Stratos » */
+function dansMots(x, y) { const a = " " + normTxt(x) + " ", b = " " + normTxt(y) + " "; return !!a.trim() && !!b.trim() && (a.includes(b) || b.includes(a)); }
+const memeSociete = (cands, nom) => cands.filter((c) => dansMots(c.entreprise, nom) || dansMots(c.groupe, nom));
+/* Mail lu, mais plusieurs candidatures possibles : il est posé sur chacune (statut inchangé, relance repoussée) et la personne choisit. */
+async function rangerADeviner(sb, g, L, mail, r) {
+  let fait = false;
+  for (const x of L) {
+    if ((x.mails || []).some((m) => m.gmailId === mail.id || m.mailId === mail.id || (mail.messageId && m.messageId === mail.messageId))) continue;
+    const c = structuredClone(x), quand = r.type === "entretien" && r.dateEntretien ? ` Entretien proposé le ${r.dateEntretien.split("-").reverse().join("/")}${r.heureEntretien ? " à " + r.heureEntretien : ""}.` : "";
+    c.mails = [...(c.mails || []), { date: r.dateMail || today(), type: "autre", de: r.expediteur || mail.nom || mail.adresse, email: "", resume: `${r.resume || mail.objet}${quand}`, texte: mail.texte.slice(0, 4000), mailId: mail.id, messageId: mail.messageId || "", auto: true }].slice(-12);
+    c.historique = [...(c.historique || []), { date: today(), texte: `Mail reçu, mais tu as ${L.length} candidatures chez eux : vérifie s'il parle de celle-ci.${quand}` }];
+    if (c.prochaineRelance) c.prochaineRelance = plusJours(today(), 7);
+    await ecrireCand(sb, g.owner, c); fait = true;
+  }
+  if (fait) await pousser(sb, g.owner, "gmail:" + mail.id, `Un mail de ${r.entreprise} à vérifier`, `Tu as ${L.length} candidatures chez eux et le mail ne dit pas laquelle : ${r.resume || mail.objet}`, "./?ouvrir=" + L[0].id);
+  return fait;
 }
 async function rangerSansIA(sb, g, cands, mail, pourquoi = "limite du mois atteinte") {
   const L = candsDuMail(cands, mail);
@@ -521,7 +539,16 @@ export async function traiterMails(sb, cp, g, client, mails, { abonne = true } =
         // fraîche : relue juste avant d'écrire (l'appli a pu la changer entre-temps)
         const toutes = await lireCands(sb, g.owner);
         let c = r.match && toutes.find((x) => x.id === r.match);
-        if (!c && r.entreprise) { const e = normTxt(r.entreprise); const m = toutes.filter((x) => { const a = normTxt(x.entreprise), gr = normTxt(x.groupe); return a && (a.includes(e) || e.includes(a) || (gr && (gr.includes(e) || e.includes(gr)))); }); if (m.length === 1) c = m[0]; }
+        if (!c && r.entreprise) {
+          let m = memeSociete(toutes, r.entreprise);
+          if (m.length > 1 && normTxt(r.poste)) m = m.filter((x) => dansMots(x.poste, r.poste));   // un autre poste chez eux : nouvelle fiche, comme avant
+          if (m.length > 1) { const o = m.filter((x) => !candidatureFermee(x)); if (o.length) m = o; }
+          if (m.length === 1) c = m[0];
+          else if (m.length > 1) {   // deux postes chez eux et le mail ne dit pas lequel : à la personne de trancher, sans 3e fiche ni relance
+            if (await rangerADeviner(sb, g, m, mail, r)) rangés++;
+            mail.fait = true; continue;
+          }
+        }
         if (c && (c.mails || []).some((x) => x.gmailId === mail.id || x.mailId === mail.id || (mail.messageId && x.messageId === mail.messageId))) continue;
         if (!c) {
           if (r.type === "autre" || !r.entreprise) continue;

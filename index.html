@@ -5457,6 +5457,7 @@ function mailChanges(c, r) {
     set("heureEntretien", r.heureEntretien, "à " + hFr(r.heureEntretien));
     set("typeEntretien", r.typeEntretien, r.typeEntretien);
     set("lienVisio", r.lienVisio, "Lien de la réunion enregistré (bouton Rejoindre)");
+    if (!r.lienVisio && c.lienVisio && /sur place|t[ée]l[ée]phone/i.test(r.typeEntretien || "")) ch.push(["lienVisio", "", "Ancien lien de réunion retiré"]);
     set("lieuEntretien", r.lieu, "Lieu : " + r.lieu);
   }
   if (r.type === "accuse" && (!c.statut || c.statut === "a_envoyer")) set("statut", "envoyee", "Statut : Envoyée");
@@ -6930,6 +6931,7 @@ function rdvDansTexte(texte, maintenant = new Date()) {
     let an = a ? +a + (+a < 100 ? 2000 : 0) : auj.getFullYear(), d = new Date(an, m, j);
     if (d.getDate() !== j || d.getMonth() !== m) return;
     if (!a && auj - d > 180 * 864e5) d = new Date(an + 1, m, j); // « 5 janvier » dit en décembre
+    else if (!a && d - auj > 180 * 864e5) d = new Date(an - 1, m, j); // « notre échange du 18 décembre » dit en janvier
     dates.push({ d, i, fin });
   };
   n.replace(/\b(\d{1,2})(?: ?er)? (janvier|janv|fevrier|fevr|mars|avril|avr|mai|juin|juillet|juil|aout|septembre|sept|octobre|oct|novembre|nov|decembre|dec)\b\.?(?: (20\d\d))?/g, (x, j, m, a, i) => { jourMoisAn(+j, MOIS.findIndex((k) => m.startsWith(k)), a, i, i + x.length); return x; });
@@ -8080,18 +8082,25 @@ function offerLinks(c, primary) {
 }
 /* Consigne à coller dans l'extension Claude de Chrome */
 // 30/12/2026 (Tullio) : avance = le site s'ouvre pendant que CV, lettre et message s'écrivent (coachplus.js, jobelloAvance)
+/* Sites dont les conditions interdisent les robots : même liste que extension-chrome/page.js */
+const SITES_SANS_ROBOT = /(^|\.)(indeed|glassdoor|monster|linkedin)\.((com|co)(\.[a-z]{2})?|[a-z]{2})$|(^|\.)(hellowork|meteojob|jobteaser|welcometothejungle)\.(com|fr)$|(^|\.)(apec|cadremploi)\.fr$|(^|\.)lnkd\.in$/i;
+const sansRobot = (u) => { try { return SITES_SANS_ROBOT.test(new URL(u).hostname); } catch { return false; } };
+window.jobelloSansRobot = sansRobot;
 function chromePrompt(c, stop = true, { avance = false } = {}) {
   const p = state.profil || {}, cv = state.docs.find((d) => d.id === c.cvAdapte) || state.docs.find((d) => d.id === c.cv), lt = state.docs.find((d) => d.id === c.lettre);
   const msg = avance ? "" : (c.id && c.id === editing?.id && $("#ap-msg")?.value) || msgPf(c.messageCandidature) || candMessage(c);
   const [prenomP, ...nomP] = String(p.nom || "").split(" ");
   // 25/12/2026 4e passe : le contrat de la fiche (jamais un CDI imposé à qui l'a décoché)
   const contrat = p.fiche ? (p.fiche.contrats || []).join(", ") : proprio() ? "CDI" : "";
-  const url = c.lien && !/to\.indeed\.com/i.test(c.lien) ? c.lien : (isIndeed(c.lien) ? indeedFind(c) : c.lien || "");
+  // 01/01/2027 : LinkedIn, Indeed, HelloWork… interdisent les robots : Claude n'y va pas, il passe par l'employeur
+  const interdit = sansRobot(c.lien), direct = c.lienPostuler && !sansRobot(c.lienPostuler) ? c.lienPostuler : "";
+  const url = interdit ? direct : c.lien || "";
   const L = [];
   L.push(`Fais ma candidature à ma place, directement dans mon navigateur : ouvre l'offre dans un nouvel onglet, clique sur « Postuler » et remplis tout le formulaire toi-même. Je n'interviens que pour les identifiants, les codes reçus et le fichier du CV. Offre : ${c.poste || "le poste"} chez ${c.entreprise || "cette société"}${c.ville ? " (" + c.ville + ")" : ""}.`);
-  L.push(url ? `Lien : ${url}${isIndeed(c.lien) ? `\n(C'est une recherche Indeed : ouvre l'annonce ${deSoc(c.groupe || c.entreprise || "cette société")} qui correspond à ce poste.${c.lien ? " Lien court d'origine : " + c.lien : ""})` : ""}` : `Lien : je n'ai pas le lien, cherche l'offre sur le site carrière ${deSoc(c.entreprise || "la société")}.`);
+  L.push(url ? `Lien : ${url}` : `Lien : ${interdit ? "l'annonce est sur un site qui interdit les robots" : "je n'ai pas le lien"}, cherche l'offre sur le site carrière ${deSoc(c.entreprise || "la société")}.`);
+  if (interdit) L.push("N'ouvre pas LinkedIn, Indeed, HelloWork ni un autre site d'annonces : ils interdisent les robots. Si tu ne trouves pas l'offre chez l'employeur, arrête-toi et dis-le-moi, j'irai moi-même.");
   // lien direct du bouton « Postuler » (site de l'employeur ou d'un partenaire), gardé dès la collecte de l'offre (24/12/2026)
-  if (c.lienPostuler && c.lienPostuler !== url) L.push(`Lien direct pour postuler (site de l'employeur) : ${c.lienPostuler}\n(Si la page de l'offre ne s'ouvre pas ou refuse l'accès, va directement sur ce lien.)`);
+  if (direct && direct !== url) L.push(`Lien direct pour postuler (site de l'employeur) : ${c.lienPostuler}\n(Si la page de l'offre ne s'ouvre pas ou refuse l'accès, va directement sur ce lien.)`);
   L.push(`\nÉtapes :\n1. Ouvre l'offre et clique sur « Postuler ». Si le site demande de me connecter ou de créer un compte, arrête-toi et laisse-moi le faire.\n2. Remplis le formulaire avec mes informations ci-dessous. Ne pré-remplis rien depuis un ancien profil du site s'il diffère de ces infos.\n3. CV : ${cv ? `quand il faut joindre le CV, arrête-toi et demande-moi de sélectionner le fichier « ${docFileName(cv)} » (dans Téléchargements)` : "demande-moi quel fichier joindre"}. N'utilise pas le CV déjà enregistré sur le site.${avance ? "\n4. Lettre et champ « message » : pas encore écrits, laisse-les pour plus tard." : lt ? `\n4. Lettre de motivation : si on peut joindre un fichier, demande-moi « ${docFileName(lt)} » ; si c'est un champ texte, colle le « Message de candidature » qui est à la fin de cette consigne.` : "\n4. Lettre ou champ « message » : colle le « Message de candidature » qui est à la fin de cette consigne."}\n5. Questions supplémentaires : réponds seulement avec mes informations. Si tu ne sais pas, demande-moi, n'invente rien.\n6. ${avance ? "N'envoie rien : le message et la lettre ne sont pas encore prêts." : stop ? "Arrête-toi AVANT le bouton final « Envoyer » / « Postuler » : montre-moi le récapitulatif et attends que je valide moi-même." : "Vérifie le récapitulatif puis clique sur le bouton final « Envoyer » / « Postuler », et dis-moi quand c'est fait."}\n7. ${c.id ? `Dès que la candidature est partie, même si c'est moi qui ai cliqué sur le bouton final, note-la tout de suite dans Jobolino pour qu'il ne me la propose plus : la candidature n° ${c.id} passe en « Envoyée », avec la date d'aujourd'hui et une relance dans 7 jours. Si tu n'as pas accès à Jobolino, rappelle-moi de toucher « C'est envoyé » sur sa fiche.` : "Une fois la candidature partie, rappelle-moi de l'ajouter à Jobolino comme envoyée, pour qu'il ne me la propose plus."}`);
   const enC = c.langue === "en" || (c.langueDocs === "en" && c.langue !== "fr");
   L.push(enC ? `\nLangue : je postule EN ANGLAIS. Remplis tous les champs et réponds aux questions en anglais (Country: France${dispo() ? ` ; availability: ${dispo()}, traduit en anglais` : ""}${salaireMin() ? " ; salary expectations: annual gross" : ""}${contrat ? ` ; contract: ${contrat}` : ""}). ${c.langueDocs !== "en" && !proprio() ? "Mon CV et ma lettre sont en français : joins-les tels quels." : "Mon CV et ma lettre sont en anglais."}` : c.langue === "fr" ? `\nLangue : je postule en français, même si le site est en anglais (dans ce cas, réponds aux questions en anglais mais joins mon CV et ma lettre en français).` : `\nLangue : si le site est en anglais, remplis les champs et réponds aux questions en anglais (traduis mes informations ci-dessous, sans rien inventer).`);

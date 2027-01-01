@@ -487,7 +487,7 @@
     if (state.profil && state.profil.accordIA && state.profil.accordIA.ok === false && typeof saveProfil === "function") { await window.jobelloRetenirGardees?.().catch(() => {}); await saveProfil({ accordIA: { ...state.profil.accordIA, ok: true, le: new Date().toISOString() } }, "Accord enregistré"); }
     if (window.jobelloIA && !window.jobelloIA.ok()) window.jobelloIA.set(true);
     // 30/12/2026 : preuve de l'accord (texte et date), au changement de version seulement
-    if (typeof saveProfil === "function" && state.profil && state.profil.accordCoachplus?.texte !== "2026-12-30") await saveProfil({ accordCoachplus: { texte: "2026-12-30", le: new Date().toISOString() } }, false);
+    if (typeof saveProfil === "function" && state.profil && state.profil.accordCoachplus?.texte !== "2027-01-01") await saveProfil({ accordCoachplus: { texte: "2027-01-01", le: new Date().toISOString() } }, false);
   }
 
   /* 30/12/2026 (Tullio : « obligé d'appuyer deux fois ») : le navigateur réécrit un peu le HTML posé, donc comparer avec
@@ -1033,7 +1033,8 @@
       <p style="margin:6px 0 0">Aux <b>employeurs</b> où il postule : ton nom, ton e-mail, ton téléphone, ton CV et ta lettre, comme pour une candidature que tu ferais toi-même, et tes réponses quand leur formulaire les demande. Il coche pour toi les conditions et la politique de confidentialité obligatoires du site.</p>
       <p style="margin:6px 0 0">Tu ne veux pas que ton employeur actuel le sache ? Ajoute-le dans tes entreprises à ne jamais contacter.</p>
       <p class="muted" style="margin:6px 0 0">Tu peux refuser : ferme cette fenêtre, rien n'est envoyé, et Jobolino reste utilisable sans Coach+. <a href="confidentialite.html" target="_blank" rel="noopener">En savoir plus</a></p></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que Jobolino envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>`;
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-ia" style="margin-top:3px"> J'accepte que Jobolino envoie ces informations à Claude (Anthropic) et aux employeurs où il postule pour moi.</label>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:.875rem"><input type="checkbox" id="cp-mandat" style="margin-top:3px"> Je donne mandat à Jobolino (Officina Disegni) d'envoyer des candidatures en mon nom, y compris pour des offres que je n'ai pas lues, selon les <a href="cgu.html" target="_blank" rel="noopener">conditions d'utilisation</a>. Je peux l'arrêter à tout moment.</label>`;
   function feuille(html) {
     const ov = document.createElement("div"); ov.className = "cp-ov"; ov.style.overflowY = "auto"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true");
     ov.innerHTML = `<div style="max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px">${html}<button type="button" class="ghost" data-cpx="fermer">Fermer</button></div>`;
@@ -1072,8 +1073,8 @@
       ${ACCORD_IA}
       <button type="button" class="primary" id="cp-moi" disabled>Passer mon compte sur Coach+</button>
       <p id="cp-msg" class="muted" role="status"></p>`);
-    const b = f.$("#cp-moi"), ia = f.$("#cp-ia");
-    ia.addEventListener("change", () => (b.disabled = !ia.checked));
+    const b = f.$("#cp-moi"), L = [f.$("#cp-ia"), f.$("#cp-mandat")];
+    L.forEach((x) => x.addEventListener("change", () => (b.disabled = !L.every((y) => y.checked))));
     b.addEventListener("click", async () => {
       if (b.disabled || typeof saveProfil !== "function") return; b.disabled = true;
       const ok = await saveProfil({ coachplusMoi: { actif: true, accordIA: true, depuis: new Date().toISOString() } }, "Ton compte passe sur Coach+ ✓");
@@ -1164,6 +1165,7 @@
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
         <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « Mes agents ».</p>
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${P.envois} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
+        <p><b>Là où il ne postule pas :</b> LinkedIn, Indeed, HelloWork, l'Apec, Cadremploi, Welcome to the Jungle, Meteojob, Glassdoor, Monster et JobTeaser interdisent les robots. Pour une offre vue là-bas, il cherche la même sur le site de l'employeur ; s'il ne la trouve pas, tout est prêt et c'est toi qui envoies.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>Si un employeur te propose un entretien, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
       </div>
@@ -1178,7 +1180,7 @@
       ${apercuSeul ? "" : lienRenoncer()}
       <p id="cp-msg" class="muted" role="status"></p>`);
     if (!A) return;
-    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut"), f.$("#cp-ia")].filter(Boolean);
+    const msg = f.$("#cp-msg"), zone = f.$("#cp-boutons"), cases = [f.$("#cp-compris"), f.$("#cp-debut"), f.$("#cp-ia"), f.$("#cp-mandat")].filter(Boolean);
     let produits = [];
     try {
       const s = supa(); await A.preparer(etat && etat.cles, s && s.user && s.user.id);
@@ -1225,6 +1227,7 @@
         <p>Il ne postule <b>que là où ton CV correspond au poste à 50 % ou plus</b>. S'il n'en trouve pas assez, il en envoie moins : pas de candidatures au hasard.</p>
         <p>Chaque candidature part avec un CV adapté au poste et une lettre écrite pour l'entreprise. Tu le regardes faire dans « Mes agents ».</p>
         <p>Plus ta zone est large, plus il trouve d'offres qui te correspondent. Pour atteindre ${E(B.envois)} candidatures, il faut souvent chercher loin, jusqu'à toute la France. Si ta zone est petite, il en enverra moins et te proposera de l'élargir.</p>
+        <p><b>Là où il ne postule pas :</b> LinkedIn, Indeed, HelloWork, l'Apec, Cadremploi, Welcome to the Jungle, Meteojob, Glassdoor, Monster et JobTeaser interdisent les robots. Pour une offre vue là-bas, il cherche la même sur le site de l'employeur ; s'il ne la trouve pas, tout est prêt et c'est toi qui envoies.</p>
         <p>Si un site demande de te connecter ou de créer un compte, ton agent te prévient : tu le fais en quelques secondes depuis ton téléphone, et il finit la candidature tout seul.</p>
         <p>Si un employeur te propose un entretien, tu as une préparation complète : la société, les questions qu'on te posera, les questions à poser, les points techniques à revoir.</p>
       </div>
@@ -1234,10 +1237,10 @@
       <button type="button" class="primary" id="cp-beta" disabled>Activer mon essai offert</button>
       <p class="muted" style="font-size:.8125rem"><a href="cgu.html" target="_blank" rel="noopener">Conditions d'utilisation</a> · <a href="confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></p>
       <p id="cp-msg" class="muted" role="status"></p>`);
-    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris"), ia = f.$("#cp-ia");
+    const msg = f.$("#cp-msg"), b = f.$("#cp-beta"), compris = f.$("#cp-compris"), ia = f.$("#cp-ia"), mandat = f.$("#cp-mandat");
     if (apercuSeul) return;
-    const maj = () => (b.disabled = !(compris.checked && ia.checked));
-    compris.addEventListener("change", maj); ia.addEventListener("change", maj);
+    const maj = () => (b.disabled = !(compris.checked && ia.checked && mandat.checked));
+    [compris, ia, mandat].forEach((x) => x.addEventListener("change", maj));
     b.addEventListener("click", async () => {
       const s = supa(); if (!s || !s.sb || b.disabled) return;
       b.disabled = true; msg.textContent = "J'active ton essai…";
