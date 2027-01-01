@@ -388,7 +388,7 @@
     if (cherche.le && age(cherche.le) < 7 * 864e5)
       return cherche.trouve ? "" : bloc(`<p class="ch-note">Je n'ai trouvé personne de sûr. Cherche plutôt sur LinkedIn avec les boutons ci-dessous.</p>`);
     // 01/01/2027 : candidature partie depuis 3 jours au plus : le serveur cherche tout seul (agents-serveur/src/contact.mjs)
-    if (chercheSeul(c)) return bloc(`<p class="ch-note">Ta candidature est partie : Jobolino cherche tout seul une personne à qui écrire, en général dans l'heure. Ça s'affiche ici.</p><div class="row"><button type="button" class="small" data-ct="chercher">Chercher maintenant</button></div>`);
+    if (chercheSeul(c)) return bloc(`<p class="ch-note">Ta candidature est partie : Jobolino cherche tout seul une personne à qui écrire, et l'affiche ici. Rien au bout d'une heure ? Touche « Chercher maintenant ».</p><div class="row"><button type="button" class="small" data-ct="chercher">Chercher maintenant</button></div>`);
     return bloc(`${bouton("Trouver la bonne personne")}<p class="ch-note">Jobolino cherche dans l'annonce et sur des pages publiques (pas LinkedIn) une personne à qui écrire. Sans preuve, il ne propose personne.</p>`);
   }
   async function actionContact(b) {

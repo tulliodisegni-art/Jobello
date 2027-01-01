@@ -27,7 +27,7 @@ const enCours = new Set(); // le bouton et le passage de chaque heure ne cherche
 const DEPENSE_MAX = 0.06;                      // réservée avant de chercher (3 recherches et la lecture des résultats)
 export const GARDE_JOURS = 30, PAUSE_JOURS = 7; // proposition non gardée ; nouvelle recherche pour la même candidature
 export const AUTO_JOURS = 3, PLAFOND_AUTO_MOIS = 3; // tout seul : candidature partie depuis 3 jours au plus ; 3 $ par personne et par mois
-const essaisAuto = new Map();                  // une panne ne fait pas rechercher sans fin : 3 essais par candidature
+const ESSAIS_AUTO = 3;                         // une panne ne fait pas rechercher sans fin (compté sur la fiche : contactEssais)
 const ARTICLE_ANS = 3;
 const REVENDEURS = ["rocketreach.co", "zoominfo.com", "theorg.com", "contactout.com", "lusha.com", "signalhire.com", "apollo.io", "kaspr.io", "hunter.io", "email-format.com", "leadiq.com", "facebook.com", "instagram.com", "x.com", "twitter.com", "youtube.com", "viadeo.com", "viadeo.journaldunet.com", "copainsdavant.linternaute.com", "crunchbase.com", "intch.org"];
 const EXCLUS = [...new Set([...DOMAINES_SANS_ROBOT, ...REVENDEURS])];
@@ -176,7 +176,7 @@ async function aChercherSeul(sb, cp, owner, place) {
   const { data, error: e } = await sb.from("docs").select("path, data").eq("owner", owner).eq("col", "candidatures")
     .eq("data->>statut", "envoyee").gte("data->>dateEnvoi", depuis).is("data->contactCherche", null).limit(50);
   if (e) return [];
-  return (data || []).filter(({ path, data: c }) => c.entreprise && !c.contactTrouve && !c.relancePar && !c.envoi?.demo && !candidatureFermee(c) && !societeExclue(profil, { entreprise: c.entreprise, titre: c.poste, url: c.lien }) && (essaisAuto.get(owner + path) || 0) < 3)
+  return (data || []).filter(({ data: c }) => c.entreprise && !c.contactTrouve && !c.relancePar && !c.envoi?.demo && !candidatureFermee(c) && !societeExclue(profil, { entreprise: c.entreprise, titre: c.poste, url: c.lien }) && (c.contactEssais || 0) < ESSAIS_AUTO)
     .slice(0, Math.max(0, Math.min(place, reste))).map((d) => ({ cand: d.path.slice("candidatures/".length), auto: true }));
 }
 
@@ -207,7 +207,7 @@ async function traiter(sb, cp, owner, client, outils) {
       if (!c) { await finir({ statut: "erreur", raison: "candidature introuvable" }); continue; }
       if (c.contactTrouve || recente(c.contactCherche?.le, PAUSE_JOURS)) { await finir({ statut: "fait" }); continue; } // déjà cherché : pas repayé
       await marquer(d.id, { statut: "en_cours", prisLe: maintenant(), par: "serveur" });
-      if (d.auto) essaisAuto.set(owner + chemin, (essaisAuto.get(owner + chemin) || 0) + 1);
+      if (d.auto && !(await completer(sb, owner, chemin, { contactEssais: (c.contactEssais || 0) + 1 }))) continue; // noté avant de payer
       const r = await chercherContact(c, { client, estOppose: (nom) => oppose(cp, nom), ...outils });
       const prix = coutSite(r, cout); total += prix;
       if (prix > 0) await cp.from("envois").insert({ owner, cand_id: "contact", fin: maintenant(), resultat: "ia", raison: r.trouve ? "contact trouvé (" + r.trouve.source + ")" : "aucun contact sûr", modele: MODELE_SITE, jetons: { [MODELE_SITE]: r.usage, recherchesWeb: r.recherches }, cout_usd: prix });
