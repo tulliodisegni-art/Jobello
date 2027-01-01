@@ -352,7 +352,7 @@
       const d = ov("");
       const card = $(d, ".jb-card");
       const lien = () => (window.JB_NATIVE ? C.lien || "https://tulliodisegni-art.github.io/Jobello/" : location.origin + location.pathname);
-      const meta = () => ({ app: "jobello", cgu: "2026-12-30", consentLe: new Date().toISOString() });
+      const meta = () => ({ app: "jobello", cgu: "2027-01-01", consentLe: new Date().toISOString() });
       const sayer = () => { const err = $(d, "#jb-err"); return (t, ok) => { err.textContent = t; err.className = "err" + (ok ? " ok" : ""); }; };
       /* Un seul appel à la fois : bouton grisé « Un instant… » pendant l'attente, rendu à la fin */
       let pris = false;

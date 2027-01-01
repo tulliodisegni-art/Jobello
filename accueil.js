@@ -242,11 +242,13 @@
     // le métier s'écrit en tête : jamais une adresse, une mention personnelle, ni ce qui suit la 1re rubrique
     const iRub = haut.findIndex((l, i) => i > iNom && TITRES.test(normTxt(l)));
     const titre = haut.find((l, i) => i !== iNom && (iRub < 0 || i < iRub) && !cvAdresse(l) && !/^(n[ée]e?(\(e\))? le |permis |nationalit|situation |date de naissance|\d{2} ans|âge)/i.test(l) && l.length >= 6 && l.length <= 90 && !/@|\d{2}[\s.]\d{2}|linkedin|http|^(tel|tél|e-?mail|adresse|lieu)/i.test(l) && !TITRES.test(normTxt(l)) && /[a-zà-ÿ]{3}/i.test(l) && (iNom < 0 || i > iNom) && !PHRASE(l));
-    if (titre) { const P = titre.split(/\s*[|·•]\s*|\s{2,}/).map(casseTitre); r.titre = P.join(" · "); r.postes = [casseTitre(titre.split(/\s[|·•–—-]\s|\s{2,}/)[0].trim())]; }
+    if (titre) { const P = titre.split(/\s*[|·•]\s*|\s{2,}/).map(casseTitre); r.titre = P.join(" · "); // « Magasinier cariste, 8 ans d'expérience » : le métier seul, sinon la recherche exige « ans » et « expérience »
+      r.postes = [casseTitre(titre.split(/\s[|·•–—-]\s|\s{2,}|,|\s\(?\d+\s?(?:ans?|ann[ée]es?)\b/i)[0].trim())]; }
     const cp = text.match(/\b(\d{5})\s+([A-ZÀ-Ý][A-Za-zÀ-ÿ'’\-]+(?:[ \-][A-Za-zÀ-ÿ'’]+){0,3})/);
     const lieu = text.match(/\b(?:lieu|adresse|ville|domicile)\b\s*:\s*([^\n·|]{3,50})/i);
     if (lieu) r.ville = lieu[1].split(/\s+(?:nationalit|t[ée]l[ ée.:]|e-?mail|linkedin|permis|n[ée]e? le|[âa]ge)/i)[0].replace(/[\s,]+(\d{2})$/, " ($1)").replace(/[\s,·]+$/, "").trim();
     else if (cp) r.ville = `${cp[2].trim()} (${cp[1].slice(0, 2)})`;
+    else { const v = text.match(/^[ \t]*([A-ZÀ-Ý][A-Za-zÀ-ÿ'’\- ]{2,40}?)[ \t]*\((\d{2}|2[AB])\)[ \t]*$/m); if (v) r.ville = `${v[1].trim()} (${v[2]})`; } // « Créteil (94) » seul sur sa ligne
     if (cp) r.codePostal = cp[1];
     const rue = text.match(/\b(\d{1,4}\s?(?:bis|ter)?,?\s+(?:rue|avenue|av\.|boulevard|bd|all[ée]e|place|chemin|impasse|route|quai|cours|square|villa|r[ée]sidence)\s[^\n,·|]{2,45})/i);
     if (rue) r.adresse = rue[1].replace(/\s+\d{5}.*$/, "").trim();

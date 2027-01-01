@@ -109,12 +109,19 @@
     }
 
     async function appel(chemin, corpsJson, base) {
-      const r = await fetch((base || adresse()) + chemin, { method: corpsJson ? "POST" : "GET", body: corpsJson ? JSON.stringify(corpsJson) : undefined, cache: "no-store", signal: coupe.signal, headers: { authorization: "Bearer " + (await jeton()), ...(corpsJson ? { "content-type": "application/json" } : {}) } });
-      const j = await r.json().catch(() => ({}));
-      if (r.status === 410) throw Object.assign(new Error("fin"), { fin: true });
-      if (r.status === 403) throw Object.assign(new Error("refus"), { refus: true });
-      if (!r.ok) throw new Error("http " + r.status);
-      return j;
+      // serveur muet : on abandonne au bout d'une minute, et la boucle réessaie (AbortSignal.any manque avant iOS 17.4)
+      const un = new AbortController(), stop = () => un.abort(), minute = setTimeout(stop, 60e3);
+      if (coupe.signal.aborted) stop(); else coupe.signal.addEventListener("abort", stop);
+      try {
+        const r = await fetch((base || adresse()) + chemin, { method: corpsJson ? "POST" : "GET", body: corpsJson ? JSON.stringify(corpsJson) : undefined, cache: "no-store", signal: un.signal, headers: { authorization: "Bearer " + (await jeton()), ...(corpsJson ? { "content-type": "application/json" } : {}) } });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 410) throw Object.assign(new Error("fin"), { fin: true });
+        if (r.status === 403) throw Object.assign(new Error("refus"), { refus: true });
+        if (!r.ok) throw new Error("http " + r.status);
+        return j;
+      } catch (e) {
+        throw e.name === "AbortError" && !coupe.signal.aborted ? Object.assign(new Error("muet"), { muet: true }) : e;
+      } finally { clearTimeout(minute); coupe.signal.removeEventListener("abort", stop); }
     }
     const adresse = () => String(main.serveur || SERVEUR).replace(/\/$/, "") + "/main/" + main.id;
     const surete = (m) => /^https:\/\//.test(m.serveur || SERVEUR) || /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(m.serveur || SERVEUR);
@@ -128,7 +135,7 @@
       while (!fini && tour === cherche) {
         let r = null;
         try { r = await appel("/demander", { cand: o.cid, ...(prepare ? { voir: true } : {}) }, SERVEUR + "/main"); rates = 0; }
-        catch (e) { if (fini || tour !== cherche) return; if (e.refus) return echec("Accès refusé", "Reconnecte-toi à Jobolino, puis réessaie."); if (++rates > 25) return echec("Ton agent ne répond pas", "Vérifie ta connexion, puis réessaie."); }
+        catch (e) { if (fini || tour !== cherche) return; if (e.refus) return echec("Accès refusé", "Reconnecte-toi à Jobolino, puis réessaie."); if ((rates += e.muet ? 13 : 1) > 25) return echec("Ton agent ne répond pas", "Vérifie ta connexion, puis réessaie."); }
         if (fini || tour !== cherche) return;
         if (r?.main) { main = { ...r.main, serveur: SERVEUR }; ouverte.id = main.id; return page(); }
         const env = (typeof state !== "undefined" && state?.cands?.find((c) => c.id === o.cid)?.envoi) || {};
@@ -198,7 +205,7 @@
         if (j.jusqua) main.jusqua = j.jusqua;
         if (j.image) await montrer(j, a.type === "defiler" ? a : null);
         return j;
-      } catch (e) { if (fini || e.name === "AbortError") return null; if (e.fin) refermee(id); else { dire("Pas de connexion : ça n'est pas parti."); siErreur?.(); } return null; }
+      } catch (e) { if (fini || e.name === "AbortError") return null; if (e.fin) refermee(id); else { dire(e.muet ? "Pas de réponse : regarde la page avant de recommencer." : "Pas de connexion : ça n'est pas parti."); siErreur?.(); } return null; }
     }).finally(() => { if (!--enVol) fil?.classList.remove("on"); })); };
 
     const refermee = (id) => { if (fini || main?.id !== id) return; main = null; clearInterval(rebours); ov.querySelector(".lm-voile")?.remove(); cherche++; ov.classList.remove("clavier"); ov.style.height = ov.style.top = ""; echec("La page s'est refermée", "Le temps est écoulé, ou ton agent a repris. Ton agent peut la rouvrir."); };
@@ -209,7 +216,7 @@
       while (!fini && main?.id === id) {
         if (document.hidden || partage || doigt.actif) { await dort(250); continue; }
         try { const j = await appel("/vue?depuis=" + (v?.version || 0)); rates = 0; if (!fini && main?.id === id && j.image && !doigt.actif && !doigt.enVol) await montrer(j); else if (!j.pareil) await dort(300); }
-        catch (e) { if (fini) return; if (e.fin) return refermee(id); if (++rates === 6 && !v) return echec("La page ne s'affiche pas", "Vérifie ta connexion, puis réessaie."); await dort(Math.min(4000, 600 * rates)); }
+        catch (e) { if (fini) return; if (e.fin) return refermee(id); if ((rates += e.muet ? 3 : 1) >= 6 && !v) return echec("La page ne s'affiche pas", "Vérifie ta connexion, puis réessaie."); await dort(Math.min(4000, 600 * rates)); }
       }
     }
 
